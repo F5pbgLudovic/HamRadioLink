@@ -109,15 +109,37 @@ namespace HamRadioLink
             c.Hint = "Mesure lue pour le S du récepteur secondaire (visible seulement en vue config).";
             r.C.Add(c);
         }
+        // Postes Yaesu de la génération FT-2000 (FT-450D, FT-950, FT-991A, FTdx1200, FTdx3000, FTdx9000) : les commandes SHIFT, WIDTH et CONTOUR ont le format du FT-2000 (IS0, SH0, CO00 à 2 chiffres) et non celui du FTdx10 ;
+        // au lieu de retirer ces éléments, on les réécrit au format du FT-2000, avec les bornes lues dans les manuels CAT (WIDTH : numéro de largeur, 00 à 13 sur FT-950, 00 à 31 sur FT-450D, 00 à 25 sur FTdx1200/3000/9000, 00 à 21 sur FT-991A).
+        static bool Gen2Fix(RadioDef r, CatalogSim cs, Ctl c, string cat)
+        {
+            bool g2 = cat == "ft450" || cat == "ft950" || cat == "ft991a" || cat == "ftdx3000"; if (!g2) return false;
+            switch (c.Id)
+            {
+                case "shift":
+                    if (cat == "ft450") return false;   // FT-450D : IS ne donne que 0 à 1000 sans signe (pas de décalage négatif)
+                    c.Set = "IS0{v:+4};"; c.Read = "IS0;"; c.Parse = @"^IS0(?<v>[+-]\d{4});$"; c.Min = -(cat == "ft950" ? 1000 : 1200); c.Max = cat == "ft950" ? 1000 : 1200; c.Step = 20; c.Hint = "IS P1 = 0, signe et 4 chiffres (pas de 20 Hz), d'après le manuel CAT du poste ; non essayé sur un vrai poste."; break;
+                case "width":
+                    c.Set = "SH0{v:2};"; c.Read = "SH0;"; c.Parse = @"^SH0(?<v>\d{2});$"; c.Min = 0; c.Max = cat == "ft950" ? 13 : cat == "ft450" ? 31 : cat == "ft991a" ? 21 : 25; c.Fmt = "raw"; c.Hint = "SH P2 : numéro de largeur (tableau du manuel CAT, selon le mode), pas des Hz ; non essayé sur un vrai poste."; break;
+                case "cont":
+                    c.Set = "CO00{v:2};"; c.Read = "CO00;"; c.Parse = @"^CO00(?<v>\d{2});$"; c.OnVal = "01"; c.OffVal = "00"; c.Hint = "CO P2 = 0 : CONTOUR marche (01) / arrêt (00), d'après le manuel CAT du poste ; non essayé sur un vrai poste."; break;
+                case "pb1": case "pb2": case "pb0": if (cat != "ft450") return false; c.Set = "PB" + c.Id.Substring(2) + ";"; c.Hint = "FT-450D : PB P1 = 0 arrêt, 1 ou 2 = mémoire vocale (manuel CAT)."; break;
+                case "split":
+                    if (cat == "ft450" || !cs.Valid("FT;")) return false; c.Set = "FT{v};"; c.Read = "FT;"; c.Parse = @"^FT(?<v>[0-3]);$"; c.OnVal = "3|1"; c.OffVal = "2|0"; c.Hint = "FT2 = émission sur le VFO-A, FT3 = émission sur le VFO-B (split) ; la lecture FT; répond 1 ou 0. D'après le manuel CAT du poste, non essayé sur un vrai poste."; return true;
+                default: return false;
+            }
+            return Conforms(cs, c);
+        }
         static RadioDef YaesuModel(string key, string name, string cat, string id, int digits, long maxHz, int baud, string modes)
         {
-            RadioDef r = Ftdx10(); foreach (string xid in new[] { "clartxk", "clrclar", "menu", "bigmeter" }) { Ctl xc = r.Find(xid); if (xc != null) r.C.Remove(xc); } { Ctl cl0 = r.Find("clar"); if (cl0 != null) { cl0.Label = "CLAR"; cl0.DLabel = "CLAR"; } }   /* CLAR TX et CLEAR CLAR sont propres au FTdx10 */ r.Key = key; r.Name = name; r.Catalog = cat; r.IdAnswer = id; r.FreqDigits = digits; r.MaxFreq = maxHz; r.DefBaud = baud;
+            RadioDef r = Ftdx10(); foreach (string xid in new[] { "clartxk", "clrclar", "menu", "txbpf" }) { Ctl xc = r.Find(xid); if (xc != null) r.C.Remove(xc); } { Ctl cl0 = r.Find("clar"); if (cl0 != null) { cl0.Label = "CLAR"; cl0.DLabel = "CLAR"; } }   /* CLAR TX et CLEAR CLAR sont propres au FTdx10 */ r.Key = key; r.Name = name; r.Catalog = cat; r.IdAnswer = id; r.FreqDigits = digits; r.MaxFreq = maxHz; r.DefBaud = baud;
             RadioDef probe = new RadioDef(); probe.Catalog = cat; probe.IdAnswer = id;
             CatalogSim cs = new CatalogSim(probe, new List<string>(), new List<string>(), new Dictionary<string, string>());
             string d = digits.ToString();
             if (!cs.Valid("ST0;") && r.Find("split") != null)
             {
-                Ctl s = r.Find("split"); bool a = false;   // FT2 / FT3 sont absolus (manuels : FT-991A, FT-950, FTdx3000…) ; FT0 / FT1 ne sont que des réponses s.Set = "FT{v};"; s.Read = "FT;"; s.Parse = a ? @"^FT(?<v>[01]);$" : @"^FT(?<v>[0-3]);$"; s.OnVal = a ? "1" : "3|1"; s.OffVal = a ? "0" : "2|0";
+                Ctl s = r.Find("split"); // FT2 / FT3 sont absolus (manuels : FT-991A, FT-950, FTdx3000…) ; FT0 / FT1 ne sont que des réponses
+                s.Set = "FT{v};"; s.Read = "FT;"; s.Parse = @"^FT(?<v>[0-3]);$"; s.OnVal = "3|1"; s.OffVal = "2|0";
                 s.Hint = "Ce poste n'a pas de commande ST (split) : SPLIT = FT (fonction TX : émission sur le VFO-B). À vérifier sur le poste.";
             }
             foreach (Ctl c in r.C)
@@ -144,7 +166,7 @@ namespace HamRadioLink
                         c.X = c.DX = m0.X + (int)(cx * (cw + 4)); c.Y = c.DY = m0.Y + (int)(cy * (ch + 4)); c.W = c.DW = (int)cw; c.H = c.DH = (int)ch; keep.Add(c);
                     }
                 }
-                else if (!c.HasCat || Conforms(cs, c)) keep.Add(c); else r.Notes.Add(c.Id + " (" + c.Label + ") : commande absente du catalogue de " + name + ", élément retiré");
+                else if (!c.HasCat || Conforms(cs, c) || Gen2Fix(r, cs, c, cat)) keep.Add(c); else r.Notes.Add(c.Id + " (" + c.Label + ") : commande absente du catalogue de " + name + ", élément retiré");
             }
             keep = keep.FindAll(delegate(Ctl q) { return !(q.K == Kind.Led && q.Local && q.Ref.Length > 0 && !keep.Exists(delegate(Ctl z) { return z.Id == q.Ref; })); });
             r.C = keep;

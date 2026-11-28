@@ -38,7 +38,19 @@ namespace HamRadioLink
             if (c == "00" || c == "03" || c == "05") return Rev(h, 2);
             if (c == "25" && h.Length >= 4) return Rev(h, 4);
             if (c == "1C" && h.Length >= 4 && h.Substring(2, 2) == "03") return Rev(h, 4);
+            // 21 00 : décalage RIT / ΔTX. Dans le texte : « 2100+0123 » (signe puis 4 chiffres en Hz, ordre naturel) ; sur le fil : 3 octets BCD
+            // [10 Hz|1 Hz] [1 kHz|100 Hz] [signe 00 = +, 01 = -]. Seule la forme signée du texte est convertie : « 2100000000 » (RAZ) passe tel quel.
+            if (SignedRit.IsMatch(h)) { string d = h.Substring(5, 4); return "2100" + d.Substring(2, 2) + d.Substring(0, 2) + (h[4] == '-' ? "01" : "00"); }
             return h;
+        }
+        static readonly Regex SignedRit = new Regex(@"^2100[+-]\d{4}$", RegexOptions.CultureInvariant);
+        public static bool IsSignedRit(string s) { return SignedRit.IsMatch(s); }
+        // fil -> texte : comme Swap, plus le décalage RIT (trame 21 00 de 3 octets de données) qui devient « 2100+0123 »
+        public static string FromWire(string h)
+        {
+            if (h.Length == 10 && h.StartsWith("2100", StringComparison.Ordinal) && IsHex(h) && (h.Substring(8, 2) == "00" || h.Substring(8, 2) == "01") && Regex.IsMatch(h.Substring(4, 4), @"^\d{4}$"))
+                return "2100" + (h.Substring(8, 2) == "01" ? "-" : "+") + h.Substring(6, 2) + h.Substring(4, 2);
+            return Swap(h);
         }
         public static bool IsHex(string s) { if (s.Length == 0 || s.Length % 2 != 0) return false; foreach (char c in s) if (!Uri.IsHexDigit(c)) return false; return true; }
         public static string Frame(int to, int from, string hex)
@@ -78,7 +90,7 @@ namespace HamRadioLink
         {
             foreach (string tok in s.Split(new char[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
             {
-                string h = tok.Trim().ToUpperInvariant(); if (!Civ.IsHex(h)) continue;
+                string h = tok.Trim().ToUpperInvariant(); if (!Civ.IsHex(h) && !Civ.IsSignedRit(h)) continue;
                 if (Regex.IsMatch(h, "^(FE)+$")) { inner.Send(new string((char)0xFE, h.Length / 2)); continue; }   // réveil : octets FE bruts
                 inner.Send(Civ.Frame(addr, Civ.Ctrl, Civ.Swap(h)));
             }
@@ -89,7 +101,7 @@ namespace HamRadioLink
             foreach (string[] f in fr)
             {
                 if (f[1] != addr.ToString("X2") || (f[0] != "E0" && f[0] != "00")) continue;   // écho de nos propres trames, autres postes
-                if (f[2] == "FB") o.Append("FB;"); else if (f[2] == "FA") o.Append("?;"); else o.Append(Civ.Swap(f[2])).Append(';');
+                if (f[2] == "FB") o.Append("FB;"); else if (f[2] == "FA") o.Append("?;"); else o.Append(Civ.FromWire(f[2])).Append(';');
             }
             if (o.Length > 0 && Data != null) Data(o.ToString());
         }
@@ -110,7 +122,7 @@ namespace HamRadioLink
             foreach (string[] f in Civ.Parse(rx, s))
             {
                 if (f[0] != addr.ToString("X2") || f[1] != "E0") continue;
-                foreach (string tok in Sim.Input(Civ.Swap(f[2])).Split(new char[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
+                foreach (string tok in Sim.Input(Civ.FromWire(f[2])).Split(new char[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
                 {
                     if (tok == "FB") o.Append(Civ.Frame(Civ.Ctrl, addr, "FB")); else if (tok == "?") o.Append(Civ.Frame(Civ.Ctrl, addr, "FA")); else o.Append(Civ.Frame(Civ.Ctrl, addr, Civ.Swap(tok)));
                 }
@@ -171,7 +183,7 @@ namespace HamRadioLink
         string Cur() { return sel == 0 ? fa : fb; }
         string Do(string h)
         {
-            if (!Civ.IsHex(h)) return NG; string cmd = h.Substring(0, 2), rest = h.Substring(2);
+            if (!Civ.IsHex(h) && !Civ.IsSignedRit(h)) return NG; string cmd = h.Substring(0, 2), rest = h.Substring(2);
             switch (cmd)
             {
                 case "03": return rest.Length == 0 ? "03" + Cur() : NG;
@@ -182,7 +194,10 @@ namespace HamRadioLink
                 case "07":
                     if (rest.Length == 0 || rest == "00") { sel = 0; Mirror(); return OK; }
                     if (rest == "01") { sel = 1; Mirror(); return OK; } if (rest == "A0" || rest == "B1") { fb = fa; Mirror(); return OK; } if (rest == "B0") { string t = fa; fa = fb; fb = t; Mirror(); return OK; }
-                    if (rest == "D0" || rest == "D1") return OK; return NG;
+                    if (rest == "D0" || rest == "D1") return OK;
+                    if (rest == "C0" || rest == "C1") { if (!ents.ContainsKey("07" + rest)) return NG; st["07C2"] = rest == "C1" ? "01" : "00"; return OK; }   // dualwatch (IC-7610, 7760)
+                    if (rest == "C2") return ents.ContainsKey("07C2") ? "07C2" + Get("07C2", "00") : NG;
+                    return NG;
                 case "0F":
                     if (rest.Length == 0) return "0F" + Get("0F", "00"); if (rest == "00" || rest == "01") { st["0F"] = rest; return OK; } if (rest == "10" || rest == "11" || rest == "12" || rest == "13") return OK; return NG;
                 case "10":
@@ -208,6 +223,11 @@ namespace HamRadioLink
         string Generic(string cmd, string rest)
         {
             string key = cmd, data = rest; E e = null;
+            if (cmd == "21" && (rest == "00" || Regex.IsMatch(rest, @"^00[+-]\d{4}$")) && ents.ContainsKey("2100"))   // décalage RIT : « 2100+0123 » (texte signé, voir Civ.Swap)
+            {
+                if (rest.Length == 2) return "2100" + Get("2100", "+0000");
+                st["2100"] = rest.Substring(2); S["c2100"] = rest.Substring(2); return OK;
+            }
             if (withSub.Contains(cmd))
             {
                 for (int n = Math.Min(rest.Length, 8); n >= 2; n -= 2) { E t; if (ents.TryGetValue(cmd + rest.Substring(0, n), out t)) { e = t; key = cmd + rest.Substring(0, n); data = rest.Substring(n); break; } }
@@ -218,7 +238,7 @@ namespace HamRadioLink
             {
                 if (e.Len == 0) return OK;
                 string v = Get(key, null);
-                if (v == null) { if (key == "1502") v = "0120"; else if (key.StartsWith("15") && key.Length == 4 && key != "1501" && key != "1505") v = Tx ? "0143" : "0000"; else v = new string('0', Math.Max(2, e.Len * 2)); }
+                if (v == null) { if (key == "1502") v = "0120"; else if (key.StartsWith("15") && key.Length == 4 && key != "1501" && key != "1505" && key != "1507") v = Tx ? "0143" : "0000"; else v = new string('0', Math.Max(2, e.Len * 2)); }
                 if (key == "1502") v = rnd.Next(0, 3) == 0 ? "0121" : "0120";
                 return key + v;
             }

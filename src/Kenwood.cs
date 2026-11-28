@@ -7,8 +7,8 @@ namespace HamRadioLink
     {
         // Postes Kenwood TS-480 (HX/SAT) et TS-890S. Sources : « TS-480 PC Control Command » et « TS-890S PC Command » (E:\...\kenwood\).
         // Catalogues dans catalogues\ts480.new.cat / ts890.new.cat. Jamais essayé sur un vrai poste : tout se corrige par clic droit en « vue config ».
-        static RadioDef Ts480() { return Kenwood(false); }
-        static RadioDef Ts890() { return Kenwood(true); }
+        static RadioDef Ts480() { RadioDef r = Kenwood(false); KwFix(r, "ts480", false); new Bld(r).Fin(); return r; }
+        static RadioDef Ts890() { RadioDef r = Kenwood(true); KwFix(r, "ts890", false); new Bld(r).Fin(); return r; }
 
         static RadioDef Kenwood(bool t890)
         {

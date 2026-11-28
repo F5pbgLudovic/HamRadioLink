@@ -3079,6 +3079,7 @@ namespace HamRadioLink
 27|1E|see p.25|Send/read the Scope Fixed edge frequencies
 28|00|00 to 08|Voice TX Memory
 ";
+            CivMini.Load(D);   // IC-7200, 7600, 7700, 7800, 746PRO, 718 : tableaux relevés dans leurs manuels (voir CivMini.cs)
         }
     }
 }

@@ -312,6 +312,7 @@ namespace HamRadioLink
                 Color pc = on ? Color.FromArgb(T.Red.R * 80 / 100, T.Red.G * 55 / 100, T.Red.B * 55 / 100) : Color.FromArgb(T.Green.R * 40 / 100, T.Green.G * 60 / 100, T.Green.B * 45 / 100);
                 top = ControlPaint.Light(pc, 0.12f); bot = ControlPaint.Dark(pc, 0.12f);
             }
+            if ((Def.Id == "ft8w" || Def.Id == "ft8") && on) { Color pc = Color.FromArgb(T.Red.R * 80 / 100, T.Red.G * 55 / 100, T.Red.B * 55 / 100); top = ControlPaint.Light(pc, 0.12f); bot = ControlPaint.Dark(pc, 0.12f); }   // FT8 du FT-2000 : toute la case rouge quand il est validé
             if (tmx) { Color pc = on ? TuneMic.ColOn : TuneMic.ColOff; top = ControlPaint.Light(pc, 0.12f); bot = ControlPaint.Dark(pc, 0.12f); }
             if (hot) { top = ControlPaint.Light(top, 0.15f); bot = ControlPaint.Light(bot, 0.1f); }
             if (down) { Color t = top; top = bot; bot = t; }

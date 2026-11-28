@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -22,12 +22,13 @@ namespace HamRadioLink
         public readonly string IdAnswer; readonly bool Kw;
         Ent Find(string cmd, out string c2) { for (int n = Math.Min(5, cmd.Length); n >= 2; n--) { Ent e; if (ents.TryGetValue(cmd.Substring(0, n), out e)) { c2 = cmd.Substring(0, n); return e; } } c2 = null; return null; }
 
-        static List<Tok> Toks(string f, out bool variable)
+        static List<Tok> Toks(string f, int lit, out bool variable)
         {
             variable = false; List<Tok> l = new List<Tok>(); if (f.EndsWith(";")) f = f.Substring(0, f.Length - 1); int i = 0;
             while (i < f.Length)
             {
                 if (f[i] == '~') { variable = true; i++; continue; }
+                if (i < lit) { Tok c0 = new Tok(); c0.Lit = f[i]; l.Add(c0); i++; continue; }   // les premiers caractères sont la commande elle-même (« AP0 » : le P suivi d'un chiffre n'est pas un paramètre)
                 if (f[i] == 'P' && i + 1 < f.Length && char.IsDigit(f[i + 1])) { int j = i + 1; while (j < f.Length && char.IsDigit(f[j])) j++; Tok t = new Tok(); t.Name = f.Substring(i, j - i); l.Add(t); i = j; continue; }
                 if (f.Substring(i).StartsWith("-/+")) { Tok t = new Tok(); t.Name = "S"; t.Sign = true; l.Add(t); i += 3; continue; }
                 Tok u = new Tok(); u.Lit = f[i]; l.Add(u); i++;
@@ -49,8 +50,8 @@ namespace HamRadioLink
                 string[] p = line.TrimEnd('\r').Split('|'); if (p.Length < 4 || p[0].Length < 2 || p[0].Length > 5 || p[0][0] == '#') continue;
                 Ent e = new Ent(); e.Cmd = p[0]; e.Name = p[1]; e.SetF = p[2]; e.ReadF = p[3]; bool v1 = false, v2 = false;
                 if (e.SetF.Contains(" or ")) { e.SetF = e.SetF.Substring(0, e.SetF.IndexOf(" or ")); if (!e.SetF.EndsWith(";")) e.SetF += ";"; v1 = true; }
-                if (e.SetF.Length > 0) { bool vv; e.Set = Toks(e.SetF, out vv); v1 = v1 || vv; e.SetRx = Rx(e.Set, v1); }
-                if (e.ReadF.Length > 0) { e.Read = Toks(e.ReadF, out v2); e.ReadRx = Rx(e.Read, v2); }
+                if (e.SetF.Length > 0) { bool vv; e.Set = Toks(e.SetF, e.Cmd.Length, out vv); v1 = v1 || vv; e.SetRx = Rx(e.Set, v1); }
+                if (e.ReadF.Length > 0) { e.Read = Toks(e.ReadF, e.Cmd.Length, out v2); e.ReadRx = Rx(e.Read, v2); }
                 e.Variable = v1; ents[e.Cmd] = e;
             }
             Seed("FA", 14074000); Seed("FB", 7100000);
@@ -131,11 +132,20 @@ namespace HamRadioLink
             if (!t890 && cmd == "SM0") return "SM0" + (Wob(60, 40) * 30 / 255).ToString("0000") + ";";
             if (!t890 && cmd == "SM1") return "SM1" + (Wob(60, 40) * 15 / 255).ToString("0000") + ";";
             if (t890 && cmd == "SM") return "SM" + (Wob(90, 40) * 70 / 255).ToString("0000") + ";";
-            if (!t890 && cmd.Length == 3 && c2 == "RM") return cmd + (Tx ? Wob(120, 30) * 10 / 255 : 0).ToString("0000") + ";";
-            if (cmd == "BY") return t890 ? "BY0;" : "BY00;";
+            // ---- ajouts Kenwood / Elecraft (faces corrigées d'après les manuels) : TQ ; SM / SW / PO sans paramètre ; RM = « RM n; » choisit le vumètre puis « RM; » le lit (TS-480 à TS-2000) ou lit tous les vumètres activés (TS-890 / TS-990)
+            if (cmd == "TM1") return "TM" + (Tx ? "010005050015" : "000000000000") + ";";   // K4 : flux TM aaabbbcccddd (ALC, COMP, Po, ROS)
+            if (cmd == "TQ") return "TQ" + (Tx ? "1" : "0") + ";";
+            if (!t890 && cmd == "SM") return "SM" + (Wob(60, 40) * 15 / 255).ToString("0000") + ";";
+            if (t890 && cmd == "SM0") return "SM0" + (Wob(90, 40) * 70 / 255).ToString("0000") + ";";
+            if (!t890 && cmd == "SW") return "SW" + (Tx ? 15 : 10).ToString("000") + ";";
+            if (!t890 && cmd == "PO") return "PO" + (Tx ? Wob(120, 30) * 150 / 255 : 0).ToString("000") + ";";
+            if (!t890 && c2 == "RM" && cmd.Length == 3) { S["rmsel"] = cmd.Substring(2); return ""; }
+            if (!t890 && cmd == "RM") { string sel; if (!S.TryGetValue("rmsel", out sel)) sel = "1"; return "RM" + sel + (Tx ? Wob(120, 30) * 10 / 255 : 0).ToString("0000") + ";"; }
+            if (t890 && cmd == "RM") { StringBuilder rm = new StringBuilder(); for (int q = 1; q <= 5; q++) rm.Append("RM" + q + (Tx ? Wob(120, 30) * 70 / 255 : 0).ToString("0000") + ";"); return rm.ToString(); }
+            if (cmd == "BY") { Ctl bl = Def.Find("l_busy"); bool two = bl != null ? (bl.Parse.Contains("[01])[01];") || bl.Parse.Contains("[01])0;")) : !t890; return two ? "BY00;" : "BY0;"; }   // TS-480 / 590 / 2000 / 990 : BY P1 P2 ; TS-870 / 570 / 890 : BY P1
             if (c2 == "RX" && cmd == "RX") { S["tx"] = "0"; return t890 && st.ContainsKey("AI") && st["AI"] != "AI0;" ? "RX;" : ""; }
             if (c2 == "TX") { S["tx"] = "1"; return t890 && st.ContainsKey("AI") && st["AI"] != "AI0;" ? cmd + ";" : ""; }
-            if (!t890 && (c2 == "RA" || c2 == "PA") && e.SetRx != null && e.SetRx.IsMatch(cmd) && cmd.Length == e.Set.Count) { st[c2] = cmd + (c2 == "RA" ? "00;" : "0;"); S[c2.ToLowerInvariant()] = cmd.Substring(2); return ""; }
+            if (!t890 && (c2 == "RA" || c2 == "PA") && (Def.Key == "ts480" || Def.Key == "ts590" || Def.Key == "ts2000" || Def.Key == "tsb2000") && e.SetRx != null && e.SetRx.IsMatch(cmd) && cmd.Length == e.Set.Count) { st[c2] = cmd + (c2 == "RA" ? "00;" : "0;"); S[c2.ToLowerInvariant()] = cmd.Substring(2); return ""; }
             return null;
         }
         string One(string cmd)
@@ -160,7 +170,7 @@ namespace HamRadioLink
             // ---- envoi
             if (e.SetRx != null && (e.Variable || cmd.Length == e.Set.Count) && e.SetRx.IsMatch(cmd))
             {
-                if (e.Read != null && !e.Variable) { string k = KeyOf(e, cmd); st[k] = cmd + ";"; S[k.ToLowerInvariant()] = cmd.Substring(k.Length); }
+                if (e.Read != null && !e.Variable) { string k = KeyOf(e, cmd); st[k] = cmd + ";"; S[k.ToLowerInvariant()] = cmd.Length >= k.Length ? cmd.Substring(k.Length) : ""; }
                 if (c2 == "TX" || c2 == "MX") S["tx"] = cmd[2] == '0' ? "0" : "1";
                 if (c2 == "PS") S["ps"] = cmd.Substring(2);
                 if (c2 == "RU" && cmd.Length == 6) st["CLAR"] = "+" + cmd.Substring(2); if (c2 == "RD" && cmd.Length == 6) st["CLAR"] = "-" + cmd.Substring(2); if (c2 == "RC") st["CLAR"] = "+0000";

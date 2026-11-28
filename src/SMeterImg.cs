@@ -14,8 +14,8 @@ namespace HamRadioLink
     {
         public static event Action Changed;
         public static bool Applies(RadioDef d) { return d != null && d.Find("bigmeter") != null; }
-        public static bool On(RadioDef d) { return Applies(d) && Cfg.GetBool("bigmeter." + d.Key, false); }
-        public static void Toggle(RadioDef d) { if (d == null) return; Cfg.SetBool("bigmeter." + d.Key, !On(d)); Cfg.Save(); Action a = Changed; if (a != null) a(); }
+        public static bool On(RadioDef d) { return Applies(d) && (d.Key == "ftdx5000" || Cfg.GetBool("bigmeter." + d.Key, d.Key != "ftdx10" && d.Key != "ft2000")); }   // FTdx5000 : toujours affiché (il remplace son galvanomètre) ; FTdx10 et FT-2000 : au choix de l utilisateur ; les autres postes Yaesu : affiché par défaut
+        public static void Toggle(RadioDef d) { if (d == null || d.Key == "ftdx5000") return; Cfg.SetBool("bigmeter." + d.Key, !On(d)); Cfg.Save(); Action a = Changed; if (a != null) a(); }
         // texte du S-mètre : S1..S9, au-delà S9+NNdB
         public static string SText(Rig r, string id)
         {
@@ -87,7 +87,7 @@ namespace HamRadioLink
             bool tx = Rig.Tx; double nv = tx ? Norm(fns[i].Id, St(fns[i].Id)) : Norm(SId, St(SId)); if (tx && fns[i].Id == "po") { Ctl pc = Rig.Def.Find("po"); int rp; if (pc != null && int.TryParse(St("po") ?? "", out rp)) { int pm = MeterCal.PMax(Rig.Def.Key); nv = Math.Sqrt(Math.Max(0, Math.Min(1, MeterCal.Watts(MeterCal.Points(Rig.Def.Key), pm, rp * 255.0 / (pc.Max > 0 ? pc.Max : 255)) / pm))); } }   /* aiguille = racine carrée de la puissance en watts / puissance max (échelle de l image) */
             if (tx && fns[i].Id == "vdd" && Vdd200) { Sc vs = MeterCal.Scale(Rig.Def, Rig.Def.Find("vdd")); int rv; if (vs != null && int.TryParse(St("vdd") ?? "", out rv)) nv = Math.Min(1, 0.854 * vs.Frac(rv)); }
             // FTdx10 : l'aiguille suit la position du vumètre à barres (échelle étalonnée), pas la lecture brute
-            if (tx && Rig.Def.Key == "ftdx10" && (fns[i].Id == "alc" || (fns[i].Id == "vdd" && !Vdd200)))
+            if (tx && Rig.Def.Key != "ft2000" && Rig.Def.Name.StartsWith("Yaesu") && (fns[i].Id == "alc" || (fns[i].Id == "vdd" && !Vdd200)))
             {
                 Sc ns = MeterCal.Scale(Rig.Def, Rig.Def.Find(fns[i].Id)); int rn;
                 if (ns != null && int.TryParse(St(fns[i].Id) ?? "", out rn))

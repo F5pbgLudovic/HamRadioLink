@@ -1,6 +1,27 @@
 # Historique des versions
 
 
+## 1.27 — 2026-11-28
+
+**Touche FT8/FT4 (FT-2000, FTdx10, puis tous les Yaesu ayant les commandes)**
+- Un clic : VFO en USB, TX BPF et WIDTH au plus large (FT-2000 : 4000 Hz, index 31 ; TX BPF 50-4000 par EX085 si disponible, sinon le plus large), SHIFT 0, NOTCH / CONTOUR / CLAR RX / CLAR TX / EXT-GND PA / DNF / DNR coupés, PROC et MIC EQ coupés (FTdx10) ; bouton rouge ; second clic = état et valeurs d'avant. Le bouton est verrouillé pendant l'envoi des commandes.
+- Paramètres > Touche FT8/FT4 : une coche par fonction ; valeurs par défaut propres à chaque poste (FT-2000 = ancienne config, FTdx10 = la sienne, DNF/DNR cochés sur ces deux) ; bouton « Config par défaut ». Clés settings.ini : ft8w.opt.<poste>.<id> (FT-2000 : ft8w.opt.<id>), état sauvé ft8w.<poste>.
+- FTdx10 : bouton TX BPF (EX010112 : 0 = 50~3050 Hz).
+
+**Faces avant**
+- S-mètre à aiguille (bigmeter) : tous les Yaesu, et Icom / Kenwood / Elecraft avec S + au moins 2 mesures TX (Radios.AddBig / BigOk) ; FTdx5000 remplace son galvanomètre (3 OLED conservés).
+- TUNE / MENU / FT8 jamais à cheval sur un cadre (Radios.TuneFree) ; cadre ÉMISSION des anciens postes ; FT-2000 et FTdx10 non modifiés.
+- Yaesu génération FT-2000 (FT-450D, 950, 991A, FTdx1200, 3000, 9000) : SHIFT / WIDTH / CONTOUR / SPLIT réécrits au format FT-2000 (YaesuFam.Gen2Fix ; split FT2 / FT3, lecture FT;). FT-991A DF5DP : bouton SPLIT + voyant ajoutés.
+
+**Postes relus avec les manuels CAT** (aucun essai sur vrai poste ; rapports dans _hors-github\recherche-*.md et modifs-1.27-postes.md)
+- Elecraft K3 / K3S / KX2 / KX3 / K4 / K2 : faces refaites (TX; RX; TQ;, SM; sans paramètre, bornes AG/RG/SQ/MG/PC/KS, K4 PC 3 chiffres + L/H) ; Kenwood : vumètres RM, TS-870 / TS-990 corrigés, TS-480/590/2000/890 complétés (ANT, TUNE, MONI, VOX, BK-IN, NB/NR, CW...) ; KenwoodExt.cs.
+- Icom / Xiegu : commandes absentes du manuel retirées (IC-905, 7600, 746PRO, 718...), RIT signé (Civ.cs 2100+dddd), nouveaux réglages (PBT, NOTCH, BK-IN, ANTI-VOX, DRIVE, APF, TPF...) ; IcomExt.cs, CivMini.cs.
+- Anciens Yaesu : FT-847 (plus de LK0, modes étroits, S-mètre 5 bits), FT-817/818/857/897 (VFO B / SPLIT lus en EEPROM, CLAR F5, CTCSS, relais ; SPLIT FT-857/897 lu à l'adresse paire EC ; aucune écriture EEPROM), FT-920 (SPLIT masque), FT-1000MP, FT-990, FT-100, FT-767GX, FT-736R ; FT-650 : mode par défaut USB (plus de blocage de 15 s) ; TCI : cadres RÉCEPTION / RÉGLAGES.
+
+**Outils**
+- Autotest : HRL_RADIO=ft950,ft991a lance seulement ces postes (l'autotest complet se fige dans certains environnements) ; HRL_ONLY=y5 / leg / kw / civ / tci.
+- Échecs connus et anciens (1.26 aussi) : lock 8, pttall 19, share 1 (simulateur FTdx10 refuse SS04 / SS06 / EX010112).
+
 ## 1.26 — 2026-11-27
 
 - **TUNE (FT-2000)** : EXT-GND PA (menu 146, sortie PTT vers l ampli) est coupé avant le TUNE puis rétabli à la fin ou à l arrêt ; sans effet sur les autres postes (aucun réglage équivalent dans leurs menus CAT, FTdx10 compris).

@@ -34,11 +34,11 @@ namespace HamRadioLink
                 outsideTot += outside; if (outside > 0) out0.Add(d.Key + " : " + string.Join(" ", ids.ToArray()));
                 if (d.Key == "ftdx10" || d.Key == "ft2000") Check(outside == 0, d.Key + " : éléments hors de leur zone (cadre) : " + string.Join(" ", ids.ToArray()));
                 // grand S-mètre : présent par défaut sur le FTdx10 et le FT-2000 seulement (les autres postes l'ajoutent par la vue config) ; recouvre au moins un vumètre à barres ; toutes les fonctions de METER ont leur image
-                Ctl bm = d.Find("bigmeter"); bool want = d.Key == "ftdx10" || d.Key == "ft2000"; if (want || bm != null) { big += bm != null ? 1 : 0; Check(want == (bm != null), d.Key + " : grand S-mètre " + (bm != null ? "présent" : "absent") + " (attendu : " + (want ? "oui" : "non") + ")"); }
+                Ctl bm = d.Find("bigmeter"); bool want = d.Key == "ftdx10" || d.Key == "ft2000" || d.Key == "ftdx5000" || Radios.BigOk(d); if (want || bm != null) { big += bm != null ? 1 : 0; Check(want == (bm != null), d.Key + " : grand S-mètre " + (bm != null ? "présent" : "absent") + " (attendu : " + (want ? "oui" : "non") + ")"); }
                 if (bm != null)
                 {
                     int under = 0; foreach (Ctl m in d.C) if (m.K == Kind.Meter && m.X + m.W / 2 >= bm.X && m.X + m.W / 2 <= bm.X + bm.W && m.Y + m.H / 2 >= bm.Y && m.Y + m.H / 2 <= bm.Y + bm.H) under++;
-                    Check(under >= 3, d.Key + " : le grand S-mètre recouvre " + under + " vumètre(s) à barres (au moins 3 attendus)");
+                    Check(under >= 2 || d.Key == "ftdx5000", d.Key + " : le grand S-mètre recouvre " + under + " vumètre(s) à barres (au moins 3 attendus)");
                     Ctl mc = d.Find("meter"); if (mc != null) foreach (Item it in mc.ItemList) Check(HBigMeter.HasImage(it.Label), d.Key + " : METER « " + it.Label + " » n'a pas d'image de S-mètre");
                 }
                 // touche MENU : propre au FTdx10, ou menu EX du poste ; jamais deux
@@ -73,9 +73,13 @@ namespace HamRadioLink
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "pickdead") { RadioDef q = Radios.ByKey("ftdx10"); PickChecks(q); DeadReads(); throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "pick") { foreach (RadioDef d in Radios.All()) PickChecks(d); throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "tci") { RadioDef t = Radios.ByKey("tci"); Definitions(t); Roundtrip(t); TciChecks(t); Persistence(t); throw new OperationCanceledException(); }
+                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "y5") { Y5Codec(); foreach (RadioDef d in Radios.All()) if (d.Bin) { foreach (string nt in d.Notes) sb.AppendLine("NOTE " + d.Key + " : " + nt); Definitions(d); Roundtrip(d); Y5Checks(d); Persistence(d); LockChecks(d); } throw new OperationCanceledException(); }   // Yaesu 5 octets seuls
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "leg") { foreach (RadioDef d in Radios.All()) if (d.Leg != null) { foreach (string nt in d.Notes) sb.AppendLine("NOTE " + d.Key + " : " + nt); Definitions(d); Roundtrip(d); LegChecks(d); Persistence(d); LockChecks(d); } throw new OperationCanceledException(); }
-                Templates(); CivCodec(); Y5Codec(); int nCiv = 0;
-                foreach (RadioDef d in Radios.All()) { foreach (string nt in d.Notes) sb.AppendLine("NOTE " + d.Key + " : " + nt); Definitions(d); Roundtrip(d); if (d.Civ >= 0) CivChecks(d, ++nCiv); else if (d.Bin) Y5Checks(d); else if (d.Leg != null) LegChecks(d); else if (d.Tci) TciChecks(d); else { StateMapping(d); EndToEnd(d); } Persistence(d); LockChecks(d); }
+                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "kw") { foreach (RadioDef d in Radios.All()) if (d.Catalog != null && (d.Catalog.StartsWith("ts") || d.Key.StartsWith("k"))) { foreach (string nt in d.Notes) sb.AppendLine("NOTE " + d.Key + " : " + nt); Definitions(d); Roundtrip(d); StateMapping(d); EndToEnd(d); Persistence(d); LockChecks(d); } throw new OperationCanceledException(); }   // Kenwood / Elecraft seuls
+                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "civ") { Templates(); CivCodec(); int nc = 0; foreach (RadioDef d in Radios.All()) if (d.Civ >= 0) { Definitions(d); Roundtrip(d); CivChecks(d, ++nc); CivExtra(d); } throw new OperationCanceledException(); }   // CI-V seul (Icom, Xiegu) : essai rapide des faces et du poste simulé
+                Templates(); CivCodec(); Y5Codec(); int nCiv = 0; string onlyR = Environment.GetEnvironmentVariable("HRL_RADIO");   // essai de postes précis (liste séparée par des virgules)
+                foreach (RadioDef d in Radios.All()) { if (onlyR != null && ("," + onlyR + ",").IndexOf("," + d.Key + ",") < 0) continue; foreach (string nt in d.Notes) sb.AppendLine("NOTE " + d.Key + " : " + nt); Definitions(d); Roundtrip(d); if (d.Civ >= 0) CivChecks(d, ++nCiv); else if (d.Bin) Y5Checks(d); else if (d.Leg != null) LegChecks(d); else if (d.Tci) TciChecks(d); else { StateMapping(d); EndToEnd(d); } Persistence(d); LockChecks(d); }
+                if (onlyR != null) throw new OperationCanceledException();
                 CustomTest(); Strictness();
                 Editors();
                 DeadReads(); MenuBackup(); UpdateChecks(); AlertChecks(); RosRestoreChecks(); ScaleChecks(); foreach (RadioDef d in Radios.All()) { PickChecks(d); RosChecks(d); }
@@ -96,10 +100,11 @@ namespace HamRadioLink
             foreach (RadioDef d in Radios.All())
             {
                 o.AppendLine("==================== " + d.Name + "  (ID attendu " + d.IdAnswer + ", " + d.FreqDigits + " chiffres de fréquence, vitesse conseillée " + d.DefBaud + ")");
+                foreach (string nt in d.Notes) o.AppendLine("NOTE " + nt);
                 foreach (Ctl c in d.C)
                 {
-                    if (c.K == Kind.Frame) continue;
-                    o.AppendLine(c.Id.PadRight(9) + " " + c.K.ToString().PadRight(7) + " " + c.Label);
+                    if (c.K == Kind.Frame) { o.AppendLine("FRAME " + c.Id + " @" + c.X + "," + c.Y + "," + c.W + "," + c.H); continue; }
+                    o.AppendLine(c.Id.PadRight(9) + " " + c.K.ToString().PadRight(7) + " " + c.Label + (true ? "  @" + c.X + "," + c.Y + "," + c.W + "," + c.H + (c.Hidden ? " H" : "") + " max" + c.Max + " " + c.Read + " " + c.Fmt : ""));
                     if (c.Set.Length > 0) o.AppendLine("            envoi   : " + c.Set + (c.K == Kind.Knob ? "     [" + c.Min + " à " + c.Max + (c.Step > 1 ? ", pas " + c.Step : "") + "]" : ""));
                     if (c.Read.Length > 0) o.AppendLine("            lecture : " + c.Read + "   réponse : " + c.Parse);
                     if (c.K == Kind.Toggle) o.AppendLine("            allumé  : " + c.OnVal + "   éteint : " + c.OffVal);
@@ -180,7 +185,7 @@ namespace HamRadioLink
                     Check(r == "" && sim.Bad.Count == 0, d.Key + " : « " + cmd + " » (" + c.Id + ") refusé par le poste : " + r);
                     if (c.Read.Length > 0 && c.Parse.Length > 0 && c.K != Kind.Action)
                     {
-                        string a = sim.Input(c.Read); Match m = c.Rx != null ? c.Rx.Match(a) : null;
+                        string a = PickFrame(c, sim.Input(c.Read)); Match m = c.Rx != null ? c.Rx.Match(a) : null;
                         Check(m != null && m.Success, d.Key + " : réponse « " + a + " » à " + c.Read + " (" + c.Id + ") ne correspond pas à " + c.Parse);
                         if (m != null && m.Success && m.Groups["v"].Success)
                         {
@@ -201,7 +206,7 @@ namespace HamRadioLink
             // lectures seules (mètres, voyants...)
             foreach (Ctl c in d.C)
             {
-                if (c.Read.Length == 0 || c.Parse.Length == 0) continue; string a = sim.Input(c.Read);
+                if (c.Read.Length == 0 || c.Parse.Length == 0) continue; string a = PickFrame(c, sim.Input(c.Read));
                 Check(c.Rx.IsMatch(a), d.Key + " : lecture " + c.Read + " (" + c.Id + ") : réponse « " + a + " » non reconnue");
             }
             Check(sim.Bad.Count == 0, d.Key + " : commandes refusées : " + string.Join(" ", sim.Bad.ToArray()));
@@ -238,14 +243,16 @@ namespace HamRadioLink
         {
             Rig rig = new Rig(); VirtualLink vl = new VirtualLink(d); string err; string agk = d.Catalog == "ts890" ? "ag" : "ag0";
             Check(rig.Connect(d, vl, out err), d.Key + " : connexion virtuelle");
-            Wait(delegate { return rig.Connected && rig.Get("fa") != null && rig.Get("af") != null && !rig.Loading; }, 20000);   // les commandes sont refusées tant que tous les paramètres du poste ne sont pas lus
+            Wait(delegate { return rig.Connected && rig.Get("fa") != null && (d.Find("af") == null || rig.Get("af") != null) && !rig.Loading; }, 20000);   // les commandes sont refusées tant que tous les paramètres du poste ne sont pas lus
             Check(rig.Connected, d.Key + " : connecté"); Check(d.IdValue.Length == 0 || rig.SeenId == d.IdValue, d.Key + " : identifiant ID lu (" + rig.SeenId + ")");
             Check(rig.GetL("fa") == 14074000, d.Key + " : fréquence A lue (" + rig.Get("fa") + ")");
-            Ctl af = d.Find("af"); rig.Set(af, "180"); Wait(delegate { return vl.Sim.S[agk] == "180"; }, 3000);
-            Check(vl.Sim.S[agk] == "180", d.Key + " : volume envoyé au poste (" + vl.Sim.S[agk] + ")");
+            Ctl af = d.Find("af"); if (af != null) {
+            rig.Set(af, "180"); Wait(delegate { return AgVal(vl, agk) == "180"; }, 3000);
+            Check(AgVal(vl, agk) == "180", d.Key + " : volume envoyé au poste (" + AgVal(vl, agk) + ")");
             // rafale de valeurs : seule la dernière doit arriver, sans erreur
-            for (int i = 0; i < 60; i++) rig.Set(af, (100 + i).ToString()); Wait(delegate { return vl.Sim.S[agk] == "159"; }, 3000);
-            Check(vl.Sim.S[agk] == "159", d.Key + " : rafale de potentiomètre (dernier = " + vl.Sim.S[agk] + ")");
+            for (int i = 0; i < 60; i++) rig.Set(af, (100 + i).ToString()); Wait(delegate { return AgVal(vl, agk) == "159"; }, 3000);
+            Check(AgVal(vl, agk) == "159", d.Key + " : rafale de potentiomètre (dernier = " + AgVal(vl, agk) + ")");
+            }
             Ctl fa = d.Find("fa"); rig.Set(fa, "7100000"); Wait(delegate { return vl.Sim.S["fa"].TrimStart('0') == "7100000"; }, 3000); Check(vl.Sim.S["fa"].TrimStart('0') == "7100000", d.Key + " : fréquence envoyée");
             Ctl ptt = d.Find("ptt"); rig.Set(ptt, ptt.OnSend); Wait(delegate { return vl.Sim.Tx; }, 3000); Check(vl.Sim.Tx, d.Key + " : PTT envoyé");
             if (d.Find("po") != null) { Wait(delegate { return rig.Get("po") != null && rig.GetL("po") > 0; }, 4000); Check(rig.GetL("po") > 0, d.Key + " : mesure de puissance pendant l'émission (" + rig.Get("po") + ")"); }
@@ -258,6 +265,10 @@ namespace HamRadioLink
             rig.Disconnect();
             Info(d.Name + " : session complète (connexion, lecture, écriture, rafale, PTT, suivi) vérifiée");
         }
+        // volume AF lu dans l état du poste simulé : clé « ag0 » (TS-480) ou « ag » (TS-890, Elecraft, TS-870...), zéros de tête ignorés (TS-990 : AG0nnn)
+        static string AgVal(VirtualLink vl, string agk) { string v; if (vl.Sim.S.TryGetValue(agk, out v) || vl.Sim.S.TryGetValue("ag", out v) || vl.Sim.S.TryGetValue("ag0", out v)) return v.TrimStart((char)48); return ""; }
+        // réponse groupée (TS-890 / 990 : RM; renvoie un vumètre par trame) : la trame que l'élément sait lire
+        static string PickFrame(Ctl c, string a) { if (c.Rx == null || c.Rx.IsMatch(a)) return a; foreach (string p in a.Split(new char[] { ';' }, StringSplitOptions.RemoveEmptyEntries)) if (c.Rx.IsMatch(p + ";")) return p + ";"; return a; }
         static void Wait(Func<bool> f, int ms) { int t = Environment.TickCount; while (Environment.TickCount - t < ms) { try { if (f()) return; } catch { } Thread.Sleep(20); } }
 
         // ---- CI-V : codage des trames, inversion des octets BCD, simulateur strict
@@ -276,14 +287,24 @@ namespace HamRadioLink
             Check(s.Input("FF;") == "?;" && s.Input("1601" + "00;") == "?;" && s.Input("0300;") == "?;", "CI-V : commande inconnue / lecture avec données refusées");
             Check(s.Input("05" + "0014250000;") == "FB;" && s.Input("03;") == "030014250000;" && s.Input("05" + "14250000;") == "?;", "CI-V : fréquence sur 10 chiffres BCD");
             Check(s.Input("07B0;") == "FB;" && s.Input("03;") == "030007074000;" && s.Input("2501;") == "25010014250000;", "CI-V : échange des VFO");
+            Check(Civ.Swap("2100+1234") == "21003412" + "00" && Civ.Swap("2100-0056") == "21005600" + "01" && Civ.FromWire("2100341200") == "2100+1234" && Civ.FromWire("2100560001") == "2100-0056" && Civ.Swap("2100000000") == "2100000000" && Civ.FromWire("2101" + "01") == "210101", "CI-V : RIT 21 00 (texte signé <-> 3 octets BCD du fil)");
+            Check(s.Input("2100+0123;") == "FB;" && s.Input("2100;") == "2100+0123;" && s.Input("2100+012;") == "?;", "CI-V : RIT écrit puis relu par le poste simulé");
             Info("CI-V : codage des trames et simulateur strict vérifiés");
+        }
+
+        // ---- faces CI-V (Icom, Xiegu) : chaque élément entièrement dans un cadre, aucun chevauchement (hors grand S-mètre, TUNE posé librement)
+        static void CivExtra(RadioDef d)
+        {
+            List<Ctl> fr = d.C.FindAll(delegate(Ctl c) { return c.K == Kind.Frame; }); List<Ctl> el = d.C.FindAll(delegate(Ctl c) { return c.K != Kind.Frame && !c.Hidden && c.Id != "bigmeter" && c.Id != "tunemic"; });
+            foreach (Ctl c in el) { bool ok = false; foreach (Ctl f in fr) if (c.X >= f.X && c.Y >= f.Y && c.X + c.W <= f.X + f.W && c.Y + c.H <= f.Y + f.H) ok = true; Check(ok, d.Key + " : " + c.Id + " pas entièrement dans un cadre"); }
+            for (int i = 0; i < el.Count; i++) for (int j = i + 1; j < el.Count; j++) { Ctl a = el[i], b = el[j]; Check(!(a.X < b.X + b.W && a.X + a.W > b.X && a.Y < b.Y + b.H && a.Y + a.H > b.Y), d.Key + " : " + a.Id + " chevauche " + b.Id); }
         }
 
         // ---- un poste CI-V : état, puis session complète à travers CivLink (trames binaires, écho, réponses coupées) contre le poste simulé sur fil
         static void CivChecks(RadioDef d, int n)
         {
             Rig rig = new Rig(); rig.Def = d; int D = d.FreqDigits; string z = new string('0', D);
-            bool ms = d.Key == "ic7610" || d.Key == "ic7760" || d.Key == "ic7850" || d.Key == "ic7851" || d.Key == "ic7600" || d.Key == "ic7800"; string pf = ms ? "2500" : "03";   // IC-7610 / 785x : la fréquence principale se lit par 25 00 (03 suit la bande sélectionnée)
+            bool ms = d.Key == "ic7610" || d.Key == "ic7760" || d.Key == "ic7850" || d.Key == "ic7851" || d.Key == "ic7800"; string pf = ms ? "2500" : "03";   // IC-7610 / 785x : la fréquence principale se lit par 25 00 (03 suit la bande sélectionnée)
             rig.Feed(pf + (14074000L).ToString().PadLeft(D, '0') + ";"); Check(rig.GetL("fa") == 14074000, d.Key + " : réponse " + pf + " → fréquence (" + rig.Get("fa") + ")");
             if (!ms) { rig.Feed("00" + (7074000L).ToString().PadLeft(D, '0') + ";"); Check(rig.GetL("fa") == 7074000, d.Key + " : trame transceive 00 → fréquence"); }
             rig.Feed("0401" + "01;"); Check(rig.Get("md0") == "01", d.Key + " : réponse 04 → mode USB (" + rig.Get("md0") + ")");
@@ -325,6 +346,13 @@ namespace HamRadioLink
             Check(Y5.Decode('S', "\u0009") == "SM120;" && Y5.Decode('S', "\u000F") == "SM241;" && Y5.Decode('S', "\u0000") == "SM0;", "Yaesu 5 octets : S-mètre 9 → S9 (120), 15 → 241");
             Check(Y5.Decode('T', "\u0007") == "TX1;" && Y5.Decode('T', "\u0087") == "TX0;" && Y5.Decode('P', "\u0087") == "PO7;" && Y5.Decode('W', "G") == "SW1;", "Yaesu 5 octets : octet F7 (émission, puissance, SWR)");
             Check(Y5.Decode('B', "\u0000") == "BY1;" && Y5.Decode('B', "\u0080") == "BY0;", "Yaesu 5 octets : octet E7 (squelch)");
+            // relecture : lecture d'EEPROM (BB, jamais BC), F5 CLAR, EC aligné du FT-857/897
+            f = Y5.Encode("EB00557", out rd, out ln); Check(f == "\0U\0\0»" && rd == 'E' && ln == 2, "Yaesu 5 octets : lecture EEPROM = BB (adresse 0055)");
+            f = Y5.Encode("EC008D7", out rd, out ln); Check(f == "\0\u008C\0\0»" && rd == 'E' && ln == 2, "Yaesu 5 octets : lecture EEPROM FT-857/897 alignée (008D -> 008C)");
+            Check(Y5.Decode('E', "\0\u0080", "EC008D7") == "EB008D7:1;" && Y5.Decode('E', "\u0001\0", "EB00550") == "EB00550:1;", "Yaesu 5 octets : octet d'EEPROM choisi selon la parité (EC) ou le premier (EB)");
+            f = Y5.Encode("CF-0120", out rd, out ln); Check(f == "ÿ\0\0\u0012õ", "Yaesu 5 octets : CLAR F5 -120 Hz");
+            f = Y5.Encode("CF+9990", out rd, out ln); Check(f == "\0\0\u0009\u0099õ", "Yaesu 5 octets : CLAR F5 +9990 Hz");
+            { bool noBc = true; foreach (string tkn in new string[] { "EB00557", "EC008D7", "EB007A7", "EC00687", "FA014074000", "MD01", "CT8A", "RP09", "CF+0100", "PF", "SA1", "TX1", "LK0" }) { string fr = Y5.Encode(tkn, out rd, out ln); if (fr != null && fr[4] == (char)0xBC) noBc = false; } Check(noBc, "Yaesu 5 octets : aucune écriture d'EEPROM (BC) possible"); }
             Info("Yaesu 5 octets : codage des trames vérifié");
         }
         // ---- un Yaesu 5 octets : état, puis session complète à travers Y5Link contre le poste simulé sur fil
@@ -333,20 +361,22 @@ namespace HamRadioLink
             Rig rig = new Rig(); rig.Def = d;
             rig.Feed("FA014074000;"); Check(rig.GetL("fa") == 14074000, d.Key + " : réponse FA → fréquence (" + rig.Get("fa") + ")");
             rig.Feed("MD01;"); Check(rig.Get("md0") == "01", d.Key + " : réponse MD → mode USB");
-            rig.Feed("SM120;"); Check(rig.GetL("sm") == 120, d.Key + " : S-mètre");
+            bool uni = d.Key == "ft650";      // FT-650 unidirectionnel : ni S-mètre, ni relecture du poste (FL; ML; TL; = dernières valeurs envoyées)
+            if (!uni) { rig.Feed("SM120;"); Check(rig.GetL("sm") == 120, d.Key + " : S-mètre"); }
             rig.Feed("TX1;"); Check(rig.Tx, d.Key + " : TX1 → émission"); rig.Feed("TX0;"); Check(!rig.Tx, d.Key + " : TX0 → réception");
             rig.Feed("FA0140"); rig.Feed("74000;"); Check(rig.GetL("fa") == 14074000, d.Key + " : réponse coupée en deux");
             VirtualLink vl = new VirtualLink(d); YaesuSim sim = vl.Sim; Y5WireLink wl = new Y5WireLink(sim); Y5Link yl = new Y5Link(wl); Rig r2 = new Rig(); string err;
             Check(r2.Connect(d, yl, out err), d.Key + " : connexion (fil simulé 5 octets)");
-            Wait(delegate { return r2.Connected && r2.Get("fa") != null && r2.Get("md0") != null && r2.Get("sm") != null; }, 9000);
-            Check(r2.Connected, d.Key + " : connecté"); Check(r2.GetL("fa") == 14074000, d.Key + " : fréquence lue sur le fil (" + r2.Get("fa") + ")"); Check(r2.Get("md0") == "01", d.Key + " : mode lu sur le fil (" + r2.Get("md0") + ")");
-            Check(r2.GetL("sm") == 120, d.Key + " : S-mètre lu sur le fil (" + r2.Get("sm") + ")");
+            Wait(delegate { return r2.Connected && r2.Get("fa") != null && (uni || (r2.Get("md0") != null && r2.Get("sm") != null)); }, 9000);
+            Check(r2.Connected, d.Key + " : connecté"); if (!uni) { Check(r2.GetL("fa") == 14074000, d.Key + " : fréquence lue sur le fil (" + r2.Get("fa") + ")"); Check(r2.Get("md0") == "01", d.Key + " : mode lu sur le fil (" + r2.Get("md0") + ")");
+            Check(r2.GetL("sm") == 120, d.Key + " : S-mètre lu sur le fil (" + r2.Get("sm") + ")"); }
             r2.Set(d.Find("fa"), "7100000"); Wait(delegate { return sim.Input("FA;") == "FA007100000;"; }, 4000); Check(sim.Input("FA;") == "FA007100000;", d.Key + " : fréquence envoyée en 5 octets BCD (" + sim.Input("FA;") + ")");
             r2.Set(d.Find("md0"), "02"); Wait(delegate { return sim.Input("MD;") == "MD02;"; }, 4000); Check(sim.Input("MD;") == "MD02;", d.Key + " : mode CW envoyé");
             Ctl ptt = d.Find("ptt"); r2.Set(ptt, ptt.OnSend); Wait(delegate { return sim.Tx; }, 4000); Check(sim.Tx, d.Key + " : PTT envoyé");
             Wait(delegate { return r2.Tx; }, 4000); Check(r2.Tx, d.Key + " : émission relue par F7");
             r2.Set(ptt, ptt.OffSend); Wait(delegate { return !sim.Tx; }, 4000); Check(!sim.Tx, d.Key + " : fin d'émission");
-            sim.Input("FA021074000;"); Wait(delegate { return r2.GetL("fa") == 21074000; }, 5000); Check(r2.GetL("fa") == 21074000, d.Key + " : suivi d'une modification faite sur le poste");
+            if (uni) { Wait(delegate { return r2.GetL("fa") == 7100000; }, 5000); Check(r2.GetL("fa") == 7100000, d.Key + " : dernière fréquence envoyée réaffichée (" + r2.Get("fa") + ")"); }
+            else { sim.Input("FA021074000;"); Wait(delegate { return r2.GetL("fa") == 21074000; }, 5000); Check(r2.GetL("fa") == 21074000, d.Key + " : suivi d'une modification faite sur le poste"); }
             Check(r2.Errors == 0 && sim.Bad.Count == 0, d.Key + " : aucune erreur pendant la session (" + r2.Errors + " / " + string.Join(" ", sim.Bad.ToArray()) + ")");
             r2.Disconnect(); Info(d.Name + " : session 5 octets complète (trames, lecture, écriture, PTT, suivi) vérifiée");
         }

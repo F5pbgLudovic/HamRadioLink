@@ -28,14 +28,14 @@ namespace HamRadioLink
             l.Add(new IM(I, "ic7300mk2", "IC-7300MK2", 0xB6, 115200, F4, "H6", "ic7300mk2"));
             l.Add(new IM(I, "ic7610", "IC-7610", 0x98, 115200, F4 + "u", "H6", "ic7610"));
             l.Add(new IM(I, "ic705", "IC-705", 0xA4, 115200, F4, "H6VU", "ic9700"));
-            l.Add(new IM(I, "ic905", "IC-905", 0xAC, 115200, F4, "VULMN", "ic9700"));
+            l.Add(new IM(I, "ic905", "IC-905", 0xAC, 115200, F4.Replace("t", ""), "VULMN", "ic9700"));
             l.Add(new IM(I, "ic9700", "IC-9700", 0xA2, 115200, F4 + "u", "VUL", "ic9700"));
             l.Add(new IM(I, "ic9100", "IC-9100", 0x7C, 19200, F3 + "du", "H6VUL", "ic7410"));
             l.Add(new IM(I, "ic7100", "IC-7100", 0x88, 19200, F3 + "d", "H6VU", "ic7100"));
-            l.Add(new IM(I, "ic7200", "IC-7200", 0x76, 19200, F3, "H6", "ic7410"));
+            l.Add(new IM(I, "ic7200", "IC-7200", 0x76, 19200, F3.Replace("x", ""), "H6", "ic7410"));
             l.Add(new IM(I, "ic7410", "IC-7410", 0x80, 19200, F3 + "d", "H6", "ic7410"));
             l.Add(new IM(I, "ic7400", "IC-7400", 0x66, 19200, F3, "H6V", "ic7410"));
-            l.Add(new IM(I, "ic7600", "IC-7600", 0x7A, 19200, F3 + "u", "H6", "ic7410"));
+            l.Add(new IM(I, "ic7600", "IC-7600", 0x7A, 19200, F3.Replace("x", "").Replace("w", "") + "u", "H6", "ic7410"));
             l.Add(new IM(I, "ic7700", "IC-7700", 0x74, 19200, F3, "H6", "ic7410"));
             l.Add(new IM(I, "ic7800", "IC-7800", 0x6A, 19200, F3 + "u", "H6", "ic7410"));
             l.Add(new IM(I, "ic7850", "IC-7850", 0x8E, 115200, F4 + "u", "H6", "ic7610"));
@@ -45,8 +45,8 @@ namespace HamRadioLink
             l.Add(new IM(I, "ic756proii", "IC-756PROII", 0x64, 19200, F3, "H6", "ic7000"));
             l.Add(new IM(I, "ic756proiii", "IC-756PROIII", 0x6E, 19200, F3, "H6", "ic7000"));
             l.Add(new IM(I, "ic746", "IC-746", 0x56, 9600, F2, "H6V", "ic7000"));
-            l.Add(new IM(I, "ic746pro", "IC-746PRO", 0x66, 9600, F3, "H6V", "ic7000"));
-            l.Add(new IM(I, "ic718", "IC-718", 0x5E, 9600, F2, "H", "ic7000"));
+            l.Add(new IM(I, "ic746pro", "IC-746PRO", 0x66, 9600, F3.Replace("x", "").Replace("w", ""), "H6V", "ic7000"));
+            l.Add(new IM(I, "ic718", "IC-718", 0x5E, 9600, F2.Replace("x", "") + "bnoeqc", "H", "ic7000"));
             l.Add(new IM(I, "ic78", "IC-78", 0x62, 9600, F2, "H", "ic7000"));
             l.Add(new IM(I, "ic703", "IC-703", 0x68, 9600, F2, "H6", "ic7000"));
             l.Add(new IM(I, "ic706mkiig", "IC-706MKIIG", 0x58, 9600, F2 + "p", "H6VU", "ic7000"));
@@ -77,11 +77,11 @@ namespace HamRadioLink
             l.Add(new IM(I, "ic475", "IC-475", 0x14, 1200, "", "U", "ic7000"));
             l.Add(new IM(I, "ic575", "IC-575", 0x16, 1200, "", "6", "ic7000"));
             l.Add(new IM(I, "ic1275", "IC-1275", 0x18, 1200, "", "L", "ic7000"));
-            l.Add(new IM(X, "g90", "G90", 0x88, 19200, "spl", "H", "ic7000"));
+            l.Add(new IM(X, "g90", "G90", 0x88, 19200, "splatrgbekot", "H", "ic7000"));
             l.Add(new IM(X, "x108g", "X108G", 0x70, 19200, "spl", "H6V", "ic7000"));
             l.Add(new IM(X, "x5105", "X5105", 0x70, 19200, "spl", "H6", "ic7000"));
-            l.Add(new IM(X, "x6100", "X6100", 0xA4, 19200, "spl", "H6", "ic7300"));
-            l.Add(new IM(X, "x6200", "X6200", 0xA4, 19200, "spl", "H6", "ic7300"));
+            l.Add(new IM(X, "x6100", "X6100", 0xA4, 19200, "splatrgbnqeokcv", "H6", "ic7300"));
+            l.Add(new IM(X, "x6200", "X6200", 0xA4, 19200, "splatrgbnqeokcv", "H6", "ic7300"));
             return l;
         }
         public static List<string> IcomKeys() { List<string> k = new List<string>(); foreach (IM m in IcomModels()) k.Add(m.Key); return k; }
@@ -101,11 +101,24 @@ namespace HamRadioLink
         }
         static long MaxHz(string bands) { long m = 30000000; if (bands.IndexOf('6') >= 0) m = 54000000; if (bands.IndexOf('T') >= 0) m = 225000000; if (bands.IndexOf('V') >= 0) m = 148000000; if (bands.IndexOf('U') >= 0) m = 470000000; if (bands.IndexOf('L') >= 0) m = 1300000000; if (bands.IndexOf('M') >= 0) m = 2450000000; if (bands.IndexOf('N') >= 0) m = 5850000000; if (bands == "V" || bands == "T") return m; return m; }
 
-        // l'élément existe-t-il dans le catalogue du manuel ? (commande = premiers octets hexadécimaux du gabarit)
+        // l'élément existe-t-il dans le catalogue du manuel ? On remplit le gabarit avec chaque valeur possible (marche / arrêt d'une bascule, chaque code d'un choix) et on vérifie
+        // commande ET sous-commande (jusqu'à 4 octets) : un choix dont certains codes manquent au catalogue (DV, DD, bande SUB...) perd seulement ces codes ; l'élément disparaît si plus rien ne subsiste.
+        static bool CivKnown(CivSim sim, string filled)
+        {
+            string t = Regex.Replace(filled, "^(FE)+;?", ""); string h = Regex.Match(t, "^[0-9A-F]+").Value; if (h.Length < 2) return true; if (h.Length > 8) h = h.Substring(0, 8);
+            return sim.Known(h);
+        }
         static bool CivConforms(CivSim sim, Ctl c)
         {
-            if (!c.HasCat) return true; string t = c.Set.Length > 0 ? c.Set : c.Read; string h = Regex.Match(Regex.Replace(t, "^(FE)+;?", ""), "^[0-9A-F]+").Value; if (h.Length < 2) return true;
-            return sim.Known(h);
+            if (!c.HasCat) return true; string t = c.Set.Length > 0 ? c.Set : c.Read; if (t.Length == 0) return true;
+            if (c.K == Kind.Choice && c.Set.Length > 0 && c.Set.IndexOf("{v") >= 0 && c.Items.Length > 0)
+            {
+                List<string> keep = new List<string>(); Item[] all = c.ItemList;
+                foreach (Item it in all) if (CivKnown(sim, Tpl.Fill(c.Set, it.Code))) { string code = it.Code; foreach (string a in it.Alias) code += "|" + a; keep.Add(it.Label + "=" + code); }
+                if (keep.Count == 0) return false; if (keep.Count < all.Length) c.Items = string.Join(",", keep.ToArray()); return true;
+            }
+            if (c.K == Kind.Toggle && c.Set.Length > 0 && c.Set.IndexOf("{v") >= 0) return CivKnown(sim, Tpl.Fill(c.Set, c.OnSend)) && CivKnown(sim, Tpl.Fill(c.Set, c.OffSend));
+            return CivKnown(sim, Tpl.Fill(t, "0"));
         }
 
         static RadioDef Icom(IM m)
@@ -123,15 +136,19 @@ namespace HamRadioLink
                 case "ic9700": att ="OFF=00,10 dB=10"; pre = "OFF=00,PRÉAMP=01,EXT=02,PRÉAMP+EXT=03"; break;
                 case "ic905": att = "OFF=00,10 dB=10"; pre = "OFF=00,ON=01"; break;   // IC-905 : ATT 10 dB, préampli 00 / 01 (manuel CI-V)
                 case "ic705": break;                                                    // IC-705 : préampli 00 / 01 / 02 (pas d'externe)
-                case "ic706": case "ic706mkii": case "ic706mkiig": case "ic703": case "ic718": case "ic746": case "ic78": case "ic775": case "ic707": case "ic736": case "ic737": case "ic738": pre = "OFF=00,ON=01"; break;
+                case "ic7200": pre = "OFF=00,ON=01"; agc = "OFF=00,FAST=01,SLOW=02"; break;   // IC-7200 (manuel p. 89-91) : 16 02 = 0 / 1, AGC 0 OFF 1 FAST 2 SLOW (pas de MID)
+                case "ic746pro": att = "OFF=00,ATT=01"; agc = "OFF=00,SLOW=01,MID=02,FAST=03"; break;   // IC-746PRO (manuel p. 95-98) : un seul atténuateur (0 / 1), AGC 1 SLOW 2 MID 3 FAST
+                case "ic706": case "ic706mkii": case "ic706mkiig": case "ic703": case "ic746": case "ic78": case "ic775": case "ic707": case "ic736": case "ic737": case "ic738": pre = "OFF=00,ON=01"; break;
+                case "ic718": pre = "OFF=00,ON=01"; att = "OFF=00,20 dB=01"; break;   // IC-718 (manuel p. 5-3) : 11 = 00 / 01 (01 = 20 dB)
             }
-            if (m.Brand == "Xiegu") { att = "OFF=00,ATT=20"; pre = "OFF=00,ON=01"; }
-            string modes = "LSB=00,USB=01,AM=02,CW=03,RTTY=04,FM=05,CW-R=07,RTTY-R=08"; if (m.Key == "ic7100" || m.Key == "ic705" || m.Key == "ic905" || m.Key == "ic9700") modes += ",DV=17"; if (m.Key == "ic9700" || m.Key == "ic905") modes += ",DD=22";
+            if (m.Brand == "Xiegu") { att = "OFF=00,ATT=01|0C"; pre = "OFF=00,ON=01"; agc = "OFF=00,FAST=01,SLOW=02,AUTO=03"; }   // Xiegu : 11 00 / 11 01 (G90 : lecture 0C = ATT), AGC 16 12 00 OFF 01 FAST 02 SLOW 03 AUTO (manuels X6100 v1.1.8 et X6200 V1.0.6)
+            string modes = "LSB=00,USB=01,AM=02,CW=03,RTTY=04,FM=05,CW-R=07,RTTY-R=08"; if (m.Brand == "Xiegu") modes = "LSB=00,USB=01,AM=02,CW=03,NFM=05,CW-R=07";   // Xiegu : pas de RTTY (le mode données est un drapeau à part)
+             if (m.Key == "ic7100" || m.Key == "ic705" || m.Key == "ic905" || m.Key == "ic9700") modes += ",DV=17"; if (m.Key == "ic9700" || m.Key == "ic905") modes += ",DD=22";
             string fz = "^0[03](?<v>\\d{" + D + "});$", f25 = "^2501(?<v>\\d{" + D + "});$";
             // IC-7610 / 7850 / 7851 : 25 00 = bande PRINCIPALE, 25 01 = bande SECONDAIRE (le 03 / 05 suit la bande sélectionnée : quand SUB est choisie, les deux afficheurs montreraient SUB)
-            bool mainsub = m.Key == "ic7610" || m.Key == "ic7760" || m.Key == "ic7850" || m.Key == "ic7851" || m.Key == "ic7600" || m.Key == "ic7800";
+            bool mainsub = m.Key == "ic7610" || m.Key == "ic7760" || m.Key == "ic7850" || m.Key == "ic7851" || m.Key == "ic7800";   // IC-7600 : pas de commande 25 dans son tableau (manuel p. 12-2 à 12-8)
             bool dataOff = m.Key == "ic7300" || m.Key == "ic7300mk2" || m.Key == "ic7410" || m.Key == "ic7100" || m.Key == "ic9100" || m.Key == "ic7760" || m.Key == "ic705" || m.Key == "ic905";   // DATA OFF = 1A06 00 00 (les manuels interdisent 00 01)
-            bool b1 = mainsub || m.Key == "ic756" || m.Key == "ic756pro" || m.Key == "ic756proii" || m.Key == "ic756proiii" || m.Key == "ic775";   // 07 B1 = égaliser les deux récepteurs (manuels CI-V)
+            bool b1 = mainsub || m.Key == "ic7600" || m.Key == "ic756" || m.Key == "ic756pro" || m.Key == "ic756proii" || m.Key == "ic756proiii" || m.Key == "ic775";   // 07 B1 = égaliser les deux récepteurs (manuels CI-V)
             string f2500 = "^2500(?<v>\\d{" + D + "});$";
 
             // ---- alimentation / émission
@@ -161,7 +178,7 @@ namespace HamRadioLink
             }
             if (f.IndexOf('s') >= 0) b.LedRd("l_busy", "SQUELCH", 744, 430, 110, 26, "1501;", @"^1501(?<v>0[01]);$", "green");
             if (f.IndexOf('p') >= 0) b.Led("l_tx", "TX", 862, 430, 110, 26, "ptt", "01", "red");
-            if (f.IndexOf('a') >= 0) b.Cho("att", "ATT", 244, 470, 150, 76, att, "11{v};", "11;", @"^11(?<v>[0-9]{2});$");
+            if (f.IndexOf('a') >= 0) b.Cho("att", "ATT", 244, 470, 150, 76, att, "11{v};", "11;", m.Brand == "Xiegu" ? @"^11(?<v>[0-9A-F]{2});$" : @"^11(?<v>[0-9]{2});$");
             if (f.IndexOf('r') >= 0) b.Cho("pre", "PRÉAMPLI", 400, 470, 150, 76, pre, "1602{v};", "1602;", @"^1602(?<v>0[0-3]);$");
             if (f.IndexOf('g') >= 0) b.Cho("agc", "AGC", 556, 470, 150, 76, agc, "1612{v};", "1612;", @"^1612(?<v>0[0-3]);$");
             if (f.IndexOf('b') >= 0) b.Tog("nb", "NB", 712, 470, 100, 76, "1622{v};", "1622;", @"^1622(?<v>0[01]);$", "01", "00");
@@ -204,11 +221,15 @@ namespace HamRadioLink
                 if (f.IndexOf('e') >= 0) { b.Knob("compl", "COMP niv.", 524, 792, 90, 110, 0, 255, "140E{v:4};", "140E;", @"^140E(?<v>\d{4});$", "pct"); b.Knob("voxl", "VOX gain", 622, 792, 90, 110, 0, 255, "1416{v:4};", "1416;", @"^1416(?<v>\d{4});$", "pct"); b.Knob("monl", "MONI niv.", 720, 792, 90, 110, 0, 255, "1415{v:4};", "1415;", @"^1415(?<v>\d{4});$", "pct"); }
             }
 
+            // ---- corrections et ajouts d'après les manuels (IcomExt.cs)
+            IcExtras(r, m);
+
             // ---- contrôle contre le catalogue du manuel
             { RadioDef probe = new RadioDef(); probe.Key = r.Key; probe.Civ = r.Civ; probe.CivCat = r.CivCat; probe.FreqDigits = r.FreqDigits; probe.IdAnswer = r.IdAnswer; CivSim cs = new CivSim(probe, new List<string>(), new List<string>(), new Dictionary<string, string>()); List<Ctl> keep = new List<Ctl>();
-              foreach (Ctl q in r.C) { if (!own || !q.HasCat || CivConforms(cs, q)) keep.Add(q); else r.Notes.Add(q.Id + " (" + q.Label + ") : commande absente du catalogue CI-V du " + m.Name + ", élément retiré"); }
+              foreach (Ctl q in r.C) { if (!own || !q.HasCat || CivConforms(cs, q)) keep.Add(q); else if (!(q.Group ?? "").StartsWith("ic:")) r.Notes.Add(q.Id + " (" + q.Label + ") : commande absente du catalogue CI-V du " + m.Name + ", élément retiré"); }
               r.C = keep.FindAll(delegate(Ctl q) { return !(q.K == Kind.Led && q.Local && q.Ref.Length > 0 && !keep.Exists(delegate(Ctl z) { return z.Id == q.Ref; })); });
               if (!own) r.Notes.Add("pas de manuel CI-V analysé pour ce modèle : commandes contrôlées contre l'ensemble des 8 manuels Icom disponibles ; face avant d'après la famille (" + m.Cat + "), à vérifier sur le poste"); }
+            IcPack(r, m);
             // le VFO non sélectionné disparu : le VFO principal prend toute la largeur
             if (r.Find("fb") == null) { Ctl a = r.Find("fa"); if (a != null) a.W = 986; }
             b.Fin();

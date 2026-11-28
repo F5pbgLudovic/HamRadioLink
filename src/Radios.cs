@@ -78,7 +78,7 @@ namespace HamRadioLink
         // Disposition d'origine du FT-2000 / FT-2000D : celle validée sur le poste de l'utilisateur (id, x, y, largeur, hauteur) ; appliquée aussi comme positions « par défaut »
         const string Ft2000Layout = "poff,152,148,56,42;onoff,24,148,118,42;tuner,24,192,182,54;tunego,24,248,182,54;vox,24,304,86,40;mox,120,304,86,40;att,234,490,120,58;ipo,360,490,120,58;rfil,486,490,120,58;agc,612,490,120,58;agcb,738,490,120,58;dual,864,490,120,58;nar,990,490,120,58;narb,1116,490,120,58;clarrx,1684,716,108,40;clartx,1684,772,108,40;clr,1568,772,108,40;nbl,324,894,94,76;dnrl,424,894,94,76;procl,524,894,94,76;monil,624,894,94,76;voxg,724,894,94,76;notch,1449,718,108,40;cont,1566,716,108,40;dnf,1217,718,108,40;clar,1680,594,110,112;tunemic,1616,900,190,62";
         // FT-991A DF5DP : disposition intÃ©grÃ©e (anciennement data\ft991a-df5dp.layout.ini / .cat.ini)
-        const string Df5dpLayout = "f_pwr,0,120,232,244;onoff,4,124,120,44;poff,132,124,96,48;tuner,4,188,116,44;tunego,132,188,96,44;vox,488,680,116,44;mox,4,308,112,44;ptt,0,744,600,236;moni,1216,780,112,60;proc,372,680,112,44;lock,1080,776,124,192;f_scr,232,120,1280,244;fa,676,120,520,160;fb,1200,120,228,120;sm,232,124,440,88;po,716,316,480,48;swr,232,212,440,68;vdd,716,288,244,28;alc,236,316,480,48;comp,236,284,480,32;idd,960,284,236,32;l_busy,804,124,60,48;l_tx,736,124,60,48;l_mem,1088,124,64,52;att,1208,564,120,56;ipo,1080,564,120,56;agc,1336,564,120,56;narrow,1480,564,120,56;f_vfo,1512,120,348,436;vm,1432,204,80,36;swap,1432,124,80,36;a2b,1432,164,80,36;b2a,1432,240,80,36;clarrx,1324,240,104,40;clartx,1324,280,104,40;clr,1324,320,104,40;txw,1516,164,176,40;qmb,1632,120,116,40;qmbs,1516,120,112,40;qs,1752,120,108,40;mchu,1432,280,80,40;mchd,1432,320,80,40;bu,1436,372,68,88;bd,1436,464,68,84;cs,1696,164,160,40;dnf,1736,564,120,56;ky1,1596,272,52,44;ky2,1652,272,48,44;ky3,1704,272,48,44;ky4,1756,272,48,44;ky5,1808,272,48,44;pb1,1524,232,64,32;pb2,1524,272,64,32;pb3,1524,312,64,32;pb4,1524,352,64,32;pb5,1524,396,64,32;pb0,1524,440,64,112;kr,1596,232,132,32;bi,1736,232,120,32;ks,1596,320,128,112;kp,1728,320,128,112;f_mode,8,368,1504,192;band,12,372,1416,68;md0,8,444,1220,104;f_dial,604,556,472,424;dial,608,560,468,416;step,996,908,76,60;f_rx,8,556,596,172;af,1080,628,120,120;rf,1208,628,120,120;sql,1336,628,120,120;mic,256,560,116,120;pwr,12,560,128,120;procl,372,560,116,120;monil,1216,848,112,120;voxg,488,560,116,120;nb,1336,780,120,60;dnr,1472,780,120,60;nbl,1336,848,120,120;dnrl,1472,848,120,120;f_dsp,1076,560,784,420;shift,1736,628,120,120;width,1480,628,120,120;notchf,1608,628,120,120;contf,1736,848,120,120;apff,1600,848,128,120;notch,1608,564,120,56;cont,1736,780,120,60;apf,1604,780,124,60;vd,1596,432,128,120;sd,1728,432,128,120;meter,136,308,92,44;clar,1200,240,124,120;dtg,140,560,116,120;meq,256,680,116,44;ctcss,1232,444,196,32;ctone,1232,480,196,32;dcsc,1232,516,196,32;tunemic,4,248,224,40;menu,12,680,244,48";
+        const string Df5dpLayout = "bigmeter,232,124,440,194;f_pwr,0,120,232,244;onoff,4,124,120,44;poff,132,124,96,48;tuner,4,188,116,44;tunego,132,188,96,44;vox,488,680,116,44;mox,4,308,112,44;ptt,0,744,600,236;moni,1216,780,112,60;proc,372,680,112,44;lock,1080,776,124,192;f_scr,232,120,1280,244;fa,676,120,520,160;fb,1200,120,228,120;sm,232,124,440,88;po,716,316,480,48;swr,232,212,440,68;vdd,716,288,244,28;alc,236,316,480,48;comp,236,284,480,32;idd,960,284,236,32;l_busy,804,124,60,48;l_tx,736,124,60,48;l_mem,1088,124,64,52;att,1208,564,120,56;ipo,1080,564,120,56;agc,1336,564,120,56;narrow,1480,564,120,56;f_vfo,1512,120,348,436;vm,1432,204,80,36;swap,1432,124,80,36;a2b,1432,164,80,36;b2a,1432,240,80,36;clarrx,1324,240,104,40;clartx,1324,280,104,40;clr,1324,320,104,40;txw,1516,164,86,40;split,1606,164,86,40;l_split,1516,206,110,24;qmb,1632,120,116,40;qmbs,1516,120,112,40;qs,1752,120,108,40;mchu,1432,280,80,40;mchd,1432,320,80,40;bu,1436,372,68,88;bd,1436,464,68,84;cs,1696,164,160,40;dnf,1736,564,120,56;ky1,1596,272,52,44;ky2,1652,272,48,44;ky3,1704,272,48,44;ky4,1756,272,48,44;ky5,1808,272,48,44;pb1,1524,232,64,32;pb2,1524,272,64,32;pb3,1524,312,64,32;pb4,1524,352,64,32;pb5,1524,396,64,32;pb0,1524,440,64,112;kr,1596,232,132,32;bi,1736,232,120,32;ks,1596,320,128,112;kp,1728,320,128,112;f_mode,8,368,1504,192;band,12,372,1416,68;md0,8,444,1220,104;f_dial,604,556,472,424;dial,608,560,468,416;step,996,908,76,60;f_rx,8,556,596,172;af,1080,628,120,120;rf,1208,628,120,120;sql,1336,628,120,120;mic,256,560,116,120;pwr,12,560,128,120;procl,372,560,116,120;monil,1216,848,112,120;voxg,488,560,116,120;nb,1336,780,120,60;dnr,1472,780,120,60;nbl,1336,848,120,120;dnrl,1472,848,120,120;f_dsp,1076,560,784,420;shift,1736,628,120,120;width,1480,628,120,120;notchf,1608,628,120,120;contf,1736,848,120,120;apff,1600,848,128,120;notch,1608,564,120,56;cont,1736,780,120,60;apf,1604,780,124,60;vd,1596,432,128,120;sd,1728,432,128,120;meter,136,308,92,44;clar,1200,240,124,120;dtg,140,560,116,120;meq,256,680,116,44;ctcss,1232,444,196,32;ctone,1232,480,196,32;dcsc,1232,516,196,32;tunemic,4,248,224,40;menu,12,680,244,48";
         static void UserDefaults(RadioDef r)
         {
             string emb; if (r.Key == "ft991a-df5dp") emb = Df5dpLayout; else if (r.Key == "ftdx10") emb = "shift,1328,592,110,112;width,1212,592,110,112;notchf,1444,592,110,112;meter,1216,896,190,66;tunemic,1648,898,190,66;tunego,24,249,182,42;vox,24,300,86,40;mox,120,300,86,40;agc,703,470,140,76;narrow,849,470,124,76;md1,979,470,256,76;dnf,23,902,94,52;f_rx,12,764,830,206;nb,124,904,94,52;dnr,228,904,94,52;meq,724,904,94,52;nbl,336,900,64,60;dnrl,436,900,64,60;scopel,536,900,64,60;scopem,1444,816,108,40;notch,1444,712,110,44;cont,1564,712,110,44;apf,1680,712,110,44;clar,1212,710,110,112;clartxk,1328,710,110,112;clrclar,1680,764,110,44;menu,1432,897,190,66;clarrx,1444,764,110,44;clartx,1564,764,110,44"; else if (r.Key == "ftdx5000") emb = "fa,376,144,560,128;md1,1004,824,396,58"; else emb = null;
@@ -90,7 +90,44 @@ namespace HamRadioLink
                 c.X = c.DX = int.Parse(p[1]); c.Y = c.DY = int.Parse(p[2]); c.W = c.DW = int.Parse(p[3]); c.H = c.DH = int.Parse(p[4]);
             }
         }
-        public static void Harmonize(RadioDef r) { Harmonize0(r); AddTune(r); UserDefaults(r); AddMenuBtn(r); UserDefaults(r); }
+        public static void Harmonize(RadioDef r) { AddPttFrame(r); Harmonize0(r); AddTune(r); UserDefaults(r); AddMenuBtn(r); UserDefaults(r); AddFt8(r); AddBig(r); }
+        // S-mètre à aiguille pour tous les postes qui ont un S-mètre et au moins deux mesures d'émission (Po, SWR, ALC, COMP, Id, Vdd) : posé sur le S-mètre et les vumètres du même quadrant (comme sur le FTdx10)
+        public static bool BigOk(RadioDef r)
+        {
+            Ctl s = r.Find("sm"); if (s == null || s.K != Kind.Meter || s.Hidden) return false; int n = 0;
+            foreach (string id in new[] { "po", "swr", "alc", "comp", "idd", "vdd" }) { Ctl m = r.Find(id); if (m != null && m.K == Kind.Meter) n++; }
+            return n >= 2;
+        }
+        static void AddBig(RadioDef r)
+        {
+            if (r.Find("bigmeter") != null || !BigOk(r)) return;
+            Ctl s = r.Find("sm"); int w = Math.Min(480, s.W), h = 148, x = s.X, y = s.Y;
+            foreach (Ctl c in r.C) if (c.K != Kind.Frame && c.K != Kind.Meter && c.K != Kind.Led && !c.Hidden && x < c.X + c.W && x + w > c.X && y < c.Y + c.H && y + h > c.Y) return;   // place occupée par une autre commande
+            Ctl t = new Ctl(); t.K = Kind.Gauge; t.Id = "bigmeter"; t.Label = t.DLabel = "S-MÈTRE"; t.Local = true; t.X = t.DX = x; t.Y = t.DY = y; t.W = t.DW = w; t.H = t.DH = h;
+            t.DSet = t.DRead = t.DParse = t.DItems = ""; t.DOnVal = "1"; t.DOffVal = "0";
+            t.Hint = "Grand S-mètre à aiguille (clic droit dessus pour revenir aux barres ; clic gauche = fonction suivante PO / SWR / ALC...).";
+            r.C.Add(t);
+        }
+        // Touche FT8/FT4 (local, sans commande CAT) pour les postes qui ont au moins trois des réglages qu'elle modifie (WIDTH, SHIFT, NOTCH, CONTOUR, CLAR, DNF, DNR, PROC, TX BPF, MIC EQ) et pas de touche « ft8 » :
+        // posée dans la première place libre, le plus bas et le plus à droite possible (comme TUNE)
+        static void AddFt8(RadioDef r)
+        {
+            if (r.Find("ft8") != null || r.Find("ft8w") != null || r.Find("md0") == null) return;
+            int n = 0; foreach (string id in new[] { "width", "shift", "notch", "cont", "clarrx", "clartx", "dnf", "dnr", "proc", "txbpf", "meq" }) if (r.Find(id) != null) n++;
+            if (n < 3) return;
+            int px = -1, py = -1, w = 140, h = 56;
+            foreach (int[] s in new[] { new[] { 140, 56 }, new[] { 110, 44 }, new[] { 90, 36 } })
+            {
+                w = s[0]; h = s[1];
+                for (int y = 980 - h - 6; px < 0 && y >= 124; y -= 6) for (int x = 1860 - w - 6; x >= 6; x -= 6) if (TuneFree(r, x, y, w, h)) { px = x; py = y; break; }
+                if (px >= 0) break;
+            }
+            if (px < 0) return;
+            Ctl t = new Ctl(); t.K = Kind.Toggle; t.Id = "ft8w"; t.Label = t.DLabel = "FT8/FT4 ..."; t.Local = true; t.Accent = "red"; t.X = t.DX = px; t.Y = t.DY = py; t.W = t.DW = w; t.H = t.DH = h;
+            t.DSet = t.DRead = t.DParse = t.DItems = ""; t.OnVal = t.DOnVal = "1"; t.OffVal = t.DOffVal = "0";
+            t.Hint = "Réglage pour les modes numériques : VFO principal en USB, TX BPF le plus large, WIDTH au maximum, SHIFT 0, NOTCH, CONTOUR, CLAR RX, CLAR TX, DNF, DNR et PROC coupés (selon ce que possède le poste ; chaque fonction se choisit dans Paramètres > Touche FT8/FT4). Un nouveau clic rétablit tout comme avant.";
+            r.C.Add(t);
+        }
         // FT-2000 : bouton « MENU » (local) à droite de METER, de la même taille ; il ouvre la table des menus 001 à 149 du poste
         static void AddMenuBtn(RadioDef r)
         {
@@ -119,7 +156,26 @@ namespace HamRadioLink
         static bool TuneFree(RadioDef r, int x, int y, int w, int h)
         {
             foreach (Ctl c in r.C) if (c.K != Kind.Frame && !c.Hidden && x < c.X + c.W + 2 && x + w + 2 > c.X && y < c.Y + c.H + 2 && y + h + 2 > c.Y) return false;
+            if (r.Key == "ftdx10" || r.Key == "ft2000" || r.Key == "ft991a-df5dp") return true;   // dispositions propres à l'utilisateur : inchangées
+            // jamais à cheval sur un cadre : entièrement dedans (avec une marge) ou entièrement dehors
+            foreach (Ctl f in r.C)
+            {
+                if (f.K != Kind.Frame) continue;
+                bool apart = x + w <= f.X || x >= f.X + f.W || y + h <= f.Y || y >= f.Y + f.H;
+                bool inside = x >= f.X + 6 && x + w <= f.X + f.W - 6 && y >= f.Y + 24 && y + h <= f.Y + f.H - 6;
+                if (!apart && !inside) return false;
+            }
             return true;
+        }
+        // postes anciens : la touche ÉMISSION flottait hors de tout cadre ; un cadre « ÉMISSION » à gauche de l'écran la contient (seulement si la place est libre)
+        static void AddPttFrame(RadioDef r)
+        {
+            Ctl p = r.Find("ptt"); if (p == null || r.Key == "ftdx10" || r.Key == "ft2000" || r.Key == "ft991a-df5dp") return;
+            const int fx = 10, fy = 124, fw = 210, fh = 430;
+            foreach (Ctl f in r.C) if (f.K == Kind.Frame && fx < f.X + f.W && fx + fw > f.X && fy < f.Y + f.H && fy + fh > f.Y) return;   // un cadre occupe déjà la place (ou contient la touche)
+            if (p.X < fx + 6 || p.X + p.W > fx + fw - 6 || p.Y < fy + 24 || p.Y + p.H > fy + fh - 6) return;
+            foreach (Ctl c in r.C) if (c.K != Kind.Frame && c != p && !c.Hidden && fx < c.X + c.W && fx + fw > c.X && fy < c.Y + c.H && fy + fh > c.Y) return;
+            new Bld(r).Frame("f_pwr", "ÉMISSION", fx, fy, fw, fh);
         }
         public static void Harmonize0(RadioDef r)
         {
@@ -260,7 +316,7 @@ namespace HamRadioLink
             b.Tog("nb", "NB", 24, 906, 94, 52, "NB0{v};", "NB0;", @"^NB0(?<v>[01]);$");
             b.Tog("dnr", "DNR", 124, 906, 94, 52, "NR0{v};", "NR0;", @"^NR0(?<v>[01]);$");
             c = b.Tog("meq", "MIC EQ", 424, 906, 94, 52, "PR1{v};", "PR1;", @"^PR1(?<v>[0-2]);$", "1", "0"); c.Hint = "Égaliseur paramétrique du micro (PR P1 = 1). Le manuel donne P2 = 1 arrêt / 2 marche ; même convention que PROC ici : si le bouton agit à l'envers, mettez allumé = 2 et éteint = 1.";
-            c = b.Tog("ft8", "FT8/FT4...", 729, 699, 96, 45, "", "", "", "1", "0"); c.Local = true; c.Accent = "cyan"; c.Hint = "Mode numérique : passe le poste en USB et coupe PROC et MIC EQ s'ils étaient actifs. En sortant (clic de nouveau, ou choix d'un autre mode), PROC et MIC EQ reviennent comme avant. PROC retrouve aussi son niveau.";
+            c = b.Tog("ft8", "FT8/FT4...", 729, 699, 96, 45, "", "", "", "1", "0"); c.Local = true; c.Accent = "red"; c.Hint = "Réglage pour les modes numériques : VFO principal en USB, TX BPF le plus large, WIDTH max, SHIFT 0, NOTCH, CONTOUR, CLAR RX et CLAR TX coupés, PROC et MIC EQ coupés. Un nouveau clic rétablit tout comme avant (chaque fonction se choisit dans Paramètres > Touche FT8/FT4).";
             c = b.Knob("nbl", "NB niv.", 224, 902, 94, 66, 0, 10, "NL0{v:3};", "NL0;", @"^NL0(?<v>\d{3});$", "raw");
             c = b.Knob("dnrl", "DNR niv.", 324, 902, 94, 66, 1, 15, "RL0{v:2};", "RL0;", @"^RL0(?<v>\d{2});$", "raw");
             // Spectrum scope (manuel CAT FTdx10 : SS P1=0 bande principale, P2=4 LEVEL -30,0 à +30,0 dB par 0,5 ; P2=6 MODE 0-B). Valeurs entières en dB ici.
@@ -279,7 +335,8 @@ namespace HamRadioLink
             b.Tog("apf", "APF", 1446, 716, 110, 44, "CO02{v:4};", "CO02;", @"^CO02(?<v>\d{4});$", "0001", "0000");
             b.Knob("vd", "VOX DLY", rx + 388, 428, 70, 80, 0, 33, "VD{v:2};", "VD;", @"^VD(?<v>\d{2});$", "raw").Hint = "Délai VOX : numéro 00 à 33 (00 = 30 ms ... 33 = 3000 ms), 2 chiffres comme validé sur un vrai FTdx10 (le manuel imprime 4 chiffres).";
             b.Knob("sd", "BK DLY", rx + 464, 428, 70, 80, 0, 33, "SD{v:2};", "SD;", @"^SD(?<v>\d{2});$", "raw").Hint = "Délai break-in CW : numéro 00 à 33 (33 = 3000 ms), 2 chiffres (format validé sur un vrai FTdx10, bornes du manuel).";
-            c = b.Cho("meter", "METER", 1214, 856, 190, 66, "PO=0,COMP=1,ALC=2,VDD=3,ID=4,SWR=5", "MS{v}0;", "MS;", @"^MS(?<v>[0-5])0;$"); c.Hint = "Commutateur METER du poste (MS P1 P2 : 0 PO, 1 COMP, 2 ALC, 3 VDD, 4 ID, 5 SWR). Les mesures affichées ici viennent de RM et ne dépendent pas de ce réglage.";
+            c = b.Cho("meter", "METER", 1214, 897, 190, 66, "PO=0,COMP=1,ALC=2,VDD=3,ID=4,SWR=5", "MS{v}0;", "MS;", @"^MS(?<v>[0-5])0;$"); c.Hint = "Commutateur METER du poste (MS P1 P2 : 0 PO, 1 COMP, 2 ALC, 3 VDD, 4 ID, 5 SWR). Les mesures affichées ici viennent de RM et ne dépendent pas de ce réglage.";
+            c = b.Cho("txbpf", "TX BPF", 1216, 828, 190, 62, "50-3050=0,100-2900=1,200-2800=2,300-2700=3,400-2600=4", "EX010112{v};", "EX010112;", @"^EX010112(?<v>[0-4]);$"); c.Hint = "Menu 01-01-12 du FTdx10 (SSB TX BPF SEL : 0 = 50 ~ 3050 Hz, 1 = 100 ~ 2900, 2 = 200 ~ 2800, 3 = 300 ~ 2700, 4 = 400 ~ 2600). Même réglage que dans MENU > RADIO SETTING > MODE SSB.";
             c = b.Knob("clar", "CLAR RX", 1562, 712, 110, 108, -9990, 9990, "CF001{v:+4};", "IF;", IF, "hz"); c.Step = 10; c.Period = 300; c.Hint = "Le décalage est lu avec IF; (réponse complète, 28 caractères) qui met aussi à jour fréquence A, mode A, CLAR RX/TX et V/M.";
             c = b.Knob("clartxk", "CLAR TX", 1678, 712, 110, 108, -9990, 9990, "CF001{v:+4};", "", IF, "hz"); c.Step = 10; c.Hint = "Réglage indépendant de CLAR RX : chaque bouton garde sa position. Le poste n'a qu'un décalage : le programme envoie celui du bouton tourné, avec seul son clarifier actif (touche CLAR RX ou CLAR TX).";
             c = b.Act("menu", "MENU", 1432, 897, 190, 66, ""); c.Local = true; c.Tip = "Menu du FTdx10 (OPERATION / RADIO / CW / DISPLAY SETTING) : valeurs lues dans le poste et modifiables.";
@@ -391,7 +448,8 @@ namespace HamRadioLink
 
             b.Frame("f_dial", "ACCORD", 850, 564, 340, 406);
             b.Dial("dial", "MAIN", 870, 592, 300, 300, "fa", "step");
-            c = b.Cho("step", "PAS", 870, 900, 300, 56, "1 Hz=1,10 Hz=10,100 Hz=100,500 Hz=500,1 kHz=1000,5 kHz=5000,10 kHz=10000", "", "", ""); c.Local = true;
+            c = b.Cho("step", "PAS", 870, 900, 150, 56, "1 Hz=1,10 Hz=10,100 Hz=100,500 Hz=500,1 kHz=1000,5 kHz=5000,10 kHz=10000", "", "", ""); c.Local = true;
+            { c = b.Tog("ft8w", "FT8/FT4 ...", 1030, 900, 140, 56, "", "", "", "1", "0"); c.Local = true; c.Accent = "red"; c.Hint = "Réglage pour les modes numériques : VFO principal en USB, TX BPF 50-4000 (ou le plus large accepté), WIDTH 4000, SHIFT 0, NOTCH, CONTOUR, CLAR RX, CLAR TX et EXT-GND PA coupés (chaque fonction se choisit dans Paramètres > Touche FT8/FT4). Un nouveau clic rétablit tout comme avant (mode, filtres, valeurs)."; }
 
             b.Frame("f_rx", "RÉCEPTION / ÉMISSION", 10, 764, 830, 206);
             b.Knob("af", "AF MAIN", 24, 796, 94, 96, 0, 255, "AG0{v:3};", "AG0;", @"^AG0(?<v>\d{3});$", "pct").Accent = "green";

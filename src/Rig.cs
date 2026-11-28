@@ -140,6 +140,11 @@ namespace HamRadioLink
         // v : valeur à placer dans {v} (pour une action : null). La mise à jour locale est immédiate.
         public void Set(Ctl c, string v)
         {
+            if (c != null && (c.Id == "ft8" || c.Id == "ft8w") && !ft8Quiet && clock.ElapsedMilliseconds < ft8Until) return;   // FT8/FT4 : pas de nouveau clic tant que les commandes précédentes ne sont pas toutes passées
+            Set0(c, v);
+        }
+        void Set0(Ctl c, string v)
+        {
             if (Loading && !(c != null && c.Id == "ptt" && v == c.OffSend)) return;   // rien n'est envoyé au poste avant la fin de la lecture de tous ses paramètres
             if (v != null && Def != null && RxAudio.Local(this, c, v)) { V[c.Id] = v; Version++; return; }   // volume AF = volume de l'écoute sur le PC quand le haut-parleur du poste est coupé
             SetRadio(c, v);
@@ -178,7 +183,7 @@ namespace HamRadioLink
                 else { string cur = Get("procl"); KeepPl(cur); }
             }
             else if (c.Id == "ft8" && c.Local)
-            {
+            { Ft8w(c, v);
                 Ctl pr = Def.Find("proc"), eq = Def.Find("meq"), md = Def.Find("md0");
                 if (c.IsOn(v))
                 {
@@ -189,11 +194,11 @@ namespace HamRadioLink
                     }
                     else
                     {
-                        ft8Proc = pr != null && IsOn(pr); ft8Eq = eq != null && IsOn(eq); ft8Mode = Get("md0"); string cur0 = Get("procl"); if (ft8Proc) KeepPl(cur0);
+                        ft8Proc = pr != null && IsOn(pr) && Ft8Opt("proc"); ft8Eq = eq != null && IsOn(eq) && Ft8Opt("meq"); ft8Mode = Ft8Opt("md0") ? Get("md0") : ""; string cur0 = Get("procl"); if (ft8Proc) KeepPl(cur0);
                         Cfg.Set(fk + "act", "1"); Cfg.Set(fk + "proc", ft8Proc ? "1" : "0"); Cfg.Set(fk + "eq", ft8Eq ? "1" : "0"); Cfg.Set(fk + "mode", ft8Mode ?? ""); Cfg.Set(fk + "pl", plKeep ?? ""); Cfg.Save();   // mémorisé : survit à l'arrêt du programme
                     }
                     List<KeyValuePair<Ctl, string>> q = new List<KeyValuePair<Ctl, string>>();
-                    if (md != null) q.Add(new KeyValuePair<Ctl, string>(md, "2"));
+                    if (md != null && Ft8Opt("md0")) q.Add(new KeyValuePair<Ctl, string>(md, "2"));
                     if (ft8Proc) q.Add(new KeyValuePair<Ctl, string>(pr, pr.OffSend));
                     if (ft8Eq) q.Add(new KeyValuePair<Ctl, string>(eq, eq.OffSend));
                     Seq(q);
@@ -213,9 +218,92 @@ namespace HamRadioLink
                     string fk = "ft8." + Def.Key + "."; if (Cfg.Get(fk + "act", "") == "1") { Cfg.Set(fk + "act", ""); Cfg.Save(); }
                 }
             }
+            else if (c.Id == "ft8w" && c.Local) Ft8w(c, v);
             else if (c.Id == "md0" && v != "2" && v != "C") { Ctl f = Def.Find("ft8"); if (f != null && IsOn(f)) { ft8Quiet = true; try { Set(f, f.OffSend); } finally { ft8Quiet = false; } } }
         }
+        public static string Ft8Key(string radio, string id) { return radio == "ft2000" ? "ft8w.opt." + id : "ft8w.opt." + radio + "." + id; }
+        public static bool Ft8Def(string radio, string id) { return !((radio == "ft2000" || radio == "ftdx5000") && id == "proc"); }   // config par défaut de chaque poste : tout coché, sauf PROC sur FT-2000 et FTdx5000
+        bool Ft8Opt(string id) { return Cfg.GetBool(Ft8Key(Def.Key, id), Ft8Def(Def.Key, id)); }
+        public static readonly string[] Ft8Ids = { "md0", "txbpf", "width", "shift", "notch", "cont", "clarrx", "clartx", "extgnd", "proc", "dnf", "dnr", "meq" };
+        // Touche FT8/FT4 : USB, TX BPF le plus large, WIDTH au maximum, SHIFT 0, NOTCH / CONTOUR / CLAR RX / CLAR TX / DNF / DNR / EXT-GND PA / PROC / MIC EQ coupés (selon ce que le poste possède et les cases des paramètres) ;
+        // un second clic remet l'état d'avant (mémorisé aussi sur disque). Touche « ft8 » (grille des modes) : USB, PROC et MIC EQ sont traités par la branche de Hooks ; touche « ft8w » : tout est traité ici.
+        string[] ft8wSave;
+        static bool IsTg(string id) { return id == "notch" || id == "cont" || id == "clarrx" || id == "clartx" || id == "extgnd" || id == "proc" || id == "dnf" || id == "dnr" || id == "meq"; }
+        string Ft8Usb() { Ctl m = Def.Find("md0"); if (m != null) foreach (Item it in m.ItemList) if (it.Label == "USB") return it.Code; return "2"; }
+        // choix du TX BPF le plus large (étendue la plus grande lue dans le libellé : « 50-4000 », « 3000 WB »...)
+        static string Ft8Widest(Ctl x)
+        {
+            string best = null; int bs = -1;
+            foreach (Item it in x.ItemList)
+            {
+                System.Text.RegularExpressions.MatchCollection mc = System.Text.RegularExpressions.Regex.Matches(it.Label, @"\d+"); int lo = 0, hi = 0;
+                if (mc.Count >= 2) { lo = int.Parse(mc[0].Value); hi = int.Parse(mc[1].Value); } else if (mc.Count == 1) hi = int.Parse(mc[0].Value);
+                if (hi - lo > bs) { bs = hi - lo; best = it.Code; }
+            }
+            return best;
+        }
+        void Ft8w(Ctl c, string v)
+        {
+            string[] ids = Ft8Ids; string fk = "ft8w." + Def.Key; bool old = c.Id == "ft8", dx = Def.Key == "ftdx10", f2 = Def.Key == "ft2000";
+            List<KeyValuePair<Ctl, string>> q = new List<KeyValuePair<Ctl, string>>();
+            if (c.IsOn(v))
+            {
+                string kept = Cfg.Get(fk, "");
+                if (kept.Length > 0 && ft8wSave == null) ft8wSave = kept.Split('|');   // déjà actif lors de l'arrêt du programme : on garde l'état d'avant
+                if (ft8wSave == null || ft8wSave.Length != ids.Length)
+                {
+                    ft8wSave = new string[ids.Length];
+                    for (int i = 0; i < ids.Length; i++)
+                    {
+                        Ctl x = Def.Find(ids[i]); string g = Get(ids[i]) ?? "";
+                        bool skip = x == null || (old && (ids[i] == "md0" || ids[i] == "proc" || ids[i] == "meq")) || !Ft8Opt(ids[i]);
+                        ft8wSave[i] = skip ? "" : IsTg(ids[i]) ? (x.IsOn(g) ? "1" : "0") : (ids[i] == "txbpf" && dx && g.Length == 0 ? "?" : g.Replace("|", ""));
+                    }
+                    Cfg.Set(fk, string.Join("|", ft8wSave)); Cfg.Save();
+                }
+                Ctl md = Def.Find("md0"), w = Def.Find("width"), sh = Def.Find("shift");
+                if (md != null && ft8wSave[0].Length > 0) q.Add(new KeyValuePair<Ctl, string>(md, Ft8Usb()));
+                if (w != null && ft8wSave[2].Length > 0) q.Add(new KeyValuePair<Ctl, string>(w, w.Max.ToString()));
+                if (sh != null && ft8wSave[3].Length > 0) q.Add(new KeyValuePair<Ctl, string>(sh, "0"));
+                foreach (string id in new[] { "notch", "cont", "clarrx", "clartx", "extgnd", "proc", "dnf", "dnr", "meq" }) { Ctl x = Def.Find(id); if (x != null && ft8wSave[Array.IndexOf(ids, id)] == "1") q.Add(new KeyValuePair<Ctl, string>(x, x.OffSend)); }
+                Ctl bp = Def.Find("txbpf");
+                if (bp != null && !dx && !f2 && ft8wSave[1].Length > 0) { string wd = Ft8Widest(bp); if (wd != null) q.Add(new KeyValuePair<Ctl, string>(bp, wd)); }
+                Seq(q);
+                int qn = q.Count; Ft8Hold(400 * (qn + 1) + 2800); if (dx && ft8wSave[1].Length > 0) System.Threading.ThreadPool.QueueUserWorkItem(delegate { try { Thread.Sleep(400 * (qn + 1)); string a = AskPrefix("EX010112;", "EX010112", 1500); if (a != null && a.Length >= 9) { ft8wSave[1] = a.Substring(8, 1); Cfg.Set(fk, string.Join("|", ft8wSave)); Cfg.Save(); Raw("EX0101120;"); V["txbpf"] = "0"; hold["txbpf"] = clock.ElapsedMilliseconds + 2500; Version++; } else ft8wSave[1] = ""; } catch { } });   // FTdx10 : menu 01-01-12 TX BPF SEL, 0 = 50 ~ 3050 (la plus large)
+                if (bp != null && f2 && ft8wSave[1].Length > 0) System.Threading.ThreadPool.QueueUserWorkItem(delegate
+                {   // FT-2000 : 50-4000 (5) ; si le poste ne l'accepte pas, la largeur la plus grande qui reste (0 = 50-3000)
+                    try
+                    {
+                        Thread.Sleep(400 * (qn + 1)); Raw("EX0855;{wait:300}"); string a = AskPrefix("EX085;", "EX085", 1500);
+                        if (a == null || a.Trim() != "EX0855;") { Raw("EX0850;"); V["txbpf"] = "0"; } else V["txbpf"] = "5";
+                        hold["txbpf"] = clock.ElapsedMilliseconds + 2500; Version++;
+                    }
+                    catch { }
+                });
+                CatLog.Event(Def.Key, "FT8/FT4 : réglages numériques appliqués");
+            }
+            else
+            {
+                if (ft8wSave == null) { string kept = Cfg.Get(fk, ""); if (kept.Length > 0) ft8wSave = kept.Split('|'); }
+                if (ft8wSave != null && ft8wSave.Length == ids.Length)
+                {
+                    for (int i = 0; i < ids.Length; i++)
+                    {
+                        Ctl x = Def.Find(ids[i]); string s = ft8wSave[i]; if (s.Length == 0 || s == "?") continue;
+                        if (ids[i] == "txbpf" && dx) { Ft8Hold(1200); Raw("EX010112" + s + ";{wait:350}"); V["txbpf"] = s; hold["txbpf"] = clock.ElapsedMilliseconds + 2500; continue; }
+                        if (x == null) continue;
+                        if (IsTg(ids[i])) { if (s == "1") q.Add(new KeyValuePair<Ctl, string>(x, x.OnSend)); }   // seuls ceux qui étaient allumés sont rallumés
+                        else if (ids[i] == "txbpf" && f2) { Ft8Hold(1200); Raw("EX085" + s + ";{wait:350}"); V["txbpf"] = s; hold["txbpf"] = clock.ElapsedMilliseconds + 2500; }
+                        else q.Add(new KeyValuePair<Ctl, string>(x, s));
+                    }
+                    Seq(q); CatLog.Event(Def.Key, "FT8/FT4 terminé : état d'avant rétabli");
+                }
+                ft8wSave = null; Cfg.Set(fk, ""); Cfg.Save();
+            }
+        }
         // Plusieurs ordres à la suite, avec une pause entre chacun : le poste en laisse tomber s'ils arrivent trop vite
+        long ft8Until;
+        void Ft8Hold(int ms) { long t = clock.ElapsedMilliseconds + ms; if (t > ft8Until) ft8Until = t; }
         void Seq(List<KeyValuePair<Ctl, string>> q)
         {
             StringBuilder sb = new StringBuilder(); long now = clock.ElapsedMilliseconds;
@@ -230,7 +318,7 @@ namespace HamRadioLink
                     else if (pl != null && !string.IsNullOrEmpty(plKeep) && !string.IsNullOrEmpty(pl.Set)) { V[pl.Id] = plKeep; hold[pl.Id] = now + 4000 + 400 * q.Count; sb.Append(Tpl.Fill(pl.Set, plKeep)).Append("{wait:350}"); }
                 }
             }
-            Version++; Raw(sb.ToString());
+            Ft8Hold(400 * q.Count + 800); Version++; Raw(sb.ToString());
         }
         // envoi immédiat d'un réglage, sans regroupement avec les suivants : l'ordre part avant les commandes qui viennent après
         public void SetNow(Ctl c, string v)

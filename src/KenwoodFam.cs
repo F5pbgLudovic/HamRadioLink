@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 
 namespace HamRadioLink
@@ -12,7 +12,7 @@ namespace HamRadioLink
         static RadioDef Kw(string key, string name, int baud, int baseKind, string id, long maxHz, string rm, bool mini, bool noTx)
         {
             RadioDef r = Kenwood(baseKind == 1); r.Key = key; r.Name = name; r.DefBaud = baud; r.IdAnswer = id; r.MaxFreq = maxHz;
-            string note = "face avant de " + (baseKind == 1 ? "TS-890" : "TS-480") + (mini ? " réduite (ancien poste)" : "") + " ; pas de manuel analysé pour ce poste : commandes contrôlées contre le catalogue du " + (baseKind == 1 ? "TS-890" : "TS-480") + ", à vérifier sur le poste";
+            string note = "face avant de " + (baseKind == 1 ? "TS-890" : "TS-480") + (mini && key != "k2" ? " réduite (ancien poste ; commandes non vérifiées faute de manuel)" : " corrigée d après le manuel CAT du poste") + " ; jamais essayée sur le poste : à vérifier";
             HashSet<string> drop = new HashSet<string>(rm.Split(new char[] { ',' }, StringSplitOptions.RemoveEmptyEntries));
             HashSet<string> keep = new HashSet<string>(new string[] { "f_scr", "fa", "fb", "sm", "l_tx", "ptt", "f_mode", "band", "md0", "f_dial", "dial", "step", "f_vfo", "fr", "ft", "rit", "xit", "clr", "rup", "rdn", "f_rx", "af", "rf", "sql", "mic", "swr" });
             List<Ctl> n = new List<Ctl>(); foreach (Ctl c in r.C) { if (drop.Contains(c.Id)) continue; if (mini && !keep.Contains(c.Id)) continue; n.Add(c); }
@@ -32,8 +32,8 @@ namespace HamRadioLink
                 Ctl dn2 = r.Find("dnl"); if (dn2 != null) r.C.Remove(dn2); Ctl rg2 = r.Find("rf"); if (rg2 != null) rg2.Max = 255; Ctl shh = r.Find("sh"); if (shh != null) shh.Max = 11;
             }
             if (key == "ts2000" || key == "tsb2000") SubS(r, "SM1;", @"^SM1(?<v>\d{4});$", 15);   // manuel TS-2000 : SM1 lit le S-mètre du sous-récepteur (0000 à 0015)
-            if (key == "ts990") r.Notes.Add("face avant du TS-890 inadaptée : le TS-990S a deux récepteurs (Main / Sub) et la plupart de ses commandes portent un chiffre de bande (AG0, RG0, SQ0, GC0, NB10…), sans FR / FT (split par TB) : à refaire d'après le manuel (_hors-github\audit2-kenwood-elecraft.md, rubrique 4)");
-            if (baseKind == 1) { Ctl fn = r.Find("fine"); if (fn != null) fn.Parse = @"^FS(?<v>[01])[01]?;$"; }   // TS-890 : la réponse FS a deux chiffres (fine RX et TX)
+            KwFix(r, key, mini);
+            if (baseKind == 1 && key != "ts990") { Ctl fn = r.Find("fine"); if (fn != null) fn.Parse = @"^FS(?<v>[01])[01]?;$"; }   // TS-890 : la réponse FS a deux chiffres (fine RX et TX)
             r.Notes.Add(note); new Bld(r).Fin(); return r;
         }
         const string KW_NO_LINK = "proc,dnl,nbl,ts,fine,ca";
@@ -41,8 +41,8 @@ namespace HamRadioLink
         static RadioDef Ts990() { return Kw("ts990", "Kenwood TS-990S", 115200, 1, "ID022;", 60000000, "", false, false); }
         static RadioDef Ts2000() { return Kw("ts2000", "Kenwood TS-2000", 9600, 0, "ID019;", 1300000000, "", false, false); }
         static RadioDef Tsb2000() { return Kw("tsb2000", "Kenwood TS-B2000", 9600, 0, "ID019;", 1300000000, "", false, false); }
-        static RadioDef Ts870() { return Kw("ts870", "Kenwood TS-870S", 9600, 0, "ID015;", 30000000, "tuner,vox,l_busy", false, false); }
-        static RadioDef Ts570() { return Kw("ts570", "Kenwood TS-570", 9600, 0, "ID017;", 30000000, "tuner,vox,l_busy", false, false); }
+        static RadioDef Ts870() { return Kw("ts870", "Kenwood TS-870S", 9600, 0, "ID015;", 30000000, "X", false, false); }
+        static RadioDef Ts570() { return Kw("ts570", "Kenwood TS-570", 9600, 0, "ID017;", 30000000, "X", false, false); }
         static RadioDef Ts850() { return Kw("ts850", "Kenwood TS-850S", 4800, 0, "ID009;", 30000000, "", true, false); }
         static RadioDef Ts50() { return Kw("ts50", "Kenwood TS-50S", 4800, 0, "ID013;", 30000000, "", true, false); }
         static RadioDef Ts60() { return Kw("ts60", "Kenwood TS-60S", 4800, 0, "ID014;", 54000000, "", true, false); }

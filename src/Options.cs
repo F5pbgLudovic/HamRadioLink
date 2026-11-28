@@ -50,8 +50,8 @@ namespace HamRadioLink
             this.rig = rig; this.lockCount = lockCount;
             Text = "Paramètres"; BackColor = T.Bg; ForeColor = T.Text; Font = new Font("Segoe UI", 9f); ClientSize = new Size(880, 580); StartPosition = FormStartPosition.CenterParent; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false; ShowInTaskbar = false;
             ListBox menu = new ListBox(); menu.SetBounds(0, 0, 250, 580); menu.BackColor = Color.FromArgb(14, 18, 26); menu.ForeColor = T.Text; menu.BorderStyle = BorderStyle.None; menu.Font = new Font("Segoe UI Semibold", 10f); menu.ItemHeight = 28; menu.IntegralHeight = false; Controls.Add(menu);
-            foreach (string s in new string[] { "  Couleurs de l'interface", "  Vumètres", "  Réglage molette souris", "  Verrous", "  Commande manuelle", "  Réinitialiser les verrous", "  Journal des commandes", "  Réglages des ports", "  Micro vers le poste", "  Bouton TUNE", "  Alerte ROS", "  Mise à jour", "  Réglage S-mètre puissance", "  Réglage autres S-mètres", "  Réglage Width / CONT / RF PWR" }) menu.Items.Add(s);
-            menu.SelectedIndexChanged += delegate { switch (menu.SelectedIndex) { case 7: PortsPage(); break; case 8: MicPage(); break; case 9: TunePage(); break; case 10: RosPage(); break; case 11: UpdatePage(); break; case 12: ScalePage(); break; case 13: OtherScalePage(); break; case 14: KnobScalePage(); break; case 1: Meters(); break; case 2: Wheel(); break; case 3: Locks(); break; case 4: Manual(); break; case 5: ResetLocks(); break; case 6: LogPage(); break; default: Colors(); break; } };
+            foreach (string s in new string[] { "  Couleurs de l'interface", "  Vumètres", "  Réglage molette souris", "  Verrous", "  Commande manuelle", "  Réinitialiser les verrous", "  Journal des commandes", "  Réglages des ports", "  Micro vers le poste", "  Bouton TUNE", "  Alerte ROS", "  Mise à jour", "  Réglage S-mètre puissance", "  Réglage autres S-mètres", "  Réglage Width / CONT / RF PWR", "  Touche FT8/FT4" }) menu.Items.Add(s);
+            menu.SelectedIndexChanged += delegate { switch (menu.SelectedIndex) { case 7: PortsPage(); break; case 8: MicPage(); break; case 9: TunePage(); break; case 10: RosPage(); break; case 11: UpdatePage(); break; case 12: ScalePage(); break; case 13: OtherScalePage(); break; case 14: KnobScalePage(); break; case 15: Ft8Page(); break; case 1: Meters(); break; case 2: Wheel(); break; case 3: Locks(); break; case 4: Manual(); break; case 5: ResetLocks(); break; case 6: LogPage(); break; default: Colors(); break; } };
             FormClosed += delegate { Cfg.Save(); };
             page.SetBounds(260, 0, 620, 580); Controls.Add(page); menu.SelectedIndex = 0;
         }
@@ -154,6 +154,23 @@ namespace HamRadioLink
             c1.Click += delegate { Color c = Ask(TuneMic.ColOff, "TUNE : couleur au repos"); Cfg.SetInt("tune.coff", Color.FromArgb(255, c).ToArgb()); Cfg.Save(); c1.BackColor = c; TuneMic.Refresh(); };
             c2.Click += delegate { Color c = Ask(TuneMic.ColOn, "TUNE : couleur pendant le TUNE"); Cfg.SetInt("tune.con", Color.FromArgb(255, c).ToArgb()); Cfg.Save(); c2.BackColor = c; TuneMic.Refresh(); };
             c3.Click += delegate { Cfg.SetInt("tune.coff", 0); Cfg.SetInt("tune.con", 0); Cfg.Save(); c1.BackColor = TuneMic.ColOff; c2.BackColor = TuneMic.ColOn; TuneMic.Refresh(); };
+        }
+        // Touche FT8/FT4 du FT-2000 : chaque fonction se coche ; tout est actif par défaut
+        void Ft8Page()
+        {
+            page.Controls.Clear(); Head("Touche FT8/FT4", "Touche « FT8/FT4 ... » du poste. Cochez ce qu'elle modifie ; au second clic, chaque fonction cochée retrouve son état et sa valeur d'avant. Seuls les réglages que possède le poste connecté sont listés.");
+            string rk0 = rig != null && rig.Def != null ? rig.Def.Key : "ft2000";
+            string[][] all = { new[] { "md0", "VFO principal en USB" }, new[] { "txbpf", "TX BPF le plus large" }, new[] { "width", "WIDTH au maximum" }, new[] { "shift", "SHIFT à zéro" }, new[] { "notch", "NOTCH désactivé" }, new[] { "cont", "CONTOUR désactivé" }, new[] { "clarrx", "CLAR RX désactivé" }, new[] { "clartx", "CLAR TX désactivé" }, new[] { "dnf", "DNF désactivé" }, new[] { "dnr", "DNR désactivé" }, new[] { "extgnd", "EXT-GND PA désactivé (sortie PTT vers l'ampli)" }, new[] { "proc", "PROC désactivé" }, new[] { "meq", "MIC EQ désactivé" } };
+            List<string[]> it = new List<string[]>();
+            foreach (string[] a in all) if (rig == null || rig.Def == null || rig.Def.Find(a[0]) != null) it.Add(a);
+            int sp = it.Count > 11 ? 28 : 34;
+            for (int i = 0; i < it.Count; i++)
+            {
+                string k = Rig.Ft8Key(rk0, it[i][0]); bool dflt = Rig.Ft8Def(rk0, it[i][0]); CheckBox cb = new CheckBox(); cb.Text = it[i][1]; cb.SetBounds(6, 104 + sp * i, 580, 24); cb.ForeColor = T.Text; cb.Checked = Cfg.GetBool(k, dflt); page.Controls.Add(cb);
+                cb.CheckedChanged += delegate { Cfg.SetBool(k, cb.Checked); Cfg.Save(); };
+            }
+            Button bd = Mk("Config par défaut", 6, 104 + sp * it.Count + 6, 220);
+            bd.Click += delegate { foreach (string[] x in it) Cfg.SetBool(Rig.Ft8Key(rk0, x[0]), Rig.Ft8Def(rk0, x[0])); Cfg.Save(); Ft8Page(); };
         }
         NumericUpDown Num(decimal min, decimal max, decimal step, int dec, decimal val, int x, int y, int w)
         {

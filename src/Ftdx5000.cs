@@ -25,7 +25,7 @@ namespace HamRadioLink
 
             // ---------------------------------------------------------------- ligne du haut
             b.Frame("f_met", "COMPTEUR", 10, 124, 340, 310);
-            b.Gauge("gauge", "Galvanomètre", 20, 150, 320, 170);
+            b.Gauge("bigmeter", "S-MÈTRE", 20, 150, 320, 170).Hint = "Grand S-mètre à aiguille (comme le FT-2000) : en réception le signal S, en émission la fonction choisie par METER (COMP, ALC, PO, SWR, ID, VDD). Clic gauche = fonction suivante.";
             c = b.Row("meter", "METER", 20, 326, 320, 34, 1, "COMP=0,ALC=1,PO=2,SWR=3,ID=4,VDD=5", "MS{v};", "MS;", @"^MS(?<v>[0-5]);$"); c.Hint = "Commutateur METER du poste (MS : 0 COMP, 1 ALC, 2 PO, 3 SWR, 4 ID, 5 VDD) : l'aiguille du compteur suit la fonction choisie en émission.";
             b.Tog("dim", "DIM", 20, 366, 100, 56, "DS{v};", "DS;", @"^DS(?<v>[01]);$");
             b.Tog("moni", "MONI", 126, 366, 100, 56, "ML0{v};", "ML0;", @"^ML0(?<v>\d{3});$", "001", "000");
