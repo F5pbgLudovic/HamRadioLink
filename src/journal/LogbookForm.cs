@@ -501,15 +501,20 @@ namespace HamRadioLink.Journal
         DataGridViewColumn CommentCol() { foreach (DataGridViewColumn c in grid.Columns) { ColDef cd = c.Tag as ColDef; if (cd != null && cd.Sql == "COL_COMMENT") return c; } return null; }
         int CommentCap() { Font f = grid.DefaultCellStyle.Font ?? grid.Font; return TextRenderer.MeasureText(new string('0', CommentChars), f, new Size(int.MaxValue, 100), TextFormatFlags.NoPadding).Width + 14; }
         void QueueHeights(int page) { if (!heightPages.Contains(page)) heightPages.Add(page); StartHeightTimer(); }
-        void StartHeightTimer() { if (hTimer == null) { hTimer = new Timer { Interval = 80 }; hTimer.Tick += (s, e) => { hTimer.Stop(); ApplyHeights(); }; } hTimer.Stop(); hTimer.Start(); }
+        void StartHeightTimer() { if (hTimer == null) { hTimer = new Timer { Interval = 30 }; hTimer.Tick += (s, e) => { hTimer.Stop(); ApplyHeights(); }; } hTimer.Stop(); hTimer.Start(); }
         void RefreshHeights() { heightPages.Clear(); foreach (int p in pageOrder) heightPages.Add(p); StartHeightTimer(); }
         void ApplyHeights()
         {
             DataGridViewColumn cc = CommentCol(); if (cc == null || grid.RowCount == 0) { heightPages.Clear(); return; }
             Font f = grid.DefaultCellStyle.Font ?? grid.Font; int tpl = grid.RowTemplate.Height, w = Math.Max(20, cc.Width - 10);
             List<int> todo = new List<int>(heightPages); heightPages.Clear();
-            foreach (int p in todo)
+            int p0 = 0; try { if (grid.FirstDisplayedScrollingRowIndex >= 0) p0 = grid.FirstDisplayedScrollingRowIndex / PageSize; } catch { }
+            todo.Sort((x, y) => Math.Abs(x - p0).CompareTo(Math.Abs(y - p0)));   // les pages visibles d'abord
+            System.Diagnostics.Stopwatch sw = System.Diagnostics.Stopwatch.StartNew();
+            for (int ti = 0; ti < todo.Count; ti++)
             {
+                if (ti > 0 && sw.ElapsedMilliseconds > 25) { for (int j = ti; j < todo.Count; j++) if (!heightPages.Contains(todo[j])) heightPages.Add(todo[j]); break; }   // par petites tranches : le journal reste fluide (redimensionnement de colonne)
+                int p = todo[ti];
                 List<Qso> page; if (!pages.TryGetValue(p, out page)) continue;
                 for (int i = 0; i < page.Count; i++)
                 {
@@ -520,7 +525,7 @@ namespace HamRadioLink.Journal
                     else if (tallRows.Remove(idx)) grid.Rows[idx].Height = tpl;
                 }
             }
-            grid.Invalidate();
+            grid.Invalidate(); if (heightPages.Count > 0) StartHeightTimer();
         }
 
         // Bouton ↔ : chaque colonne prend la largeur de son contenu affiché et de son titre, pour que tout soit lisible
@@ -607,7 +612,7 @@ namespace HamRadioLink.Journal
         public void ReloadFromOutside() { Reload(); }
         // Après un envoi / export / marquage : relit les cellules (colonnes « envoyé ») SANS toucher aux lignes : même nombre, même ordre, MÊME SÉLECTION
         // (pour corriger à la main les refus). Une liste filtrée n'est pas réduite : F5 la remet à jour.
-        void RefreshKeep() { try { pages.Clear(); pageOrder.Clear(); tallRows.Clear(); heightPages.Clear(); grid.Invalidate(); } catch { } }
+        void RefreshKeep() { try { pages.Clear(); pageOrder.Clear(); heightPages.Clear(); grid.Invalidate(); } catch { } }
 
         void SetFilter(string w) { where = w ?? ""; Reload(); }
 
