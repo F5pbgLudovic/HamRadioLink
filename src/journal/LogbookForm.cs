@@ -605,6 +605,9 @@ namespace HamRadioLink.Journal
             catch { }
         }
         public void ReloadFromOutside() { Reload(); }
+        // Après un envoi / export / marquage : relit les cellules (colonnes « envoyé ») SANS toucher aux lignes : même nombre, même ordre, MÊME SÉLECTION
+        // (pour corriger à la main les refus). Une liste filtrée n'est pas réduite : F5 la remet à jour.
+        void RefreshKeep() { try { pages.Clear(); pageOrder.Clear(); tallRows.Clear(); heightPages.Clear(); grid.Invalidate(); } catch { } }
 
         void SetFilter(string w) { where = w ?? ""; Reload(); }
 
@@ -1037,7 +1040,7 @@ namespace HamRadioLink.Journal
                         return Tr.T("TQSL n'a pas produit le fichier .tq8 (code ") + code + (o.Trim().Length > 0 ? " : " + o.Trim() : "") + Tr.T("). Les QSO ne sont PAS marqués. ADIF gardé : ") + keep + " (TQSL > File > Sign an ADIF file).";
                     }
                     finally { try { File.Delete(adi); } catch { } try { File.Delete(tmp8); } catch { } }
-                }, () => ReloadKeep());
+                }, () => RefreshKeep());
             }
         }
 
@@ -1099,9 +1102,9 @@ namespace HamRadioLink.Journal
                     else if (k == "hrdlog" || k == "qrzcq" || k == "hamqth" || k == "wrl") { if (sent) SentState.Mark(k, ids); else SentState.Unmark(k, ids); }
                     else dbk.Add(k);
                 }
-                if (dbk.Count == 0) { ReloadKeep(); return; }
-                if (ids.Count <= 300) { MarkDb(App.Db, App.Log, dbk, ids, sent, () => false, null); ReloadKeep(); }
-                else Bg.Run(this, Tr.T("Marquage de ") + ids.Count + " QSO", (log, db, say, cancelled) => { MarkDb(db, log, dbk, ids, sent, cancelled, say); return ids.Count + " QSO marqués" + (cancelled() ? " (annulé)" : "") + "."; }, () => ReloadKeep());
+                if (dbk.Count == 0) { RefreshKeep(); return; }
+                if (ids.Count <= 300) { MarkDb(App.Db, App.Log, dbk, ids, sent, () => false, null); RefreshKeep(); }
+                else Bg.Run(this, Tr.T("Marquage de ") + ids.Count + " QSO", (log, db, say, cancelled) => { MarkDb(db, log, dbk, ids, sent, cancelled, say); return ids.Count + " QSO marqués" + (cancelled() ? " (annulé)" : "") + "."; }, () => RefreshKeep());
             }
             catch (Exception ex) { Ui.Err(this, ex); }
         }
@@ -1112,7 +1115,7 @@ namespace HamRadioLink.Journal
             try
             {
                 string dir = Path.Combine(App.DataDir ?? ".", "exports"); Directory.CreateDirectory(dir);
-                string file = Path.Combine(dir, "QRZ-" + DateTime.Now.ToString("yyyy-MM-dd_HHmm") + ".adi"); File.WriteAllText(file, Online.ExportOnline(rest), new UTF8Encoding(false)); List<int> qid = new List<int>(); foreach (Qso q in rest) qid.Add(q.Id); QrzState.Mark(qid); ReloadKeep();   // fichier préparé pour l'import = marqués « envoyés à QRZ.com »
+                string file = Path.Combine(dir, "QRZ-" + DateTime.Now.ToString("yyyy-MM-dd_HHmm") + ".adi"); File.WriteAllText(file, Online.ExportOnline(rest), new UTF8Encoding(false)); List<int> qid = new List<int>(); foreach (Qso q in rest) qid.Add(q.Id); QrzState.Mark(qid); RefreshKeep();   // fichier préparé pour l'import = marqués « envoyés à QRZ.com »
                 try { Clipboard.SetText(file); } catch { }   // chemin du fichier prêt à coller (Ctrl+V) dans la fenêtre « Ouvrir » du navigateur
                 try { Process.Start(new ProcessStartInfo("https://logbook.qrz.com/logbook") { UseShellExecute = true }); } catch { }
                 Form h = new Form(); h.Text = Tr.T("QRZ.com : envoi manuel"); h.FormBorderStyle = FormBorderStyle.FixedToolWindow; h.StartPosition = FormStartPosition.CenterParent; h.Font = Ui.Normal; h.ShowInTaskbar = false; h.TopMost = true;
@@ -1205,7 +1208,7 @@ namespace HamRadioLink.Journal
             if (list.Count == 0) { MessageBox.Show(this, Tr.T("Aucun QSO à envoyer."), "Envoi"); return; }
             SendAllForm f = new SendAllForm(sv, list);
             f.BatchDone = delegate(SendSvc s, List<Qso> part) { try { MarkSentTo(s, part); } catch (Exception ex) { Ui.Err(this, ex); } };
-            f.Finished = delegate(List<SendSvc> done) { try { ReloadKeep(); } catch { } };
+            f.Finished = delegate(List<SendSvc> done) { try { RefreshKeep(); } catch { } };
             Ui.CenterOn(f, this); f.Show(this); f.Start();
         }
 
@@ -1243,7 +1246,7 @@ namespace HamRadioLink.Journal
             {
                 try { MarkSentTo(s, part); } catch (Exception ex) { Ui.Err(this, ex); }
             };
-            f.Finished = delegate(List<SendSvc> done) { try { ReloadKeep(); } catch { } };            Ui.CenterOn(f, this); f.Show(this); f.Start();
+            f.Finished = delegate(List<SendSvc> done) { try { RefreshKeep(); } catch { } };            Ui.CenterOn(f, this); f.Show(this); f.Start();
         }
         void FindDupes()
         {

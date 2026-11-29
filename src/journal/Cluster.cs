@@ -331,10 +331,60 @@ namespace HamRadioLink.Journal
             { Color tc = Looks.DrawButton(g, r, null, Theme.Get("lb.btn.text"), hot, false, true, bg); TextRenderer.DrawText(g, Text, f, r, tc, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis); }
         }
     }
+    // Activité des bandes (160 m à 70 cm) en équaliseur : une colonne de 10 petits rectangles par bande, qui monte avec le nombre de spots du cluster
+    // reçus dans la durée d'affichage des spots. Fait partie de la zone des trames : pas de trames affichées = pas de bargraphes.
+    class BandMeter : Control
+    {
+        const int Seg = 10, ColW = 33; readonly float[] shown = new float[13]; readonly int[] target = new int[13]; Control like; readonly System.Windows.Forms.Timer tm;
+        public BandMeter(Control like)
+        {
+            this.like = like; Dock = DockStyle.Right; Width = ColW * 13 + 8; DoubleBuffered = true; ResizeRedraw = true; Cursor = Cursors.Default;
+            tm = new System.Windows.Forms.Timer { Interval = 90 }; tm.Tick += delegate { Step(); }; tm.Start(); Disposed += delegate { tm.Dispose(); };
+            Theme.Changed += Redo; Disposed += delegate { Theme.Changed -= Redo; };
+        }
+        void Redo() { Invalidate(); }
+        static int Level(int n) { return n <= 0 ? 0 : Math.Min(Seg, 1 + (int)(Math.Log(n, 2) * 1.6)); }
+        void Step()
+        {
+            if (!Visible || !DxCluster.ShowFrames) return;
+            int[] cnt = new int[13]; DateTime lim = DateTime.Now.AddMinutes(-Math.Max(5, App.Cfg.GetInt("cl.spotmin", 30)));
+            lock (DxCluster.Spots) foreach (Spot sp in DxCluster.Spots) { if (sp.Got < lim) continue; int i = Array.IndexOf(WsjtListener.BandNames, sp.Band); if (i >= 0) cnt[i]++; }
+            bool ch = false;
+            for (int i = 0; i < 13; i++)
+            {
+                target[i] = Level(cnt[i]); float v = shown[i];
+                if (v < target[i]) v = Math.Min(target[i], v + 1.5f); else if (v > target[i]) v = Math.Max(target[i], v - 0.25f);   // monte vite, retombe doucement
+                if (v != shown[i]) { shown[i] = v; ch = true; }
+            }
+            if (ch) Invalidate();
+        }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics; Color bg = like.BackColor, fg = like.ForeColor; g.Clear(bg);
+            string cur = RigState.Hz > 0 ? WsjtListener.BandOf(RigState.Hz) : "";
+            using (Font f = new Font("Segoe UI", 7.5f)) using (Font fb = new Font("Segoe UI", 7.5f, FontStyle.Bold))
+            using (StringFormat sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap })
+            {
+                int lab = 14, top = 6, h = Height - lab - top - 4; if (h < Seg * 3) return; int sh = h / Seg, gap = Math.Max(1, sh / 5);
+                for (int i = 0; i < 13; i++)
+                {
+                    int x = 4 + i * ColW, w = ColW - 6; int on = (int)Math.Ceiling(shown[i] - 0.01f);
+                    for (int k = 0; k < Seg; k++)
+                    {
+                        Color c = k < 6 ? Color.FromArgb(40, 205, 70) : k < 8 ? Color.FromArgb(235, 205, 30) : Color.FromArgb(230, 55, 45);
+                        if (k >= on) c = Theme.Mix(c, bg, 0.86);
+                        using (Brush b = new SolidBrush(c)) g.FillRectangle(b, x, top + h - (k + 1) * sh + gap, w, sh - gap);
+                    }
+                    bool me = WsjtListener.BandNames[i] == cur;
+                    using (Brush t = new SolidBrush(me ? Color.Red : fg)) g.DrawString(WsjtListener.BandNames[i], me ? fb : f, t, new RectangleF(x - 4, top + h + 2, w + 8, lab), sf);
+                }
+            }
+        }
+    }
     // Fenêtre des trames du cluster (partie basse du journal) ; les boutons Cluster et Alerte sont en haut à droite, par-dessus le texte.
     public class ClusterFrames : Panel
     {
-        readonly TextBox tb; readonly TabButton bCl, bAl; readonly ZoomPair zp;
+        readonly TextBox tb; readonly TabButton bCl, bAl; readonly ZoomPair zp; readonly BandMeter meter;
         public ClusterFrames()
         {
             Dock = DockStyle.Bottom; Height = 120;
@@ -342,8 +392,8 @@ namespace HamRadioLink.Journal
             bAl = new TabButton("Alerte", 80) { Anchor = AnchorStyles.Top | AnchorStyles.Right }; bAl.Clicked = delegate { Ui.ShowFree(new AlertForm(), FindForm()); };
             bCl = new TabButton(Tr.T("Aucun cluster"), 150) { Anchor = AnchorStyles.Top | AnchorStyles.Right }; bCl.Clicked = ClusterMenu;
             zp = new ZoomPair { Width = 56 }; zp.Step += delegate(int d) { LogZoom.Step("bot", d); ApplyZoom(); };
-            Controls.Add(tb); Controls.Add(bAl); Controls.Add(bCl); Controls.Add(zp); bAl.BringToFront(); bCl.BringToFront(); zp.BringToFront(); ApplyZoom();
-            Layout += delegate { zp.Location = new Point(Width - zp.Width - 22, 0); bAl.Location = new Point(zp.Left - bAl.Width - 4, 2); bCl.Location = new Point(bAl.Left - bCl.Width - 4, 2); };
+            meter = new BandMeter(tb); Controls.Add(tb); Controls.Add(meter); tb.BringToFront(); Controls.Add(bAl); Controls.Add(bCl); Controls.Add(zp); bAl.BringToFront(); bCl.BringToFront(); zp.BringToFront(); ApplyZoom();
+            Layout += delegate { zp.Location = new Point(Width - meter.Width - zp.Width - 22, 0); bAl.Location = new Point(zp.Left - bAl.Width - 4, 2); bCl.Location = new Point(bAl.Left - bCl.Width - 4, 2); };
             DxCluster.Changed += Fill; Disposed += delegate { DxCluster.Changed -= Fill; }; Fill();
         }
         public void ApplyZoom() { Font f0 = tb.Font; tb.Font = new Font("Consolas", 9.5f * LogZoom.Factor("bot")); if (f0 != null && f0 != Ui.Mono) f0.Dispose(); }

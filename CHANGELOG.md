@@ -1,5 +1,9 @@
 # Historique des versions
 
+## 1.28 — 2026-11-29
+
+- Journal : après un envoi en ligne, un export LoTW ou « marquer envoyé », la sélection reste en place (les lignes ne sont plus rechargées, seules les cellules sont relues ; F5 réduit une liste filtrée) pour corriger à la main les refus.
+- Cluster : zone des trames = bargraphes d'activité des bandes 160 m à 70 cm (10 rectangles par bande, d'après les spots reçus dans la durée d'affichage ; bande du poste en rouge). Liés à la zone : trames masquées = bargraphes masqués. Classe BandMeter (Cluster.cs).
 
 ## 1.27 — 2026-11-28
 
