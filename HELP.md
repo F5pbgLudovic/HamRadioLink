@@ -224,7 +224,7 @@ Deletion is permanent: make an ADIF backup first (Configuration > Backup).
 
 ## 6 duovicies. What's new in 1.20 to 1.34
 
-- **1.34 (Android remote control)**: Server button > "Télécommande Android" box (port, password); the PhoneHamRadioLink app (1.04, APK attached to the release) shows the radio front panel in landscape, replays touches, brings the receive sound (radio sound card: right-click on the AF volume) and transmit (held PTT + phone microphone, transmit sound card: right-click on PTT); screen-off service, lock (long press on the radio key).
+- **1.34 (Android remote control)**: Server button > "Télécommande Android" box (port, password); the [PhoneHamRadioLink](https://github.com/F5pbgLudovic/PhoneHamRadioLink) app (APK to download from that repository) shows the radio front panel in landscape, replays touches, brings the receive sound (radio sound card: right-click on the AF volume) and transmit (held PTT + phone microphone, transmit sound card: right-click on PTT); screen-off service, lock (long press on the radio key).
 - **1.33 (title bar)**: the window title bar (where the version is shown) is black with light text; **Settings > Couleurs de l'interface**: "dark title bar" box and, on Windows 11 only, background and text colours.
 - **1.32 (ROS measurement, Bluetooth, VOX, commande FT8/FT4)**:
   - **ROS measurement** (FT-2000, FTdx10, other Yaesu / Kenwood / Elecraft; not Icom): sweeps the current band (10 kHz steps, 5 kHz if the band is under 60 kHz wide) at the TUNE power; curve readable with the mouse, "ROS Max 3" and "ROS > 3" views, PDF export, two tries per point then "Retry / End of test".
