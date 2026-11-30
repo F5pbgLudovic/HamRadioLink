@@ -78,7 +78,7 @@ namespace HamRadioLink
             MicRoute.AddItems(mn);
             mn.Items.Add(new ToolStripSeparator()); ToolStripMenuItem lk = new ToolStripMenuItem(locked ? "Déverrouiller la touche" : "Verrouiller la touche");
             lk.Click += delegate { Locked = !locked; Cfg.SetBool(LockKey, locked); Cfg.Save(); }; mn.Items.Add(lk);
-            mn.Show(this, p);
+            RemoteSrv.Popup(mn, this, p);
         }
         // FTdx10 : source audio du VOX (menu EX030405 « VOX SELECT » : 0 = micro, 1 = data)
         // menu du poste qui choisit la source audio du VOX (0 micro, 1 data) : FT-2000 148, FTdx10 03-04-05, FT-991A 142 (manuel CAT), FTdx5000 174, FTdx3000 180
@@ -99,7 +99,7 @@ namespace HamRadioLink
                 int v; if (a != null && int.TryParse(a.Substring(a.IndexOf(ex) + ex.Length).TrimEnd(';'), out v))
                     try { BeginInvoke(new Action(delegate { mic.Checked = v == 0; dat.Checked = v == 1; })); } catch { }
             }) { IsBackground = true }.Start();
-            mn.Show(this, p);
+            RemoteSrv.Popup(mn, this, p);
         }
         void AfMenu(Point p)
         {
@@ -107,7 +107,7 @@ namespace HamRadioLink
             RxAudio.AddItems(mn, Rig);
             mn.Items.Add(new ToolStripSeparator()); ToolStripMenuItem lk = new ToolStripMenuItem(locked ? "Déverrouiller le bouton" : "Verrouiller le bouton");
             lk.Click += delegate { Locked = !locked; Cfg.SetBool(LockKey, locked); Cfg.Save(); }; mn.Items.Add(lk);
-            mn.Show(this, p);
+            RemoteSrv.Popup(mn, this, p);
         }
         float UseScale() { float o = T.Scale; T.Scale = Scale; return o; }
         int mode; Point p0; Rectangle r0; const int Grid = 4;
@@ -297,10 +297,10 @@ namespace HamRadioLink
                 if (StepLike && e.Button == MouseButtons.Right) { Rig.Set(Def, it[cur <= 0 ? it.Length - 1 : cur - 1].Code); return; }   // sens inverse
                 if (e.Button == MouseButtons.Right || (e.Button == MouseButtons.Left && LeftDrop))
                 {
-                    if (it.Length > 20) { LongPick(it, Cur(it), e.Location); return; }
+                    if (it.Length > 20) { Item[] it2 = it; string[] lb = new string[it2.Length]; for (int q = 0; q < lb.Length; q++) lb[q] = it2[q].Label; if (RemoteSrv.Pick(lb, Cur(it), delegate(int k) { Rig.Set(Def, it2[k].Code); })) return; LongPick(it, Cur(it), e.Location); return; }
                     ContextMenuStrip m = new ContextMenuStrip(); m.BackColor = T.Panel2; m.ForeColor = T.Text; int cu = Cur(it);
                     for (int i = 0; i < it.Length; i++) { Item q = it[i]; ToolStripMenuItem mi = new ToolStripMenuItem(q.Label); mi.Checked = i == cu; mi.Click += delegate { Rig.Set(Def, q.Code); }; m.Items.Add(mi); }
-                    m.Show(this, new Point(e.X, e.Y)); return;
+                    RemoteSrv.Popup(m, this, new Point(e.X, e.Y)); return;
                 }
                 int n = e.Button == MouseButtons.Right ? (cur <= 0 ? it.Length - 1 : cur - 1) : (cur + 1) % it.Length;
                 Rig.Set(Def, it[n].Code); return;

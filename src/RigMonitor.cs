@@ -29,6 +29,13 @@ namespace HamRadioLink
         public event Action<string> Problem;
         public string CardName { get; private set; }
         public string OutputName { get; private set; }
+        // Télécommande Android : « Tap » reçoit le son capturé (mono, fréquence d'entrée) ; mode « source poussée » (captureId null) :
+        // le son vient de Feed (réseau, PCM 16 bits mono 16 kHz) au lieu d'une carte son.
+        public Action<float[], int, int> Tap;
+        readonly bool feed;
+        readonly System.Collections.Concurrent.ConcurrentQueue<short[]> feedQ = new System.Collections.Concurrent.ConcurrentQueue<short[]>();
+        float[] tapBuf = new float[0];
+        public void Feed(short[] pcm) { if (!feed || Muted || pcm == null || feedQ.Count > 40) return; feedQ.Enqueue(pcm); }
 
         readonly Thread thread;
         volatile bool stopping;
@@ -59,7 +66,7 @@ namespace HamRadioLink
 
         public RigMonitor(string captureId, string outputId, bool muted, bool raw, string label)
         {
-            CaptureId = captureId;
+            CaptureId = captureId; feed = captureId == null && outputId != null;
             OutputId = outputId;
             this.raw = raw;
             this.label = label;
@@ -80,7 +87,7 @@ namespace HamRadioLink
         {
             while (!stopping)
             {
-                if (inClient == null)
+                if (feed ? outClient == null : inClient == null)
                 {
                     try { Open(); Report(null); }
                     catch (Exception ex) { Report(ex.Message); Close(); Sleep(1000); continue; }
@@ -148,10 +155,14 @@ namespace HamRadioLink
         void Open()
         {
             string name;
-            inClient = Activate(CaptureId, out name);
-            CardName = name ?? "?";
-            inFmt = Init(inClient);
-            capture = Service<AudioRecorder.IAudioCaptureClient>(inClient);
+            if (feed) { CardName = "réseau"; inFmt = new Fmt { Rate = 16000, Channels = 1, Bits = 16 }; }
+            else
+            {
+                inClient = Activate(CaptureId, out name);
+                CardName = name ?? "?";
+                inFmt = Init(inClient);
+                capture = Service<AudioRecorder.IAudioCaptureClient>(inClient);
+            }
             outClient = Activate(OutputId, out name);
             OutputName = name ?? "?";
             outFmt = Init(outClient);
@@ -163,7 +174,7 @@ namespace HamRadioLink
             step = (double)inFmt.Rate / outFmt.Rate;
             t = 0;
             haveLast = false;
-            Marshal.ThrowExceptionForHR(inClient.Start());
+            if (inClient != null) Marshal.ThrowExceptionForHR(inClient.Start());
             Marshal.ThrowExceptionForHR(outClient.Start());
             CatLog.Event("micro", label + " : « " + CardName + " » (" + inFmt.Rate + " Hz) rejouée sur « " + OutputName + " » (" + outFmt.Rate + " Hz, " + outFmt.Channels + " voies)");
         }
@@ -180,6 +191,27 @@ namespace HamRadioLink
 
         void Pump()
         {
+            if (feed)
+            {
+                short[] s; bool fxOn = FxCfg.Active(true); if (fx == null) fx = new FxChain(true);
+                while (feedQ.TryDequeue(out s))
+                {
+                    if (Muted) continue;
+                    for (int i = 0; i < s.Length; i++)
+                    {
+                        double l = s[i] / 32768.0, r = l; if (fxOn) fx.Process(16000, ref l, ref r);
+                        if (!haveLast) { lastL = l; lastR = r; haveLast = true; }
+                        while (t < 1.0)
+                        {
+                            int cap = ring.Length / 2; if (count == cap) Drop(1);
+                            int k = (head + count) % cap * 2; ring[k] = (float)(lastL + (l - lastL) * t); ring[k + 1] = (float)(lastR + (r - lastR) * t); count++; t += step;
+                        }
+                        t -= 1.0; lastL = l; lastR = r;
+                    }
+                }
+                if (Muted) { count = 0; waiting = true; return; }
+                Play(); return;
+            }
             // Entrée : tout ce que la carte a donné, rééchantillonné à la fréquence de la sortie.
             while (true)
             {
@@ -274,6 +306,7 @@ namespace HamRadioLink
             }
             int cap = ring.Length / 2; bool fxOn = FxCfg.Active(raw);   // égaliseur 10 bandes (+ compresseur à l'émission) : micro = émission, écoute du poste = réception
             if (fx == null) fx = new FxChain(raw);
+            Action<float[], int, int> tap = Tap; if (tap != null && tapBuf.Length < frames) tapBuf = new float[frames];
             for (int i = 0; i < frames; i++)
             {
                 double l = 0, r = 0;
@@ -284,6 +317,7 @@ namespace HamRadioLink
                 }
                 if (dnr) { l = mono[i]; r = l; }
                 if (fxOn) fx.Process(inFmt.Rate, ref l, ref r);
+                if (tap != null) tapBuf[i] = (float)((l + r) * 0.5);
                 if (!haveLast) { lastL = l; lastR = r; haveLast = true; }
                 while (t < 1.0)
                 {
@@ -298,6 +332,7 @@ namespace HamRadioLink
                 lastL = l;
                 lastR = r;
             }
+            if (tap != null) { try { tap(tapBuf, frames, inFmt.Rate); } catch { } }
         }
 
         double Sample(int o, int bytes)

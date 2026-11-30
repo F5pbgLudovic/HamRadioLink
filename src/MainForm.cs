@@ -50,7 +50,7 @@ namespace HamRadioLink
 
     public class MainForm : Form
     {
-        public const string Version = "1.33";
+        public const string Version = "1.34";
         const int DesignW = 1860, DesignH = 944; const double Ratio = DesignW / (double)DesignH;
         readonly List<RadioDef> radios = Radios.All(); RadioDef cur; Rig rig = new Rig();      // cur / rig / widgets = poste ACTIF (plusieurs postes peuvent être connectés en même temps)
         readonly Panel stage = new Panel(); readonly ToolTip tip = new ToolTip();
@@ -89,7 +89,7 @@ namespace HamRadioLink
             string key = Cfg.Get("radio", radios[0].Key); cur = radios[0]; foreach (RadioDef r in radios) if (r.Key == key) cur = r;
             HandleCreated += delegate { DarkBar(); }; Shown += delegate { DarkBar(); }; Activated += delegate { DarkBar(); };
             BtLink.ActiveRig = delegate { return rig; }; BtLink.AllRigs = delegate { List<Rig> rl = new List<Rig>(); foreach (Sess z in sess) rl.Add(z.Rig); return rl; };
-            MicRoute.TxActive = delegate { Rig q = rig; if (q == null || q.Def == null) return false; return q.Tx || q.PttByButton; };   // micro vers le poste : le son ne sort sur la carte que PTT enfoncé (jamais pour déclencher le VOX du poste)
+            MicRoute.TxActive = delegate { Rig q = rig; if (q == null || q.Def == null) return false; return !RemoteSrv.Keyed && (q.Tx || q.PttByButton); };   // micro vers le poste : le son ne sort sur la carte que PTT enfoncé (jamais pour déclencher le VOX du poste)
             act = NewSess(cur); Activate(act);
             tip.InitialDelay = 500; tip.ReshowDelay = 200; tip.AutoPopDelay = 12000;
             Resize += delegate { Relayout(); };
@@ -701,9 +701,28 @@ namespace HamRadioLink
         }
         // un poste lié à un serveur de commande n'est jamais fermé automatiquement (le logiciel client verrait le poste changer)
         bool ServerBound(string key) { return (Cfg.GetBool("srv.on", false) && Cfg.Get("srv.radio", "") == key) || (Cfg.GetBool("srv2.on", false) && Cfg.Get("srv2.radio", "") == key); }
+        // Télécommande Android (src\RemoteSrv.cs) : serveur Wi-Fi qui envoie la face avant du poste affiché + le son, et reçoit touchers, PTT et micro du téléphone
+        RemoteSrv remote;
+        void StartRemote()
+        {
+            if (remote != null) { try { remote.Dispose(); } catch { } remote = null; }
+            if (!Cfg.GetBool("remote.on", false)) return;
+            string pw = Cfg.Get("remote.pw", ""); if (pw.Length < 6) { CatLog.Event("télécommande", "mot de passe absent ou trop court (6 caractères au moins) : serveur non démarré"); return; }
+            try
+            {
+                RemoteSrv r = new RemoteSrv(this, Cfg.GetInt("remote.port", 7820), pw);
+                r.GetPane = delegate { return act != null ? act.Pane : null; }; r.GetRig = delegate { return rig; }; r.GetKey = delegate { return cur != null ? cur.Key : ""; };
+                r.GetRadios = delegate { List<string[]> l = new List<string[]>(); foreach (Sess z in sess) l.Add(new string[] { z.Def.Key, CmdServer.ModelName(z.Def) }); return l; };
+                r.Switch = delegate(string k) { Sess x = sess.Find(delegate(Sess y) { return y.Def.Key == k; }); if (x != null && x != act) Activate(x); };
+                remote = r;
+            }
+            catch (Exception ex) { MessageBox.Show(this, "Télécommande Android impossible : " + ex.Message + "\n\n(un autre programme occupe-t-il déjà ce port ?)", "Télécommande Android", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+        }
+        public string RemoteState() { return remote == null ? "Télécommande Android arrêtée." : "Télécommande Android : port " + remote.Port + " — " + remote.Clients + " téléphone(s) connecté(s)" + (RemoteSrv.Keyed ? ", ÉMISSION en cours" : "") + "."; }
         void StartServer()
         {
             if (cmdSrv != null) { cmdSrv.Dispose(); cmdSrv = null; } if (cmdSrv2 != null) { cmdSrv2.Dispose(); cmdSrv2 = null; }
+            StartRemote();
             if (dde != null) { try { dde.Dispose(); } catch { } dde = null; }
             if (Cfg.GetBool("dde.on", false)) { try { dde = new DdeHrdServer(delegate { string k1 = Cfg.Get("srv.radio", ""); Sess x = sess.Find(delegate(Sess y) { return y.Def.Key == k1; }); if (x == null && sess.Count > 0) x = sess[0]; return x != null ? x.Rig : null; }); } catch (Exception ex) { MessageBox.Show(this, "Serveur DDE HRD impossible : " + ex.Message, "Serveur de commande"); } }
             if (Cfg.GetBool("srv.on", false) && Cfg.Get("srv.radio", "").Length == 0 && sess.Count > 0) { Cfg.Set("srv.radio", sess[0].Def.Key); Cfg.Save(); }      // le premier serveur est lié à UN poste, mémorisé
@@ -752,6 +771,7 @@ namespace HamRadioLink
         void OnClosing(object s, FormClosingEventArgs e)
         {
             try { Rectangle wb = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds; if (wb.Width >= 400 && wb.Height >= 300) { Cfg.SetInt("win.x", wb.X); Cfg.SetInt("win.y", wb.Y); Cfg.SetInt("win.w", wb.Width); Cfg.SetInt("win.h", wb.Height); } Cfg.SetBool("win.max", WindowState == FormWindowState.Maximized); Cfg.Save(); } catch { }
+            if (!(!quitting && e.CloseReason == CloseReason.UserClosing && Journal.Hub.IsOpen)) { try { if (remote != null) { remote.Dispose(); remote = null; } } catch { } }
             if (!(!quitting && e.CloseReason == CloseReason.UserClosing && Journal.Hub.IsOpen)) { try { List<Rig> rl0 = new List<Rig>(); foreach (Sess x in sess) rl0.Add(x.Rig); RxAudio.Shutdown(rl0); } catch { } }   // arrêt réel : volume du poste rétabli, écoutes arrêtées
             // Journal ouvert : fermer la télécommande la masque seulement ; le programme s'arrête à la fermeture du journal.
             if (!quitting && e.CloseReason == CloseReason.UserClosing && Journal.Hub.IsOpen)

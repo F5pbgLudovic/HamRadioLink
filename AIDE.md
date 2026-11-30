@@ -237,8 +237,9 @@ La suppression est définitive : faites d'abord une sauvegarde ADIF (Configurati
 
 **Journal : colonne Commentaire sur plusieurs lignes.** Un commentaire long passe à la ligne à la largeur de la colonne, entre deux mots (jamais au milieu d'un mot) ; la ligne du contact s'agrandit. Réduisez la colonne : le texte revient à la ligne. Le bouton **↔** limite cette colonne à environ 70 caractères. Les autres colonnes sont inchangées.
 
-## 6 duovicies. Nouveautés de la 1.20 à 1.33
+## 6 duovicies. Nouveautés de la 1.20 à 1.34
 
+- **1.34 (télécommande Android)** : bouton Serveur > « Télécommande Android » (port, mot de passe) ; l'application PhoneHamRadioLink (1.04, APK jointe à la release) affiche en paysage la face avant du poste (FT-2000, FTdx10…), rejoue les touchers, apporte le son de réception (carte son du poste : clic droit sur le volume AF) et l'émission (PTT maintenu + micro du téléphone, carte son d'émission : clic droit sur PTT) ; service au premier plan (écran éteint) et verrouillage (appui long sur la touche du poste).
 - **1.33 (bandeau de titre)** : la barre de titre de la fenêtre (là où se lit la version) est noire avec l'écriture claire ; **Paramètres > Couleurs de l'interface** : case « Bandeau de titre sombre » et, sous Windows 11 seulement, couleurs du fond et de l'écriture.
 - **1.32 (Mesure ROS, Bluetooth, VOX, commande FT8/FT4)** :
   - **Mesure ROS** (FT-2000, FTdx10, autres Yaesu / Kenwood / Elecraft ; pas les Icom) : balayage de la bande en cours (10 kHz, 5 kHz si la bande fait moins de 60 kHz) avec la puissance de TUNE ; courbe à lire à la souris, vues « ROS Max 3 » et « ROS > 3 », export PDF, deux essais par point puis « Réessayer / Fin du test ».

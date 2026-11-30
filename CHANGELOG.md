@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 1.34 — 2026-11-30
+
+- **Télécommande Android** (src\RemoteSrv.cs ; application PhoneHamRadioLink 1.00) : bouton Serveur > case « Télécommande Android » (port 7820, mot de passe de 6 caractères au moins ; clés remote.on / remote.port / remote.pw). Le téléphone reçoit en paysage la face avant du poste affiché (JPEG, seulement quand elle change), rejoue ses touchers sur les vrais organes (clic, glisser, molette à deux doigts, appui long = clic droit ; les menus qui s'ouvriraient sur le PC s'affichent en liste sur le téléphone), reçoit le son de réception (carte son du poste) et peut émettre : PTT maintenu + micro du téléphone vers la carte son d'émission du poste. PTT relâché si l'appui n'est pas renouvelé (1,2 s), si la liaison tombe ou si le serveur s'arrête ; défi-réponse HMAC-SHA256 (le mot de passe ne circule pas). Refusés à distance : éteindre le poste, MENU, Mesure ROS.
+- Application PhoneHamRadioLink 1.01 à 1.04 (APK jointe à la release) : service au premier plan (notification avec bouton Arrêter) qui garde la liaison et le son de réception écran éteint ou appli en arrière-plan ; le PTT est relâché dès que l'appli quitte l'écran ; verrouillage de l'appli (1.04, appui long sur la touche du poste) ; le serveur renvoie l'image et les infos quand le téléphone la redemande (message V).
+- RigMonitor : prise du son capturé (Tap) et mode source réseau (Feed).
+
 ## 1.33 — 2026-11-30
 
 - Bandeau de titre noir à écriture claire (MainForm.DarkBar, DwmSetWindowAttribute 20 / 19 ; 35, 36, 34 sous Windows 11) ; Paramètres > Couleurs de l'interface : case « Bandeau de titre sombre » (titre.sombre, défaut oui) et couleurs fond / écriture (titre.fond, titre.texte, Windows 11 seulement) ; appliqué tout de suite à la fenêtre principale.
