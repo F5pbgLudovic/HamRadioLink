@@ -2,7 +2,7 @@
 
 ## 1.37 — 2026-11-30
 
-- **Télécommande : saisie d'une fréquence au clavier du téléphone** (src\RemoteSrv.cs) : message client Y (capacités, bit 1 = clavier de fréquence) ; un appui bref sur un afficheur de fréquence envoie K (identifiant, libellé, fréquence en Hz) au lieu de cliquer sur un chiffre ; la réponse Z (identifiant, Hz) règle la fréquence si l'afficheur n'est pas verrouillé et si elle est dans les limites du poste. Un glissé sur l'afficheur garde l'ancien comportement ; les clients qui n'envoient pas Y (WebHamRadioLink, anciennes applications) ne changent pas.
+- **Télécommande : support interne de saisie de fréquence** (src\RemoteSrv.cs) : message client `Y` (capacités), demande `K` (identifiant, libellé, fréquence en Hz) à la place du clic sur un chiffre, réponse `Z` (identifiant, Hz) qui règle la fréquence si l'afficheur n'est pas verrouillé et dans les limites du poste. **La saisie au clavier est une fonction de l'application Android PhoneHamRadioLink** ; depuis sa version 1.03 elle règle la fréquence elle-même et n'utilise plus ce support, qui reste sans effet pour les autres clients (WebHamRadioLink, anciennes applications).
 
 ## 1.36 — 2026-11-30
 
@@ -15,7 +15,7 @@
 ## 1.34 — 2026-11-30
 
 - **Télécommande Android** (src\RemoteSrv.cs ; application PhoneHamRadioLink, dépôt séparé : https://github.com/F5pbgLudovic/PhoneHamRadioLink) : bouton Serveur > case « Télécommande Android » (port 7820, mot de passe de 6 caractères au moins ; clés remote.on / remote.port / remote.pw). Le téléphone reçoit en paysage la face avant du poste affiché (JPEG, seulement quand elle change), rejoue ses touchers sur les vrais organes (clic, glisser, molette à deux doigts, appui long = clic droit ; les menus qui s'ouvriraient sur le PC s'affichent en liste sur le téléphone), reçoit le son de réception (carte son du poste) et peut émettre : PTT maintenu + micro du téléphone vers la carte son d'émission du poste. PTT relâché si l'appui n'est pas renouvelé (1,2 s), si la liaison tombe ou si le serveur s'arrête ; défi-réponse HMAC-SHA256 (le mot de passe ne circule pas). Refusés à distance : éteindre le poste, MENU, Mesure ROS.
-- Application PhoneHamRadioLink 1.01 à 1.04 (dépôt séparé : https://github.com/F5pbgLudovic/PhoneHamRadioLink) : service au premier plan (notification avec bouton Arrêter) qui garde la liaison et le son de réception écran éteint ou appli en arrière-plan ; le PTT est relâché dès que l'appli quitte l'écran ; verrouillage de l'appli (1.04, appui long sur la touche du poste) ; le serveur renvoie l'image et les infos quand le téléphone la redemande (message V).
+- Application Android PhoneHamRadioLink (dépôt séparé : https://github.com/F5pbgLudovic/PhoneHamRadioLink) : ses nouveautés sont dans son propre CHANGELOG ; programme Windows WebHamRadioLink (dépôt séparé : https://github.com/F5pbgLudovic/WebHamRadioLink) : accès par Internet chiffré.
 - RigMonitor : prise du son capturé (Tap) et mode source réseau (Feed).
 
 ## 1.33 — 2026-11-30
