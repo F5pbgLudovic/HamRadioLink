@@ -132,6 +132,18 @@ namespace HamRadioLink
                     Theme.Set(k, c); Theme.Save(); p.BackColor = c; if (ThemeChanged != null) ThemeChanged(Theme.Map(before, Theme.Snapshot()));
                 };
             }
+            // bandeau de titre de la fenêtre (là où se lit la version) : sombre d'office ; les couleurs exactes ne se règlent que sous Windows 11
+            CheckBox tb = new CheckBox(); tb.Text = "Bandeau de titre sombre (écriture claire)"; tb.SetBounds(250, 396, 340, 24); tb.ForeColor = T.Text; tb.Checked = MainForm.TitleDark; page.Controls.Add(tb);
+            bool w11 = Environment.OSVersion.Version.Build >= 22000; Panel pb = null, pt = null;
+            Action refreshTitle = delegate { foreach (Form f in Application.OpenForms) { MainForm mf = f as MainForm; if (mf != null) mf.DarkBar(); } };
+            Label tl = new Label(); tl.Text = w11 ? "Fond du bandeau" : "Fond du bandeau (Windows 11 seulement)"; tl.SetBounds(76, 432, 250, 20); page.Controls.Add(tl);
+            Label tl2 = new Label(); tl2.Text = w11 ? "Écriture du bandeau" : "Écriture du bandeau (Windows 11 seulement)"; tl2.SetBounds(76, 464, 250, 20); page.Controls.Add(tl2);
+            pb = new Panel(); pb.SetBounds(6, 428, 60, 28); pb.BorderStyle = BorderStyle.FixedSingle; pb.Cursor = Cursors.Hand; pb.BackColor = Color.FromArgb(255, Color.FromArgb(MainForm.TitleBack)); page.Controls.Add(pb);
+            pt = new Panel(); pt.SetBounds(6, 460, 60, 28); pt.BorderStyle = BorderStyle.FixedSingle; pt.Cursor = Cursors.Hand; pt.BackColor = Color.FromArgb(255, Color.FromArgb(MainForm.TitleText)); page.Controls.Add(pt);
+            pb.Enabled = pt.Enabled = tl.Enabled = tl2.Enabled = w11 && tb.Checked;
+            pb.Click += delegate { Color c = Ask(pb.BackColor, "Fond du bandeau de titre"); Cfg.SetInt("titre.fond", c.ToArgb() & 0xFFFFFF); Cfg.Save(); pb.BackColor = c; refreshTitle(); };
+            pt.Click += delegate { Color c = Ask(pt.BackColor, "Écriture du bandeau de titre"); Cfg.SetInt("titre.texte", c.ToArgb() & 0xFFFFFF); Cfg.Save(); pt.BackColor = c; refreshTitle(); };
+            tb.CheckedChanged += delegate { Cfg.SetBool("titre.sombre", tb.Checked); Cfg.Save(); pb.Enabled = pt.Enabled = tl.Enabled = tl2.Enabled = w11 && tb.Checked; refreshTitle(); };
             Button rs = Mk("Rétablir les couleurs par défaut", 6, 392, 230); rs.Click += delegate
             {
                 Color[] before = Theme.Snapshot(); for (int i = 0; i < Theme.Names.Length; i++) Theme.Set(i, Theme.Default(i)); Theme.Save();

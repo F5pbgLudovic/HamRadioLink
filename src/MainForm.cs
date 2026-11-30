@@ -50,7 +50,7 @@ namespace HamRadioLink
 
     public class MainForm : Form
     {
-        public const string Version = "1.32";
+        public const string Version = "1.33";
         const int DesignW = 1860, DesignH = 944; const double Ratio = DesignW / (double)DesignH;
         readonly List<RadioDef> radios = Radios.All(); RadioDef cur; Rig rig = new Rig();      // cur / rig / widgets = poste ACTIF (plusieurs postes peuvent être connectés en même temps)
         readonly Panel stage = new Panel(); readonly ToolTip tip = new ToolTip();
@@ -87,6 +87,7 @@ namespace HamRadioLink
             stage.BackColor = T.Bg; stage.Bounds = new Rectangle(0, 0, DesignW, DesignH); Controls.Add(stage);
             BuildHeader();
             string key = Cfg.Get("radio", radios[0].Key); cur = radios[0]; foreach (RadioDef r in radios) if (r.Key == key) cur = r;
+            HandleCreated += delegate { DarkBar(); }; Shown += delegate { DarkBar(); }; Activated += delegate { DarkBar(); };
             BtLink.ActiveRig = delegate { return rig; }; BtLink.AllRigs = delegate { List<Rig> rl = new List<Rig>(); foreach (Sess z in sess) rl.Add(z.Rig); return rl; };
             MicRoute.TxActive = delegate { Rig q = rig; if (q == null || q.Def == null) return false; return q.Tx || q.PttByButton; };   // micro vers le poste : le son ne sort sur la carte que PTT enfoncé (jamais pour déclencher le VOX du poste)
             act = NewSess(cur); Activate(act);
@@ -639,6 +640,22 @@ namespace HamRadioLink
         }
 
         // ============================================================ réglages mémorisés
+        // bandeau de titre noir avec écriture claire (là où se lit le numéro de version) : mode sombre de Windows 10 / 11, puis couleurs exactes sous Windows 11
+        [System.Runtime.InteropServices.DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int val, int size);
+        public static bool TitleDark { get { return Cfg.GetBool("titre.sombre", true); } }
+        public static int TitleBack { get { return Cfg.GetInt("titre.fond", 0x000000); } }       // 0xRRGGBB
+        public static int TitleText { get { return Cfg.GetInt("titre.texte", 0xF0F0F0); } }
+        static int Ref(int rgb) { return ((rgb >> 16) & 255) | (rgb & 0xFF00) | ((rgb & 255) << 16); }
+        public void DarkBar()
+        {
+            try
+            {
+                bool w11 = Environment.OSVersion.Version.Build >= 22000, d = TitleDark; int on = d ? 1 : 0;
+                if (DwmSetWindowAttribute(Handle, 20, ref on, 4) != 0) DwmSetWindowAttribute(Handle, 19, ref on, 4);
+                if (w11) { int bk = d ? Ref(TitleBack) : -1, tx = d ? Ref(TitleText) : -1; DwmSetWindowAttribute(Handle, 35, ref bk, 4); DwmSetWindowAttribute(Handle, 36, ref tx, 4); DwmSetWindowAttribute(Handle, 34, ref bk, 4); }
+            }
+            catch { }
+        }
         void Restore()
         {
             ShareOpts.MigrateGlobal(Cfg.Get("radio", ""));

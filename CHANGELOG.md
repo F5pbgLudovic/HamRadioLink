@@ -1,5 +1,9 @@
 # Historique des versions
 
+## 1.33 — 2026-11-30
+
+- Bandeau de titre noir à écriture claire (MainForm.DarkBar, DwmSetWindowAttribute 20 / 19 ; 35, 36, 34 sous Windows 11) ; Paramètres > Couleurs de l'interface : case « Bandeau de titre sombre » (titre.sombre, défaut oui) et couleurs fond / écriture (titre.fond, titre.texte, Windows 11 seulement) ; appliqué tout de suite à la fenêtre principale.
+
 ## 1.32 — 2026-11-30
 
 - Mesure ROS (src\RosSweep.cs, Radios.AddRosMeasure) : touche locale « rosmeas » (FT-2000 au-dessus de TX BPF, FTdx10 au-dessus de TUNE, autres postes Yaesu/Kenwood/Elecraft CAT texte en place libre ; pas d'Icom/TCI). Balayage de la bande en cours, pas 10 kHz (5 kHz si bande < 60 kHz), fréquence relue par FA; (3 essais), 2 échecs = « Réessayer / Fin du test », courbe (vues Max 3 et > 3), survol à la souris, PDF écrit à la main (une page par vue), puissance de TUNE si activée.
