@@ -4,9 +4,9 @@
 
 **HamRadioLink** est une télécommande Windows pour postes radio : elle reproduit la **face avant** du poste à l'écran et le pilote par **CAT** (Yaesu, Kenwood, Elecraft) ou **CI-V** (Icom, Xiegu), comme si vous étiez devant. Logiciel **portable** : un seul `HamRadioLink.exe`, aucune installation, aucune bibliothèque tierce.
 
-![HamRadioLink — Icom IC-7610 (poste virtuel)](docs/ic7610.png)
+![HamRadioLink — Yaesu FT-2000 (poste virtuel)](docs/ft2000.png)
 
-![HamRadioLink — Yaesu FTdx5000 (poste virtuel)](docs/ftdx5000.png)
+![HamRadioLink — Yaesu FTdx10 (poste virtuel)](docs/ftdx10.png)
 
 ![HamRadioLink — Yaesu FT-817 (poste virtuel)](docs/ft817.png)
 
