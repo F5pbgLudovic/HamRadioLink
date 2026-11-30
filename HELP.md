@@ -222,8 +222,9 @@ Deletion is permanent: make an ADIF backup first (Configuration > Backup).
 
 **Logbook: multi-line Comment column.** A long comment wraps at the column width, between words (never inside a word); the contact's row grows. Shrink the column and the text wraps again. The **↔** button limits this column to about 70 characters. Other columns are unchanged.
 
-## 6 duovicies. What's new in 1.20 to 1.37
+## 6 duovicies. What's new in 1.20 to 1.38
 
+- **1.38 (tuning arrows)**: two metal arrows in the black bottom corners of the tuning dial: left = one step down, right = one step up; held (mouse, or finger on the remote), the frequency keeps scrolling the same way until released. Step = the one chosen under the dial.
 - **1.37 (internal frequency-entry support)**: a remote-server message the Android app could use to set the frequency; **keyboard entry is a PhoneHamRadioLink feature** (since its 1.03 the app sets the frequency itself, without this support); no effect for WebHamRadioLink and older apps.
 - **1.36 (encrypted Internet access)**: Server > Android remote: optional user name, "encrypted Internet access" box (TLS, port 7822, fingerprint to check in the client), "TLS only", 10-minute block after 5 wrong passwords; for the Windows program [WebHamRadioLink](https://github.com/F5pbgLudovic/WebHamRadioLink). The Android app is unchanged.
 - **1.35 (help)**: the "?" button mentions the PhoneHamRadioLink Android app and opens its GitHub page (https://github.com/F5pbgLudovic/PhoneHamRadioLink).

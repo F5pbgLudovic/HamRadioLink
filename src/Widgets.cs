@@ -665,12 +665,37 @@ namespace HamRadioLink
     // ------------------------------------------------------------------ molette d'accord
     public class HDial : HW
     {
-        double ang, lastA; bool drag; double acc2;
+        double ang, lastA; bool drag; double acc2; int arrow; System.Windows.Forms.Timer rep; int repN;
         public override void Sync() { }
+        // flèches dans les coins du bas : appui = un pas, maintenu = défile dans le même sens (gauche = descend, droite = monte)
+        float CornerSize() { return 0.16f * Math.Min(Width, Height); }
+        int ArrowAt(Point p) { float c = CornerSize(); if (p.Y < Height - c) return 0; if (p.X < c) return -1; if (p.X > Width - c) return 1; return 0; }
+        void ArrowStop() { if (rep != null) rep.Stop(); arrow = 0; Invalidate(); }
+        void ArrowGo(int dir)
+        {
+            arrow = dir; repN = 0; Bump(dir); Invalidate(); Capture = true;
+            if (rep == null) { rep = new System.Windows.Forms.Timer(); rep.Tick += delegate { if (arrow == 0) { rep.Stop(); return; } repN++; if (repN == 1) rep.Interval = 90; Bump(arrow); }; }
+            rep.Interval = 400; rep.Start();
+        }
+        protected override void Dispose(bool disposing) { if (disposing && rep != null) { rep.Stop(); rep.Dispose(); rep = null; } base.Dispose(disposing); }
+        void DrawArrows(Graphics g, float k)
+        {
+            float c = CornerSize(); if (c < 8) return; float m = c * 0.18f;
+            for (int i = -1; i <= 1; i += 2)
+            {
+                float x0 = i < 0 ? 0 : Width - c, y0 = Height - c; bool on = arrow == i; PointF[] t;
+                if (i < 0) t = new PointF[] { new PointF(x0 + m, y0 + c / 2), new PointF(x0 + c - m, y0 + m), new PointF(x0 + c - m, y0 + c - m) };
+                else t = new PointF[] { new PointF(x0 + c - m, y0 + c / 2), new PointF(x0 + m, y0 + m), new PointF(x0 + m, y0 + c - m) };
+                RectangleF bb = new RectangleF(x0 + m, y0 + m, c - 2 * m, c - 2 * m); Color c1 = on ? Color.FromArgb(255, 205, 120) : Color.FromArgb(236, 240, 246), c2 = on ? Color.FromArgb(190, 110, 20) : Color.FromArgb(92, 100, 114);
+                using (LinearGradientBrush b = new LinearGradientBrush(bb, c1, c2, 60f)) { ColorBlend cb = new ColorBlend(4); cb.Positions = new float[] { 0f, 0.42f, 0.5f, 1f }; cb.Colors = new Color[] { c1, Color.FromArgb(150, 158, 172), Color.FromArgb(120, 128, 142), c2 }; b.InterpolationColors = cb; g.FillPolygon(b, t); }
+                using (Pen p = new Pen(Color.FromArgb(18, 22, 30), Math.Max(1f, 1.4f * k)) { LineJoin = LineJoin.Round }) g.DrawPolygon(p, t);
+                using (Pen p = new Pen(Color.FromArgb(150, 255, 255, 255), 1f)) g.DrawLine(p, t[1].X, t[1].Y + 1.5f * k, t[0].X + (i < 0 ? 2f * k : -2f * k), t[0].Y);
+            }
+        }
         long StepHz() { long s; string v = St(Def.Items); return v != null && long.TryParse(v, out s) && s > 0 ? s : 100; }
         double AngleAt(Point p) { return Math.Atan2(p.Y - Height / 2.0, p.X - Width / 2.0) * 180 / Math.PI; }
-        protected override void Down(MouseEventArgs e) { if (e.Button == MouseButtons.Left) { drag = true; lastA = AngleAt(e.Location); Capture = true; } }
-        protected override void Up(MouseEventArgs e) { drag = false; Capture = false; }
+        protected override void Down(MouseEventArgs e) { int ar = e.Button == MouseButtons.Left ? ArrowAt(e.Location) : 0; if (ar != 0) { ArrowGo(ar); return; } if (e.Button == MouseButtons.Left) { drag = true; lastA = AngleAt(e.Location); Capture = true; } }
+        protected override void Up(MouseEventArgs e) { if (arrow != 0) ArrowStop(); drag = false; Capture = false; }
         protected override void Moving(MouseEventArgs e)
         {
             if (!drag) return; double a = AngleAt(e.Location), d = a - lastA; if (d > 180) d -= 360; if (d < -180) d += 360; lastA = a; ang += d; acc2 += d;
@@ -685,7 +710,7 @@ namespace HamRadioLink
         protected override void Draw(Graphics g)
         {
             g.Clear(Parent != null ? Parent.BackColor : T.Panel); float k = T.Scale; float d = Math.Min(Width, Height) - 8 * k; float cx = Width / 2f, cy = Height / 2f; RectangleF r = new RectangleF(cx - d / 2, cy - d / 2, d, d);
-            if (Look.On(this)) { Look.Dial(g, cx, cy, d, ang, k); return; }
+            if (Look.On(this)) { Look.Dial(g, cx, cy, d, ang, k); DrawArrows(g, k); return; }
             using (Brush b = new SolidBrush(Color.FromArgb(10, 13, 18))) g.FillEllipse(b, r.X - 3, r.Y - 3, r.Width + 6, r.Height + 6);
             using (LinearGradientBrush b = new LinearGradientBrush(r, Color.FromArgb(70, 80, 98), Color.FromArgb(24, 29, 38), 70f)) g.FillEllipse(b, r);
             using (Pen p = new Pen(T.Edge, 2f * k)) g.DrawEllipse(p, r);
@@ -694,6 +719,7 @@ namespace HamRadioLink
             using (Brush b = new SolidBrush(Color.FromArgb(14, 17, 23))) g.FillEllipse(b, kx - dd / 2, ky - dd / 2, dd, dd);
             using (Pen p = new Pen(T.Edge, 1.5f * k)) g.DrawEllipse(p, kx - dd / 2, ky - dd / 2, dd, dd);
             using (StringFormat sf = T.Center()) using (Brush b = new SolidBrush(T.Dim)) g.DrawString("pas " + StepHz() + " Hz — glisser en rond / molette", T.Fn("Segoe UI", 7.5f), b, new RectangleF(0, Height - 16 * k, Width, 14 * k), sf);
+            DrawArrows(g, k);
         }
     }
 

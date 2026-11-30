@@ -237,8 +237,9 @@ La suppression est définitive : faites d'abord une sauvegarde ADIF (Configurati
 
 **Journal : colonne Commentaire sur plusieurs lignes.** Un commentaire long passe à la ligne à la largeur de la colonne, entre deux mots (jamais au milieu d'un mot) ; la ligne du contact s'agrandit. Réduisez la colonne : le texte revient à la ligne. Le bouton **↔** limite cette colonne à environ 70 caractères. Les autres colonnes sont inchangées.
 
-## 6 duovicies. Nouveautés de la 1.20 à 1.37
+## 6 duovicies. Nouveautés de la 1.20 à 1.38
 
+- **1.38 (flèches d'accord)** : deux flèches métal dans les coins noirs du bas de la molette d'accord : gauche = descend d'un pas, droite = monte ; maintenue (souris ou doigt sur la télécommande), la fréquence défile dans le même sens jusqu'au relâchement. Pas = celui choisi sous la molette.
 - **1.37 (support interne de saisie de fréquence)** : message du serveur de télécommande que l'application Android pouvait utiliser pour régler la fréquence ; **la saisie au clavier est une fonction de PhoneHamRadioLink** (depuis sa 1.03 elle règle la fréquence elle-même, sans ce support) ; sans effet pour WebHamRadioLink et les anciennes applications.
 - **1.36 (accès par Internet chiffré)** : Serveur > Télécommande Android : identifiant facultatif, case « Accès par Internet chiffré » (TLS, port 7822, empreinte affichée à vérifier dans le client), « TLS seulement », blocage 10 minutes après 5 mots de passe faux ; pour le programme Windows [WebHamRadioLink](https://github.com/F5pbgLudovic/WebHamRadioLink). L'application Android ne change pas.
 - **1.35 (aide)** : le bouton « ? » indique l'application Android PhoneHamRadioLink et ouvre sa page GitHub (https://github.com/F5pbgLudovic/PhoneHamRadioLink).

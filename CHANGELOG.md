@@ -1,5 +1,9 @@
 # Historique des versions
 
+## 1.38 — 2026-11-30
+
+- Molette d'accord (Widgets.HDial) : flèches métal dans les coins du bas (zone 16 % du côté) ; appui = un pas (Bump ±1), maintien 0,4 s puis répétition toutes les 90 ms dans le même sens (minuterie, relâchée au lever / Capture) ; fonctionne avec la télécommande Android 1.04 (doigt maintenu = appui continu).
+
 ## 1.37 — 2026-11-30
 
 - **Télécommande : support interne de saisie de fréquence** (src\RemoteSrv.cs) : message client `Y` (capacités), demande `K` (identifiant, libellé, fréquence en Hz) à la place du clic sur un chiffre, réponse `Z` (identifiant, Hz) qui règle la fréquence si l'afficheur n'est pas verrouillé et dans les limites du poste. **La saisie au clavier est une fonction de l'application Android PhoneHamRadioLink** ; depuis sa version 1.03 elle règle la fréquence elle-même et n'utilise plus ce support, qui reste sans effet pour les autres clients (WebHamRadioLink, anciennes applications).
