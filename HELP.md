@@ -222,8 +222,9 @@ Deletion is permanent: make an ADIF backup first (Configuration > Backup).
 
 **Logbook: multi-line Comment column.** A long comment wraps at the column width, between words (never inside a word); the contact's row grows. Shrink the column and the text wraps again. The **↔** button limits this column to about 70 characters. Other columns are unchanged.
 
-## 6 duovicies. What's new in 1.20 to 1.34
+## 6 duovicies. What's new in 1.20 to 1.35
 
+- **1.35 (help)**: the "?" button mentions the PhoneHamRadioLink Android app and opens its GitHub page (https://github.com/F5pbgLudovic/PhoneHamRadioLink).
 - **1.34 (Android remote control)**: Server button > "Télécommande Android" box (port, password); the [PhoneHamRadioLink](https://github.com/F5pbgLudovic/PhoneHamRadioLink) app (APK to download from that repository) shows the radio front panel in landscape, replays touches, brings the receive sound (radio sound card: right-click on the AF volume) and transmit (held PTT + phone microphone, transmit sound card: right-click on PTT); screen-off service, lock (long press on the radio key).
 - **1.33 (title bar)**: the window title bar (where the version is shown) is black with light text; **Settings > Couleurs de l'interface**: "dark title bar" box and, on Windows 11 only, background and text colours.
 - **1.32 (ROS measurement, Bluetooth, VOX, commande FT8/FT4)**:

@@ -50,7 +50,7 @@ namespace HamRadioLink
 
     public class MainForm : Form
     {
-        public const string Version = "1.34";
+        public const string Version = "1.35";
         const int DesignW = 1860, DesignH = 944; const double Ratio = DesignW / (double)DesignH;
         readonly List<RadioDef> radios = Radios.All(); RadioDef cur; Rig rig = new Rig();      // cur / rig / widgets = poste ACTIF (plusieurs postes peuvent être connectés en même temps)
         readonly Panel stage = new Panel(); readonly ToolTip tip = new ToolTip();
@@ -520,7 +520,7 @@ namespace HamRadioLink
         void ShowAlerts() { if (alertsFrm != null && !alertsFrm.IsDisposed) { alertsFrm.Activate(); return; } alertsFrm = new AlertsForm(); alertsFrm.FormClosed += delegate { btnAlert.Checked = false; btnAlert.Invalidate(); }; alertsFrm.Show(this); }
         void ShowHelp()
         {
-            MessageBox.Show(this,
+            if (MessageBox.Show(this,
                 "UTILISATION NORMALE\n• Chaque élément reproduit une touche, un bouton ou un potentiomètre de la face avant et envoie la commande CAT correspondante.\n" +
                 "• Potentiomètres : glisser verticalement, molette, double-clic = zéro (Maj = réglage fin).\n• Fréquence : clic en haut/bas d'un chiffre, molette, double-clic = saisie (14074 = kHz).\n" +
                 "• Molette d'accord : glisser en rond ou molette ; le pas se choisit dessous.\n• Flèches ← → : pas, ↑ ↓ : 1 kHz. Échap coupe l'émission.\n\n" +
@@ -531,8 +531,11 @@ namespace HamRadioLink
                 "SERVEUR DE COMMANDE (bouton « Serveur »)\n• HamRadioLink ouvre un serveur de commande IP (port 7809) : WSJT-X, JTDX, JS8Call, SDRLink et les autres logiciels qui savent piloter un poste par un serveur IP pilotent le poste choisi ici (fréquence A/B, mode, PTT, split, volume), quel que soit son modèle. Dans ce logiciel : type de poste « serveur IP » (son nom exact dépend du logiciel), serveur 127.0.0.1, port 7809. Si un autre programme occupe déjà ce port, fermez-le.\n\n" +
                 "PARTAGE DU POSTE (bouton « Partage »)\n• Un port COM virtuel (paire com0com, installée et créée pour vous si besoin) et / ou un serveur TCP laissent OmniRig, un logiciel de log, WSJT-X… piloter le même poste en même temps. La fenêtre indique le port à choisir dans l'autre logiciel.\n\n" +
                 "POSTE COMMANDÉ EN TCI\n• Choisissez « Poste commandé en TCI » (ExpertSDR3, Thetis…) puis la liaison TCI (port 40001).\n\n" +
-                "JOURNAL DE TRAFIC (bouton « LOG »)\n• Ouvre le journal : liste des QSO, recherche, filtres, Ajouter (Ctrl+A), onglets pour plusieurs journaux, import / export ADIF. « Base… » choisit la base MariaDB / MySQL et la teste (installée ? port ? base ? table ?) ; sans MariaDB, HamRadioLink utilise son MariaDB intégré. « Importer / partager… » reprend le journal MariaDB d'un autre logiciel (copie ou partage direct) ou un fichier ADIF.",
-                "Aide — HamRadioLink " + Version, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                "JOURNAL DE TRAFIC (bouton « LOG »)\n• Ouvre le journal : liste des QSO, recherche, filtres, Ajouter (Ctrl+A), onglets pour plusieurs journaux, import / export ADIF. « Base… » choisit la base MariaDB / MySQL et la teste (installée ? port ? base ? table ?) ; sans MariaDB, HamRadioLink utilise son MariaDB intégré. « Importer / partager… » reprend le journal MariaDB d'un autre logiciel (copie ou partage direct) ou un fichier ADIF.\n\n" +
+                "TÉLÉCOMMANDE ANDROID\n• Serveur > « Télécommande Android » (port, mot de passe), puis application PhoneHamRadioLink sur le téléphone : https://github.com/F5pbgLudovic/PhoneHamRadioLink\n\n" +
+                "Cliquer sur « Oui » ouvre la page de l'application PhoneHamRadioLink (GitHub) ; « Non » ferme l'aide.",
+                "Aide — HamRadioLink " + Version, MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
+            { try { System.Diagnostics.Process.Start("https://github.com/F5pbgLudovic/PhoneHamRadioLink"); } catch { } }
         }
 
         // ============================================================ boucle d'affichage

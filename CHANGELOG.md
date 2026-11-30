@@ -1,5 +1,9 @@
 # Historique des versions
 
+## 1.35 — 2026-11-30
+
+- Aide (MainForm.ShowHelp) : section « Télécommande Android » avec l'adresse du dépôt PhoneHamRadioLink ; boîte Oui / Non, Oui ouvre la page dans le navigateur.
+
 ## 1.34 — 2026-11-30
 
 - **Télécommande Android** (src\RemoteSrv.cs ; application PhoneHamRadioLink, dépôt séparé : https://github.com/F5pbgLudovic/PhoneHamRadioLink) : bouton Serveur > case « Télécommande Android » (port 7820, mot de passe de 6 caractères au moins ; clés remote.on / remote.port / remote.pw). Le téléphone reçoit en paysage la face avant du poste affiché (JPEG, seulement quand elle change), rejoue ses touchers sur les vrais organes (clic, glisser, molette à deux doigts, appui long = clic droit ; les menus qui s'ouvriraient sur le PC s'affichent en liste sur le téléphone), reçoit le son de réception (carte son du poste) et peut émettre : PTT maintenu + micro du téléphone vers la carte son d'émission du poste. PTT relâché si l'appui n'est pas renouvelé (1,2 s), si la liaison tombe ou si le serveur s'arrête ; défi-réponse HMAC-SHA256 (le mot de passe ne circule pas). Refusés à distance : éteindre le poste, MENU, Mesure ROS.
