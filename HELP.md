@@ -222,8 +222,15 @@ Deletion is permanent: make an ADIF backup first (Configuration > Backup).
 
 **Logbook: multi-line Comment column.** A long comment wraps at the column width, between words (never inside a word); the contact's row grows. Shrink the column and the text wraps again. The **↔** button limits this column to about 70 characters. Other columns are unchanged.
 
-## 6 duovicies. What's new in 1.20 to 1.31
+## 6 duovicies. What's new in 1.20 to 1.32
 
+- **1.32 (ROS measurement, Bluetooth, VOX, commande FT8/FT4)**:
+  - **ROS measurement** (FT-2000, FTdx10, other Yaesu / Kenwood / Elecraft; not Icom): sweeps the current band (10 kHz steps, 5 kHz if the band is under 60 kHz wide) at the TUNE power; curve readable with the mouse, "ROS Max 3" and "ROS > 3" views, PDF export, two tries per point then "Retry / End of test".
+  - **Bluetooth interface management** (Settings): link reset by hand or every N hours, dongle restart; off by default, only available when the COM port is Bluetooth; sharing to other programs is not disconnected.
+  - **Transmit sound card per radio**; the PC microphone only goes out while PTT is pressed; Settings > Micro vers le poste and TUNE button pages reworked.
+  - **VOX source** MIC / DATA: right-click on VOX and label under the key (FT-2000, FTdx10, FT-991A, FTdx5000, FTdx3000).
+  - **FT8/FT4**: IP command (`set button-select FT8 1|0`, `get button-select FT8`); the key stays on after a restart.
+  - **FT-991A DF5DP**: SHIFT RPT, FAST, ZERO IN, SCAN buttons; refined key and dial look.
 - **1.31 (button look, FT8/FT4)**: keys, knobs and the big tuning dial redrawn closer to the mock-up (flat slate-blue keys, navy active keys with orange outline, grooved dial ring, chrome ring); the FT8/FT4 key stays on after the program is stopped and restarted, and a new click restores the previous settings.
 - **1.30 (FT-991A DF5DP look)**: the FT-991A DF5DP has a new look (brushed-steel knobs and dial, logo, DTMF and CALL TONE keys as non-wired mock-ups); **Settings > Look des boutons**: brushed steel can be chosen per radio (off by default for every other radio, whose look is unchanged).
 - **1.29 (logbook)**: resizing the **Comment** column no longer slows the logbook down (row heights are recomputed in small slices, visible pages first); correct row heights after a send.

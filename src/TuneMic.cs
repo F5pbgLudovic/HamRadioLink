@@ -40,7 +40,7 @@ namespace HamRadioLink
         static void Start(Rig r)
         {
             if (r == null || r.Def == null) return;
-            if (MicRoute.CardId.Length == 0) { MessageBox.Show("TUNE : choisissez d'abord la carte son d'émission du poste (Paramètres > Micro vers le poste, ou clic droit sur la touche PTT).", "TUNE"); return; }
+            if (MicRoute.CardFor(r.Def.Key).Length == 0) { MessageBox.Show("TUNE : choisissez d'abord la carte son d'émission du poste (Paramètres > Micro vers le poste, ou clic droit sur la touche PTT).", "TUNE"); return; }
             Ctl p = r.Def.Find("ptt"); bool pttOk = p != null && p.K == Kind.Toggle;
             if (!Vox)
             {
@@ -68,7 +68,7 @@ namespace HamRadioLink
         {
             Ctl p = r.Def.Find("ptt"); bool pttOk = p != null && p.K == Kind.Toggle; ptt = pttOk ? p : null;
             if (!Vox) { owned = !r.Tx; if (owned) { r.Set(ptt, ptt.OnSend); r.PttButtonStart(); } }
-            tone = new TuneTone(MicRoute.CardId, 1500, Level / 100f); tone.Start();
+            tone = new TuneTone(MicRoute.CardFor(r.Def.Key), 1500, Level / 100f); tone.Start();
             until = DateTime.UtcNow.AddSeconds(Seconds);
             if (tm == null) { tm = new Timer(); tm.Interval = 200; tm.Tick += delegate { Tick(); }; }
             tm.Start(); CatLog.Event("tune", "TUNE : émission " + Seconds + " s, niveau " + Level + " %, " + (Vox ? "VOX du poste" : "PTT par CAT")); Fire();

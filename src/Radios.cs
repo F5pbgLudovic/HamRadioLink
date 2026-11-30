@@ -94,6 +94,13 @@ namespace HamRadioLink
             string[] keys = new string[] { "1", "2", "3", "A", "4", "5", "6", "B", "7", "8", "9", "C", "*", "0", "#", "D" };
             for (int i = 0; i < 16; i++) add(Kind.Action, "dtmf" + i, keys[i], 344 + (i % 4) * 64, 770 + (i / 4) * 48, 62, 46, "Maquette de l'essai : non câblé.");
             add(Kind.Action, "calltone", "CALL TONE", 1233, 376, 195, 59, "Maquette de l'essai : non câblé.");
+            // commandes du manuel CAT FT-991A qui manquaient (OS décalage relais, FS pas rapide, ZI zéro battement, SC balayage), posées dans la place libre à gauche du pavé DTMF
+            Bld b = new Bld(r); Ctl c;
+            c = b.Cho("os991", "SHIFT RPT", 4, 734, 78, 66, "SIMPLEX=0,+ SHIFT=1,- SHIFT=2", "OS0{v};", "OS0;", @"^OS0(?<v>[0-2]);$"); c.Hint = "Décalage relais (FM) : OS P1 P2, P1 = 0, P2 : 0 simplex, 1 shift +, 2 shift - (manuel CAT FT-991A).";
+            c = b.Tog("fs991", "FAST", 86, 734, 78, 66, "FS{v};", "FS;", @"^FS(?<v>[01]);$"); c.Hint = "Touche FAST du VFO-A : FS P1, 0 = arrêt, 1 = marche (manuel CAT FT-991A).";
+            c = b.Act("zi991", "ZERO IN", 168, 734, 78, 66, "ZI;"); c.Hint = "Zéro battement en CW : commande ZI (manuel CAT FT-991A).";
+            c = b.Cho("sc991", "SCAN", 250, 734, 78, 66, "OFF=0,HAUT=1,BAS=2", "SC{v};", "SC;", @"^SC(?<v>[0-2]);$"); c.Hint = "Balayage : SC P1, 0 arrêt, 1 vers le haut, 2 vers le bas (manuel CAT FT-991A).";
+            foreach (string id in new[] { "os991", "fs991", "zi991", "sc991" }) { Ctl q = r.Find(id); q.DSet = q.Set; q.DRead = q.Read; q.DParse = q.Parse; q.DItems = q.Items; q.DOnVal = q.OnVal; q.DOffVal = q.OffVal; q.DMin = q.Min; q.DMax = q.Max; q.DLabel = q.Label; q.DX = q.X; q.DY = q.Y; q.DW = q.W; q.DH = q.H; }
         }
         static void UserDefaults(RadioDef r)
         {
@@ -106,7 +113,7 @@ namespace HamRadioLink
                 c.X = c.DX = int.Parse(p[1]); c.Y = c.DY = int.Parse(p[2]); c.W = c.DW = int.Parse(p[3]); c.H = c.DH = int.Parse(p[4]);
             }
         }
-        public static void Harmonize(RadioDef r) { AddPttFrame(r); Harmonize0(r); AddTune(r); UserDefaults(r); AddMenuBtn(r); UserDefaults(r); AddFt8(r); AddBig(r); Df5dpExtras(r); }
+        public static void Harmonize(RadioDef r) { AddPttFrame(r); Harmonize0(r); AddTune(r); UserDefaults(r); AddMenuBtn(r); UserDefaults(r); AddFt8(r); AddBig(r); Df5dpExtras(r); AddRosMeasure(r); }
         // S-mètre à aiguille pour tous les postes qui ont un S-mètre et au moins deux mesures d'émission (Po, SWR, ALC, COMP, Id, Vdd) : posé sur le S-mètre et les vumètres du même quadrant (comme sur le FTdx10)
         public static bool BigOk(RadioDef r)
         {
@@ -157,6 +164,34 @@ namespace HamRadioLink
             }
             Ctl t = new Ctl(); t.K = Kind.Action; t.Id = "menu"; t.Label = t.DLabel = "MENU"; t.Local = true; t.X = t.DX = px; t.Y = t.DY = py; t.W = t.DW = (r.Key == "ft2000" && m != null) ? m.W : w; t.H = t.DH = (r.Key == "ft2000" && m != null) ? m.H : h;
             t.DSet = t.DRead = t.DParse = t.DItems = ""; t.DOnVal = "1"; t.DOffVal = "0"; t.Tip = "Menu interne du poste (commande EX) : valeurs lues dans le poste, modifiables. Clic droit sur une ligne : noms et valeurs possibles."; r.C.Add(t);
+        }
+        // Touche « Mesure ROS » (FT-2000 et FTdx10) : même taille et même colonne que TX BPF ; FT-2000 : au-dessus de TX BPF, avec le même écart que TX BPF / METER ; FTdx10 : au-dessus de TUNE, à la hauteur de TX BPF
+        static void AddRosMeasure(RadioDef r)
+        {
+            if (r.Find("rosmeas") != null) return;
+            if (r.Key != "ft2000" && r.Key != "ftdx10")
+            {   // autres postes (CAT texte, avec ROS et fréquence lisibles) : place libre en bas à droite, comme la touche TUNE
+                Ctl sw = r.Find("swr"), fq = r.Find("fa"), pt = r.Find("ptt"), tn = r.Find("tunemic");
+                if (sw == null || sw.K != Kind.Meter || !sw.HasCat || fq == null || string.IsNullOrEmpty(fq.Read) || !fq.Read.EndsWith(";") || fq.Parse == null || !fq.Parse.StartsWith("^FA") || pt == null || pt.K != Kind.Toggle || tn == null) return;
+                int px = -1, py = -1, pw = 190, ph = 62;
+                foreach (int[] sz in new[] { new[] { 190, 62 }, new[] { 120, 50 } })
+                {
+                    pw = sz[0]; ph = sz[1];
+                    for (int yy = 980 - ph - 6; px < 0 && yy >= 124; yy -= 6) for (int xx = 1860 - pw - 6; xx >= 6; xx -= 6) if (TuneFree(r, xx, yy, pw, ph)) { px = xx; py = yy; break; }
+                    if (px >= 0) break;
+                }
+                if (px < 0) return;
+                Ctl o = new Ctl(); o.K = Kind.Action; o.Id = "rosmeas"; o.Label = o.DLabel = "Mesure ROS"; o.Local = true; o.X = o.DX = px; o.Y = o.DY = py; o.W = o.DW = pw; o.H = o.DH = ph;
+                o.DSet = o.DRead = o.DParse = o.DItems = ""; o.DOnVal = "1"; o.DOffVal = "0";
+                o.Tip = "Balayage de la bande en cours (pas de 10 kHz, 5 kHz sous 60 kHz de large) avec la puissance de la touche TUNE : courbe du ROS, lecture à la souris, export PDF."; r.C.Add(o); return;
+            }
+            Ctl b = r.Find("txbpf"), m = r.Find("meter"), tu = r.Find("tunemic"); if (b == null) return;
+            int x = b.X, w = b.W, h = b.H, y;
+            if (r.Key == "ft2000") { int gap = m != null ? Math.Max(2, m.Y - (b.Y + b.H)) : 6; y = b.Y - gap - h; }
+            else { if (tu == null) return; x = tu.X; w = tu.W; y = b.Y; }   // FTdx10 : au-dessus de TUNE (même colonne et même largeur), à la hauteur de TX BPF
+            Ctl t = new Ctl(); t.K = Kind.Action; t.Id = "rosmeas"; t.Label = t.DLabel = "Mesure ROS"; t.Local = true; t.X = t.DX = x; t.Y = t.DY = y; t.W = t.DW = w; t.H = t.DH = h;
+            t.DSet = t.DRead = t.DParse = t.DItems = ""; t.DOnVal = "1"; t.DOffVal = "0";
+            t.Tip = "Balayage de la bande en cours de 10 kHz en 10 kHz avec la puissance de la touche TUNE : courbe du ROS, lecture à la souris, export PDF."; r.C.Add(t);
         }
         // Bouton TUNE (local, sans commande CAT) ajouté à tous les postes : 190 x 62 (taille de VOX SOURCE du FT-2000), le plus bas et le plus à droite possible sans recouvrir un autre bouton
         static void AddTune(RadioDef r)

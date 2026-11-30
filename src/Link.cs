@@ -26,6 +26,7 @@ namespace HamRadioLink
     {
         readonly string port; readonly int baud, stop; readonly bool rts, dtr; SerialPort sp;
         public event Action<string> Data;
+        public string Port { get { return port; } }
         public string Name { get { return port + " " + baud + " bauds"; } }
         public int Baud { get { return baud; } }
         public SerialLink(string port, int baud, int stopBits, bool rts, bool dtr) { this.port = port; this.baud = baud; stop = stopBits; this.rts = rts; this.dtr = dtr; }

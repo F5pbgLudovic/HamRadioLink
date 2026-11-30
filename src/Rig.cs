@@ -36,6 +36,23 @@ namespace HamRadioLink
         public long GetL(string id) { long n; string v = Get(id); return v != null && long.TryParse(v, System.Globalization.NumberStyles.AllowLeadingSign, System.Globalization.CultureInfo.InvariantCulture, out n) ? n : 0; }
         public bool IsOn(Ctl c) { return c.IsOn(Get(c.Id)); }
                 // délai de sécurité TX (comme le PTT de SDRLink) : une émission LANCÉE PAR LA TOUCHE PTT est coupée au bout du délai choisi (clic droit sur PTT ; 0 = désactivé)
+        public volatile bool Reiniting;   // liaison en cours de réinitialisation (Bluetooth) : pas de « plus de réponse », rien n'est montré aux logiciels partagés
+        // rouvre la liaison avec le poste (port COM) en gardant le partage ouvert ; between = attente ou action entre la fermeture et la réouverture (redémarrage du dongle)
+        public bool ReopenLink(Action between, out string err)
+        {
+            err = null; ILink l = Link; if (l == null || Def == null) { err = "poste non connecté"; return false; }
+            Reiniting = true;
+            try
+            {
+                bool ok; ShareLink sl = l as ShareLink;
+                if (sl != null) ok = sl.Reopen(between, out err);
+                else { l.Close(); if (between != null) between(); else Thread.Sleep(1500); ok = l.Open(out err); }
+                if (ok) { Raw(Def.IdCmd); if (!string.IsNullOrEmpty(Def.Init)) Raw(Def.Init); }
+                return ok;
+            }
+            finally { lastRxT = clock.ElapsedMilliseconds; Reiniting = false; }
+        }
+        public string VoxSrc;   // source audio du VOX lue sur le poste (FT-2000, FTdx10) : "0" micro, "1" data
         public bool PttByButton; long pttSince; bool pttSaw;
         public int PttLimit { get { return Def != null ? Cfg.GetInt("ptt.timeout." + Def.Key, Def.Key == "ft2000" ? 30 : 0) : 0; } }
         public void PttButtonStart() { pttSince = clock.ElapsedMilliseconds; PttByButton = true; pttSaw = false; }
@@ -371,7 +388,7 @@ namespace HamRadioLink
                     Thread.Sleep(Gap);
                     // pas de réponse du tout
                     if (!Connected && clock.ElapsedMilliseconds - startT > 3500 && Status.StartsWith("Connexion")) { Status = "Aucune réponse du poste : vérifiez le port COM, la vitesse (menu CAT RATE), RTS et le câble."; Version++; CatLog.Event(Def != null ? Def.Key : "?", "aucune réponse du poste depuis la connexion"); AlertLog.Add(Def != null ? Def.Name : "?", "Liaison impossible : aucune réponse du poste depuis la connexion (port COM, vitesse, câble, RTS)"); }
-                    if (Connected && clock.ElapsedMilliseconds - lastRxT > 6000) { Connected = false; Status = "Plus de réponse du poste"; Version++; CatLog.Event(Def != null ? Def.Key : "?", "plus de réponse du poste depuis 6 s"); AlertLog.Add(Def != null ? Def.Name : "?", "Perte de liaison : plus de réponse du poste depuis 6 s (câble, port COM ou poste éteint ?)"); }
+                    if (Connected && !Reiniting && clock.ElapsedMilliseconds - lastRxT > 6000) { Connected = false; Status = "Plus de réponse du poste"; Version++; CatLog.Event(Def != null ? Def.Key : "?", "plus de réponse du poste depuis 6 s"); AlertLog.Add(Def != null ? Def.Name : "?", "Perte de liaison : plus de réponse du poste depuis 6 s (câble, port COM ou poste éteint ?)"); }
                 }
                 catch (ThreadAbortException) { return; }
                 catch (Exception ex) { Fire("ERREUR " + ex.Message, false); CatLog.Event(Def != null ? Def.Key : "?", "ERREUR " + ex.Message); }

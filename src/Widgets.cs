@@ -81,19 +81,22 @@ namespace HamRadioLink
             mn.Show(this, p);
         }
         // FTdx10 : source audio du VOX (menu EX030405 « VOX SELECT » : 0 = micro, 1 = data)
+        // menu du poste qui choisit la source audio du VOX (0 micro, 1 data) : FT-2000 148, FTdx10 03-04-05, FT-991A 142 (manuel CAT), FTdx5000 174, FTdx3000 180
+        public static string VoxEx(string key) { switch (key) { case "ft2000": return "EX148"; case "ftdx10": return "EX030405"; case "ft991a": case "ft991a-df5dp": return "EX142"; case "ftdx5000": return "EX174"; case "ftdx3000": return "EX180"; } return null; }
         void VoxMenu(Point p)
         {
             ContextMenuStrip mn = new ContextMenuStrip(); mn.BackColor = T.Panel2; mn.ForeColor = T.Text;
             ToolStripMenuItem t = new ToolStripMenuItem("Source audio du VOX"); t.Enabled = false; mn.Items.Add(t); mn.Items.Add(new ToolStripSeparator());
             ToolStripMenuItem mic = new ToolStripMenuItem("VOX micro (MIC)"), dat = new ToolStripMenuItem("VOX data (DATA)"); mn.Items.Add(mic); mn.Items.Add(dat);
-            Rig rg = Rig; Action<int> send = delegate(int v) { if (rg.Loading) return; rg.Raw("EX030405" + v + ";"); CatLog.Event(rg.Def.Key, "VOX : source " + (v == 0 ? "micro" : "data")); };
+            string ex = VoxEx(Rig.Def.Key);
+            Rig rg = Rig; Action<int> send = delegate(int v) { if (rg.Loading) return; rg.Raw(ex + v + ";"); rg.VoxSrc = v.ToString(); Invalidate(); CatLog.Event(rg.Def.Key, "VOX : source " + (v == 0 ? "micro" : "data")); };
             mic.Click += delegate { send(0); }; dat.Click += delegate { send(1); };
             mn.Items.Add(new ToolStripSeparator()); ToolStripMenuItem lk = new ToolStripMenuItem(locked ? "Déverrouiller la touche (Ctrl + clic droit)" : "Verrouiller la touche (Ctrl + clic droit)");
             lk.Click += delegate { Locked = !locked; Cfg.SetBool(LockKey, locked); Cfg.Save(); }; mn.Items.Add(lk);
             new System.Threading.Thread(delegate()
             {   // état actuel lu sur le poste, la coche apparaît dès la réponse
-                string a = null; for (int i = 0; i < 2 && a == null; i++) a = rg.AskPrefix("EX030405;", "EX030405", 700);
-                int v; if (a != null && int.TryParse(a.Substring(a.IndexOf("EX030405") + 8).TrimEnd(';'), out v))
+                string a = null; for (int i = 0; i < 2 && a == null; i++) a = rg.AskPrefix(ex + ";", ex, 700);
+                int v; if (a != null && int.TryParse(a.Substring(a.IndexOf(ex) + ex.Length).TrimEnd(';'), out v))
                     try { BeginInvoke(new Action(delegate { mic.Checked = v == 0; dat.Checked = v == 1; })); } catch { }
             }) { IsBackground = true }.Start();
             mn.Show(this, p);
@@ -181,7 +184,7 @@ namespace HamRadioLink
             if ((Def.Id == "nb" || Def.Id == "dnr") && e.Button == MouseButtons.Right && Rig != null && Rig.Def != null && Rig.Def.Key == "ftdx10" && !NoSave && !CtrlHeld) { RxFxForm.Open(Rig, FindForm(), Def.Id); return; }   // clic droit sur NB / DNR : fenêtre de réglage détaillé (Ctrl + clic droit : verrou)
             if ((Def.Id == "ptt" || Def.Id == "mox") && Def.K == Kind.Toggle && e.Button == MouseButtons.Right && Rig != null && Rig.Def != null && !NoSave && !CtrlHeld) { PttMenu(e.Location); return; }
             if (Def.Id == "notch" && Def.K == Kind.Toggle && e.Button == MouseButtons.Right && Rig != null && Rig.Def != null && Rig.Def.Key == "ftdx10" && !NoSave && !CtrlHeld) { (this as HBtn).NotchAsync(true); return; }   // clic droit sur NOTCH : largeur du notch large / étroit (Ctrl + clic droit : verrou)
-            if (Def.Id == "vox" && Def.K == Kind.Toggle && e.Button == MouseButtons.Right && Rig != null && Rig.Def != null && Rig.Def.Key == "ftdx10" && !NoSave && !CtrlHeld) { VoxMenu(e.Location); return; }   // clic droit sur VOX : VOX micro / VOX data (Ctrl + clic droit : verrou)      // clic droit sur PTT : délai de sécurité (Ctrl + clic droit : verrou)
+            if (Def.Id == "vox" && Def.K == Kind.Toggle && e.Button == MouseButtons.Right && Rig != null && Rig.Def != null && VoxEx(Rig.Def.Key) != null && !NoSave && !CtrlHeld) { VoxMenu(e.Location); return; }   // clic droit sur VOX : VOX micro / VOX data (Ctrl + clic droit : verrou)      // clic droit sur PTT : délai de sécurité (Ctrl + clic droit : verrou)
             HRow hr = this as HRow; if (hr != null && e.Button == MouseButtons.Right && Rig != null) { hr.ToggleCell(e.Location); return; }      // rangée : le clic droit ne verrouille que la case touchée
             if (Lockable && e.Button == MouseButtons.Right && !(Def.K == Kind.Choice && !(this is HRow) && (StepLike ? !CtrlHeld : (DropOnRight ? !CtrlHeld : CtrlHeld))) && Rig != null) { Locked = !locked; Cfg.SetBool(LockKey, locked); if (!NoSave) Cfg.Save(); return; }
             if (locked && Lockable && !(DropOnRight && e.Button == MouseButtons.Right && !CtrlHeld)) return;
@@ -222,7 +225,24 @@ namespace HamRadioLink
     public class HBtn : HW
     {
         bool hot, down; long flash;
-        public override void Sync() { Invalidate(); if (NotchBtn && Ready && (DateTime.Now - notchRead).TotalSeconds > 5) NotchAsync(false); }
+        // FT-2000 / FTdx10 : la touche VOX montre en dessous la source audio du VOX (MICRO ou DATA), relue sur le poste toutes les 5 s
+        bool VoxBtn { get { return Def.Id == "vox" && Def.K == Kind.Toggle && Rig != null && Rig.Def != null && VoxEx(Rig.Def.Key) != null; } }
+        DateTime voxRead = DateTime.MinValue; volatile bool voxBusy;
+        void VoxAsync()
+        {
+            Rig rg = Rig; if (voxBusy || rg == null || rg.Loading) return; voxBusy = true; string ex = VoxEx(rg.Def.Key);
+            new System.Threading.Thread(delegate()
+            {
+                try
+                {
+                    string a = null; for (int i = 0; i < 2 && a == null; i++) a = rg.AskPrefix(ex + ";", ex, 900); int v;
+                    if (a != null && a.StartsWith(ex) && int.TryParse(a.Substring(ex.Length).TrimEnd(';'), out v)) { rg.VoxSrc = v.ToString(); try { BeginInvoke(new Action(Invalidate)); } catch { } }
+                }
+                catch { }
+                finally { voxBusy = false; voxRead = DateTime.Now; }
+            }) { IsBackground = true }.Start();
+        }
+        public override void Sync() { Invalidate(); if (VoxBtn && Ready && (DateTime.Now - voxRead).TotalSeconds > 5) VoxAsync(); if (NotchBtn && Ready && (DateTime.Now - notchRead).TotalSeconds > 5) NotchAsync(false); }
         // FTdx10 : clic droit sur NOTCH = largeur du notch IF large / étroit (menu EX030204 : 0 étroit, 1 large) ; Ctrl + clic droit = verrou. La largeur courante est affichée sur la touche.
         string notchW; DateTime notchRead = DateTime.MinValue; volatile bool notchBusy;
         bool NotchBtn { get { return Def.Id == "notch" && Rig != null && Rig.Def != null && Rig.Def.Key == "ftdx10"; } }
@@ -287,6 +307,7 @@ namespace HamRadioLink
             }
             if (!was || !inside || e.Button != MouseButtons.Left) return;
             if (Def.Id == "tunemic") { TuneMic.Toggle(Rig); Invalidate(); return; }
+            if (Def.Id == "rosmeas") { RosSweep.Open(Rig, FindForm()); Invalidate(); return; }
             if (Def.Id == "menu" && Rig != null) { if (Rig.Def != null && Rig.Def.Key == "ftdx10") Ftdx10MenuForm.Open(Rig, FindForm()); else RigMenu.Open(Rig, FindForm()); return; }
             if (Def.K == Kind.Toggle) { bool turnOn = !Rig.IsOn(Def); Rig.Set(Def, turnOn ? Def.OnSend : Def.OffSend); if (Def.Id == "ptt" || Def.Id == "mox") { if (turnOn) Rig.PttButtonStart(); else Rig.PttButtonStop(); } }
             else if (Def.K == Kind.Action)
@@ -344,7 +365,12 @@ namespace HamRadioLink
                     using (Brush b = new SolidBrush(c >= 0 ? T.Text : T.Dim)) g.DrawString(val, T.Fn("Segoe UI Semibold", Height > 60 * k ? 14f : 10.5f), b, new RectangleF(2, lh, Width - 4, Height - lh - 2 * k), sf);
                 }
                 else if (nar) { float lh = Height * 0.34f; using (Brush b = new SolidBrush(on ? T.Text : Color.FromArgb(196, 208, 222))) g.DrawString(Lbl(), T.Fn("Segoe UI Semibold", Height > 60 * k ? 14f : 10.5f), b, new RectangleF(2, lh, Width - 4, Height - lh - 2 * k), sf); }   // même ligne, même police et même taille que le mode
-                else using (Brush b = new SolidBrush(on ? (lookb ? Color.FromArgb(244, 172, 52) : T.Text) : Color.FromArgb(196, 208, 222))) g.DrawString(Lbl(), T.Fn("Segoe UI Semibold", 9f), b, new RectangleF(tx, 0, Width - tx - 2, Height), sf);
+                else if (VoxBtn && Rig.VoxSrc != null)
+                {
+                    using (Brush b = new SolidBrush(on ? T.Text : Color.FromArgb(196, 208, 222))) g.DrawString(Lbl(), T.Fn("Segoe UI Semibold", 9f), b, new RectangleF(tx, 1 * k, Width - tx - 2, Height * 0.62f), sf);
+                    using (Brush b = new SolidBrush(T.Dim)) g.DrawString(Rig.VoxSrc == "1" ? "DATA" : "MICRO", T.Fn("Segoe UI", 7f), b, new RectangleF(tx, Height * 0.56f, Width - tx - 2, Height * 0.4f), sf);
+                }
+                else using (Brush b = new SolidBrush(on ? (lookb ? Color.FromArgb(244, 172, 52) : T.Text) : Color.FromArgb(196, 208, 222))) g.DrawString(Lbl(), T.Fn("Segoe UI Semibold", Def.Id == "rosmeas" ? 12.5f : 9f), b, new RectangleF(tx, 0, Width - tx - 2, Height), sf);
             }
         }
     }

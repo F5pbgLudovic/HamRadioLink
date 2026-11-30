@@ -27,7 +27,7 @@ namespace HamRadioLink
                 int outside = 0; List<string> ids = new List<string>();
                 if (frames.Count > 0) foreach (Ctl c in d.C)
                 {
-                    if (c.K == Kind.Frame || c.Hidden || c.Id == "tunemic") continue; bool inside = false;   // TUNE est volontairement posé dans un coin libre, hors cadre
+                    if (c.K == Kind.Frame || c.Hidden || c.Id == "tunemic" || c.Id == "rosmeas") continue; bool inside = false;   // TUNE est volontairement posé dans un coin libre, hors cadre
                     foreach (Ctl f in frames) if (c.X >= f.X - 1 && c.Y >= f.Y - 1 && c.X + c.W <= f.X + f.W + 1 && c.Y + c.H <= f.Y + f.H + 1) { inside = true; break; }
                     if (!inside) { outside++; ids.Add(c.Id); }
                 }
@@ -295,7 +295,7 @@ namespace HamRadioLink
         // ---- faces CI-V (Icom, Xiegu) : chaque élément entièrement dans un cadre, aucun chevauchement (hors grand S-mètre, TUNE posé librement)
         static void CivExtra(RadioDef d)
         {
-            List<Ctl> fr = d.C.FindAll(delegate(Ctl c) { return c.K == Kind.Frame; }); List<Ctl> el = d.C.FindAll(delegate(Ctl c) { return c.K != Kind.Frame && !c.Hidden && c.Id != "bigmeter" && c.Id != "tunemic"; });
+            List<Ctl> fr = d.C.FindAll(delegate(Ctl c) { return c.K == Kind.Frame; }); List<Ctl> el = d.C.FindAll(delegate(Ctl c) { return c.K != Kind.Frame && !c.Hidden && c.Id != "bigmeter" && c.Id != "tunemic" && c.Id != "rosmeas"; });
             foreach (Ctl c in el) { bool ok = false; foreach (Ctl f in fr) if (c.X >= f.X && c.Y >= f.Y && c.X + c.W <= f.X + f.W && c.Y + c.H <= f.Y + f.H) ok = true; Check(ok, d.Key + " : " + c.Id + " pas entièrement dans un cadre"); }
             for (int i = 0; i < el.Count; i++) for (int j = i + 1; j < el.Count; j++) { Ctl a = el[i], b = el[j]; Check(!(a.X < b.X + b.W && a.X + a.W > b.X && a.Y < b.Y + b.H && a.Y + a.H > b.Y), d.Key + " : " + a.Id + " chevauche " + b.Id); }
         }
@@ -684,7 +684,7 @@ namespace HamRadioLink
         static bool Df5dpOverlap(string a, string b)   // chevauchements voulus de la disposition intégrée du FT-991A DF5DP
         {
             string p = a + "+" + b, q = b + "+" + a;
-            foreach (string s in new string[] { "fa+l_busy", "fa+l_tx", "fa+l_mem", "dial+step" }) if (s == p || s == q) return true;
+            foreach (string s in new string[] { "fa+l_busy", "fa+l_tx", "fa+l_mem", "dial+step", "onoff+tuner", "poff+tunego" }) if (s == p || s == q) return true;
             return false;
         }
         static bool Ft2000UserOverlap(string a, string b)

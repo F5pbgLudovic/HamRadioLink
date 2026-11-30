@@ -119,7 +119,7 @@ namespace HamRadioLink.Journal
         public static Action ShowMain, LogClosed;   // fournis par la fenêtre de télécommande
         public static bool IsOpen { get { return win != null && !win.IsDisposed && win.Visible; } }
         static bool quit;
-        // Le journal vit dès le démarrage, fenêtre masquée : il reçoit les QSO des logiciels (WSJT-WWA…) et le cluster tourne.
+        // Le journal vit dès le démarrage, fenêtre masquée : il reçoit les QSO des logiciels (WSJT-X…) et le cluster tourne.
         // La croix de la fenêtre la masque seulement ; le bouton LOG la rouvre.
         public static void Prepare()
         {

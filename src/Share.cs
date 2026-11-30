@@ -93,6 +93,15 @@ namespace HamRadioLink
         public string Name { get { return inner.Name + " · partagé" + (o.Com.Length > 0 ? " " + o.Com : "") + (o.TcpPort > 0 ? " TCP " + TcpActual : ""); } }
         public int Baud { get { return inner.Baud; } }
         public ShareLink(ILink inner, ShareOpts o) { this.inner = inner; this.o = o; }
+        public ILink Inner { get { return inner; } }
+        // réinitialisation de la liaison avec le poste SEULEMENT : le port COM virtuel et le port TCP du partage restent ouverts, les logiciels partagés (WSJT-X…) ne voient aucune déconnexion
+        public bool Reopen(Action between, out string err)
+        {
+            lock (inner) { inner.Data -= OnRaw; try { inner.Close(); } catch { } }
+            if (between != null) between(); else Thread.Sleep(1500);
+            lock (lk) { pend.Clear(); q.Clear(); rxIn.Length = 0; }
+            lock (inner) { inner.Data += OnRaw; bool ok = inner.Open(out err); if (!ok) inner.Data -= OnRaw; return ok; }
+        }
 
         public bool Open(out string err)
         {

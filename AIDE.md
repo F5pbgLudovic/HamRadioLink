@@ -237,8 +237,15 @@ La suppression est définitive : faites d'abord une sauvegarde ADIF (Configurati
 
 **Journal : colonne Commentaire sur plusieurs lignes.** Un commentaire long passe à la ligne à la largeur de la colonne, entre deux mots (jamais au milieu d'un mot) ; la ligne du contact s'agrandit. Réduisez la colonne : le texte revient à la ligne. Le bouton **↔** limite cette colonne à environ 70 caractères. Les autres colonnes sont inchangées.
 
-## 6 duovicies. Nouveautés de la 1.20 à 1.31
+## 6 duovicies. Nouveautés de la 1.20 à 1.32
 
+- **1.32 (Mesure ROS, Bluetooth, VOX, commande FT8/FT4)** :
+  - **Mesure ROS** (FT-2000, FTdx10, autres Yaesu / Kenwood / Elecraft ; pas les Icom) : balayage de la bande en cours (10 kHz, 5 kHz si la bande fait moins de 60 kHz) avec la puissance de TUNE ; courbe à lire à la souris, vues « ROS Max 3 » et « ROS > 3 », export PDF, deux essais par point puis « Réessayer / Fin du test ».
+  - **Gestion interface Bluetooth** (Paramètres) : réinitialisation de la liaison à la main ou toutes les N heures, redémarrage du dongle ; désactivée d'office, activable seulement si le port COM est Bluetooth ; le partage vers les autres logiciels n'est pas déconnecté.
+  - **Carte son d'émission propre à chaque poste** ; le micro du PC ne sort sur la carte que PTT enfoncé ; Paramètres > Micro vers le poste et Bouton TUNE remaniés.
+  - **Source du VOX** MICRO / DATA : clic droit sur VOX et mention sous la touche (FT-2000, FTdx10, FT-991A, FTdx5000, FTdx3000).
+  - **FT8/FT4** : commande IP (`set button-select FT8 1|0`, `get button-select FT8`) ; la touche reste enfoncée après un redémarrage.
+  - **FT-991A DF5DP** : boutons SHIFT RPT, FAST, ZERO IN, SCAN ; look des touches et du vernier affiné.
 - **1.31 (look des boutons, FT8/FT4)** : touches, boutons rotatifs et gros vernier redessinés au plus près de la maquette (touches plates bleu ardoise, actives bleu nuit à contour orange, couronne du vernier à rainures, anneau chromé) ; la touche FT8/FT4 reste enfoncée après l'arrêt et le redémarrage du programme, et un nouveau clic rétablit les réglages d'avant.
 - **1.30 (look FT-991A DF5DP)** : le poste FT-991A DF5DP a un nouveau look (boutons et vernier en acier brossé, logo, touches DTMF et CALL TONE en maquette non câblées) ; **Paramètres > Look des boutons** : l'acier brossé peut être choisi poste par poste (désactivé d'office pour tous les autres postes, dont le look ne change pas).
 - **1.29 (journal)** : redimensionner la colonne **Commentaire** ne ralentit plus le journal (les hauteurs de lignes sont recalculées par petites tranches, pages visibles d'abord) ; hauteurs de lignes correctes après un envoi.

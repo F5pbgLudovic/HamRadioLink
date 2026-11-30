@@ -94,6 +94,8 @@ namespace HamRadioLink
         Ctl Mode2 { get { Ctl c = D.Find("md1"); return c != null && c.K == Kind.Choice && c.ItemList.Length > 0 ? c : null; } }     // mode du VFO B / sous-récepteur (postes qui l'ont)
         Ctl Af { get { Ctl c = D.Find("af"); return c != null && c.K == Kind.Knob ? c : null; } }
         Ctl Ptt { get { return D.Find("ptt"); } }
+        Ctl Ft8 { get { Ctl c = D.Find("ft8") ?? D.Find("ft8w"); return c != null && c.K == Kind.Toggle && !c.Hidden ? c : null; } }      // touche FT8/FT4 (locale) : activable par commande IP
+        static bool IsFt8Name(string b) { return b == "FT8" || b == "FT4" || b == "FT8/FT4" || b == "FT8/FT4..."; }
         Ctl Split { get { Ctl c = D.Find("split"); return c != null && c.K == Kind.Toggle ? c : null; } }
         bool Locked(Ctl c) { return c != null && Cfg.GetBool("lock." + D.Key + "." + c.Id, false); }
         static bool IsModeName(string n) { return n.Equals("Mode", StringComparison.OrdinalIgnoreCase) || n.Equals("Main Mode", StringComparison.OrdinalIgnoreCase) || n.Equals("Mode A", StringComparison.OrdinalIgnoreCase); }      // noms de la liste des modes selon le poste / le logiciel client
@@ -119,9 +121,10 @@ namespace HamRadioLink
                 case "get radios": return "1:" + ModelName(D);
                 case "get radio": return ModelName(D);
                 case "get vfo-count": return "1";
-                case "get buttons": { List<string> b = new List<string>(); if (Ptt != null) { b.Add("TX"); b.Add("MOX"); } if (Split != null) b.Add("Split"); return string.Join(",", b.ToArray()); }
+                case "get buttons": { List<string> b = new List<string>(); if (Ptt != null) { b.Add("TX"); b.Add("MOX"); } if (Split != null) b.Add("Split"); if (Ft8 != null) b.Add("FT8"); return string.Join(",", b.ToArray()); }
                 case "get dropdowns": return Mode != null ? "Mode" : "";      // Mode2 (VFO B) reste accessible par « get dropdown-text / dropdown-list / set dropdown Mode2 » sans changer cette liste
                 case "get sliders": return Af != null ? "AF gain" : "";
+                case "get ft8": return Ft8 == null ? "ERROR" : (rig.IsOn(Ft8) ? "1" : "0");     // état de la touche FT8/FT4 (aussi « get button-select FT8 »)
                 case "get frequency": return Freq("fa");
                 case "get frequencies": { Ctl fb = D.Find("fb"); return Freq("fa") + "-" + (fb != null ? Freq("fb") : Freq("fa")); }
             }
@@ -154,7 +157,12 @@ namespace HamRadioLink
                 string b = Clean(m.Groups[1].Value).ToUpperInvariant();
                 if ((b == "TX" || b == "MOX" || b == "PTT") && Ptt != null) return rig.Tx ? "1" : "0";
                 if (b == "SPLIT" && Split != null) return rig.IsOn(Split) ? "1" : "0";
+                if (IsFt8Name(b) && Ft8 != null) return rig.IsOn(Ft8) ? "1" : "0";
                 return "ERROR";
+            }
+            if ((m = Regex.Match(cmd, @"^set ft8\s+([01])$", RegexOptions.IgnoreCase)).Success)
+            {
+                if (Ft8 == null || rig.Loading) return "ERROR"; bool on8 = m.Groups[1].Value == "1"; if (rig.IsOn(Ft8) != on8) rig.Set(Ft8, on8 ? Ft8.OnSend : Ft8.OffSend); return "OK";
             }
             if ((m = Regex.Match(cmd, @"^set frequency-hz\s+(\d+)$", RegexOptions.IgnoreCase)).Success) return SetFreq("fa", m.Groups[1].Value);
             if ((m = Regex.Match(cmd, @"^set frequencies-hz\s+(\d+)\s+(\d+)$", RegexOptions.IgnoreCase)).Success)
@@ -172,6 +180,7 @@ namespace HamRadioLink
                 string b = Clean(m.Groups[1].Value).ToUpperInvariant(); bool on = m.Groups[2].Value == "1";
                 if ((b == "TX" || b == "MOX" || b == "PTT") && Ptt != null) { rig.Set(Ptt, on ? Ptt.OnSend : Ptt.OffSend); return "OK"; }
                 if (b == "SPLIT" && Split != null) { rig.Set(Split, on ? Split.OnSend : Split.OffSend); return "OK"; }
+                if (IsFt8Name(b) && Ft8 != null) { if (rig.Loading) return "ERROR"; if (rig.IsOn(Ft8) != on) rig.Set(Ft8, on ? Ft8.OnSend : Ft8.OffSend); return "OK"; }     // FT8/FT4 : mêmes réglages que la touche (Paramètres > Touche FT8/FT4), état d'avant rétabli à la coupure
                 return "ERROR";
             }
             if ((m = Regex.Match(cmd, @"^set slider-pos\s+(.+?)\s+(\S+)\s+(-?\d+)$", RegexOptions.IgnoreCase)).Success)
