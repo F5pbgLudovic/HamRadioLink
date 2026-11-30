@@ -50,7 +50,7 @@ namespace HamRadioLink
 
     public class MainForm : Form
     {
-        public const string Version = "1.29";
+        public const string Version = "1.30";
         const int DesignW = 1860, DesignH = 944; const double Ratio = DesignW / (double)DesignH;
         readonly List<RadioDef> radios = Radios.All(); RadioDef cur; Rig rig = new Rig();      // cur / rig / widgets = poste ACTIF (plusieurs postes peuvent être connectés en même temps)
         readonly Panel stage = new Panel(); readonly ToolTip tip = new ToolTip();
@@ -498,7 +498,7 @@ namespace HamRadioLink
                 optDlg.ThemeChanged += delegate(Dictionary<int, Color> map) { Theme.Recolor(this, map); foreach (HW w in widgets) w.Invalidate(); Invalidate(true); };
                 optDlg.AllMeters += delegate(bool on) { Cfg.SetBool("analog.all", on); foreach (HW w in widgets) { HMeter m = w as HMeter; if (m != null) { m.Analog = on; Cfg.SetBool("analog." + cur.Key + "." + m.Def.Id, on); m.Invalidate(); } } Cfg.Save(); };
                 optDlg.UnlockAll += delegate { foreach (HW w in widgets) w.UnlockAll(); Cfg.Save(); };
-                optDlg.OpenMonitor += ShowMonitor; optDlg.RunUpdate += UpdateNow;
+                optDlg.OpenMonitor += ShowMonitor; optDlg.RunUpdate += UpdateNow; optDlg.LookChanged += delegate { foreach (Sess z in sess) foreach (HW w in z.W) w.Invalidate(); };
                 optDlg.VeilChanged += delegate { foreach (Sess z in sess) foreach (HW w in z.W) w.Invalidate(); };
                 optDlg.ResetAllLocks += delegate { foreach (Sess z in sess) foreach (HW w in z.W) w.LoadLock(); };
             }

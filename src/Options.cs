@@ -43,15 +43,15 @@ namespace HamRadioLink
     // Fenêtre des paramètres (menu à gauche, page à droite)
     public class OptionsDlg : Form
     {
-        public event Action<Dictionary<int, Color>> ThemeChanged; public event Action<bool> AllMeters; public event Action UnlockAll; public event Action OpenMonitor; public event Action ResetAllLocks, VeilChanged, RunUpdate;
+        public event Action<Dictionary<int, Color>> ThemeChanged; public event Action<bool> AllMeters; public event Action UnlockAll; public event Action OpenMonitor; public event Action ResetAllLocks, VeilChanged, RunUpdate, LookChanged;
         readonly Panel page = new Panel(); readonly Rig rig; readonly Func<int> lockCount;
         public OptionsDlg(Rig rig, Func<int> lockCount)
         {
             this.rig = rig; this.lockCount = lockCount;
             Text = "Paramètres"; BackColor = T.Bg; ForeColor = T.Text; Font = new Font("Segoe UI", 9f); ClientSize = new Size(880, 580); StartPosition = FormStartPosition.CenterParent; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false; ShowInTaskbar = false;
             ListBox menu = new ListBox(); menu.SetBounds(0, 0, 250, 580); menu.BackColor = Color.FromArgb(14, 18, 26); menu.ForeColor = T.Text; menu.BorderStyle = BorderStyle.None; menu.Font = new Font("Segoe UI Semibold", 10f); menu.ItemHeight = 28; menu.IntegralHeight = false; Controls.Add(menu);
-            foreach (string s in new string[] { "  Couleurs de l'interface", "  Vumètres", "  Réglage molette souris", "  Verrous", "  Commande manuelle", "  Réinitialiser les verrous", "  Journal des commandes", "  Réglages des ports", "  Micro vers le poste", "  Bouton TUNE", "  Alerte ROS", "  Mise à jour", "  Réglage S-mètre puissance", "  Réglage autres S-mètres", "  Réglage Width / CONT / RF PWR", "  Touche FT8/FT4" }) menu.Items.Add(s);
-            menu.SelectedIndexChanged += delegate { switch (menu.SelectedIndex) { case 7: PortsPage(); break; case 8: MicPage(); break; case 9: TunePage(); break; case 10: RosPage(); break; case 11: UpdatePage(); break; case 12: ScalePage(); break; case 13: OtherScalePage(); break; case 14: KnobScalePage(); break; case 15: Ft8Page(); break; case 1: Meters(); break; case 2: Wheel(); break; case 3: Locks(); break; case 4: Manual(); break; case 5: ResetLocks(); break; case 6: LogPage(); break; default: Colors(); break; } };
+            foreach (string s in new string[] { "  Couleurs de l'interface", "  Vumètres", "  Réglage molette souris", "  Verrous", "  Commande manuelle", "  Réinitialiser les verrous", "  Journal des commandes", "  Réglages des ports", "  Micro vers le poste", "  Bouton TUNE", "  Alerte ROS", "  Mise à jour", "  Réglage S-mètre puissance", "  Réglage autres S-mètres", "  Réglage Width / CONT / RF PWR", "  Touche FT8/FT4", "  Look des boutons" }) menu.Items.Add(s);
+            menu.SelectedIndexChanged += delegate { switch (menu.SelectedIndex) { case 7: PortsPage(); break; case 8: MicPage(); break; case 9: TunePage(); break; case 10: RosPage(); break; case 11: UpdatePage(); break; case 12: ScalePage(); break; case 13: OtherScalePage(); break; case 14: KnobScalePage(); break; case 15: Ft8Page(); break; case 16: LookPage(); break; case 1: Meters(); break; case 2: Wheel(); break; case 3: Locks(); break; case 4: Manual(); break; case 5: ResetLocks(); break; case 6: LogPage(); break; default: Colors(); break; } };
             FormClosed += delegate { Cfg.Save(); };
             page.SetBounds(260, 0, 620, 580); Controls.Add(page); menu.SelectedIndex = 0;
         }
@@ -156,6 +156,16 @@ namespace HamRadioLink
             c3.Click += delegate { Cfg.SetInt("tune.coff", 0); Cfg.SetInt("tune.con", 0); Cfg.Save(); c1.BackColor = TuneMic.ColOff; c2.BackColor = TuneMic.ColOn; TuneMic.Refresh(); };
         }
         // Touche FT8/FT4 du FT-2000 : chaque fonction se coche ; tout est actif par défaut
+        // Look des boutons rotatifs et du vernier de CE poste : habituel (cadran sombre) ou acier brossé. Aucun autre poste n'est touché.
+        void LookPage()
+        {
+            page.Controls.Clear(); string key = rig != null && rig.Def != null ? rig.Def.Key : null;
+            Head("Look des boutons", "Aspect des boutons rotatifs et du vernier de ce poste : cadran sombre habituel ou acier brossé. Choix mémorisé séparément pour chaque poste ; les autres postes ne changent pas.");
+            if (key == null) { Label n = new Label(); n.Text = "Aucun poste sélectionné."; n.SetBounds(6, 110, 500, 24); page.Controls.Add(n); return; }
+            CheckBox cb = new CheckBox(); cb.Text = "Boutons et vernier en acier brossé (poste " + (rig.Def.Name ?? key) + ")"; cb.AutoSize = true; cb.Location = new Point(6, 110); cb.Checked = Look.Enabled(key);
+            cb.CheckedChanged += delegate { Cfg.SetBool("look.metal." + key, cb.Checked); Cfg.Save(); if (LookChanged != null) LookChanged(); }; page.Controls.Add(cb);
+            Button cl = Mk("Fermer", 500, 380, 90); cl.Click += delegate { Close(); };
+        }
         void Ft8Page()
         {
             page.Controls.Clear(); Head("Touche FT8/FT4", "Touche « FT8/FT4 ... » du poste. Cochez ce qu'elle modifie ; au second clic, chaque fonction cochée retrouve son état et sa valeur d'avant. Seuls les réglages que possède le poste connecté sont listés.");

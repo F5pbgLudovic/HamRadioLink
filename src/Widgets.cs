@@ -314,6 +314,7 @@ namespace HamRadioLink
             }
             if ((Def.Id == "ft8w" || Def.Id == "ft8") && on) { Color pc = Color.FromArgb(T.Red.R * 80 / 100, T.Red.G * 55 / 100, T.Red.B * 55 / 100); top = ControlPaint.Light(pc, 0.12f); bot = ControlPaint.Dark(pc, 0.12f); }   // FT8 du FT-2000 : toute la case rouge quand il est validé
             if (tmx) { Color pc = on ? TuneMic.ColOn : TuneMic.ColOff; top = ControlPaint.Light(pc, 0.12f); bot = ControlPaint.Dark(pc, 0.12f); }
+            if (Def.Id == "calltone") { top = Color.FromArgb(112, 66, 8); bot = Color.FromArgb(62, 34, 2); }
             if (hot) { top = ControlPaint.Light(top, 0.15f); bot = ControlPaint.Light(bot, 0.1f); }
             if (down) { Color t = top; top = bot; bot = t; }
             using (GraphicsPath p = T.Round(r, 5 * T.Scale))
@@ -453,6 +454,7 @@ namespace HamRadioLink
                 else if (t > 0.002) g.DrawArc(p, ar, 135, (float)(270 * t));
             }
             double ang = (135 + 270 * t) * Math.PI / 180.0; float rr = d / 2 - 6 * k;
+            if (Look.On(this)) { Look.Knob(g, cx, cy, d, 135 + 270 * t, k); } else
             using (Pen p = new Pen(T.Text, 2f * k)) { p.EndCap = LineCap.Round; g.DrawLine(p, cx + (float)Math.Cos(ang) * (rr * 0.3f), cy + (float)Math.Sin(ang) * (rr * 0.3f), cx + (float)Math.Cos(ang) * rr, cy + (float)Math.Sin(ang) * rr); }
             using (StringFormat sf = new StringFormat())
             {
@@ -653,6 +655,7 @@ namespace HamRadioLink
         protected override void Draw(Graphics g)
         {
             g.Clear(Parent != null ? Parent.BackColor : T.Panel); float k = T.Scale; float d = Math.Min(Width, Height) - 8 * k; float cx = Width / 2f, cy = Height / 2f; RectangleF r = new RectangleF(cx - d / 2, cy - d / 2, d, d);
+            if (Look.On(this)) { Look.Dial(g, cx, cy, d, ang, k); return; }
             using (Brush b = new SolidBrush(Color.FromArgb(10, 13, 18))) g.FillEllipse(b, r.X - 3, r.Y - 3, r.Width + 6, r.Height + 6);
             using (LinearGradientBrush b = new LinearGradientBrush(r, Color.FromArgb(70, 80, 98), Color.FromArgb(24, 29, 38), 70f)) g.FillEllipse(b, r);
             using (Pen p = new Pen(T.Edge, 2f * k)) g.DrawEllipse(p, r);
@@ -690,7 +693,8 @@ namespace HamRadioLink
         {
             g.Clear(Parent != null ? Parent.BackColor : T.Bg); RectangleF r = new RectangleF(0.5f, 0.5f, Width - 2, Height - 2);
             using (GraphicsPath p = T.Round(r, 7 * T.Scale)) { using (Brush b = new SolidBrush(T.Panel)) g.FillPath(b, p); using (Pen pen = new Pen(T.Edge)) g.DrawPath(pen, p); }
-            using (Brush b = new SolidBrush(T.Amber)) g.DrawString((Def.Label ?? "").ToUpperInvariant(), T.Fn("Segoe UI Semibold", 8f), b, 9 * T.Scale, 4 * T.Scale);
+            if (!(Def.K == Kind.Frame && Look.Df5(this))) using (Brush b = new SolidBrush(T.Amber)) g.DrawString((Def.Label ?? "").ToUpperInvariant(), T.Fn("Segoe UI Semibold", 8f), b, 9 * T.Scale, 4 * T.Scale);
+            if (Def.Id == "f_pwr" && Look.Df5(this)) Look.Logo(g, T.Scale);
         }
     }
 

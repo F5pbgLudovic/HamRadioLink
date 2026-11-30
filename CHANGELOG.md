@@ -1,5 +1,10 @@
 # Historique des versions
 
+## 1.30 — 2026-11-30
+
+- FT-991A DF5DP : nouveau look (boutons rotatifs et vernier en acier brossé dessinés par le code, logo YAESU FT-991A, colonne ON/OFF/MOX/TUNE refaite, touches DTMF et tuile CALL TONE en maquette sans commande, cadres sans titre) ; src\Df5dpLook.cs, Radios.Df5dpExtras. +6 Ko seulement.
+- Paramètres > Look des boutons : acier brossé au choix pour chaque poste (clé look.metal.<poste>) ; défaut = oui pour le FT-991A DF5DP seulement, les autres postes ne changent pas.
+
 ## 1.29 — 2026-11-29
 
 - Journal : redimensionner la colonne Commentaire ne ralentit plus (recalcul des hauteurs de lignes par tranches de 25 ms, pages visibles d'abord ; LogbookForm.ApplyHeights) ; RefreshKeep garde tallRows.
