@@ -222,8 +222,9 @@ Deletion is permanent: make an ADIF backup first (Configuration > Backup).
 
 **Logbook: multi-line Comment column.** A long comment wraps at the column width, between words (never inside a word); the contact's row grows. Shrink the column and the text wraps again. The **↔** button limits this column to about 70 characters. Other columns are unchanged.
 
-## 6 duovicies. What's new in 1.20 to 1.30
+## 6 duovicies. What's new in 1.20 to 1.31
 
+- **1.31 (button look, FT8/FT4)**: keys, knobs and the big tuning dial redrawn closer to the mock-up (flat slate-blue keys, navy active keys with orange outline, grooved dial ring, chrome ring); the FT8/FT4 key stays on after the program is stopped and restarted, and a new click restores the previous settings.
 - **1.30 (FT-991A DF5DP look)**: the FT-991A DF5DP has a new look (brushed-steel knobs and dial, logo, DTMF and CALL TONE keys as non-wired mock-ups); **Settings > Look des boutons**: brushed steel can be chosen per radio (off by default for every other radio, whose look is unchanged).
 - **1.29 (logbook)**: resizing the **Comment** column no longer slows the logbook down (row heights are recomputed in small slices, visible pages first); correct row heights after a send.
 - **1.28 (logbook)**: after an online send, a LoTW export or "Mark as sent", the **selection stays in place** (rows are no longer reloaded, only the "sent" columns are re-read): spot the refusals and validate them by hand. A filtered list is not shortened: F5 refreshes it. **Cluster**: the frames area shows on the right the **band activity** 160 m to 70 cm as an equalizer (10 rectangles per band, from the spots within the display time, radio band in red); frames hidden = bar graphs hidden.

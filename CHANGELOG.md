@@ -1,5 +1,10 @@
 # Historique des versions
 
+## 1.31 — 2026-11-30
+
+- Look acier brossé affiné d'après la maquette : touches (HBtn) plates bleu ardoise, actives bleu nuit à contour et texte orange, voyant à anneau ; boutons rotatifs (disque supersamplé, repère fin) ; vernier (couronne à rainures inclinées, anneau chromé en dégradé) ; src\Df5dpLook.cs, Widgets.cs.
+- Touche FT8/FT4 (« ft8w ») : reste enfoncée après l'arrêt et le redémarrage du programme (Rig.Connect relit ft8w.<poste>) ; un nouveau clic rétablit l'état d'avant.
+
 ## 1.30 — 2026-11-30
 
 - FT-991A DF5DP : nouveau look (boutons rotatifs et vernier en acier brossé dessinés par le code, logo YAESU FT-991A, colonne ON/OFF/MOX/TUNE refaite, touches DTMF et tuile CALL TONE en maquette sans commande, cadres sans titre) ; src\Df5dpLook.cs, Radios.Df5dpExtras. +6 Ko seulement.

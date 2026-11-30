@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -20,30 +20,50 @@ namespace HamRadioLink
         static readonly Dictionary<int, Bitmap> cache = new Dictionary<int, Bitmap>();
         static int Hash(int n) { unchecked { uint h = (uint)n * 2654435761u; h ^= h >> 15; h *= 2246822519u; h ^= h >> 13; return (int)(h & 0xFFFF); } }
 
-        // Disque d'acier brossé : rayons clairs et sombres en éventail, liseré chromé, aucun fond
-        public static Bitmap Disc(int d)
+        static double Shade(double r, double th, bool dial)
         {
-            if (d < 8) d = 8; Bitmap bm; if (cache.TryGetValue(d, out bm)) return bm;
+            double v;
+            if (dial)
+            {
+                if (r > 0.985) v = 30; else if (r > 0.93) v = 135 + 100 * Math.Cos(th + 2.36); else if (r > 0.915) v = 28;
+                else
+                {
+                    double lob = Math.Abs(Math.Cos(th + 0.9)) * 0.7 + Math.Cos(2 * th + 0.3) * 0.3; lob = Math.Pow(Math.Max(0, (lob + 0.3) / 1.3), 1.3);
+                    double st = (Hash((int)((th + Math.PI) * 300)) / 65535.0 - 0.5) * 8; v = 24 + 165 * lob + st * 0.7 + 10 * Math.Cos(9 * th); if (r < 0.03) v = 120;
+                }
+            }
+            else if (r > 0.955) v = 60 + 60 * Math.Cos(th - 0.8);
+            else if (r > 0.905) v = 200 + 40 * Math.Cos(th + 0.6);
+            else if (r > 0.885) v = 34;
+            else
+            {
+                double lob = Math.Cos(6 * th + 0.5) * 0.6 + Math.Cos(2 * th + 1.0) * 0.25 + Math.Cos(th + 2.2) * 0.15;
+                double streak = (Hash((int)((th + Math.PI) * 300)) / 65535.0 - 0.5) * 20 * Math.Min(1.0, 0.35 + r);
+                v = 118 + 92 * lob + streak * 0.6; if (r < 0.05) v = 120;
+            }
+            return v;
+        }
+
+        // Disque d'acier brossé : rayons clairs et sombres en éventail, liseré chromé, aucun fond
+        public static Bitmap Disc(int d) { return Disc(d, false); }
+        public static Bitmap Disc(int d, bool dial)
+        {
+            if (d < 8) d = 8; int ck = dial ? -d : d; Bitmap bm; if (cache.TryGetValue(ck, out bm)) return bm;
             bm = new Bitmap(d, d, PixelFormat.Format32bppPArgb); int[] px = new int[d * d]; double R = d / 2.0;
             for (int y = 0; y < d; y++) for (int x = 0; x < d; x++)
             {
-                double dx = x + 0.5 - R, dy = y + 0.5 - R, r = Math.Sqrt(dx * dx + dy * dy) / R; if (r > 1.0) continue;
-                double th = Math.Atan2(dy, dx); double v;
-                if (r > 0.955) v = 70 + 60 * Math.Cos(th - 0.8);                                  // bord extérieur sombre
-                else if (r > 0.905) v = 190 + 40 * Math.Cos(th + 0.6);                            // liseré chromé
-                else if (r > 0.885) v = 40;                                                       // filet sombre
-                else
+                double sv = 0; int cov = 0;   // 3 x 3 sous-pixels : bords et liseré sans crénelage
+                for (int sy = 0; sy < 3; sy++) for (int sx = 0; sx < 3; sx++)
                 {
-                    double lob = Math.Cos(3 * th + 0.7) * 0.55 + Math.Cos(5 * th - 0.4) * 0.25 + Math.Cos(th + 2.2) * 0.2;
-                    double streak = (Hash((int)((th + Math.PI) * 260)) / 65535.0 - 0.5) * 22 * Math.Min(1.0, 0.35 + r);
-                    v = 108 + 88 * lob + streak * 0.6; if (r < 0.06) v = 110;
+                    double dx = x + (sx + 0.5) / 3 - R, dy = y + (sy + 0.5) / 3 - R, r = Math.Sqrt(dx * dx + dy * dy) / R; if (r > 1.0) continue;
+                    sv += Shade(r, Math.Atan2(dy, dx), dial); cov++;
                 }
-                if (v < 0) v = 0; if (v > 255) v = 255; int g = (int)v; int b = Math.Min(255, g + 3);
-                int a = 255; if (r > 0.985) a = (int)(255 * (1.0 - r) / 0.015);
-                px[y * d + x] = (a << 24) | ((g * a / 255) << 16) | ((g * a / 255) << 8) | (b * a / 255);
+                if (cov == 0) continue; int g = (int)(sv / cov); if (g < 0) g = 0; if (g > 255) g = 255; int bl = Math.Min(255, g + 3);
+                int a = cov * 255 / 9;
+                px[y * d + x] = (a << 24) | ((g * a / 255) << 16) | ((g * a / 255) << 8) | (bl * a / 255);
             }
             BitmapData bd = bm.LockBits(new Rectangle(0, 0, d, d), ImageLockMode.WriteOnly, PixelFormat.Format32bppPArgb); Marshal.Copy(px, 0, bd.Scan0, px.Length); bm.UnlockBits(bd);
-            cache[d] = bm; return bm;
+            cache[ck] = bm; return bm;
         }
 
         // Bouton rotatif : disque d'acier + repère à l'angle de la valeur (ang en degrés, 135 = minimum) + petits crans en bas
@@ -52,8 +72,8 @@ namespace HamRadioLink
             float dd = Math.Max(8f, d - 9 * k);
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
             g.DrawImage(Disc((int)Math.Round(dd)), cx - dd / 2, cy - dd / 2, dd, dd);
-            double a = ang * Math.PI / 180.0; float r1 = dd / 2 * 0.62f, r2 = dd / 2 * 0.86f;
-            using (Pen p = new Pen(Color.FromArgb(235, 238, 238, 240), 2.2f * k)) { p.StartCap = LineCap.Round; p.EndCap = LineCap.Round; g.DrawLine(p, cx + (float)Math.Cos(a) * r1, cy + (float)Math.Sin(a) * r1, cx + (float)Math.Cos(a) * r2, cy + (float)Math.Sin(a) * r2); }
+            double a = ang * Math.PI / 180.0; float r1 = dd / 2 * 0.80f, r2 = dd / 2 * 0.93f;
+            using (Pen p = new Pen(Color.FromArgb(225, 228, 232), 1.2f * k)) { p.StartCap = LineCap.Flat; p.EndCap = LineCap.Flat; g.DrawLine(p, cx + (float)Math.Cos(a) * r1, cy + (float)Math.Sin(a) * r1, cx + (float)Math.Cos(a) * r2, cy + (float)Math.Sin(a) * r2); }
             float rt = d / 2 - 3.2f * k; using (Brush b = new SolidBrush(Color.FromArgb(78, 78, 84)))
                 for (int i = 0; i < 19; i++) { double ta = (45 + i * 5.0) * Math.PI / 180.0; float sz = 2.2f * k; g.FillRectangle(b, cx + (float)Math.Cos(ta) * rt - sz / 2, cy + (float)Math.Sin(ta) * rt - sz / 2, sz, sz); }
         }
@@ -62,17 +82,23 @@ namespace HamRadioLink
         public static void Dial(Graphics g, float cx, float cy, float D, double ang, float k)
         {
             float R = D / 2; SmoothingMode sm = g.SmoothingMode; g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (Brush b = new SolidBrush(Color.FromArgb(26, 26, 28))) g.FillEllipse(b, cx - R, cy - R, D, D);
-            float r0 = R * 0.80f; int n = 48;
+            using (Brush b = new SolidBrush(Color.FromArgb(0, 0, 0))) g.FillEllipse(b, cx - R, cy - R, D, D);
+            float r0 = R * 0.80f, rg = R * 0.835f; int n = 48; double pitch = 360.0 / n, tilt = 3.4 * Math.PI / 180, gw = 2.3 * Math.PI / 180;
+            // couronne : bande unie gris anthracite, puis facettes inclinées séparées par de fines rainures à bord éclairé
+            using (Brush b = new SolidBrush(Color.FromArgb(62, 64, 66))) g.FillEllipse(b, cx - R + 0.6f, cy - R + 0.6f, D - 1.2f, D - 1.2f);
             for (int i = 0; i < n; i++)
             {
-                double a0 = (ang + i * 360.0 / n) * Math.PI / 180, a1 = a0 + 4.4 * Math.PI / 180, tilt = 3.2 * Math.PI / 180;
-                PointF[] q = new PointF[] { P(cx, cy, r0, a0), P(cx, cy, R - 1, a0 + tilt), P(cx, cy, R - 1, a1 + tilt), P(cx, cy, r0, a1) };
-                double lit = Math.Cos(a0 + 0.8); int gv = (int)(54 + 30 * lit); if (gv < 30) gv = 30;
-                using (Brush b = new SolidBrush(Color.FromArgb(gv, gv, gv + 2))) g.FillPolygon(b, q);
-                using (Pen p = new Pen(Color.FromArgb(18, 18, 20), 1f)) g.DrawPolygon(p, q);
+                double a0 = (ang + i * pitch) * Math.PI / 180, a1 = a0 + gw, am = a0 + (pitch * Math.PI / 180) * 0.5; double lit = Math.Cos(am + 0.8 + tilt);
+                int gv = (int)(64 + 16 * lit);
+                PointF[] f = new PointF[] { P(cx, cy, rg, a1), P(cx, cy, R - 0.6f, a1 + tilt), P(cx, cy, R - 0.6f, a0 + pitch * Math.PI / 180 + tilt), P(cx, cy, rg, a0 + pitch * Math.PI / 180) };
+                using (LinearGradientBrush lb = new LinearGradientBrush(P(cx, cy, rg, am), P(cx, cy, R, am + tilt), Color.FromArgb(gv + 8, gv + 9, gv + 11), Color.FromArgb(gv - 14, gv - 13, gv - 11))) g.FillPolygon(lb, f);
+                PointF[] q = new PointF[] { P(cx, cy, rg, a0), P(cx, cy, R + 1f, a0 + tilt), P(cx, cy, R + 1f, a1 + tilt), P(cx, cy, rg, a1) };
+                using (LinearGradientBrush gb = new LinearGradientBrush(P(cx, cy, rg, a0), P(cx, cy, R, a0 + tilt), Color.FromArgb(48, 50, 52), Color.FromArgb(6, 6, 7))) g.FillPolygon(gb, q);
+                using (Pen hp = new Pen(Color.FromArgb(Math.Min(255, gv + 44), Math.Min(255, gv + 45), Math.Min(255, gv + 47)), 1f)) g.DrawLine(hp, P(cx, cy, rg, a1), P(cx, cy, R - 0.8f, a1 + tilt));
+                using (Pen hp = new Pen(Color.FromArgb(gv + 28, gv + 29, gv + 31), 1f)) g.DrawLine(hp, P(cx, cy, R - 1.4f, a1 + tilt + 0.02), P(cx, cy, R - 1.4f, a0 + pitch * Math.PI / 180 + tilt - 0.02));
             }
-            float dd = r0 * 2 * 0.99f; g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.DrawImage(Disc((int)Math.Round(dd)), cx - dd / 2, cy - dd / 2, dd, dd);
+            using (Pen p = new Pen(Color.FromArgb(40, 41, 43), 1f * k)) g.DrawEllipse(p, cx - rg, cy - rg, 2 * rg, 2 * rg);
+            float dd = r0 * 2 * 0.99f; g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.DrawImage(Disc((int)Math.Round(dd), true), cx - dd / 2, cy - dd / 2, dd, dd);
             double da = (ang - 79) * Math.PI / 180; float dr = R * 0.13f, dx = cx + (float)Math.Cos(da) * R * 0.60f, dy = cy + (float)Math.Sin(da) * R * 0.60f;
             RectangleF rc = new RectangleF(dx - dr, dy - dr, 2 * dr, 2 * dr);
             using (LinearGradientBrush b = new LinearGradientBrush(rc, Color.FromArgb(70, 70, 74), Color.FromArgb(175, 175, 178), 55f)) g.FillEllipse(b, rc);

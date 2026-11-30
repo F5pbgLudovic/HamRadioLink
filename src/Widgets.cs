@@ -315,19 +315,23 @@ namespace HamRadioLink
             if ((Def.Id == "ft8w" || Def.Id == "ft8") && on) { Color pc = Color.FromArgb(T.Red.R * 80 / 100, T.Red.G * 55 / 100, T.Red.B * 55 / 100); top = ControlPaint.Light(pc, 0.12f); bot = ControlPaint.Dark(pc, 0.12f); }   // FT8 du FT-2000 : toute la case rouge quand il est validé
             if (tmx) { Color pc = on ? TuneMic.ColOn : TuneMic.ColOff; top = ControlPaint.Light(pc, 0.12f); bot = ControlPaint.Dark(pc, 0.12f); }
             if (Def.Id == "calltone") { top = Color.FromArgb(112, 66, 8); bot = Color.FromArgb(62, 34, 2); }
+            bool lookb = Look.On(this) && Def.Id != "ptt" && !tmx && Def.Id != "calltone" && Def.Id != "ft8w" && Def.Id != "ft8";   // look acier : touches plates bleu ardoise, actives bleu nuit à contour orange
+            if (lookb) { if (on || flashing) { acc = Color.FromArgb(232, 166, 40); top = Color.FromArgb(20, 46, 122); bot = Color.FromArgb(14, 36, 100); } else { top = Color.FromArgb(42, 50, 66); bot = Color.FromArgb(29, 36, 49); } }
             if (hot) { top = ControlPaint.Light(top, 0.15f); bot = ControlPaint.Light(bot, 0.1f); }
             if (down) { Color t = top; top = bot; bot = t; }
-            using (GraphicsPath p = T.Round(r, 5 * T.Scale))
+            using (GraphicsPath p = T.Round(r, (lookb ? 4 : 5) * T.Scale))
             {
                 using (LinearGradientBrush b = new LinearGradientBrush(r, top, bot, 90f)) g.FillPath(b, p);
-                using (Pen pen = new Pen(on || flashing ? acc : T.Edge, on ? 1.6f : 1f)) g.DrawPath(pen, p);
+                using (Pen pen = new Pen(on || flashing ? acc : (lookb ? Color.FromArgb(12, 16, 24) : T.Edge), on ? 1.6f : 1f)) g.DrawPath(pen, p);
+                if (lookb && !on && !flashing) using (Pen hp = new Pen(Color.FromArgb(34, 255, 255, 255), 1f)) g.DrawLine(hp, r.X + 4 * T.Scale, r.Y + 1.5f, r.Right - 4 * T.Scale, r.Y + 1.5f);
             }
             float k = T.Scale, tx = 0; bool nar = Def.K == Kind.Toggle && Def.Id == "narrow" && Rig != null && Rig.Def != null && Rig.Def.Key == "ftdx10";   // NAR (à gauche de MODE VFO-B) : voyant en haut à gauche, texte sur la ligne du mode, même police et même taille
             if (Def.K == Kind.Toggle)
             {
                 float d = 7 * k, lx = nar ? Width / 2f - 3.5f * k : 8 * k, ly = nar ? 2 * k + Height * 0.34f / 2 - d / 2 : Height / 2f - d / 2;
+                if (lookb) using (Brush b = new SolidBrush(on ? Color.FromArgb(24, 44, 104) : Color.FromArgb(24, 29, 40))) g.FillEllipse(b, lx - 2.5f * k, ly - 2.5f * k, d + 5 * k, d + 5 * k);
                 using (Brush b = new SolidBrush(lk ? Color.FromArgb(96, 102, 112) : (on ? acc : Color.FromArgb(60, 68, 80)))) g.FillEllipse(b, lx, ly, d, d);      // coche grisée si verrouillé
-                if (on && !lk) using (Brush b = new SolidBrush(Color.FromArgb(60, acc))) g.FillEllipse(b, lx - 3 * k, ly - 3 * k, d + 6 * k, d + 6 * k);
+                if (on && !lk && !lookb) using (Brush b = new SolidBrush(Color.FromArgb(60, acc))) g.FillEllipse(b, lx - 3 * k, ly - 3 * k, d + 6 * k, d + 6 * k);
                 tx = 8 * k;
             }
             using (StringFormat sf = T.Center())
@@ -340,7 +344,7 @@ namespace HamRadioLink
                     using (Brush b = new SolidBrush(c >= 0 ? T.Text : T.Dim)) g.DrawString(val, T.Fn("Segoe UI Semibold", Height > 60 * k ? 14f : 10.5f), b, new RectangleF(2, lh, Width - 4, Height - lh - 2 * k), sf);
                 }
                 else if (nar) { float lh = Height * 0.34f; using (Brush b = new SolidBrush(on ? T.Text : Color.FromArgb(196, 208, 222))) g.DrawString(Lbl(), T.Fn("Segoe UI Semibold", Height > 60 * k ? 14f : 10.5f), b, new RectangleF(2, lh, Width - 4, Height - lh - 2 * k), sf); }   // même ligne, même police et même taille que le mode
-                else using (Brush b = new SolidBrush(on ? T.Text : Color.FromArgb(196, 208, 222))) g.DrawString(Lbl(), T.Fn("Segoe UI Semibold", 9f), b, new RectangleF(tx, 0, Width - tx - 2, Height), sf);
+                else using (Brush b = new SolidBrush(on ? (lookb ? Color.FromArgb(244, 172, 52) : T.Text) : Color.FromArgb(196, 208, 222))) g.DrawString(Lbl(), T.Fn("Segoe UI Semibold", 9f), b, new RectangleF(tx, 0, Width - tx - 2, Height), sf);
             }
         }
     }

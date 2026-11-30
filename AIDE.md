@@ -237,8 +237,9 @@ La suppression est définitive : faites d'abord une sauvegarde ADIF (Configurati
 
 **Journal : colonne Commentaire sur plusieurs lignes.** Un commentaire long passe à la ligne à la largeur de la colonne, entre deux mots (jamais au milieu d'un mot) ; la ligne du contact s'agrandit. Réduisez la colonne : le texte revient à la ligne. Le bouton **↔** limite cette colonne à environ 70 caractères. Les autres colonnes sont inchangées.
 
-## 6 duovicies. Nouveautés de la 1.20 à 1.30
+## 6 duovicies. Nouveautés de la 1.20 à 1.31
 
+- **1.31 (look des boutons, FT8/FT4)** : touches, boutons rotatifs et gros vernier redessinés au plus près de la maquette (touches plates bleu ardoise, actives bleu nuit à contour orange, couronne du vernier à rainures, anneau chromé) ; la touche FT8/FT4 reste enfoncée après l'arrêt et le redémarrage du programme, et un nouveau clic rétablit les réglages d'avant.
 - **1.30 (look FT-991A DF5DP)** : le poste FT-991A DF5DP a un nouveau look (boutons et vernier en acier brossé, logo, touches DTMF et CALL TONE en maquette non câblées) ; **Paramètres > Look des boutons** : l'acier brossé peut être choisi poste par poste (désactivé d'office pour tous les autres postes, dont le look ne change pas).
 - **1.29 (journal)** : redimensionner la colonne **Commentaire** ne ralentit plus le journal (les hauteurs de lignes sont recalculées par petites tranches, pages visibles d'abord) ; hauteurs de lignes correctes après un envoi.
 - **1.28 (journal)** : après un envoi en ligne, un export LoTW ou « Marquer comme envoyé », la **sélection reste en place** (les lignes ne sont plus rechargées, seules les colonnes « envoyé » sont relues) : on repère les refus et on les valide à la main. Liste filtrée non raccourcie : F5 la met à jour. **Cluster** : la zone des trames affiche à droite l'**activité des bandes** 160 m à 70 cm en équaliseur (10 rectangles par bande, d'après les spots de la durée d'affichage, bande du poste en rouge) ; trames masquées = bargraphes masqués.
