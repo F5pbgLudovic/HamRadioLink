@@ -222,8 +222,9 @@ Deletion is permanent: make an ADIF backup first (Configuration > Backup).
 
 **Logbook: multi-line Comment column.** A long comment wraps at the column width, between words (never inside a word); the contact's row grows. Shrink the column and the text wraps again. The **↔** button limits this column to about 70 characters. Other columns are unchanged.
 
-## 6 duovicies. What's new in 1.20 to 1.36
+## 6 duovicies. What's new in 1.20 to 1.37
 
+- **1.37 (frequency from the phone keyboard)**: in the Android app, a short tap on the frequency display opens the phone keyboard to type the frequency (applied if the display is not locked and the value is within the radio's limits); a drag keeps the old behaviour; WebHamRadioLink and older apps are unchanged.
 - **1.36 (encrypted Internet access)**: Server > Android remote: optional user name, "encrypted Internet access" box (TLS, port 7822, fingerprint to check in the client), "TLS only", 10-minute block after 5 wrong passwords; for the Windows program [WebHamRadioLink](https://github.com/F5pbgLudovic/WebHamRadioLink). The Android app is unchanged.
 - **1.35 (help)**: the "?" button mentions the PhoneHamRadioLink Android app and opens its GitHub page (https://github.com/F5pbgLudovic/PhoneHamRadioLink).
 - **1.34 (Android remote control)**: Server button > "Télécommande Android" box (port, password); the [PhoneHamRadioLink](https://github.com/F5pbgLudovic/PhoneHamRadioLink) app (APK to download from that repository) shows the radio front panel in landscape, replays touches, brings the receive sound (radio sound card: right-click on the AF volume) and transmit (held PTT + phone microphone, transmit sound card: right-click on PTT); screen-off service, lock (long press on the radio key).

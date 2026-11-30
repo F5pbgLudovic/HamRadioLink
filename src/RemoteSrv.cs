@@ -41,7 +41,7 @@ namespace HamRadioLink
 
         class Client
         {
-            public TcpClient Tcp; public Stream Ns; public volatile bool Auth, Video = true, Audio, Dead; public byte[] Nonce; public string Name = "?", Who = "?";
+            public TcpClient Tcp; public Stream Ns; public volatile bool Auth, Video = true, Audio, Dead, FreqPrompt; public byte[] Nonce; public string Name = "?", Who = "?";
             public readonly Queue<byte[]> Q = new Queue<byte[]>(); public byte[] Frame; public readonly object Lk = new object(); public DateTime LastPtt = DateTime.MinValue; public string InfoSent = "";
         }
 
@@ -210,6 +210,8 @@ namespace HamRadioLink
                         case 'R': { string k = Encoding.UTF8.GetString(d); try { Ui.BeginInvoke(new Action(delegate { if (Switch != null) Switch(k); })); } catch { } } break;
                         case 'Q': if (n >= 4) { int idx = (d[0] << 24) | (d[1] << 16) | (d[2] << 8) | d[3]; try { Ui.BeginInvoke(new Action(delegate { PickBack(idx); })); } catch { } } break;
                         case 'A': c.Audio = n >= 1 && d[0] != 0; try { Ui.BeginInvoke(new Action(delegate { EnsureRx(c); })); } catch { } break;
+                        case 'Y': if (n >= 1) c.FreqPrompt = (d[0] & 1) != 0; break;       // capacités du client : bit 1 = saisie de fréquence au clavier du téléphone
+                        case 'Z': { string zs = Encoding.UTF8.GetString(d); try { Ui.BeginInvoke(new Action(delegate { SetFreqFromClient(c, zs); })); } catch { } } break;
                         case 'V': c.Video = n >= 1 && d[0] != 0; if (c.Video) { try { Ui.BeginInvoke(new Action(delegate { SendInfo(c); byte[] lm = lastMsg; if (lm != null) EnqFrame(c, lm); })); } catch { } } break;
                     }
                 }
@@ -287,6 +289,26 @@ namespace HamRadioLink
         const int WM_MOUSEMOVE = 0x200, WM_LBUTTONDOWN = 0x201, WM_LBUTTONUP = 0x202, WM_RBUTTONDOWN = 0x204, WM_RBUTTONUP = 0x205, WM_MOUSEWHEEL = 0x20A, MK_LBUTTON = 1, MK_RBUTTON = 2;
         static readonly string[] Blocked = { "poff", "menu", "rosmeas" };   // ouvrent une fenêtre ou une question sur le PC : refusés à distance
 
+        Control freqHold; Point freqPt; bool freqForwarded;
+        static bool IsFreq(Control ch) { HW w = ch as HW; return w != null && w.Def != null && w.Def.K == Kind.Freq; }
+        // saisie d'une fréquence au clavier du téléphone : « K » = demande (id, libellé, fréquence en Hz), « Z » = réponse (id, Hz)
+        void OfferFreq(Client c, Control ch)
+        {
+            Rig rig = GetRig != null ? GetRig() : null; HW w = ch as HW; if (rig == null || w == null) return;
+            string id = w.Def.Id, label = id == "fa" ? "VFO A" : id == "fb" ? "VFO B" : id;
+            Enq(c, Msg('K', id + "\n" + label + "\n" + rig.GetL(id)));
+        }
+        void SetFreqFromClient(Client c, string s)
+        {
+            Rig rig = GetRig != null ? GetRig() : null; string[] p = s.Split('\n'); long f;
+            if (rig == null || rig.Def == null || p.Length < 2 || !long.TryParse(p[1].Trim(), out f)) return;
+            Ctl ct = rig.Def.Find(p[0]); if (ct == null || ct.K != Kind.Freq) return;
+            if (Cfg.GetBool("lock." + rig.Def.Key + "." + ct.Id, false)) { Enq(c, Msg('E', "Cet afficheur de fréquence est verrouillé dans HamRadioLink")); return; }
+            if (!rig.Connected) { Enq(c, Msg('E', "Poste non connecté")); return; }
+            if (f < 1000 || f > rig.Def.MaxFreq) { Enq(c, Msg('E', "Fréquence hors des limites du poste")); return; }
+            rig.Set(ct, f.ToString()); CatLog.Event(rig.Def.Key, "télécommande : fréquence " + ct.Id + " = " + f + " Hz (clavier du téléphone)");
+        }
+
         Control Hit(Control pane, Point pt)
         {
             Control ch = pane.GetChildAtPoint(pt, GetChildAtPointSkip.Invisible); HW w = ch as HW; if (w == null || w.Def == null || !ch.IsHandleCreated) return null;
@@ -307,9 +329,19 @@ namespace HamRadioLink
             {
                 switch (act)
                 {
-                    case 0: cap = Hit(pane, pt); if (cap != null) Post(cap, WM_LBUTTONDOWN, MK_LBUTTON, pt, pane); break;
-                    case 1: if (cap != null && !cap.IsDisposed) Post(cap, WM_MOUSEMOVE, MK_LBUTTON, pt, pane); break;
-                    case 2: if (cap != null && !cap.IsDisposed) Post(cap, WM_LBUTTONUP, 0, pt, pane); cap = null; break;
+                    case 0:
+                        cap = Hit(pane, pt); freqHold = null;
+                        if (cap != null && c.FreqPrompt && IsFreq(cap)) { freqHold = cap; freqPt = pt; freqForwarded = false; cap = null; }      // afficheur de fréquence : on attend de savoir si c'est un appui bref
+                        else if (cap != null) Post(cap, WM_LBUTTONDOWN, MK_LBUTTON, pt, pane);
+                        break;
+                    case 1:
+                        if (freqHold != null && !freqForwarded) { cap = freqHold; freqForwarded = true; Post(cap, WM_LBUTTONDOWN, MK_LBUTTON, freqPt, pane); }      // glissé : comportement habituel de l'afficheur
+                        if (cap != null && !cap.IsDisposed) Post(cap, WM_MOUSEMOVE, MK_LBUTTON, pt, pane);
+                        break;
+                    case 2:
+                        if (freqHold != null && !freqForwarded) { Control fh = freqHold; freqHold = null; OfferFreq(c, fh); break; }      // appui bref : le téléphone ouvre son clavier
+                        freqHold = null;
+                        if (cap != null && !cap.IsDisposed) Post(cap, WM_LBUTTONUP, 0, pt, pane); cap = null; break;
                     case 3: { Control h = Hit(pane, pt); if (h != null) { Post(h, WM_RBUTTONDOWN, MK_RBUTTON, pt, pane); Post(h, WM_RBUTTONUP, 0, pt, pane); } } break;
                     case 4: { Control h = Hit(pane, pt); if (h != null) Post(h, WM_MOUSEWHEEL, (delta & 0xFFFF) << 16, pt, pane); } break;
                 }

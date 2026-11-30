@@ -1,5 +1,9 @@
 # Historique des versions
 
+## 1.37 — 2026-11-30
+
+- **Télécommande : saisie d'une fréquence au clavier du téléphone** (src\RemoteSrv.cs) : message client Y (capacités, bit 1 = clavier de fréquence) ; un appui bref sur un afficheur de fréquence envoie K (identifiant, libellé, fréquence en Hz) au lieu de cliquer sur un chiffre ; la réponse Z (identifiant, Hz) règle la fréquence si l'afficheur n'est pas verrouillé et si elle est dans les limites du poste. Un glissé sur l'afficheur garde l'ancien comportement ; les clients qui n'envoient pas Y (WebHamRadioLink, anciennes applications) ne changent pas.
+
 ## 1.36 — 2026-11-30
 
 - **Télécommande : accès par Internet chiffré (TLS)** pour le programme Windows **WebHamRadioLink** (https://github.com/F5pbgLudovic/WebHamRadioLink ; src\RemoteSrv.cs) : second port d'écoute chiffré en TLS 1.2 (Serveur > Télécommande Android > « Accès par Internet chiffré », port 7822 par défaut, « TLS seulement » = pas de liaison en clair), certificat auto-signé créé une fois (data\remote.pfx), empreinte SHA-256 affichée dans la fenêtre pour que le client la vérifie à la première connexion ; **identifiant** facultatif (clé HMAC = identifiant + mot de passe ; vide = comme avant, application Android inchangée) ; **blocage 10 minutes** d'une adresse après 5 mots de passe faux ; message V (reprise de l'image). Clés remote.user / remote.tls / remote.tlsport / remote.tlsonly / remote.fp.
