@@ -237,8 +237,9 @@ La suppression est définitive : faites d'abord une sauvegarde ADIF (Configurati
 
 **Journal : colonne Commentaire sur plusieurs lignes.** Un commentaire long passe à la ligne à la largeur de la colonne, entre deux mots (jamais au milieu d'un mot) ; la ligne du contact s'agrandit. Réduisez la colonne : le texte revient à la ligne. Le bouton **↔** limite cette colonne à environ 70 caractères. Les autres colonnes sont inchangées.
 
-## 6 duovicies. Nouveautés de la 1.20 à 1.35
+## 6 duovicies. Nouveautés de la 1.20 à 1.36
 
+- **1.36 (accès par Internet chiffré)** : Serveur > Télécommande Android : identifiant facultatif, case « Accès par Internet chiffré » (TLS, port 7822, empreinte affichée à vérifier dans le client), « TLS seulement », blocage 10 minutes après 5 mots de passe faux ; pour le programme Windows [WebHamRadioLink](https://github.com/F5pbgLudovic/WebHamRadioLink). L'application Android ne change pas.
 - **1.35 (aide)** : le bouton « ? » indique l'application Android PhoneHamRadioLink et ouvre sa page GitHub (https://github.com/F5pbgLudovic/PhoneHamRadioLink).
 - **1.34 (télécommande Android)** : bouton Serveur > « Télécommande Android » (port, mot de passe) ; l'application [PhoneHamRadioLink](https://github.com/F5pbgLudovic/PhoneHamRadioLink) (APK à télécharger sur ce dépôt) affiche en paysage la face avant du poste (FT-2000, FTdx10…), rejoue les touchers, apporte le son de réception (carte son du poste : clic droit sur le volume AF) et l'émission (PTT maintenu + micro du téléphone, carte son d'émission : clic droit sur PTT) ; service au premier plan (écran éteint) et verrouillage (appui long sur la touche du poste).
 - **1.33 (bandeau de titre)** : la barre de titre de la fenêtre (là où se lit la version) est noire avec l'écriture claire ; **Paramètres > Couleurs de l'interface** : case « Bandeau de titre sombre » et, sous Windows 11 seulement, couleurs du fond et de l'écriture.

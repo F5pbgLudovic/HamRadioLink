@@ -6,7 +6,10 @@ using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
+using System.Net.Security;
+using System.Security.Authentication;
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Threading;
 using System.Windows.Forms;
@@ -31,12 +34,14 @@ namespace HamRadioLink
 
         public Control Ui; public Func<Control> GetPane; public Func<Rig> GetRig; public Func<List<string[]>> GetRadios; public Func<string> GetKey; public Action<string> Switch;
         public readonly int Port; public int Commands;
-        readonly string pw; readonly TcpListener ls; volatile bool run = true;
+        readonly string pw, user; TcpListener ls, lsTls; X509Certificate2 cert; public readonly int TlsPort; volatile bool run = true;
+        public static string Fingerprint = "";        // empreinte SHA-256 du certificat TLS (à comparer à la première connexion du client Windows)
+        readonly Dictionary<string, int[]> fails = new Dictionary<string, int[]>();      // IP -> { échecs, fin de blocage (TickCount) }
         readonly List<Client> clients = new List<Client>();
 
         class Client
         {
-            public TcpClient Tcp; public NetworkStream Ns; public volatile bool Auth, Video = true, Audio, Dead; public byte[] Nonce; public string Name = "?", Who = "?";
+            public TcpClient Tcp; public Stream Ns; public volatile bool Auth, Video = true, Audio, Dead; public byte[] Nonce; public string Name = "?", Who = "?";
             public readonly Queue<byte[]> Q = new Queue<byte[]>(); public byte[] Frame; public readonly object Lk = new object(); public DateTime LastPtt = DateTime.MinValue; public string InfoSent = "";
         }
 
@@ -45,16 +50,21 @@ namespace HamRadioLink
         Control cap; byte[] lastJpg, lastMsg; string lastInfo = "";
         static ImageCodecInfo jpgCodec; static EncoderParameters jpgParams;
 
-        public RemoteSrv(Control ui, int port, string password)
+        public RemoteSrv(Control ui, int port, string password) : this(ui, port, password, "", 0, false) { }
+        // port : liaison en clair (réseau local, application Android) ; tlsPort > 0 : liaison chiffrée TLS en plus (accès par Internet) ; tlsOnly : pas de liaison en clair
+        public RemoteSrv(Control ui, int port, string password, string userName, int tlsPort, bool tlsOnly)
         {
-            Ui = ui; pw = password; ls = new TcpListener(IPAddress.Any, Math.Max(0, port)); ls.Start(); Port = ((IPEndPoint)ls.LocalEndpoint).Port;
+            Ui = ui; pw = password; user = userName ?? "";
+            if (!(tlsPort > 0 && tlsOnly)) { ls = new TcpListener(IPAddress.Any, Math.Max(0, port)); ls.Start(); Port = ((IPEndPoint)ls.LocalEndpoint).Port; }
+            if (tlsPort > 0) { cert = LoadOrCreateCert(); lsTls = new TcpListener(IPAddress.Any, tlsPort); lsTls.Start(); TlsPort = ((IPEndPoint)lsTls.LocalEndpoint).Port; }
             foreach (ImageCodecInfo c in ImageCodecInfo.GetImageEncoders()) if (c.MimeType == "image/jpeg") jpgCodec = c;
             jpgParams = new EncoderParameters(1); jpgParams.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 68L);
             Instance = this;
             tWd.Interval = 100; tWd.Tick += delegate { try { Watch(); } catch (Exception ex) { CatLog.Event("télécommande", "surveillance : " + ex.Message); } }; tWd.Start();
             tRender.Interval = 120; tRender.Tick += delegate { try { Render(); } catch (Exception ex) { CatLog.Event("télécommande", "image : " + ex.Message); } }; tRender.Start();
-            Thread t = new Thread(Accept); t.IsBackground = true; t.Start();
-            CatLog.Event("télécommande", "serveur Android en écoute, port " + Port);
+            if (ls != null) { Thread t = new Thread(delegate() { AcceptLoop(ls, false); }); t.IsBackground = true; t.Start(); }
+            if (lsTls != null) { Thread t2 = new Thread(delegate() { AcceptLoop(lsTls, true); }); t2.IsBackground = true; t2.Start(); }
+            CatLog.Event("télécommande", "serveur en écoute : " + (ls != null ? "port " + Port + " (en clair)" : "") + (lsTls != null ? " port " + TlsPort + " (TLS, empreinte " + Fingerprint + ")" : ""));
         }
 
         public int Clients { get { lock (clients) { int n = 0; foreach (Client c in clients) if (c.Auth) n++; return n; } } }
@@ -62,26 +72,74 @@ namespace HamRadioLink
         public void Dispose()
         {
             run = false; if (Instance == this) Instance = null; try { tWd.Stop(); tRender.Stop(); } catch { }
-            try { ls.Stop(); } catch { }
+            try { if (ls != null) ls.Stop(); } catch { } try { if (lsTls != null) lsTls.Stop(); } catch { }
             ReleasePtt("serveur arrêté");
             lock (clients) { foreach (Client c in clients) Kill0(c); clients.Clear(); }
             StopRx(); StopTx();
         }
 
         // ---------------------------------------------------------------- réseau
-        void Accept()
+        // certificat TLS auto-signé, créé une fois (data\remote.pfx) ; le client Windows le mémorise par son empreinte
+        static X509Certificate2 LoadOrCreateCert()
+        {
+            string path = Path.Combine(Cfg.Dir ?? ".", "remote.pfx"); const string pwd = "hrl-remote";
+            X509Certificate2 c = null;
+            try { if (File.Exists(path)) c = new X509Certificate2(path, pwd, X509KeyStorageFlags.UserKeySet | X509KeyStorageFlags.PersistKeySet | X509KeyStorageFlags.Exportable); } catch { c = null; }
+            if (c == null)
+            {
+                using (RSA rsa = RSA.Create())
+                {
+                    rsa.KeySize = 2048;
+                    CertificateRequest req = new CertificateRequest("CN=HamRadioLink " + Environment.MachineName, rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+                    req.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.KeyEncipherment, false));
+                    req.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(new OidCollection { new Oid("1.3.6.1.5.5.7.3.1") }, false));
+                    using (X509Certificate2 tmp = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(10)))
+                    {
+                        byte[] pfx = tmp.Export(X509ContentType.Pfx, pwd); File.WriteAllBytes(path, pfx);
+                        c = new X509Certificate2(pfx, pwd, X509KeyStorageFlags.UserKeySet | X509KeyStorageFlags.PersistKeySet | X509KeyStorageFlags.Exportable);
+                    }
+                }
+            }
+            using (SHA256 sh = SHA256.Create()) Fingerprint = BitConverter.ToString(sh.ComputeHash(c.RawData)).Replace("-", ""); Cfg.Set("remote.fp", Fingerprint); Cfg.Save();
+            return c;
+        }
+        // essais de mot de passe : 5 échecs d'une même adresse = blocage 10 minutes
+        static string IpOf(string who) { int i = who.LastIndexOf(':'); return i > 0 ? who.Substring(0, i) : who; }
+        bool IpBlocked(string ip) { lock (fails) { int[] f; return fails.TryGetValue(ip, out f) && f[0] >= 5 && unchecked(Environment.TickCount - f[1]) < 0; } }
+        void Fail(string ip) { lock (fails) { int[] f; if (!fails.TryGetValue(ip, out f)) { f = new int[2]; fails[ip] = f; } f[0]++; if (f[0] >= 5) f[1] = unchecked(Environment.TickCount + 600000); } }
+        void Pass(string ip) { lock (fails) fails.Remove(ip); }
+
+        void AcceptLoop(TcpListener l, bool tls)
         {
             while (run)
             {
-                TcpClient t; try { t = ls.AcceptTcpClient(); } catch { break; }
+                TcpClient t; try { t = l.AcceptTcpClient(); } catch { break; }
+                string who = "?"; try { who = t.Client.RemoteEndPoint.ToString(); } catch { }
+                if (IpBlocked(IpOf(who))) { CatLog.Event("télécommande", "adresse bloquée (trop d'échecs) : " + who); try { t.Close(); } catch { } continue; }
                 int n; lock (clients) n = clients.Count; if (n >= 3) { try { t.Close(); } catch { } continue; }
-                Client c = new Client(); c.Tcp = t; t.NoDelay = true; t.SendTimeout = 3000; c.Ns = t.GetStream(); try { c.Who = t.Client.RemoteEndPoint.ToString(); } catch { }
-                c.Nonce = new byte[16]; using (RNGCryptoServiceProvider r = new RNGCryptoServiceProvider()) r.GetBytes(c.Nonce);
-                lock (clients) clients.Add(c);
-                Thread w = new Thread(delegate() { WriterLoop(c); }); w.IsBackground = true; w.Start();
-                Thread rd = new Thread(delegate() { ReaderLoop(c); }); rd.IsBackground = true; rd.Start();
-                Enq(c, Msg('C', c.Nonce)); CatLog.Event("télécommande", "connexion de " + c.Who);
+                TcpClient tc = t; bool useTls = tls;
+                Thread setup = new Thread(delegate() { Setup(tc, useTls, who); }); setup.IsBackground = true; setup.Start();
             }
+        }
+
+        void Setup(TcpClient t, bool tls, string who)
+        {
+            Stream ns;
+            try
+            {
+                t.NoDelay = true; t.SendTimeout = 3000; NetworkStream raw = t.GetStream(); ns = raw;
+                if (tls)
+                {
+                    raw.ReadTimeout = 8000; SslStream ss = new SslStream(raw, false); ss.AuthenticateAsServer(cert, false, SslProtocols.Tls12, false); raw.ReadTimeout = Timeout.Infinite; ns = ss;
+                }
+            }
+            catch (Exception ex) { CatLog.Event("télécommande", "liaison refusée (" + who + ") : " + ex.Message); try { t.Close(); } catch { } return; }
+            Client c = new Client(); c.Tcp = t; c.Ns = ns; c.Who = who;
+            c.Nonce = new byte[16]; using (RNGCryptoServiceProvider r = new RNGCryptoServiceProvider()) r.GetBytes(c.Nonce);
+            lock (clients) clients.Add(c);
+            Thread w = new Thread(delegate() { WriterLoop(c); }); w.IsBackground = true; w.Start();
+            Thread rd = new Thread(delegate() { ReaderLoop(c); }); rd.IsBackground = true; rd.Start();
+            Enq(c, Msg('C', c.Nonce)); CatLog.Event("télécommande", "connexion de " + c.Who + (tls ? " (TLS)" : ""));
         }
 
         static byte[] Msg(char type, byte[] data)
@@ -133,10 +191,11 @@ namespace HamRadioLink
                         bool ok = false;
                         if (n >= 32 && pw.Length > 0)
                         {
-                            byte[] want; using (HMACSHA256 h = new HMACSHA256(Encoding.UTF8.GetBytes(pw))) want = h.ComputeHash(c.Nonce); ok = true; for (int i = 0; i < 32; i++) if (want[i] != d[i]) ok = false;
+                            byte[] want; using (HMACSHA256 h = new HMACSHA256(Encoding.UTF8.GetBytes(user.Length > 0 ? user + "\n" + pw : pw))) want = h.ComputeHash(c.Nonce); ok = true; for (int i = 0; i < 32; i++) if (want[i] != d[i]) ok = false;
                             if (n > 32) c.Name = Encoding.UTF8.GetString(d, 32, n - 32);
                         }
-                        if (!ok) { Enq(c, Msg('X', "Mot de passe refusé")); CatLog.Event("télécommande", "mot de passe refusé pour " + c.Who); Thread.Sleep(1500); break; }
+                        if (!ok) { Fail(IpOf(c.Who)); Enq(c, Msg('X', "Identifiant ou mot de passe refusé")); CatLog.Event("télécommande", "mot de passe refusé pour " + c.Who); Thread.Sleep(1500); break; }
+                        Pass(IpOf(c.Who));
                         c.Auth = true; CatLog.Event("télécommande", c.Name + " connecté (" + c.Who + ")"); Enq(c, Msg('O', "HamRadioLink " + MainForm.Version));
                         try { Ui.BeginInvoke(new Action(delegate { SendInfo(c); byte[] lm = lastMsg; if (lm != null) EnqFrame(c, lm); })); } catch { }
                         continue;

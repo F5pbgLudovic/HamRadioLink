@@ -50,7 +50,7 @@ namespace HamRadioLink
 
     public class MainForm : Form
     {
-        public const string Version = "1.35";
+        public const string Version = "1.36";
         const int DesignW = 1860, DesignH = 944; const double Ratio = DesignW / (double)DesignH;
         readonly List<RadioDef> radios = Radios.All(); RadioDef cur; Rig rig = new Rig();      // cur / rig / widgets = poste ACTIF (plusieurs postes peuvent être connectés en même temps)
         readonly Panel stage = new Panel(); readonly ToolTip tip = new ToolTip();
@@ -713,7 +713,7 @@ namespace HamRadioLink
             string pw = Cfg.Get("remote.pw", ""); if (pw.Length < 6) { CatLog.Event("télécommande", "mot de passe absent ou trop court (6 caractères au moins) : serveur non démarré"); return; }
             try
             {
-                RemoteSrv r = new RemoteSrv(this, Cfg.GetInt("remote.port", 7820), pw);
+                RemoteSrv r = new RemoteSrv(this, Cfg.GetInt("remote.port", 7820), pw, Cfg.Get("remote.user", ""), Cfg.GetBool("remote.tls", false) ? Cfg.GetInt("remote.tlsport", 7822) : 0, Cfg.GetBool("remote.tlsonly", false));
                 r.GetPane = delegate { return act != null ? act.Pane : null; }; r.GetRig = delegate { return rig; }; r.GetKey = delegate { return cur != null ? cur.Key : ""; };
                 r.GetRadios = delegate { List<string[]> l = new List<string[]>(); foreach (Sess z in sess) l.Add(new string[] { z.Def.Key, CmdServer.ModelName(z.Def) }); return l; };
                 r.Switch = delegate(string k) { Sess x = sess.Find(delegate(Sess y) { return y.Def.Key == k; }); if (x != null && x != act) Activate(x); };
@@ -721,7 +721,7 @@ namespace HamRadioLink
             }
             catch (Exception ex) { MessageBox.Show(this, "Télécommande Android impossible : " + ex.Message + "\n\n(un autre programme occupe-t-il déjà ce port ?)", "Télécommande Android", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
         }
-        public string RemoteState() { return remote == null ? "Télécommande Android arrêtée." : "Télécommande Android : port " + remote.Port + " — " + remote.Clients + " téléphone(s) connecté(s)" + (RemoteSrv.Keyed ? ", ÉMISSION en cours" : "") + "."; }
+        public string RemoteState() { return remote == null ? "Télécommande Android arrêtée." : "Télécommande Android : " + (remote.Port > 0 ? "port " + remote.Port : "") + (remote.TlsPort > 0 ? " TLS " + remote.TlsPort : "") + " — " + remote.Clients + " téléphone(s) connecté(s)" + (RemoteSrv.Keyed ? ", ÉMISSION en cours" : "") + "."; }
         void StartServer()
         {
             if (cmdSrv != null) { cmdSrv.Dispose(); cmdSrv = null; } if (cmdSrv2 != null) { cmdSrv2.Dispose(); cmdSrv2 = null; }

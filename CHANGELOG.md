@@ -1,5 +1,9 @@
 # Historique des versions
 
+## 1.36 — 2026-11-30
+
+- **Télécommande : accès par Internet chiffré (TLS)** pour le programme Windows **WebHamRadioLink** (https://github.com/F5pbgLudovic/WebHamRadioLink ; src\RemoteSrv.cs) : second port d'écoute chiffré en TLS 1.2 (Serveur > Télécommande Android > « Accès par Internet chiffré », port 7822 par défaut, « TLS seulement » = pas de liaison en clair), certificat auto-signé créé une fois (data\remote.pfx), empreinte SHA-256 affichée dans la fenêtre pour que le client la vérifie à la première connexion ; **identifiant** facultatif (clé HMAC = identifiant + mot de passe ; vide = comme avant, application Android inchangée) ; **blocage 10 minutes** d'une adresse après 5 mots de passe faux ; message V (reprise de l'image). Clés remote.user / remote.tls / remote.tlsport / remote.tlsonly / remote.fp.
+
 ## 1.35 — 2026-11-30
 
 - Aide (MainForm.ShowHelp) : section « Télécommande Android » avec l'adresse du dépôt PhoneHamRadioLink ; boîte Oui / Non, Oui ouvre la page dans le navigateur.
