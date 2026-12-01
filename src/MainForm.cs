@@ -50,7 +50,7 @@ namespace HamRadioLink
 
     public class MainForm : Form
     {
-        public const string Version = "1.41";
+        public const string Version = "1.42";
         const int DesignW = 1860, DesignH = 944; const double Ratio = DesignW / (double)DesignH;
         readonly List<RadioDef> radios = Radios.All(); RadioDef cur; Rig rig = new Rig();      // cur / rig / widgets = poste ACTIF (plusieurs postes peuvent être connectés en même temps)
         readonly Panel stage = new Panel(); readonly ToolTip tip = new ToolTip();
@@ -97,7 +97,7 @@ namespace HamRadioLink
             tip.InitialDelay = 500; tip.ReshowDelay = 200; tip.AutoPopDelay = 12000;
             Resize += delegate { Relayout(); };
             timer.Interval = 30; timer.Tick += OnTick; timer.Start();
-            Load += delegate { Restore(); try { MicRoute.Update(); } catch { } try { BtLink.Start(); } catch { } try { RxAudio.StartAll(); } catch { } try { Journal.WsjtListener.Start(); } catch { } Journal.Skin.FrameFix(this); RosGuard.Start(delegate { List<Rig> rl = new List<Rig>(); foreach (Sess z in sess) rl.Add(z.Rig); return rl; }); BeginInvoke((Action)delegate { try { InitLog(); Journal.Hub.Prepare(); } catch { } try { Updater.CheckAtStart(this); } catch { } }); }; FormClosed += delegate { RosGuard.Stop(false); if (dde != null) { try { dde.Dispose(); } catch { } } TuneMic.Stop(null); MicRoute.Stop(); BtLink.Stop(); if (cmdSrv != null) { try { cmdSrv.Dispose(); } catch { } } if (cmdSrv2 != null) { try { cmdSrv2.Dispose(); } catch { } } }; FormClosing += OnClosing; loading = false;
+            Load += delegate { Restore(); try { MicRoute.Update(); } catch { } try { BtLink.Start(); } catch { } try { RxAudio.StartAll(); } catch { } try { Journal.WsjtListener.Start(); } catch { } Journal.Skin.FrameFix(this); RosGuard.Start(delegate { List<Rig> rl = new List<Rig>(); foreach (Sess z in sess) rl.Add(z.Rig); return rl; }); PmaxGuard.Start(delegate { List<Rig> rl = new List<Rig>(); foreach (Sess z in sess) rl.Add(z.Rig); return rl; }); BeginInvoke((Action)delegate { try { InitLog(); Journal.Hub.Prepare(); } catch { } try { Updater.CheckAtStart(this); } catch { } }); }; FormClosed += delegate { RosGuard.Stop(false); if (dde != null) { try { dde.Dispose(); } catch { } } TuneMic.Stop(null); MicRoute.Stop(); BtLink.Stop(); if (cmdSrv != null) { try { cmdSrv.Dispose(); } catch { } } if (cmdSrv2 != null) { try { cmdSrv2.Dispose(); } catch { } } }; FormClosing += OnClosing; loading = false;
         }
 
         // ============================================================ en-tête
@@ -555,6 +555,7 @@ namespace HamRadioLink
             }
             BackColor = anyTx ? Color.FromArgb(40, 8, 8) : T.Bg; stage.BackColor = BackColor; UpdateConnColor();
             { bool ra = RosGuard.Alarming; if (ra) { lbRos.Text = RosGuard.AlarmText; lbRos.ForeColor = (Environment.TickCount / 350) % 2 == 0 ? T.Red : Color.FromArgb(80, 0, 0); lbRos.BringToFront(); } if (lbRos.Visible != ra) lbRos.Visible = ra; }
+            if (PmaxGuard.Notice != null) { notice = PmaxGuard.Notice; noticeUntil = Environment.TickCount + 20000; PmaxGuard.Notice = null; lastVer = -1; }
             if (RosGuard.Notice != null) { notice = RosGuard.Notice; noticeUntil = Environment.TickCount + 20000; RosGuard.Notice = null; lastVer = -1; }
             int ver = rig.Version; if (ver == lastVer && !full) return; lastVer = ver;
             lbClock.Text = DateTime.UtcNow.ToString("HH:mm:ss") + " UTC"; RxAudio.Tick(rig); { bool unr = AlertLog.Unread; if (btnAlert.Checked != unr) { btnAlert.Checked = unr; btnAlert.Invalidate(); tip.SetToolTip(btnAlert, unr ? "Alertes : " + AlertLog.UnreadCount + " nouveau(x) message(s) - clic pour les lire" : "Alertes : aucun nouveau message (clic : voir l'historique)"); } }

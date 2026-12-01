@@ -84,7 +84,7 @@ namespace HamRadioLink
             if (!Ready) return; List<Fn> fns = Fns(); int i = -1; Ctl mc = MeterCtl;
             if (mc != null && fns[0].Code != null) { string v = St("meter"); if (v != null) for (int k = 0; k < fns.Count; k++) if (fns[k].Code == v || (mc.ItemList.Length > k && mc.ItemList[Array.FindIndex(mc.ItemList, it => it.Code == fns[k].Code)].Match(v))) { i = k; break; } }
             if (i < 0) i = Math.Max(0, Math.Min(fns.Count - 1, Cfg.GetInt("bigmeter.fn." + Rig.Def.Key, cur)));
-            bool tx = Rig.Tx; double nv = tx ? Norm(fns[i].Id, St(fns[i].Id)) : Norm(SId, St(SId)); if (tx && fns[i].Id == "po") { Ctl pc = Rig.Def.Find("po"); int rp; if (pc != null && int.TryParse(St("po") ?? "", out rp)) { int pm = MeterCal.PMax(Rig.Def.Key); nv = Math.Sqrt(Math.Max(0, Math.Min(1, MeterCal.Watts(MeterCal.Points(Rig.Def.Key), pm, rp * 255.0 / (pc.Max > 0 ? pc.Max : 255)) / pm))); } }   /* aiguille = racine carrée de la puissance en watts / puissance max (échelle de l image) */
+            bool tx = Rig.Tx; double nv = tx ? Norm(fns[i].Id, St(fns[i].Id)) : Norm(SId, St(SId)); if (tx && fns[i].Id == "po") { Ctl pc = Rig.Def.Find("po"); int rp; if (pc != null && int.TryParse(St("po") ?? "", out rp)) { int pm = MeterCal.PMax(Rig.Def.Key); nv = Math.Sqrt(Math.Max(0, Math.Min(1, MeterCal.Watts(MeterCal.Points(Rig.Def.Key), pm, rp * 255.0 / (pc.Max > 0 ? pc.Max : 255)) / MeterCal.PFull(Rig.Def.Key)))); } }   /* aiguille = racine carrée de la puissance en watts / puissance max (échelle de l image) */
             if (tx && fns[i].Id == "vdd" && Vdd200) { Sc vs = MeterCal.Scale(Rig.Def, Rig.Def.Find("vdd")); int rv; if (vs != null && int.TryParse(St("vdd") ?? "", out rv)) nv = Math.Min(1, 0.854 * vs.Frac(rv)); }
             // FTdx10 : l'aiguille suit la position du vumètre à barres (échelle étalonnée), pas la lecture brute
             if (tx && Rig.Def.Key != "ft2000" && Rig.Def.Name.StartsWith("Yaesu") && (fns[i].Id == "alc" || (fns[i].Id == "vdd" && !Vdd200)))
@@ -179,7 +179,7 @@ namespace HamRadioLink
         }
         protected override void Draw(Graphics g)
         {
-            g.Clear(Color.Black); Bitmap im = curName == "PO" && Rig != null && Rig.Def != null ? (PoImg(MeterCal.PMax(Rig.Def.Key)) ?? Img("PO")) : Img(Vdd200 && curName == "VDD" ? "VDD50" : curName); if (im == null) return;
+            g.Clear(Color.Black); Bitmap im = curName == "PO" && Rig != null && Rig.Def != null ? (PoImg(MeterCal.PFull(Rig.Def.Key)) ?? Img("PO")) : Img(Vdd200 && curName == "VDD" ? "VDD50" : curName); if (im == null) return;
             float sc = Math.Min(Width / (float)im.Width, Height / (float)im.Height); float w = im.Width * sc, h = im.Height * sc, x0 = (Width - w) / 2f, y0 = (Height - h) / 2f;
             g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.PixelOffsetMode = PixelOffsetMode.HighQuality; g.DrawImage(im, new RectangleF(x0, y0, w, h), new RectangleF(0, 0, im.Width, im.Height), GraphicsUnit.Pixel);
             // aiguille : pivot au centre de l'image, 1,503 hauteurs plus bas ; partie visible entre 1,045 et 1,552 hauteurs ; épaisseur 0,0224 hauteur

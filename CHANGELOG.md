@@ -1,5 +1,13 @@
 # Historique des versions
 
+## 1.42 — 2026-12-01
+
+- **src\PmaxGuard.cs** (nouveau, démarré dans MainForm à côté de RosGuard) : `Tick` toutes les 100 ms ; puissance = `Watts` (Po, étalonnage sans plafond `WattsOver`) ; dépassement = > Pmax + 5 W sur 2 lectures ; `NextPower` baisse RF Power (`RosGuard.PowerCtl`) toutes les 0,5 s ; remontée `RaiseTo` (visée 98 % de Pmax, +15 % max par pas, 0,35 s, si Po < 95 % de Pmax) jusqu'à `cap` (position la plus haute de RF Power vue) pendant 2 min après chaque baisse (`plain`) ou après l'activation de FT8/FT4 (`ftT`) ; messages `Notice` + `AlertLog` + `CatLog` ; alerte = 10 × (bip 700 Hz 60 ms + 20 ms) puis 1 s, seulement si une sécurité est active.
+- **Options.cs** : page « Réglage S-mètre puissance et Pmax » : coches `cal.<poste>.pmaxlim`, `.pmaxalert`, `.pmaxft8` ; « Pleine déviation Échelle Po / Potentiomètre RF Power » (`pfull`).
+- **SMeterImg.cs** : aiguille Po et image d'échelle `PoImg` utilisent `MeterCal.PFull` (comme le barregraphe) au lieu de `PMax`.
+- **MainForm.cs** : `Version = "1.42"`, `PmaxGuard.Start`, bandeau `PmaxGuard.Notice`.
+- Essayé par l'utilisateur : fonctionne (marge de 5 W et alerte conditionnelle ajoutées ensuite, non revérifiées).
+
 ## 1.41 — 2026-12-01
 
 - **Rig.cs** : `Verify` (après `Seq` et après `SetRadio` d'une commande isolée) attend la fin de l'émission (`Tx`, 2 min au plus), relit la valeur (`AskPrefix` sur `c.Read`, groupe `v` de `c.Rx`) et renvoie ce que le poste n'a pas pris (4 essais ; `want` = dernier ordre par contrôle, les ordres remplacés ne sont pas renvoyés). Échec final : `CatLog` ERREUR + `AlertLog`. Exclus : Knob/Freq (coal), PTT, Action, TxOnly, sans Read/Rx, lecture morte.
