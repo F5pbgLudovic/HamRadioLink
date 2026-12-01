@@ -1,5 +1,15 @@
 # Historique des versions
 
+## 1.43 — 2026-12-02
+
+- **journal\LogbookForm.cs** : largeurs de colonnes plafonnées (2000 à la relecture de `lb.colw` et au bouton ↔, 20000 pour zoom et étirement de la dernière colonne) : corrige « la valeur 75475 n'est pas valide pour width ».
+- **PmaxGuard.cs / Options.cs** : `Ft8Max(key)` (`cal.<poste>.pmaxft8w`, plafonné à Pmax) et `PmFor(key, ft8)` : seuil de la sécurité, de l'alerte et de la remontée quand la touche FT8/FT4 est active ; ligne dédiée dans la page « Réglage S-mètre puissance et Pmax » (page descendue, contrôles décalés).
+- **MeterCal.cs** : `PFullAuto` (`cal.<poste>.pfullmode`, coche « Fonction du mode ») : `PFull` = Pmax, ou `Ft8Max` si `PmaxGuard.Ft8Now(key)` ; `Ver++` quand l'état FT8 change.
+- **Ftdx10Menu.cs** : boutons Exporter/Importer (TXT) dans la fenêtre MENU du FTdx10 (`ExportTxt`/`ImportTxt`, `AllLines`, `Critical`) ; **Options.cs** : `Backup.HasMenu` inclut `ftdx10`, `ReadMenu10` (export global du menu interne).
+- **journal\Cluster.cs** : `Chain`, `Rescue(n)` (`cl.rescue1/2`), `Loop(List<ClusterDef>)` : bascule sur le cluster suivant, retour au principal (test `Reachable` toutes les 2 min) ; liste par défaut `F4IAA|f4iaadx.ddns.net|7300||` ; deux listes dans `ClusterForm`.
+- **journal\Countries.cs** : `LoadCty`, `Fetch` : téléchargement de cty.csv (country-files.com) dans `data\journal` si ni Countries.txt ni cty.csv (essai au démarrage 1×/jour en tâche de fond, ou à la demande depuis le journal) ; DXCC conservé.
+- Non essayé sur poste réel ni vrai cluster ; plantage du journal non reproduit (correctif par plafonnement).
+
 ## 1.42 — 2026-12-01
 
 - **src\PmaxGuard.cs** (nouveau, démarré dans MainForm à côté de RosGuard) : `Tick` toutes les 100 ms ; puissance = `Watts` (Po, étalonnage sans plafond `WattsOver`) ; dépassement = > Pmax + 5 W sur 2 lectures ; `NextPower` baisse RF Power (`RosGuard.PowerCtl`) toutes les 0,5 s ; remontée `RaiseTo` (visée 98 % de Pmax, +15 % max par pas, 0,35 s, si Po < 95 % de Pmax) jusqu'à `cap` (position la plus haute de RF Power vue) pendant 2 min après chaque baisse (`plain`) ou après l'activation de FT8/FT4 (`ftT`) ; messages `Notice` + `AlertLog` + `CatLog` ; alerte = 10 × (bip 700 Hz 60 ms + 20 ms) puis 1 s, seulement si une sécurité est active.

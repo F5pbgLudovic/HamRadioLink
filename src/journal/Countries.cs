@@ -19,6 +19,42 @@ namespace HamRadioLink.Journal
         static Dictionary<string, Country> byExact = new Dictionary<string, Country>();
         static int maxLen;
 
+        // Liste libre « Big CTY » (country-files.com) : préfixe, pays, DXCC, continent, CQ, ITU, latitude, longitude (ouest +), fuseau, préfixes ; fin de ligne « ; »
+        static void LoadCty(string f)
+        {
+            if (!File.Exists(f)) return;
+            foreach (string raw in File.ReadAllLines(f, Encoding.UTF8))
+            {
+                string[] p = raw.Trim().TrimEnd(';').Split(new[] { ',' }, 10); if (p.Length < 10) continue;
+                Country c = new Country { Prefix = p[0], Name = p[1], Cont = p[3] };
+                int.TryParse(p[2], out c.Dxcc); int.TryParse(p[4], out c.Cq); int.TryParse(p[5], out c.Itu);
+                double la, lo; double.TryParse(p[6], NumberStyles.Float, CultureInfo.InvariantCulture, out la); double.TryParse(p[7], NumberStyles.Float, CultureInfo.InvariantCulture, out lo); c.Lat = la; c.Lon = -lo;
+                foreach (string pr in p[9].Split(' '))
+                {
+                    string x = pr.Trim(); if (x.Length == 0) continue; if (x[0] == '=') x = x.Substring(1);
+                    int k = x.IndexOfAny(new[] { '(', '[', '<', '{', '~' }); if (k >= 0) x = x.Substring(0, k); if (x.Length > 0) c.Prefixes.Add(x);
+                }
+                All.Add(c);
+                foreach (string x in c.Prefixes) { byPrefix[x] = c; if (x.Length > maxLen) maxLen = x.Length; }
+            }
+        }
+        // Télécharge la liste des pays (une seule fois par jour tant qu'elle manque ; force = demande de l'utilisateur)
+        public static bool Fetch(bool force)
+        {
+            string f = Path.Combine(App.DataDir, "cty.csv"), st = DateTime.Now.ToString("yyyyMMdd");
+            if (File.Exists(f) || File.Exists(Path.Combine(App.DataDir, "Countries.txt"))) return true;
+            if (!force && HamRadioLink.Cfg.Get("countries.try", "") == st) return false;
+            HamRadioLink.Cfg.Set("countries.try", st); HamRadioLink.Cfg.Save();
+            try
+            {
+                System.Net.ServicePointManager.SecurityProtocol |= (System.Net.SecurityProtocolType)3072;
+                System.Net.HttpWebRequest rq = (System.Net.HttpWebRequest)System.Net.WebRequest.Create("https://www.country-files.com/cty/cty.csv"); rq.Timeout = 8000; rq.UserAgent = "HamRadioLink";
+                string t; using (System.Net.WebResponse rs = rq.GetResponse()) using (StreamReader sr = new StreamReader(rs.GetResponseStream(), Encoding.UTF8)) t = sr.ReadToEnd();
+                if (t.Length < 20000 || t.IndexOf(",France,") < 0) return false;
+                Directory.CreateDirectory(App.DataDir); File.WriteAllText(f, t, new UTF8Encoding(false)); return true;
+            }
+            catch { return false; }
+        }
         public static bool Loaded { get { return All.Count > 0; } }
 
         public static void Load()
@@ -26,7 +62,7 @@ namespace HamRadioLink.Journal
             All.Clear(); byPrefix.Clear(); byExact.Clear(); maxLen = 0;
             string f = Path.Combine(App.DataDir, "Countries.txt");
             if (!File.Exists(f)) { string s = PeerProfile.CountriesFile(); if (s != null) { try { File.Copy(s, f); } catch { } } }   // première utilisation : table des pays de l'autre logiciel de journal, s'il est installé
-            if (!File.Exists(f)) return;
+            if (!File.Exists(f)) { LoadCty(Path.Combine(App.DataDir, "cty.csv")); return; }   // pas de table HRD : liste libre country-files.com (cty.csv) si elle a été téléchargée
             foreach (string raw in File.ReadAllLines(f, Encoding.Default))
             {
                 if (raw.StartsWith("#") || raw.Trim().Length == 0) continue;

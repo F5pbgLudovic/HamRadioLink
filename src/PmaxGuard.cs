@@ -15,7 +15,14 @@ namespace HamRadioLink
         public static bool Alert(string key) { return Cfg.GetBool("cal." + key + ".pmaxalert", false); }
         public static string Notice;
         public static bool Ft8Opt(string key) { return Cfg.GetBool("cal." + key + ".pmaxft8", false); }
+        // puissance max en FT8/FT4 (touche active) ; à défaut, la puissance max générale
+        public static int Ft8Max(string key) { int g = MeterCal.PMax(key), v = Cfg.GetInt("cal." + key + ".pmaxft8w", g); return Math.Max(5, Math.Min(g, v)); }
+        static readonly Dictionary<string, bool> ft8Now = new Dictionary<string, bool>();
+        public static bool Ft8Now(string key) { bool v; return ft8Now.TryGetValue(key, out v) && v; }
+        static void SetFt8Now(string key, bool v) { if (Ft8Now(key) != v) { ft8Now[key] = v; MeterCal.Ver++; } }
+        public static int PmFor(string key, bool ft8) { return ft8 ? Ft8Max(key) : MeterCal.PMax(key); }
         public const int AdjustMs = 120000;      // après l'activation de FT8/FT4 : pendant 2 minutes, la puissance est ajustée pour approcher la puissance max sans la dépasser
+        static bool Ft8Key(Rig r) { return r.Link != null && Ft8On(r); }
         static bool Ft8On(Rig r) { Ctl c = r.Def.Find("ft8") ?? r.Def.Find("ft8w"); return c != null && c.K == Kind.Toggle && r.IsOn(c); }
         // montée vers la puissance max : visée à 98 % de Pmax, au plus +15 % par pas
         // jamais au-dessus de la position de RF Power relevée à l'activation de FT8/FT4 (cap)
@@ -64,11 +71,11 @@ namespace HamRadioLink
             foreach (Rig r in rigs())
             {
                 if (r == null || r.Def == null) continue; string key = r.Def.Key; bool ft = r.Link != null && Ft8Opt(key) && Ft8On(r); bool lim = Limit(key) || ft, al = lim && Alert(key);   // l alerte ne retentit que si une sécurité est active
-                St s; if (!st.TryGetValue(r, out s)) { s = new St(); st[r] = s; }
+                SetFt8Now(key, Ft8Key(r)); St s; if (!st.TryGetValue(r, out s)) { s = new St(); st[r] = s; }
                 if (ft) { if (s.ftT == 0) { s.ftT = now == 0 ? 1 : now; s.ftDone = false; s.aOrig = s.aCur = -1; s.cap = -1; }
                     { Ctl cp = RosGuard.PowerCtl(r); int cvv; if (cp != null && int.TryParse(r.Get(cp.Id) ?? "", out cvv) && cvv > s.cap) s.cap = cvv; } } else if (!s.plain) { if (s.ftT != 0) { EndAdj(r, s); s.ftT = 0; } }
                 if (r.Link == null || !r.Tx || (!lim && !al)) { End(r, s); continue; }
-                double w = Watts(r); int pm = MeterCal.PMax(key);
+                double w = Watts(r); int pm = PmFor(key, Ft8Key(r));
                 if (w < 0) continue;
                 if (Exceeds(w, pm)) { if (s.over < 3) s.over++; } else { s.over = 0; }
                 if (s.over >= 2)
@@ -102,13 +109,13 @@ namespace HamRadioLink
         static void EndAdj(Rig r, St s)
         {
             if (s.aOrig < 0 || s.aCur < 0) return;
-            string m = "FT8/FT4 : RF Power ajusté automatiquement de " + s.aOrig + " à " + s.aCur + " pour approcher la puissance max (" + MeterCal.PMax(r.Def.Key) + " W) sans la dépasser.";
+            string m = "FT8/FT4 : RF Power ajusté automatiquement de " + s.aOrig + " à " + s.aCur + " pour approcher la puissance max (" + PmFor(r.Def.Key, true) + " W) sans la dépasser.";
             CatLog.Event("pmax", m); AlertLog.Add(r.Def.Name, m); Notice = m; s.aOrig = -1; s.aCur = -1;
         }
         static void End(Rig r, St s)
         {
             if (!s.active) { s.over = 0; return; }
-            string m = "Puissance max dépassée (pointe " + s.peak.ToString("0") + " W, max " + MeterCal.PMax(r.Def.Key) + " W)" + (s.orig >= 0 && s.cur >= 0 && s.cur != s.orig ? " : RF Power abaissé automatiquement de " + s.orig + " à " + s.cur + "." : (Limit(r.Def.Key) ? " : RF Power inchangé." : "."));
+            string m = "Puissance max dépassée (pointe " + s.peak.ToString("0") + " W, max " + PmFor(r.Def.Key, Ft8Key(r)) + " W)" + (s.orig >= 0 && s.cur >= 0 && s.cur != s.orig ? " : RF Power abaissé automatiquement de " + s.orig + " à " + s.cur + "." : (Limit(r.Def.Key) ? " : RF Power inchangé." : "."));
             CatLog.Event("pmax", m); AlertLog.Add(r.Def.Name, m); Notice = m; s.active = false; s.over = 0; s.orig = -1; s.cur = -1;
         }
         static void SetBeep(bool on)

@@ -62,7 +62,7 @@ namespace HamRadioLink.Journal
                 foreach (ColDef c in cols) if (!re.Contains(c)) re.Add(c);
                 cols = re;
             }
-            foreach (string kv in App.Cfg.Get("lb.colw", "").Split(new char[] { ';' }, StringSplitOptions.RemoveEmptyEntries)) { int q = kv.LastIndexOf('='), wv; if (q > 0 && int.TryParse(kv.Substring(q + 1), out wv)) foreach (ColDef c in cols) if (c.Title == kv.Substring(0, q)) c.Width = Math.Max(20, wv); }   // largeurs mémorisées (à 100 % de zoom)
+            foreach (string kv in App.Cfg.Get("lb.colw", "").Split(new char[] { ';' }, StringSplitOptions.RemoveEmptyEntries)) { int q = kv.LastIndexOf('='), wv; if (q > 0 && int.TryParse(kv.Substring(q + 1), out wv)) foreach (ColDef c in cols) if (c.Title == kv.Substring(0, q)) c.Width = Math.Min(2000, Math.Max(20, wv)); }   // largeurs mémorisées (à 100 % de zoom)
 
             MenuStrip ms = new ClickMenuStrip();
             ToolStripMenuItem file = M("File", M(Tr.T("Fenêtre de télécommande"), (s, e) => { Action a = Hub.ShowMain; if (a != null) a(); }), new ToolStripSeparator(), M("Import ADIF...", (s, e) => ImportAdif()), M("Export ADIF (selection or all)...", (s, e) => ExportAdif()), M("New log...", (s, e) => NewLog("")), new ToolStripSeparator(), M(Tr.T("Réglages des ports..."), (s, e) => Ui.ShowFree(new PortsForm(), this)), new ToolStripSeparator(), M("Open database...", (s, e) => OpenDb()), M(Tr.T("Importer / partager une base..."), (s, e) => OpenSetup()), M(Tr.T("Sauvegarder la base maintenant..."), (s, e) => Ui.ShowFree(new DbBackupForm(this), this)), M(Tr.T("Restaurer la base maintenant..."), (s, e) => Ui.ShowFree(new DbRestoreForm(this), this)), M(Tr.T("Moteur MariaDB..."),(s, e) => Ui.ShowFree(new EngineForm(), this)), new ToolStripSeparator(), M("Exit", (s, e) => Close()));
@@ -434,7 +434,7 @@ namespace HamRadioLink.Journal
             int zp = LogZoom.Get("main"); float z = zp / 100f;
             Font gf = grid.Font; grid.Font = new Font(gf.FontFamily, gridBase * z); if (gf != null && !object.ReferenceEquals(gf, Font)) { /* police héritée : rien à libérer */ }
             FontFamily fam = grid.DefaultCellStyle.Font != null ? grid.DefaultCellStyle.Font.FontFamily : Ui.Mono.FontFamily; grid.DefaultCellStyle.Font = new Font(fam, cellBase * z);
-            applyingZoom = true; foreach (DataGridViewColumn c in grid.Columns) { ColDef cd = c.Tag as ColDef; if (cd != null) c.Width = Math.Max(24, (int)Math.Round(cd.Width * z)); } applyingZoom = false;   // les colonnes s'écartent comme le texte : on voit le même contenu
+            applyingZoom = true; foreach (DataGridViewColumn c in grid.Columns) { ColDef cd = c.Tag as ColDef; if (cd != null) c.Width = Math.Min(20000, Math.Max(24, (int)Math.Round(cd.Width * z))); } applyingZoom = false;   // les colonnes s'écartent comme le texte : on voit le même contenu
             int h = (int)Math.Ceiling(grid.DefaultCellStyle.Font.GetHeight()) + 6; grid.RowTemplate.Height = h; grid.ColumnHeadersHeight = Math.Max(22, (int)Math.Ceiling(grid.Font.GetHeight()) + 8);
             if (zoomApplied != zp && grid.RowCount > 0)
             {
@@ -493,7 +493,7 @@ namespace HamRadioLink.Journal
             int vs = 0; foreach (Control k in grid.Controls) { VScrollBar v = k as VScrollBar; if (v != null && v.Visible) vs = v.Width; }
             ColDef cd = last.Tag as ColDef; int own = cd != null ? (int)Math.Round(cd.Width * LogZoom.Factor("main")) : 24;
             int rest = grid.ClientSize.Width - vs - sum - 1; if (cd != null && cd.Sql == "COL_COMMENT") rest = Math.Min(rest, CommentCap());
-            int want = Math.Max(Math.Max(24, own), rest);
+            int want = Math.Min(20000, Math.Max(Math.Max(24, own), rest));
             if (last.Width != want) { stretching = true; try { last.Width = want; } finally { stretching = false; } }
         }
         // ---------- colonne Commentaire : retour à la ligne (jamais au milieu d'un mot), la ligne du contact s'agrandit ----------
@@ -533,7 +533,7 @@ namespace HamRadioLink.Journal
         void FitColumns()
         {
             grid.AutoResizeColumns(DataGridViewAutoSizeColumnsMode.DisplayedCells);
-            foreach (DataGridViewColumn c in grid.Columns) c.Width += 12;
+            foreach (DataGridViewColumn c in grid.Columns) c.Width = Math.Min(2000, c.Width + 12);
             DataGridViewColumn cm = CommentCol(); if (cm != null) cm.Width = Math.Min(cm.Width, CommentCap());
             StretchLast(); RefreshHeights();
         }
@@ -1268,6 +1268,7 @@ namespace HamRadioLink.Journal
         // Complète pays / continent / DXCC / zones des QSO où ils manquent, d'après la table des pays
         void UpdateFromCountries()
         {
+            if (!Countries.Loaded) { Cursor = Cursors.WaitCursor; try { if (Countries.Fetch(true)) Countries.Load(); } finally { Cursor = Cursors.Default; } }
             if (!Countries.Loaded) { MessageBox.Show(this, Tr.T("Table des pays absente (fichier Countries.txt dans le dossier data/journal)."), "Pays"); return; }
             if (!Ui.Ask(this, Tr.T("Compléter les QSO sans pays / DXCC d'après l'indicatif ?"))) return;
             Bg.Run(this, Tr.T("Compléter les pays"), (log, db, say, cancelled) =>

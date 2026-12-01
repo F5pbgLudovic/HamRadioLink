@@ -78,7 +78,10 @@ namespace HamRadioLink
 
         public static int PMax(string key) { return Math.Max(5, Math.Min(2000, Cfg.GetInt("cal." + key + ".pmax", DefPMax(key)))); }
         // pleine déviation de l'échelle Po (W) : par défaut la puissance max ; plus petite pour agrandir le bas de l'échelle (par ex. 50 W sur un poste 200 W), sans refaire l'étalonnage
-        public static int PFull(string key) { int p = PMax(key); int f = Cfg.GetInt("cal." + key + ".pfull", key == "ft2000" ? 50 : 0); return f >= 5 && f < p ? f : p; }
+        public static bool PFullAuto(string key) { return Cfg.GetBool("cal." + key + ".pfullmode", false); }
+        public static void SetPFullAuto(string key, bool on) { Cfg.SetBool("cal." + key + ".pfullmode", on); Cfg.Save(); Ver++; }
+        public static int PFull(string key) { int p = PMax(key); if (PFullAuto(key)) return PmaxGuard.Ft8Now(key) ? PmaxGuard.Ft8Max(key) : p;   // « Fonction du mode » : puissance de l'étalonnage, ou puissance FT8/FT4 quand la touche est active
+             int f = Cfg.GetInt("cal." + key + ".pfull", key == "ft2000" ? 50 : 0); return f >= 5 && f < p ? f : p; }
         public static void SetPFull(string key, int w) { if (w >= PMax(key) || w < 5) Cfg.Set("cal." + key + ".pfull", key == "ft2000" ? PMax(key).ToString() : ""); else Cfg.SetInt("cal." + key + ".pfull", w); Cfg.Save(); Ver++; }
         public static void SetPMax(string key, int w) { Cfg.SetInt("cal." + key + ".pmax", Math.Max(5, Math.Min(2000, w))); Cfg.Save(); Ver++; }
         // tension : pleine échelle du Vdd et valeur nominale (200 W = 50 V, sinon 13,8 V)

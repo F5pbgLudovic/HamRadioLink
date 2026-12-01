@@ -98,7 +98,7 @@ namespace HamRadioLink.Journal
         public static List<ClusterDef> Load()
         {
             List<ClusterDef> l = new List<ClusterDef>();
-            foreach (string e in App.Cfg.Get("cl.list", "").Split(new[] { ";;" }, StringSplitOptions.RemoveEmptyEntries))
+            foreach (string e in App.Cfg.Get("cl.list", "F4IAA|f4iaadx.ddns.net|7300||").Split(new[] { ";;" }, StringSplitOptions.RemoveEmptyEntries))
             {
                 string[] f = e.Split('|'); if (f.Length < 3) continue; int p; int.TryParse(f[2], out p);
                 l.Add(new ClusterDef { Name = f[0], Host = f[1], Port = p > 0 ? p : 7300, Login = f.Length > 3 ? f[3] : "", Pass = f.Length > 4 ? f[4] : "" });
@@ -122,23 +122,39 @@ namespace HamRadioLink.Journal
         }
 
         public static bool Connected { get { return run; } }
+        // clusters de secours (priorité : celui choisi, puis secours 1, puis secours 2)
+        public static string Rescue(int n) { return App.Cfg.Get("cl.rescue" + n, ""); }
+        public static void SetRescue(int n, string name) { App.Cfg.Set("cl.rescue" + n, name ?? ""); HamRadioLink.Cfg.Save(); }
+        static List<ClusterDef> Chain(ClusterDef d)
+        {
+            List<ClusterDef> l = new List<ClusterDef> { d }, all = Load();
+            for (int n = 1; n <= 2; n++) { string nm = Rescue(n); if (nm.Length == 0) continue; ClusterDef x = all.Find(y => y.Name == nm); if (x != null && !l.Exists(y => y.Name == x.Name)) l.Add(x); }
+            return l;
+        }
+        static bool Reachable(ClusterDef d)
+        {
+            try { using (TcpClient t = new TcpClient()) { IAsyncResult ar = t.BeginConnect(d.Host, d.Port, null, null); bool ok = ar.AsyncWaitHandle.WaitOne(4000) && t.Connected; if (ok) t.EndConnect(ar); return ok; } } catch { return false; }
+        }
 
         public static void Connect(ClusterDef d)
         {
             Disconnect(); ui = SynchronizationContext.Current ?? ui; Current = d; run = true; int my = ++gen; App.Cfg.Set("cl.sel", d.Name);
             Status = Tr.T("Connexion à ") + d.Host + ":" + d.Port + "…"; Raise();
-            Thread th = new Thread(delegate() { Loop(d, my); }) { IsBackground = true, Name = "dx-cluster" }; th.Start();
+            Thread th = new Thread(delegate() { Loop(Chain(d), my); }) { IsBackground = true, Name = "dx-cluster" }; th.Start();
         }
 
         public static void Disconnect() { run = false; gen++; try { if (tcp != null) tcp.Close(); } catch { } tcp = null; Status = "Déconnecté"; Raise(); }
 
-        static void Loop(ClusterDef d, int my)
+        static void Loop(List<ClusterDef> chain, int my)
         {
+            int idx = 0; bool resc = chain.Count > 1;
             while (run && my == gen)
             {
+                ClusterDef d = chain[idx]; Current = d; bool connected = false;
                 try
                 {
-                    TcpClient c = new TcpClient(); c.Connect(d.Host, d.Port); tcp = c; Status = Tr.T("Connecté à ") + d.Name; Raise();
+                    TcpClient c = new TcpClient(); c.Connect(d.Host, d.Port); tcp = c; connected = true; Status = Tr.T("Connecté à ") + d.Name + (idx > 0 ? " (" + Tr.T("secours") + " " + idx + ")" : ""); Raise();
+                    if (idx > 0) ThreadPool.QueueUserWorkItem(delegate { try { while (run && my == gen && tcp == c) { for (int k = 0; k < 120 && run && my == gen && tcp == c; k++) Thread.Sleep(1000); if (run && my == gen && tcp == c && Reachable(chain[0])) { idx = -1; try { c.Close(); } catch { } } } } catch { } });   // sur un secours : on revient au cluster principal dès qu'il répond
                     Stream s = c.GetStream(); byte[] buf = new byte[4096]; StringBuilder line = new StringBuilder(); bool sentL = false, sentP = false;
                     string login = d.Login.Length > 0 ? d.Login : App.Cfg.Get("me.call", "");
                     ThreadPool.QueueUserWorkItem(delegate { try { Thread.Sleep(4000); if (run && my == gen) Send(s, "sh/dx 30"); } catch { } });   // derniers spots, puis le flux continu
@@ -159,6 +175,9 @@ namespace HamRadioLink.Journal
                 catch (Exception ex) { Status = Tr.T("Erreur : ") + ex.Message; Raise(); }
                 try { if (tcp != null) tcp.Close(); } catch { }
                 if (!run || my != gen) return;
+                if (idx == -1) { idx = 0; continue; }   // retour au principal
+                if (resc && idx < chain.Count - 1) { idx++; Status = Tr.T("Cluster injoignable : bascule sur ") + chain[idx].Name; Raise(); Thread.Sleep(1500); continue; }   // cluster suivant dans la liste de priorité
+                if (resc && !connected || resc) idx = 0;
                 if (!AutoReconnect) { run = false; Status = "Déconnecté"; Raise(); return; }
                 Status = Tr.T("Reconnexion dans 15 s…"); Raise();
                 for (int i = 0; i < 15 && run && my == gen; i++) Thread.Sleep(1000);
@@ -472,7 +491,7 @@ namespace HamRadioLink.Journal
         ListBox list; List<ClusterDef> defs; Label status; CheckBox cAuto, cReco, cStrip, cFrames, cVa, cVb; Button bConn;
         public ClusterForm()
         {
-            Text = Tr.T("Configuration : DX Cluster"); ClientSize = new Size(640, 400); StartPosition = FormStartPosition.CenterParent; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false; Font = Ui.Normal; Icon = Ui.AppIcon;
+            Text = Tr.T("Configuration : DX Cluster"); ClientSize = new Size(640, 462); StartPosition = FormStartPosition.CenterParent; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false; Font = Ui.Normal; Icon = Ui.AppIcon;
             defs = DxCluster.Load();
             Ui.Lbl(this, Tr.T("DX Cluster enregistrés :"), 12, 12);
             list = new ListBox { Left = 12, Top = 36, Width = 470, Height = 130 }; Controls.Add(list);
@@ -485,8 +504,14 @@ namespace HamRadioLink.Journal
             cFrames = Ui.Chk(this, Tr.T("Afficher les trames du cluster dans la partie basse du journal"), 12, 264, 620); cFrames.Checked = DxCluster.ShowFrames;
             cVa = Ui.Chk(this, Tr.T("Afficher le curseur du VFO A"), 12, 292, 300); cVa.Checked = DxCluster.ShowVfoA;
             cVb = Ui.Chk(this, Tr.T("Afficher le curseur du VFO B"), 320, 292, 300); cVb.Checked = DxCluster.ShowVfoB;
-            status = Ui.Lbl(this, "", 12, 324, 616); status.Height = 30;
-            Ui.Btn(this, "OK", 460, 360, 80, 28, (s, e) => { Apply(); Close(); }); Ui.Btn(this, Tr.T("Annuler"), 548, 360, 80, 28, (s, e) => Close());
+            for (int n = 1; n <= 2; n++)
+            {
+                int nn = n; Ui.Lbl(this, Tr.T("Cluster de secours ") + n + Tr.T(" (priorité ") + (n + 1) + ") :", 12, 324 + (n - 1) * 32);
+                ComboBox cb = new ComboBox { Left = 290, Top = 321 + (n - 1) * 32, Width = 338, DropDownStyle = ComboBoxStyle.DropDownList }; Controls.Add(cb); cb.Items.Add(Tr.T("(aucun)")); foreach (ClusterDef c in defs) cb.Items.Add(c.Name);
+                int ix = cb.Items.IndexOf(DxCluster.Rescue(n)); cb.SelectedIndex = ix > 0 ? ix : 0; cb.SelectedIndexChanged += delegate { DxCluster.SetRescue(nn, cb.SelectedIndex > 0 ? (string)cb.SelectedItem : ""); };
+            }
+            status = Ui.Lbl(this, "", 12, 390, 616); status.Height = 30;
+            Ui.Btn(this, "OK", 460, 424, 80, 28, (s, e) => { Apply(); Close(); }); Ui.Btn(this, Tr.T("Annuler"), 548, 424, 80, 28, (s, e) => Close());
             Fill(); DxCluster.Changed += Stat; Disposed += delegate { DxCluster.Changed -= Stat; }; Stat();
         }
         void Fill() { list.Items.Clear(); foreach (ClusterDef c in defs) list.Items.Add(c.ToString()); if (list.Items.Count > 0) { int i = defs.FindIndex(x => x.Name == App.Cfg.Get("cl.sel", "")); list.SelectedIndex = i >= 0 ? i : 0; } }

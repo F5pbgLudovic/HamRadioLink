@@ -274,11 +274,15 @@ namespace HamRadioLink
             page.Controls.Clear(); Head("Réglage S-mètre puissance et Pmax", "Indiquez la puissance maximale de l'émetteur : les vumètres Po, Vdd, Id, SWR, ALC et COMP sont gradués en conséquence. Le wattmètre Po peut ensuite être étalonné palier par palier (10 W, 20 W…).");
             if (rig == null || rig.Def == null || !MeterCal.Active(rig.Def)) { Lbl("Ce poste n'a pas de vumètre d'émission (Po, SWR, ALC, COMP, Id, Vdd) à graduer.", 6, 100, 580); return; }
             string key = rig.Def.Key; Lbl("Puissance maximale de l'émetteur (W)", 6, 100, 280); NumericUpDown pm = Num(5m, 2000m, 5m, 0, MeterCal.PMax(key), 290, 98, 80);
-            CheckBox pl = new CheckBox(); pl.Text = "Empêcher le dépassement de la Puissance max"; pl.SetBounds(6, 130, 400, 24); pl.ForeColor = T.Text; pl.Checked = PmaxGuard.Limit(key); page.Controls.Add(pl); pl.CheckedChanged += delegate { Cfg.SetBool("cal." + key + ".pmaxlim", pl.Checked); Cfg.Save(); };
-            CheckBox pa = new CheckBox(); pa.Text = "Alerte"; pa.SetBounds(420, 130, 150, 24); pa.ForeColor = T.Text; pa.Checked = PmaxGuard.Alert(key); page.Controls.Add(pa); pa.CheckedChanged += delegate { Cfg.SetBool("cal." + key + ".pmaxalert", pa.Checked); Cfg.Save(); };
-            Lbl("Pleine déviation Échelle Po / Potentiomètre RF Power (W)", 6, 192, 340); NumericUpDown pfn = Num(5m, 2000m, 5m, 0, MeterCal.PFull(key), 350, 190, 70); Lbl("(Po : barregraphe et aiguille)", 430, 192, 170);
-            CheckBox pf = new CheckBox(); pf.Text = "Empêcher le dépassement de la puissance max en FT8/FT4..."; pf.SetBounds(6, 154, 560, 24); pf.ForeColor = T.Text; pf.Checked = PmaxGuard.Ft8Opt(key); page.Controls.Add(pf); pf.CheckedChanged += delegate { Cfg.SetBool("cal." + key + ".pmaxft8", pf.Checked); Cfg.Save(); };
-            Label vd = Lbl("", 6, 224, 580); Label st = Lbl("", 6, 322, 584); st.Height = 120; Button cal = Mk("Étalonner le wattmètre…", 6, 286, 240), clr = Mk("Effacer l'étalonnage", 256, 286, 200);
+            Lbl("Puissance max de l'émetteur en FT8/FT4 (W)", 6, 132, 340); NumericUpDown pm8 = Num(5m, 2000m, 5m, 0, PmaxGuard.Ft8Max(key), 350, 130, 80); Lbl("(si la touche FT8/FT4 est active)", 440, 132, 170);
+            pm8.ValueChanged += delegate { Cfg.SetInt("cal." + key + ".pmaxft8w", (int)pm8.Value); Cfg.Save(); };
+            CheckBox pl = new CheckBox(); pl.Text = "Empêcher le dépassement de la Puissance max"; pl.SetBounds(6, 164, 400, 24); pl.ForeColor = T.Text; pl.Checked = PmaxGuard.Limit(key); page.Controls.Add(pl); pl.CheckedChanged += delegate { Cfg.SetBool("cal." + key + ".pmaxlim", pl.Checked); Cfg.Save(); };
+            CheckBox pa = new CheckBox(); pa.Text = "Alerte"; pa.SetBounds(420, 164, 150, 24); pa.ForeColor = T.Text; pa.Checked = PmaxGuard.Alert(key); page.Controls.Add(pa); pa.CheckedChanged += delegate { Cfg.SetBool("cal." + key + ".pmaxalert", pa.Checked); Cfg.Save(); };
+            Lbl("Pleine déviation Échelle Po / Potentiomètre RF Power (W)", 6, 226, 340); NumericUpDown pfn = Num(5m, 2000m, 5m, 0, MeterCal.PFull(key), 350, 224, 70); CheckBox pfm = new CheckBox(); pfm.Text = "Fonction du mode"; pfm.SetBounds(430, 224, 170, 24); pfm.ForeColor = T.Text; pfm.Checked = MeterCal.PFullAuto(key); page.Controls.Add(pfm); pfn.Enabled = !pfm.Checked;
+            pfm.CheckedChanged += delegate { MeterCal.SetPFullAuto(key, pfm.Checked); pfn.Enabled = !pfm.Checked; };
+            Lbl("Fixe : valeur saisie. Fonction du mode : puissance de l'étalonnage (S-mètre, vumètre, potentiomètre), ou puissance FT8/FT4 quand la touche FT8/FT4 est active.", 6, 254, 584).Height = 36;
+            CheckBox pf = new CheckBox(); pf.Text = "Empêcher le dépassement de la puissance max en FT8/FT4..."; pf.SetBounds(6, 188, 560, 24); pf.ForeColor = T.Text; pf.Checked = PmaxGuard.Ft8Opt(key); page.Controls.Add(pf); pf.CheckedChanged += delegate { Cfg.SetBool("cal." + key + ".pmaxft8", pf.Checked); Cfg.Save(); };
+            Label vd = Lbl("", 6, 294, 580); Label st = Lbl("", 6, 392, 584); st.Height = 120; Button cal = Mk("Étalonner le wattmètre…", 6, 356, 240), clr = Mk("Effacer l'étalonnage", 256, 356, 200);
             Action show = delegate
             {
                 int p = MeterCal.PMax(key); vd.Text = "Vdd : pleine échelle " + MeterCal.VddFull(p).ToString("0") + " V, valeur nominale " + MeterCal.VddNominal(p).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " V (200 W = 50 V, sinon 13,8 V). Id : pleine déviation 15 A. COMP : 0 / 10 / 30 dB. SWR : 1 à ∞ (3 au milieu). ALC : bleu puis rouge à partir du milieu.";
@@ -435,7 +439,7 @@ namespace HamRadioLink
         // postes dont le menu interne se lit / s'écrit par EXnnn (3 chiffres), d'après les catalogues des manuels
         static readonly string[] menuRadios = { "ft2000", "ftdx5000", "ft450", "ft950", "ft991a", "ft991a-df5dp", "ftdx3000" };
         public static int MenuFrom = 1, MenuTo = 199;   // plage des menus lus (le test la réduit)
-        public static bool HasMenu(RadioDef r) { return r != null && Array.IndexOf(menuRadios, r.Key) >= 0; }
+        public static bool HasMenu(RadioDef r) { return r != null && (Array.IndexOf(menuRadios, r.Key) >= 0 || r.Key == "ftdx10"); }
 
         public static string Dump(RadioDef cur, Rig rig) { return Dump(cur, rig, true, true, false, null, null); }
         public static string Dump(RadioDef cur, Rig rig, bool app, bool radio, bool menu, Action<string> say, Func<bool> cancelled)
@@ -465,10 +469,23 @@ namespace HamRadioLink
                     else if (c.K == Kind.Choice) { foreach (Item it in c.ItemList) if (it.Match(v)) { sb.AppendLine(c.Id + "=" + it.Code); break; } }
                 }
             }
-            if (menu && rig.Link != null && HasMenu(cur)) { sb.AppendLine("[[radiomenu:" + cur.Key + "]]"); ReadMenu(rig, sb, say, cancelled ?? delegate { return false; }); }
+            if (menu && rig.Link != null && HasMenu(cur)) { sb.AppendLine("[[radiomenu:" + cur.Key + "]]"); if (cur.Key == "ftdx10") ReadMenu10(rig, sb, say, cancelled ?? delegate { return false; }); else ReadMenu(rig, sb, say, cancelled ?? delegate { return false; }); }
             return sb.ToString();
         }
 
+        // FTdx10 : menus à 6 chiffres (EXppssnn) lus d'après le tableau de la fenêtre Menu ; réponse brute gardée et renvoyée telle quelle
+        static void ReadMenu10(Rig rig, StringBuilder sb, Action<string> say, Func<bool> cancelled)
+        {
+            int got = 0;
+            for (int g = 0; g < MenuData.Groups.Length && !cancelled(); g++)
+                for (int s = 0; s < MenuData.Subs[g].Length && !cancelled(); s++)
+                    foreach (MenuLine l in MenuData.Lines(g, s))
+                    {
+                        if (cancelled()) break; if (l.Kind == "T") continue; if (say != null) say("Menu " + l.Cmd.Substring(2) + " (" + got + " lus)…");
+                        string a = null; for (int i = 0; i < 3 && a == null; i++) a = rig.AskPrefix(l.Cmd + ";", l.Cmd, 700);
+                        if (a != null && a.IndexOf(l.Cmd) >= 0) { string t = a.Substring(a.IndexOf(l.Cmd)).Trim(); if (t.Length > l.Cmd.Length + 1) { sb.AppendLine(t); got++; } }
+                    }
+        }
         // Lit les menus 001 à 199 : la réponse brute (ex. « EX0850; ») est gardée telle quelle et renvoyée telle quelle à la restauration. Arrêt après 20 numéros muets de suite (ou dès le menu 030 si le poste ne répond à aucun).
         static void ReadMenu(Rig rig, StringBuilder sb, Action<string> say, Func<bool> cancelled)
         {

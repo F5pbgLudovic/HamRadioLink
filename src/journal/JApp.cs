@@ -72,7 +72,7 @@ namespace HamRadioLink.Journal
         {
             if (DataDir != null) return;
             DataDir = Path.Combine(HamRadioLink.Cfg.Dir ?? ".", "journal"); Directory.CreateDirectory(DataDir);
-            try { Countries.Load(); } catch { } try { Skin.Install(); } catch { }
+            try { Countries.Load(); if (!Countries.Loaded) new System.Threading.Thread(delegate() { try { if (Countries.Fetch(false)) Countries.Load(); } catch { } }) { IsBackground = true }.Start(); } catch { } try { Skin.Install(); } catch { }
         }
         public static bool OtherInstancesAlive() { return false; }
         public static List<InstInfo> Instances() { List<InstInfo> l = new List<InstInfo>(); string n = RigState.Radio; if (n.Length > 0) l.Add(new InstInfo { N = 1, Name = n, Online = true, Hz = RigState.Hz, Mode = RigState.Mode }); return l; }
