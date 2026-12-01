@@ -1,5 +1,10 @@
 # Historique des versions
 
+## 1.41 — 2026-12-01
+
+- **Rig.cs** : `Verify` (après `Seq` et après `SetRadio` d'une commande isolée) attend la fin de l'émission (`Tx`, 2 min au plus), relit la valeur (`AskPrefix` sur `c.Read`, groupe `v` de `c.Rx`) et renvoie ce que le poste n'a pas pris (4 essais ; `want` = dernier ordre par contrôle, les ordres remplacés ne sont pas renvoyés). Échec final : `CatLog` ERREUR + `AlertLog`. Exclus : Knob/Freq (coal), PTT, Action, TxOnly, sans Read/Rx, lecture morte.
+- Non essayé sur un poste réel en émission.
+
 ## 1.40 — 2026-12-01
 
 - **Gestion interface Bluetooth** (src\BtLink.cs, Options.cs) : boutons toujours actifs, y compris sans port COM (Candidates liste les interfaces USB Bluetooth, CycleAndReopen(null) redémarre l'interface seule) ; perte subite de liaison (bt.loss, bt.losssec) : WatchLoss rouvre le port après N s, nouvel essai toutes les N s ; alerte sonore (bt.beep, bt.beephz, bt.beepms, bt.beepgap, Console.Beep, bouton Tester) ; Bounded() : 2 min maximum par réinitialisation, abandon puis pause de 3 min (pauseUntil), essais suivants de 2 min.

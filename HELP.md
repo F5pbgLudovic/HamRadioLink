@@ -222,7 +222,9 @@ Deletion is permanent: make an ADIF backup first (Configuration > Backup).
 
 **Logbook: multi-line Comment column.** A long comment wraps at the column width, between words (never inside a word); the contact's row grows. Shrink the column and the text wraps again. The **↔** button limits this column to about 70 characters. Other columns are unchanged.
 
-## 6 duovicies. What's new in 1.20 to 1.40
+## 6 duovicies. What's new in 1.20 to 1.41
+
+- **1.41 (verified commands)**: after each command (FT8/FT4 key, buttons, choices) the program reads the value back; if the radio was transmitting just before or after (it then refuses orders), it waits for the end of the transmission and resends, 4 tries at most; final failure = ERROR in the CAT log + alert. An order replaced by a newer one is not resent. Knobs, frequency, PTT and actions excluded. Not tried on a radio while transmitting.
 
 - **1.40 (Bluetooth, screens)**: "Bluetooth interface management" page: no button is greyed any more (works even with no COM port: reset the link, detect and restart the Bluetooth interface); box "On sudden link loss, reset the COM port after N s"; **audible alert** (beeps) while the link is lost: frequency, width, gap 0 to 1000 ms in 100 ms steps, Test button; a reset never lasts more than 2 min (otherwise abort, 3 min pause, new 2 min try) and never blocks the front panel; during a reset or a link loss, change requests (WSJT-X...) get ERROR and the last known frequency stays displayed. The window reopens on the screen it was on (if that screen still exists) and windows (Settings...) open on the application's screen.
 

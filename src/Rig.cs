@@ -185,7 +185,14 @@ namespace HamRadioLink
             if (string.IsNullOrEmpty(c.Set)) return;
             if (c.K == Kind.Knob || c.K == Kind.Freq) { lock (sync) coal[c.Id] = v; return; }
             Raw(Tpl.Fill(c.Set, v));
+            if (v != null && c.K != Kind.Action && c.Id != "ptt" && !c.TxOnly && !string.IsNullOrEmpty(c.Read) && c.Rx != null && !dead.Contains(c))
+            {   // commande isolée : même vérification que les séries (poste en émission = ordre refusé, renvoyé à la fin de l'émission)
+                List<KeyValuePair<Ctl, string>> one = new List<KeyValuePair<Ctl, string>>(); one.Add(new KeyValuePair<Ctl, string>(c, v)); bool txNow = Tx;
+                lock (want) want[c.Id] = v;
+                System.Threading.ThreadPool.QueueUserWorkItem(delegate { try { Verify(one, 1, txNow); } catch { } });
+            }
         }
+        readonly Dictionary<string, string> want = new Dictionary<string, string>();
         // Enchaînements propres au poste : PROC retrouve son niveau ; « FT8 / FT4 » met en USB et coupe PROC / MIC EQ, puis les remet
         string plKeep, ft8Mode; bool ft8Proc, ft8Eq, ft8Quiet;
         // niveau de PROC à retrouver : seul un niveau lu PROC allumé (> 0) est retenu, et mémorisé sur disque (FTdx10 : PROC coupé, le poste lit 000 et, à la remise en marche,
@@ -327,7 +334,7 @@ namespace HamRadioLink
             foreach (KeyValuePair<Ctl, string> p in q)
             {
                 Ctl c = p.Key; string v = p.Value; if (c == null || string.IsNullOrEmpty(c.Set)) continue;
-                V[c.Id] = v; hold[c.Id] = now + 4000 + 400 * q.Count; sb.Append(Tpl.Fill(c.Set, v)).Append("{wait:350}");
+                V[c.Id] = v; lock (want) want[c.Id] = v; hold[c.Id] = now + 4000 + 400 * q.Count; sb.Append(Tpl.Fill(c.Set, v)).Append("{wait:350}");
                 if (c.Id == "proc")
                 {
                     Ctl pl = Def.Find("procl");
@@ -335,7 +342,39 @@ namespace HamRadioLink
                     else if (pl != null && !string.IsNullOrEmpty(plKeep) && !string.IsNullOrEmpty(pl.Set)) { V[pl.Id] = plKeep; hold[pl.Id] = now + 4000 + 400 * q.Count; sb.Append(Tpl.Fill(pl.Set, plKeep)).Append("{wait:350}"); }
                 }
             }
-            Ft8Hold(400 * q.Count + 800); Version++; Raw(sb.ToString());
+            bool txAtSend = Tx; Ft8Hold(400 * q.Count + 800); Version++; Raw(sb.ToString());
+            if (q.Count > 0) { List<KeyValuePair<Ctl, string>> chk = new List<KeyValuePair<Ctl, string>>(q); int qn = q.Count; System.Threading.ThreadPool.QueueUserWorkItem(delegate { try { Verify(chk, qn, txAtSend); } catch { } }); }
+        }
+        // Le poste refuse en général les ordres pendant l'émission : après l'envoi on attend la fin de l'émission, on relit chaque valeur
+        // et on renvoie celles que le poste n'a pas prises (4 essais au plus, ~2 min d'attente d'émission au plus)
+        void Verify(List<KeyValuePair<Ctl, string>> q, int qn, bool txAtSend)
+        {
+            Thread.Sleep(400 * (qn + 1) + 600);
+            for (int tryN = 0; tryN < 4 && run && Link != null; tryN++)
+            {
+                bool wasTx = txAtSend || Tx; long t0 = clock.ElapsedMilliseconds;
+                while (run && Tx && clock.ElapsedMilliseconds - t0 < 120000) { wasTx = true; Thread.Sleep(300); }
+                if (wasTx || tryN > 0) Thread.Sleep(700);   // le poste reprend les ordres un instant après la fin de l'émission
+                List<KeyValuePair<Ctl, string>> bad = new List<KeyValuePair<Ctl, string>>();
+                foreach (KeyValuePair<Ctl, string> p in q)
+                {
+                    Ctl c = p.Key; if (c == null || string.IsNullOrEmpty(c.Read) || c.Rx == null) continue;
+                    string wv; lock (want) { if (want.TryGetValue(c.Id, out wv) && wv != p.Value) continue; }   // remplacée par un ordre plus récent : on ne renvoie pas l'ancien
+                    string pre = c.Read.TrimEnd(';'); string a = AskPrefix(c.Read, pre, 1200); if (a == null) { bad.Add(p); continue; }
+                    Match mt = c.Rx.Match(a); if (!mt.Success) continue;
+                    Group g = mt.Groups["v"]; if (!g.Success) g = mt.Groups[c.Id]; if (!g.Success) continue;
+                    string val = g.Value; if (c.K == Kind.Choice) foreach (Item it in c.ItemList) if (it.Match(val)) { val = it.Code; break; }
+                    bool same = c.K == Kind.Toggle ? c.IsOn(val) == c.IsOn(p.Value) : val == p.Value;
+                    if (!same) { long x, y; same = long.TryParse(val, out x) && long.TryParse(p.Value, out y) && x == y; }
+                    if (!same) bad.Add(p);
+                }
+                if (bad.Count == 0) { if (tryN > 0) CatLog.Event(Def.Key, "commandes vérifiées : prises après " + tryN + " renvoi(s)"); return; }
+                if (tryN == 3) { CatLog.Event(Def.Key, "ERREUR : " + bad.Count + " commande(s) non prise(s) par le poste (" + bad[0].Key.Label + "…)"); AlertLog.Add(Def.Name, "Commande non prise par le poste après 4 essais : " + bad[0].Key.Label); return; }
+                CatLog.Event(Def.Key, "commandes non prises (" + bad.Count + ")" + (wasTx ? ", poste en émission" : "") + " : renvoi");
+                StringBuilder rs = new StringBuilder(); long now = clock.ElapsedMilliseconds;
+                foreach (KeyValuePair<Ctl, string> p in bad) { hold[p.Key.Id] = now + 4000; rs.Append(Tpl.Fill(p.Key.Set, p.Value)).Append("{wait:350}"); }
+                Raw(rs.ToString()); Thread.Sleep(400 * (bad.Count + 1) + 600); q = bad;
+            }
         }
         // envoi immédiat d'un réglage, sans regroupement avec les suivants : l'ordre part avant les commandes qui viennent après
         public void SetNow(Ctl c, string v)

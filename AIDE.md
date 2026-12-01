@@ -237,7 +237,9 @@ La suppression est définitive : faites d'abord une sauvegarde ADIF (Configurati
 
 **Journal : colonne Commentaire sur plusieurs lignes.** Un commentaire long passe à la ligne à la largeur de la colonne, entre deux mots (jamais au milieu d'un mot) ; la ligne du contact s'agrandit. Réduisez la colonne : le texte revient à la ligne. Le bouton **↔** limite cette colonne à environ 70 caractères. Les autres colonnes sont inchangées.
 
-## 6 duovicies. Nouveautés de la 1.20 à 1.40
+## 6 duovicies. Nouveautés de la 1.20 à 1.41
+
+- **1.41 (commandes vérifiées)** : après chaque commande (touche FT8/FT4, boutons, choix), le programme relit la valeur ; si le poste était en émission juste avant ou après (il refuse alors les ordres), il attend la fin de l'émission puis renvoie, 4 essais au plus ; échec final = ERREUR dans le journal CAT + alerte. Un ordre remplacé par un plus récent n'est pas renvoyé. Molettes, fréquence, PTT et actions exclus. Non essayé sur un poste en émission.
 
 - **1.40 (Bluetooth, écrans)** : page « Gestion interface Bluetooth » : plus aucun bouton grisé (utilisable même sans port COM : réinitialiser la liaison, détecter et redémarrer l'interface Bluetooth) ; case « En cas de perte subite de la liaison, réinitialiser le port COM au bout de N s » ; **alerte sonore** (bips) tant que la liaison est perdue : fréquence, largeur, espacement 0 à 1000 ms par pas de 100, bouton Tester ; une réinitialisation ne dure jamais plus de 2 min (sinon abandon, pause de 3 min, nouvel essai de 2 min) et ne bloque jamais la face avant ; pendant une réinitialisation ou une perte de liaison, les demandes de changement (WSJT-X…) reçoivent ERROR et la dernière fréquence connue reste affichée. Au démarrage la fenêtre revient sur l'écran où elle était (si cet écran existe encore) et les fenêtres (Paramètres…) s'ouvrent sur l'écran de l'application.
 
