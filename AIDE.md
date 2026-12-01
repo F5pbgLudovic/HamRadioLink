@@ -237,7 +237,9 @@ La suppression est définitive : faites d'abord une sauvegarde ADIF (Configurati
 
 **Journal : colonne Commentaire sur plusieurs lignes.** Un commentaire long passe à la ligne à la largeur de la colonne, entre deux mots (jamais au milieu d'un mot) ; la ligne du contact s'agrandit. Réduisez la colonne : le texte revient à la ligne. Le bouton **↔** limite cette colonne à environ 70 caractères. Les autres colonnes sont inchangées.
 
-## 6 duovicies. Nouveautés de la 1.20 à 1.39
+## 6 duovicies. Nouveautés de la 1.20 à 1.40
+
+- **1.40 (Bluetooth, écrans)** : page « Gestion interface Bluetooth » : plus aucun bouton grisé (utilisable même sans port COM : réinitialiser la liaison, détecter et redémarrer l'interface Bluetooth) ; case « En cas de perte subite de la liaison, réinitialiser le port COM au bout de N s » ; **alerte sonore** (bips) tant que la liaison est perdue : fréquence, largeur, espacement 0 à 1000 ms par pas de 100, bouton Tester ; une réinitialisation ne dure jamais plus de 2 min (sinon abandon, pause de 3 min, nouvel essai de 2 min) et ne bloque jamais la face avant ; pendant une réinitialisation ou une perte de liaison, les demandes de changement (WSJT-X…) reçoivent ERROR et la dernière fréquence connue reste affichée. Au démarrage la fenêtre revient sur l'écran où elle était (si cet écran existe encore) et les fenêtres (Paramètres…) s'ouvrent sur l'écran de l'application.
 
 - **1.39 (rapport, « + », menus)** : « Envoi aux logs en ligne » : un clic sur le libellé d'un service en erreur / refus place le rapport sur l'erreur suivante, et l'ascenseur ne bouge plus tant que vous ne le replacez pas tout en bas ; Journal > Affichage > « Masquer le « + » d'ajout de journal » ; fenêtre Menu du poste : « Actualiser les valeurs du poste » (ex « Télécharger »), **Exporter (TXT)** et **Importer (TXT)** : fichier détaillé avec ID-POSTE, VARIANTE et NB-MENUS, import refusé dans un autre modèle, menus critiques non importés, confirmation avant envoi.
 

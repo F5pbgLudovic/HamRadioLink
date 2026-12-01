@@ -222,7 +222,9 @@ Deletion is permanent: make an ADIF backup first (Configuration > Backup).
 
 **Logbook: multi-line Comment column.** A long comment wraps at the column width, between words (never inside a word); the contact's row grows. Shrink the column and the text wraps again. The **↔** button limits this column to about 70 characters. Other columns are unchanged.
 
-## 6 duovicies. What's new in 1.20 to 1.39
+## 6 duovicies. What's new in 1.20 to 1.40
+
+- **1.40 (Bluetooth, screens)**: "Bluetooth interface management" page: no button is greyed any more (works even with no COM port: reset the link, detect and restart the Bluetooth interface); box "On sudden link loss, reset the COM port after N s"; **audible alert** (beeps) while the link is lost: frequency, width, gap 0 to 1000 ms in 100 ms steps, Test button; a reset never lasts more than 2 min (otherwise abort, 3 min pause, new 2 min try) and never blocks the front panel; during a reset or a link loss, change requests (WSJT-X...) get ERROR and the last known frequency stays displayed. The window reopens on the screen it was on (if that screen still exists) and windows (Settings...) open on the application's screen.
 
 - **1.39 (report, "+", menus)**: "Send to online logs": clicking the label of a service with errors / refusals jumps to the next error in the report, and the scroll bar no longer moves until you put it back at the bottom; Logbook > View > "Hide the "+" add-log button"; radio Menu window: "Actualiser les valeurs du poste" (refresh, was "Download"), **Export (TXT)** and **Import (TXT)**: detailed file with ID-POSTE, VARIANTE and NB-MENUS, import refused into another model, critical menus not imported, confirmation before sending.
 

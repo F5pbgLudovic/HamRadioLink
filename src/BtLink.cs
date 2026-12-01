@@ -21,6 +21,28 @@ namespace HamRadioLink
         public static bool On { get { return Cfg.GetBool("bt.on", false); } }
         public static string Id { get { return Cfg.Get("bt.id", ""); } }
         public static bool Auto { get { return Cfg.GetBool("bt.auto", false); } }
+        public static bool Loss { get { return Cfg.GetBool("bt.loss", false); } }   // perte subite de liaison : réouverture automatique du port COM
+        public static int LossSec { get { return Math.Max(3, Math.Min(600, Cfg.GetInt("bt.losssec", 10))); } }
+        public static bool Beep { get { return Cfg.GetBool("bt.beep", false); } }   // alerte sonore tant que la liaison est perdue
+        public static int BeepHz { get { return Math.Max(37, Math.Min(8000, Cfg.GetInt("bt.beephz", 1000))); } }
+        public static int BeepMs { get { return Math.Max(20, Math.Min(2000, Cfg.GetInt("bt.beepms", 200))); } }
+        public static int BeepGap { get { return Math.Max(0, Math.Min(1000, Cfg.GetInt("bt.beepgap", 300))); } }   // espacement entre deux bips, 0 à 1000 ms par pas de 100
+        static volatile bool beeping;
+        // une réinitialisation ne dure jamais plus de 2 minutes ; si elle se bloque : abandon, pause de 3 minutes (les essais automatiques attendent), puis nouvel essai de 2 minutes au maximum, et ainsi de suite
+        public const int TryMs = 120000, PauseMin = 3; static DateTime pauseUntil = DateTime.MinValue;
+        static void Bounded(Rig r, Action work)
+        {
+            Thread t = new Thread(delegate() { try { work(); } catch (ThreadAbortException) { } catch (Exception ex) { Log("erreur : " + ex.Message); } }) { IsBackground = true, Name = "BtWork" };
+            t.Start();
+            if (!t.Join(TryMs)) { Log("réinitialisation bloquée au bout de 2 min : abandon, pause de " + PauseMin + " min avant le prochain essai automatique"); try { t.Abort(); } catch { } if (r != null) r.Reiniting = false; pauseUntil = DateTime.Now.AddMinutes(PauseMin); }
+        }
+        static bool AnyLost() { try { if (AllRigs == null) return false; foreach (Rig r in AllRigs()) if (r.Link != null && !r.Connected && r.Status != null && r.Status.StartsWith("Plus de réponse")) return true; } catch { } return false; }
+        public static void TestBeep() { int f = BeepHz, m = BeepMs, g = BeepGap; new Thread(delegate() { try { for (int i = 0; i < 3; i++) { Console.Beep(f, m); Thread.Sleep(g); } } catch { } }) { IsBackground = true }.Start(); }
+        static void StartBeeper()
+        {
+            if (beeping) return; beeping = true;
+            new Thread(delegate() { try { while (Beep && AnyLost()) { Console.Beep(BeepHz, BeepMs); Thread.Sleep(BeepGap); } } catch { } finally { beeping = false; } }) { IsBackground = true, Name = "BtBeep" }.Start();
+        }
         public static int Hours { get { return Math.Max(1, Math.Min(12, Cfg.GetInt("bt.hours", 6))); } }
         public static volatile string LastMsg = ""; static volatile bool busy; static System.Windows.Forms.Timer timer;
         static void Log(string s) { LastMsg = DateTime.Now.ToString("HH:mm:ss") + "  " + s; CatLog.Event("bluetooth", s); }
@@ -49,7 +71,27 @@ namespace HamRadioLink
         public static bool Admin { get { try { return new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator); } catch { return false; } } }
 
         // ---------------------------------------------------------------- minuterie automatique
-        public static void Start() { if (timer != null) return; timer = new System.Windows.Forms.Timer(); timer.Tick += delegate { if (On && Auto) ReinitAll(false); }; Configure(); }
+        public static void Start()
+        {
+            if (timer != null) return; timer = new System.Windows.Forms.Timer(); timer.Tick += delegate { if (On && Auto) ReinitAll(false); }; Configure();
+            watch = new System.Windows.Forms.Timer { Interval = 1000 }; watch.Tick += delegate { try { WatchLoss(); } catch { } }; watch.Start();
+        }
+        static System.Windows.Forms.Timer watch; static readonly Dictionary<Rig, DateTime> lostSince = new Dictionary<Rig, DateTime>();
+        // perte subite de liaison (« Plus de réponse du poste ») : au bout de LossSec secondes, le port COM du poste est rouvert ; nouvel essai toutes les LossSec secondes tant que le poste ne répond pas
+        static void WatchLoss()
+        {
+            if (Beep && !beeping && AnyLost()) StartBeeper();
+            if (!Loss || AllRigs == null) { lostSince.Clear(); return; }
+            foreach (Rig r in AllRigs())
+            {
+                bool lost = r.Link != null && !r.Connected && r.Status != null && r.Status.StartsWith("Plus de réponse") && PortOf(r).Length > 0;
+                if (!lost) { lostSince.Remove(r); continue; }
+                DateTime t; if (!lostSince.TryGetValue(r, out t)) { lostSince[r] = DateTime.Now; Log("perte de liaison : réouverture du port " + PortOf(r) + " dans " + LossSec + " s si le poste ne répond pas"); continue; }
+                if ((DateTime.Now - t).TotalSeconds < LossSec || busy || DateTime.Now < pauseUntil) continue;
+                lostSince[r] = DateTime.Now; busy = true; Rig rr = r;
+                new Thread(delegate() { try { Bounded(rr, delegate { Log("perte de liaison : réouverture du port " + PortOf(rr)); string e; if (Reopen(rr, null, out e)) Log("port rouvert, attente du poste"); else Log("réouverture impossible (" + e + ")"); }); } catch (Exception ex) { Log("erreur : " + ex.Message); } finally { busy = false; } }) { IsBackground = true, Name = "BtLoss" }.Start();
+            }
+        }
         public static void Stop() { if (timer != null) { timer.Stop(); timer.Dispose(); timer = null; } }
         public static void Configure()
         {
@@ -61,13 +103,18 @@ namespace HamRadioLink
         // bouton manuel et minuterie : strictement la même action (réouverture du port de chaque poste relié en Bluetooth), sans que les logiciels partagés voient une déconnexion
         public static void ReinitAll(bool manual)
         {
-            if (busy) return; List<Rig> rl = AllRigs != null ? AllRigs() : new List<Rig>(); List<Rig> bt = new List<Rig>();
+            if (busy) return; if (!manual && DateTime.Now < pauseUntil) return; List<Rig> rl = AllRigs != null ? AllRigs() : new List<Rig>(); List<Rig> bt = new List<Rig>();
             foreach (Rig r in rl) { string p = PortOf(r); if (p.Length > 0 && IsBluetoothPort(p)) bt.Add(r); }
-            if (bt.Count == 0) { Log("aucun poste relié à une interface Bluetooth : rien à réinitialiser"); return; }
+            if (bt.Count == 0)
+            {
+                if (!manual) { Log("aucun poste relié à une interface Bluetooth : rien à réinitialiser"); return; }
+                if (Id.Length == 0) { Log("aucun port COM Bluetooth en service et aucun périphérique indiqué (bouton Détecter) : rien à réinitialiser"); return; }
+                busy = true; new Thread(delegate() { try { Bounded(null, delegate { CycleAndReopen(null); }); } catch (Exception ex) { Log("erreur : " + ex.Message); } finally { busy = false; } }) { IsBackground = true, Name = "BtCycle" }.Start(); return;
+            }
             busy = true;
             new Thread(delegate()
             {
-                try { foreach (Rig r in bt) { Log((manual ? "réinitialisation manuelle" : "réinitialisation automatique") + " : réouverture du port " + PortOf(r)); string e; if (!Reopen(r, null, out e)) { Log("réouverture impossible (" + e + ")"); if (Id.Length > 0 && Admin) CycleAndReopen(r); } else Log("liaison rétablie"); } }
+                try { Bounded(bt[0], delegate { foreach (Rig r in bt) { Log((manual ? "réinitialisation manuelle" : "réinitialisation automatique") + " : réouverture du port " + PortOf(r)); string e; if (!Reopen(r, null, out e)) { Log("réouverture impossible (" + e + ")"); if (Id.Length > 0 && Admin) CycleAndReopen(r); } else Log("liaison rétablie"); } }); }
                 catch (Exception ex) { Log("erreur : " + ex.Message); }
                 finally { busy = false; }
             }) { IsBackground = true, Name = "BtReinit" }.Start();
@@ -75,13 +122,14 @@ namespace HamRadioLink
         // redémarre le périphérique Bluetooth (dongle) puis rouvre le port : désactivation, 30 s, réactivation, attente du port (60 s max), réouverture
         public static void CycleNow()
         {
-            if (busy) return; Rig r = ActiveRig != null ? ActiveRig() : null; if (r == null || PortOf(r).Length == 0) { Log("aucun poste relié par un port COM"); return; }
-            busy = true; new Thread(delegate() { try { CycleAndReopen(r); } catch (Exception ex) { Log("erreur : " + ex.Message); } finally { busy = false; } }) { IsBackground = true, Name = "BtCycle" }.Start();
+            if (busy) return; Rig r = ActiveRig != null ? ActiveRig() : null; if (r != null && PortOf(r).Length == 0) r = null;   // sans port COM : on redémarre quand même l'interface
+            busy = true; new Thread(delegate() { try { Bounded(r, delegate { CycleAndReopen(r); }); } catch (Exception ex) { Log("erreur : " + ex.Message); } finally { busy = false; } }) { IsBackground = true, Name = "BtCycle" }.Start();
         }
         static void CycleAndReopen(Rig r)
         {
             string id = Id; if (id.Length == 0) { Log("aucun périphérique Bluetooth indiqué (bouton Détecter)"); return; }
-            string port = PortOf(r), e; Log("redémarrage de l'interface Bluetooth");
+            string port = r != null ? PortOf(r) : "", e; Log("redémarrage de l'interface Bluetooth");
+            if (r == null) { Dev(id, false); Log("interface désactivée, attente de 30 s…"); Thread.Sleep(30000); Dev(id, true); Log("interface réactivée : reconnectez le poste."); return; }
             Reopen(r, delegate
             {
                 Dev(id, false); Log("interface désactivée, attente de 30 s…"); Thread.Sleep(30000); Dev(id, true); Log("interface réactivée, attente du port " + port + " (60 s max)…");
@@ -112,8 +160,8 @@ namespace HamRadioLink
         // ---------------------------------------------------------------- détection du périphérique à redémarrer : le dongle USB parent du port, puis le port lui-même
         public static List<string[]> Candidates(string port)
         {
-            List<string[]> l = new List<string[]>(); if (string.IsNullOrEmpty(port)) return l;
-            string ps = "$p='\\(" + port.Replace("'", "") + "\\)'; $c = Get-PnpDevice | Where-Object { $_.FriendlyName -match $p } | Select-Object -First 1; if ($c) { $cur = $c.InstanceId; for ($i=0; $i -lt 12; $i++) { if ($cur -like 'USB\\*') { $d = Get-PnpDevice -InstanceId $cur -ErrorAction SilentlyContinue; 'USB|' + $(if ($d) { $d.FriendlyName } else { 'Interface USB Bluetooth' }) + '|' + $cur; break }; $par = (Get-PnpDeviceProperty -InstanceId $cur -KeyName 'DEVPKEY_Device_Parent' -ErrorAction SilentlyContinue).Data; if (-not $par) { break }; $cur = $par }; 'COM|' + $c.FriendlyName + '|' + $c.InstanceId }";
+            List<string[]> l = new List<string[]>(); bool noPort = string.IsNullOrEmpty(port);   // sans port COM : on liste les interfaces Bluetooth USB présentes
+            string ps = noPort ? "Get-PnpDevice -Class Bluetooth -ErrorAction SilentlyContinue | Where-Object { $_.InstanceId -like 'USB\\*' } | ForEach-Object { 'USB|' + $_.FriendlyName + '|' + $_.InstanceId }" : "$p='\\(" + port.Replace("'", "") + "\\)'; $c = Get-PnpDevice | Where-Object { $_.FriendlyName -match $p } | Select-Object -First 1; if ($c) { $cur = $c.InstanceId; for ($i=0; $i -lt 12; $i++) { if ($cur -like 'USB\\*') { $d = Get-PnpDevice -InstanceId $cur -ErrorAction SilentlyContinue; 'USB|' + $(if ($d) { $d.FriendlyName } else { 'Interface USB Bluetooth' }) + '|' + $cur; break }; $par = (Get-PnpDeviceProperty -InstanceId $cur -KeyName 'DEVPKEY_Device_Parent' -ErrorAction SilentlyContinue).Data; if (-not $par) { break }; $cur = $par }; 'COM|' + $c.FriendlyName + '|' + $c.InstanceId }";
             try
             {
                 ProcessStartInfo psi = new ProcessStartInfo("powershell.exe", "-NoProfile -NonInteractive -Command \"" + ps.Replace("\"", "\\\"") + "\""); psi.CreateNoWindow = true; psi.UseShellExecute = false; psi.RedirectStandardOutput = true; psi.StandardOutputEncoding = Encoding.UTF8;

@@ -1,5 +1,13 @@
 # Historique des versions
 
+## 1.40 — 2026-12-01
+
+- **Gestion interface Bluetooth** (src\BtLink.cs, Options.cs) : boutons toujours actifs, y compris sans port COM (Candidates liste les interfaces USB Bluetooth, CycleAndReopen(null) redémarre l'interface seule) ; perte subite de liaison (bt.loss, bt.losssec) : WatchLoss rouvre le port après N s, nouvel essai toutes les N s ; alerte sonore (bt.beep, bt.beephz, bt.beepms, bt.beepgap, Console.Beep, bouton Tester) ; Bounded() : 2 min maximum par réinitialisation, abandon puis pause de 3 min (pauseUntil), essais suivants de 2 min.
+- **Share.cs** : ShareLink.Reopen ne tient plus de verrou pendant la fermeture / réouverture (reopening : les envois au poste sont abandonnés), la face avant n'est plus bloquée.
+- **CmdServer.cs** : « set … » refusé (ERROR) aussi pendant Rig.Reiniting ; perte de liaison : dernière fréquence conservée.
+- **MainForm.cs** : fenêtre agrandie rouverte sur l'écran mémorisé (win.screen, DeviceName) si présent. **WinPlace.cs** (crochet WH_CBT / HCBT_ACTIVATE) : les fenêtres sans position mémorisée, même rattachées, sont replacées sur l'écran de la fenêtre principale à chaque affichage.
+- Non essayés sur matériel : réinitialisation sur perte de liaison, alerte sonore, deux écrans.
+
 ## 1.39 — 2026-12-01
 
 - **Envoi aux logs en ligne** (src\journal\Send.cs) : clic sur le libellé d'un service en erreur / refus = le rapport se place sur la ligne d'erreur suivante de ce service ; ajout au rapport sans déplacer l'ascenseur sauf s'il est déjà en bas (EM_GETFIRSTVISIBLELINE / EM_LINESCROLL).

@@ -78,8 +78,8 @@ namespace HamRadioLink
         {
             page.Controls.Clear(); Head("Gestion interface Bluetooth", "Pour un poste relié par un port COM Bluetooth : réinitialise la liaison (réouverture du port) à la main ou toutes les N heures, et peut redémarrer le périphérique Bluetooth. Pendant ce temps le partage vers les autres logiciels reste ouvert : aucune déconnexion visible. Désactivé par défaut.");
             Rig r = BtLink.ActiveRig != null ? BtLink.ActiveRig() : null; string port = BtLink.PortOf(r); bool bt = BtLink.IsBluetoothPort(port);
-            CheckBox on = new CheckBox(); on.Text = "Activer la gestion de l'interface Bluetooth"; on.SetBounds(6, 100, 520, 24); on.ForeColor = T.Text; on.Enabled = bt; on.Checked = bt && BtLink.On; page.Controls.Add(on);
-            Label st = Lbl(bt ? "Port " + port + " : interface Bluetooth détectée." : (port.Length == 0 ? "Aucun port COM détecté : connectez d'abord le poste par son port COM." : "Port " + port + " : pas relié à une interface Bluetooth, fonction indisponible."), 6, 128, 720); st.ForeColor = bt ? T.Green : T.Amber;
+            CheckBox on = new CheckBox(); on.Text = "Activer la gestion de l'interface Bluetooth"; on.SetBounds(6, 100, 520, 24); on.ForeColor = T.Text; on.Checked = BtLink.On; page.Controls.Add(on);
+            Label st = Lbl(bt ? "Port " + port + " : interface Bluetooth détectée." : (port.Length == 0 ? "Aucun port COM détecté : vous pouvez réinitialiser la liaison ou redémarrer l'interface Bluetooth ci-dessous." : "Port " + port + " : interface Bluetooth non reconnue sur ce port (les boutons restent utilisables)."), 6, 128, 720); st.ForeColor = bt ? T.Green : T.Amber;
             List<Control> grp = new List<Control>();
             Button bReset = Mk("Réinitialiser la liaison", 6, 168, 240); grp.Add(bReset);
             bReset.Click += delegate { BtLink.ReinitAll(true); };
@@ -90,7 +90,7 @@ namespace HamRadioLink
             bDet.Click += delegate
             {
                 Cursor = Cursors.WaitCursor; List<string[]> c; try { c = BtLink.Candidates(port); } finally { Cursor = Cursors.Default; }
-                if (c.Count == 0) { MessageBox.Show(this, "Aucune interface associée au port " + port + " n'a été trouvée. Saisissez l'identifiant à la main si besoin.", "Gestion interface Bluetooth"); return; }
+                if (c.Count == 0) { MessageBox.Show(this, "Aucune interface Bluetooth" + (port.Length > 0 ? " associée au port " + port : "") + " n'a été trouvée. Saisissez l'identifiant à la main si besoin.", "Gestion interface Bluetooth"); return; }
                 if (c.Count == 1) { id.Text = c[0][1]; return; }
                 using (Form f = new Form())
                 {
@@ -107,9 +107,22 @@ namespace HamRadioLink
             grp.Add(Lbl("heures", 472, 318, 60));
             au.CheckedChanged += delegate { Cfg.SetBool("bt.auto", au.Checked); Cfg.Save(); BtLink.Configure(); };
             hh.SelectedIndexChanged += delegate { Cfg.SetInt("bt.hours", int.Parse(hh.Text)); Cfg.Save(); BtLink.Configure(); };
-            Label msg = new Label(); msg.SetBounds(6, 366, 720, 44); msg.ForeColor = T.Amber; page.Controls.Add(msg);
+            CheckBox lo = new CheckBox(); lo.Text = "En cas de perte subite de la liaison, réinitialiser le port COM au bout de"; lo.SetBounds(6, 350, 470, 24); lo.ForeColor = T.Text; lo.Checked = BtLink.Loss; page.Controls.Add(lo);
+            ComboBox ls = new ComboBox(); ls.DropDownStyle = ComboBoxStyle.DropDownList; ls.SetBounds(480, 348, 60, 24); foreach (int v in new int[] { 3, 5, 10, 15, 20, 30, 60, 120 }) ls.Items.Add(v.ToString()); ls.SelectedItem = BtLink.LossSec.ToString(); if (ls.SelectedIndex < 0) ls.SelectedItem = "10"; page.Controls.Add(ls); page.Controls.Add(Lbl("secondes", 546, 352, 80));
+            lo.CheckedChanged += delegate { Cfg.SetBool("bt.loss", lo.Checked); Cfg.Save(); };
+            ls.SelectedIndexChanged += delegate { Cfg.SetInt("bt.losssec", int.Parse(ls.Text)); Cfg.Save(); };
+            CheckBox bp = new CheckBox(); bp.Text = "Alerte sonore (bips) tant que la liaison est perdue"; bp.SetBounds(6, 388, 440, 24); bp.ForeColor = T.Text; bp.Checked = BtLink.Beep; page.Controls.Add(bp);
+            page.Controls.Add(Lbl("Fréquence (Hz)", 6, 428, 110)); ComboBox cf = new ComboBox(); cf.DropDownStyle = ComboBoxStyle.DropDownList; cf.SetBounds(120, 425, 70, 24); for (int v = 400; v <= 3000; v += 100) cf.Items.Add(v.ToString()); cf.SelectedItem = BtLink.BeepHz.ToString(); if (cf.SelectedIndex < 0) cf.SelectedItem = "1000"; page.Controls.Add(cf);
+            page.Controls.Add(Lbl("Largeur (ms)", 205, 428, 100)); ComboBox cw = new ComboBox(); cw.DropDownStyle = ComboBoxStyle.DropDownList; cw.SetBounds(310, 425, 70, 24); for (int v = 50; v <= 1000; v += 50) cw.Items.Add(v.ToString()); cw.SelectedItem = BtLink.BeepMs.ToString(); if (cw.SelectedIndex < 0) cw.SelectedItem = "200"; page.Controls.Add(cw);
+            page.Controls.Add(Lbl("Espacement (ms)", 395, 428, 120)); ComboBox cg = new ComboBox(); cg.DropDownStyle = ComboBoxStyle.DropDownList; cg.SetBounds(520, 425, 70, 24); for (int v = 0; v <= 1000; v += 100) cg.Items.Add(v.ToString()); cg.SelectedItem = BtLink.BeepGap.ToString(); if (cg.SelectedIndex < 0) cg.SelectedItem = "300"; page.Controls.Add(cg);
+            Button bt2 = Mk("Tester le bip", 452, 386, 140); page.Controls.Add(bt2); bt2.Click += delegate { BtLink.TestBeep(); };
+            bp.CheckedChanged += delegate { Cfg.SetBool("bt.beep", bp.Checked); Cfg.Save(); };
+            cf.SelectedIndexChanged += delegate { Cfg.SetInt("bt.beephz", int.Parse(cf.Text)); Cfg.Save(); };
+            cw.SelectedIndexChanged += delegate { Cfg.SetInt("bt.beepms", int.Parse(cw.Text)); Cfg.Save(); };
+            cg.SelectedIndexChanged += delegate { Cfg.SetInt("bt.beepgap", int.Parse(cg.Text)); Cfg.Save(); };
+            Label msg = new Label(); msg.SetBounds(6, 462, 720, 44); msg.ForeColor = T.Amber; page.Controls.Add(msg);
             System.Windows.Forms.Timer tm = new System.Windows.Forms.Timer(); tm.Interval = 1000; tm.Tick += delegate { if (msg.IsDisposed) { tm.Stop(); tm.Dispose(); return; } msg.Text = BtLink.LastMsg; }; tm.Start();
-            Action apply = delegate { foreach (Control c in grp) c.Enabled = on.Enabled && on.Checked; };   // éléments grisés tant que la gestion est désactivée
+            Action apply = delegate { foreach (Control c in grp) c.Enabled = true; };   // éléments grisés tant que la gestion est désactivée
             on.CheckedChanged += delegate { Cfg.SetBool("bt.on", on.Checked); Cfg.Save(); apply(); BtLink.Configure(); };
             apply();
         }

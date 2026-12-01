@@ -94,13 +94,21 @@ namespace HamRadioLink
         public int Baud { get { return inner.Baud; } }
         public ShareLink(ILink inner, ShareOpts o) { this.inner = inner; this.o = o; }
         public ILink Inner { get { return inner; } }
+        volatile bool reopening;   // réinitialisation du port en cours : les envois vers le poste sont abandonnés au lieu d'attendre
         // réinitialisation de la liaison avec le poste SEULEMENT : le port COM virtuel et le port TCP du partage restent ouverts, les logiciels partagés (WSJT-X…) ne voient aucune déconnexion
         public bool Reopen(Action between, out string err)
         {
-            lock (inner) { inner.Data -= OnRaw; try { inner.Close(); } catch { } }
-            if (between != null) between(); else Thread.Sleep(1500);
-            lock (lk) { pend.Clear(); q.Clear(); rxIn.Length = 0; }
-            lock (inner) { inner.Data += OnRaw; bool ok = inner.Open(out err); if (!ok) inner.Data -= OnRaw; return ok; }
+            // la fermeture / réouverture du port peut être longue ou se bloquer (interface Bluetooth) : aucun verrou n'est tenu pendant ce temps,
+            // les envois vers le poste sont simplement abandonnés (reopening) pour que la face avant et le reste du programme ne soient jamais bloqués
+            reopening = true;
+            try
+            {
+                inner.Data -= OnRaw; try { inner.Close(); } catch { }
+                if (between != null) between(); else Thread.Sleep(1500);
+                lock (lk) { pend.Clear(); q.Clear(); rxIn.Length = 0; }
+                inner.Data += OnRaw; bool ok = inner.Open(out err); if (!ok) inner.Data -= OnRaw; return ok;
+            }
+            finally { reopening = false; }
         }
 
         public bool Open(out string err)
@@ -190,12 +198,13 @@ namespace HamRadioLink
         // ------------------------------------------------------------ vers le poste
         public void Send(string s)
         {
+            if (reopening) return;
             lock (inner) { foreach (string u in Extract(o.Fr, new StringBuilder(), s)) Note(1, u); inner.Send(s); }
         }
         void FromExt(StringBuilder buf, string s)
         {
             List<string> l; lock (buf) l = Extract(o.Fr, buf, s);
-            foreach (string u in l) lock (inner) { Note(2, u); inner.Send(u); }
+            foreach (string u in l) { if (reopening) break; lock (inner) { Note(2, u); inner.Send(u); } }
         }
 
         // ------------------------------------------------------------ du poste : à qui revient la réponse ?
