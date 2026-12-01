@@ -28,7 +28,7 @@ namespace HamRadioLink.Journal
             int y = 56;
             foreach (SendSvc v in svcs)
             {
-                v.Lbl = Ui.Lbl(this, v.Name + " : en attente", 12, y, 536); v.Bar = new ProgressBar { Left = 12, Top = y + 20, Width = 536, Height = 12, Minimum = 0, Maximum = Math.Max(1, qsos.Count) }; Controls.Add(v.Bar); y += 42;
+                v.Lbl = Ui.Lbl(this, v.Name + " : en attente", 12, y, 536); { SendSvc vv = v; v.Lbl.Click += (a, b) => { if (vv.Failed || vv.Bad > 0) GoToError(vv); }; } v.Bar = new ProgressBar { Left = 12, Top = y + 20, Width = 536, Height = 12, Minimum = 0, Maximum = Math.Max(1, qsos.Count) }; Controls.Add(v.Bar); y += 42;
             }
             log = new TextBox { Left = 12, Top = y + 4, Width = 536, Height = 150, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Font = Ui.Mono }; Controls.Add(log);
             bCancel = Ui.Btn(this, Tr.T("Annuler l'envoi"), 12, y + 164, 150, 28, (a, b) => { if (running) { if (MessageBox.Show(this, Tr.T("Des envois sont encore en cours. Interrompre les transferts non terminés ?"), Tr.T("Envoi"), MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return; cancel = true; bCancel.Enabled = false; Say(Tr.T("Annulation demandée : le lot en cours se termine…")); } else Close(); });
@@ -39,7 +39,48 @@ namespace HamRadioLink.Journal
         public void Start() { running = true; Thread th = new Thread(Run) { IsBackground = true, Name = "envoi-en-ligne", Priority = ThreadPriority.BelowNormal }; th.Start(); }
 
         void Post(Action a) { try { if (ui != null) ui.Post(delegate { try { a(); } catch { } }, null); } catch { } }
-        void Say(string t) { Post(delegate { if (!IsDisposed) log.AppendText(DateTime.Now.ToString("HH:mm:ss") + "  " + t + "\r\n"); }); }
+        void Say(string t) { Post(delegate { if (!IsDisposed) Append(DateTime.Now.ToString("HH:mm:ss") + "  " + t + "\r\n"); }); }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, int m, IntPtr w, IntPtr l);
+        const int WM_SETREDRAW = 0x0B, EM_GETFIRSTVISIBLELINE = 0xCE, EM_LINESCROLL = 0xB6, EM_GETLINECOUNT = 0xBA;
+        // Ajoute une ligne au rapport : l'ascenseur ne bouge pas tant que l'utilisateur ne l'a pas replacé tout en bas (alors le rapport suit).
+        void Append(string t)
+        {
+            int first = (int)SendMessage(log.Handle, EM_GETFIRSTVISIBLELINE, IntPtr.Zero, IntPtr.Zero), total = (int)SendMessage(log.Handle, EM_GETLINECOUNT, IntPtr.Zero, IntPtr.Zero);
+            int visible = Math.Max(1, log.ClientSize.Height / Math.Max(1, log.Font.Height));
+            bool atBottom = first + visible >= total - 1;
+            if (atBottom) { log.AppendText(t); return; }
+            int ss = log.SelectionStart, sl = log.SelectionLength;
+            SendMessage(log.Handle, WM_SETREDRAW, IntPtr.Zero, IntPtr.Zero);
+            log.Select(log.TextLength, 0); log.SelectedText = t; log.Select(ss, sl);
+            int now = (int)SendMessage(log.Handle, EM_GETFIRSTVISIBLELINE, IntPtr.Zero, IntPtr.Zero);
+            SendMessage(log.Handle, EM_LINESCROLL, IntPtr.Zero, (IntPtr)(first - now));
+            SendMessage(log.Handle, WM_SETREDRAW, (IntPtr)1, IntPtr.Zero); log.Invalidate();
+        }
+
+        // Clic sur le nombre d'erreurs / refus d'un service : le rapport se place sur la ligne d'erreur suivante de ce service (et revient au début après la dernière).
+        readonly Dictionary<SendSvc, int> errPos = new Dictionary<SendSvc, int>();
+        void GoToError(SendSvc sv)
+        {
+            string[] keys = { "ERREUR", "refus", "rejet", "échec", "echec", "erreur" };
+            int start; if (!errPos.TryGetValue(sv, out start)) start = 0;
+            string txt = log.Text; int best = -1;
+            for (int pass = 0; pass < 2 && best < 0; pass++)
+            {
+                int from = pass == 0 ? start : 0, p = from;
+                while (p < txt.Length)
+                {
+                    int e = txt.IndexOf('\n', p); if (e < 0) e = txt.Length; string line = txt.Substring(p, e - p);
+                    bool mine = line.Contains(sv.Name); bool err = false; foreach (string k in keys) if (line.IndexOf(k, StringComparison.OrdinalIgnoreCase) >= 0) { err = true; break; }
+                    if (err && (mine || !line.Contains(" : "))) { best = p; errPos[sv] = e + 1; break; }
+                    p = e + 1;
+                }
+            }
+            if (best < 0) { for (int i = 0; i < 2 && best < 0; i++) { int p2 = txt.IndexOf("ERREUR", StringComparison.OrdinalIgnoreCase); if (p2 >= 0) best = txt.LastIndexOf('\n', p2) + 1; } }
+            if (best < 0) return;
+            int ee = txt.IndexOf('\r', best); if (ee < 0) ee = txt.Length;
+            log.Focus(); log.Select(best, ee - best); log.ScrollToCaret();
+        }
 
         static readonly object gate = new object(); static bool gateBusy;
         public static bool TryAcquire() { lock (gate) { if (gateBusy) return false; gateBusy = true; return true; } }
@@ -70,10 +111,10 @@ namespace HamRadioLink.Journal
                     List<Qso> part = mine.GetRange(i, Math.Min(bsz, mine.Count - i));
                     try { string m = s.Fn(part); s.Done.AddRange(part); if (s.Key == "wrl") foreach (Qso rq in part) if (Online.Refused.Contains(rq.Id)) s.Bad++; Say(m); List<Qso> pp = part; Post(delegate { Action<SendSvc, List<Qso>> bd = BatchDone; if (bd != null) bd(sv, pp); }); }
                     catch (Exception ex) { s.Failed = true; Say(s.Name + " : ERREUR : " + ex.Message); string em = ex.Message; List<Qso> rest = mine.GetRange(i, mine.Count - i); Post(delegate { Action<SendSvc, string, List<Qso>> h = sv.OnFail; if (h != null) h(sv, em, rest); }); break; }
-                    int n = s.Done.Count; Post(delegate { if (!IsDisposed) { sv.Bar.Value = Math.Min(sv.Bar.Maximum, n); sv.Lbl.Text = sv.Name + " : " + (n - sv.Bad) + " / " + mine.Count + (sv.Bad > 0 ? " (" + sv.Bad + " refusés)" : ""); } });
+                    int n = s.Done.Count; Post(delegate { if (!IsDisposed) { sv.Bar.Value = Math.Min(sv.Bar.Maximum, n); sv.Lbl.Text = sv.Name + " : " + (n - sv.Bad) + " / " + mine.Count + (sv.Bad > 0 ? " (" + sv.Bad + " refusés)" : ""); sv.Lbl.Cursor = sv.Bad > 0 ? Cursors.Hand : Cursors.Default; } });
                 }
                 string state = mine.Count == 0 ? Tr.T("rien à envoyer, tous déjà marqués envoyés") : s.Failed ? Tr.T("arrêté sur erreur") : (cancel ? "interrompu" : "terminé"); int dn = s.Done.Count - s.Bad;
-                Post(delegate { if (!IsDisposed) { sv.Lbl.Text = sv.Name + " : " + state + " (" + dn + " / " + mine.Count + (sv.Bad > 0 ? ", " + sv.Bad + " refusés" : "") + ")"; if (!sv.Failed && !cancel) sv.Bar.Value = sv.Bar.Maximum; } }); Say(s.Name + " : " + state + " (" + dn + " / " + mine.Count + ")");
+                Post(delegate { if (!IsDisposed) { sv.Lbl.Text = sv.Name + " : " + state + " (" + dn + " / " + mine.Count + (sv.Bad > 0 ? ", " + sv.Bad + " refusés" : "") + ")"; if (!sv.Failed && !cancel) sv.Bar.Value = sv.Bar.Maximum; sv.Lbl.Cursor = (sv.Failed || sv.Bad > 0) ? Cursors.Hand : Cursors.Default; } }); Say(s.Name + " : " + state + " (" + dn + " / " + mine.Count + ")");
             }
             if (acquired) Release();
             running = false;

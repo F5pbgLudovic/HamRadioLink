@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 1.39 — 2026-12-01
+
+- **Envoi aux logs en ligne** (src\journal\Send.cs) : clic sur le libellé d'un service en erreur / refus = le rapport se place sur la ligne d'erreur suivante de ce service ; ajout au rapport sans déplacer l'ascenseur sauf s'il est déjà en bas (EM_GETFIRSTVISIBLELINE / EM_LINESCROLL).
+- **Journal** : Affichage > « Masquer le « + » d'ajout de journal » (réglage log.hideplus, LogTabs.HidePlus).
+- **Menu du poste** (src\MenuForm.cs) : « Télécharger » devient « Actualiser les valeurs du poste » ; boutons Exporter (TXT) / Importer (TXT) : en-tête ID-POSTE, POSTE, VARIANTE, NB-MENUS, DATE ; lignes `NNN=valeur   # nom | signification | valeurs possibles` ; import refusé si ID-POSTE, variante ou nombre de menus diffèrent ; menus critiques ignorés ; confirmation puis écriture avec relecture. Non essayé sur un vrai poste.
+
 ## 1.38 — 2026-11-30
 
 - Molette d'accord (Widgets.HDial) : flèches métal dans les coins du bas (zone 16 % du côté) ; appui = un pas (Bump ±1), maintien 0,4 s puis répétition toutes les 90 ms dans le même sens (minuterie, relâchée au lever / Capture) ; fonctionne avec la télécommande Android 1.04 (doigt maintenu = appui continu).

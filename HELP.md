@@ -109,7 +109,7 @@ This software sends commands to your radio, **including transmit**. Try the virt
 ## 4 septies. What's new in 1.2 (scales, calibration, radio menu)
 - **Settings ⚙ > Réglage S-mètre puissance / Réglage autres S-mètres / Réglage Width / CONT / RF PWR**: maximum power, wattmeter calibration (10 W, 20 W… up to the maximum power), SWR / ALC / COMP / Id / Vdd meters, and the Width, CONT and RF PWR knobs (shown in Hz / W). A "full-scale Po" below the maximum power also limits the RF PWR knob.
 - **Vue config**: the LIAISON block is hidden; **Aligner** gives the same size to look-alike buttons and knobs of a section (Retour arrière undoes it).
-- **MENU button** (Yaesu FT-2000, FTdx5000, FT-450, FT-950, FT-991A, FTdx3000): the radio's menu table (EX command). Use "Télécharger les valeurs du poste" first; click a value to change it (read-back check); right-click to rename a menu or define its possible values. **Warning: every changed value is sent to the radio immediately.**
+- **MENU button** (Yaesu FT-2000, FTdx5000, FT-450, FT-950, FT-991A, FTdx3000): the radio's menu table (EX command). Use "Actualiser les valeurs du poste" (refresh) first; click a value to change it (read-back check); right-click to rename a menu or define its possible values. **Export (TXT) / Import (TXT)**: detailed text file (name, meaning, possible values) carrying the radio ID; a file exported from one radio cannot be imported into another model (or variant), critical menus are not imported. **Warning: every changed value is sent to the radio immediately.**
 - **LOG**: round − / + / ↺ text zoom buttons (list, cluster ruler, bottom frames), ↔ column fit button, QRZCQ button, 12 new themes.
 
 ## 4 octies. What's new in 1.3 (FT-991A)
@@ -222,7 +222,9 @@ Deletion is permanent: make an ADIF backup first (Configuration > Backup).
 
 **Logbook: multi-line Comment column.** A long comment wraps at the column width, between words (never inside a word); the contact's row grows. Shrink the column and the text wraps again. The **↔** button limits this column to about 70 characters. Other columns are unchanged.
 
-## 6 duovicies. What's new in 1.20 to 1.38
+## 6 duovicies. What's new in 1.20 to 1.39
+
+- **1.39 (report, "+", menus)**: "Send to online logs": clicking the label of a service with errors / refusals jumps to the next error in the report, and the scroll bar no longer moves until you put it back at the bottom; Logbook > View > "Hide the "+" add-log button"; radio Menu window: "Actualiser les valeurs du poste" (refresh, was "Download"), **Export (TXT)** and **Import (TXT)**: detailed file with ID-POSTE, VARIANTE and NB-MENUS, import refused into another model, critical menus not imported, confirmation before sending.
 
 - **1.38 (tuning arrows)**: two metal arrows in the black bottom corners of the tuning dial: left = one step down, right = one step up; held (mouse, or finger on the remote), the frequency keeps scrolling the same way until released. Step = the one chosen under the dial.
 - **1.37 (internal frequency-entry support)**: a remote-server message the Android app could use to set the frequency; **keyboard entry is a PhoneHamRadioLink feature** (since its 1.03 the app sets the frequency itself, without this support); no effect for WebHamRadioLink and older apps.

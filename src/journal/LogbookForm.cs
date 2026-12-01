@@ -69,6 +69,7 @@ namespace HamRadioLink.Journal
             file.DropDownOpening += delegate { bool emb = App.Cfg.Get("db.mode", "") == "embedded"; ToolStripItem eng = null; foreach (ToolStripItem it in file.DropDownItems) if (it.Text.StartsWith("Moteur MariaDB") || it.Text.StartsWith("MariaDB engine")) eng = it; if (eng != null) eng.Visible = emb; };   // le moteur n'a de réglages que pour le MariaDB intégré
             ToolStripMenuItem edit = M("Edit", M("Add\tCtrl+N", (s, e) => AddQso()), M("View / Edit\tEnter", (s, e) => EditSelected()), M("Delete\tDel", (s, e) => DeleteSelected()), new ToolStripSeparator(), M("Edit selections...", (s, e) => EditSelections()), M("Copy	Ctrl+C", (s, e) => CopyRows()), M("Cut	Ctrl+X", (s, e) => CutRows()), M("Paste	Ctrl+V", (s, e) => PasteRows()));
             ToolStripMenuItem view = M("View", M("Refresh\tF5", (s, e) => Reload()), M("Show all", (s, e) => { where = ""; search.Text = ""; Reload(); }), M("Columns (Layout)...", (s, e) => ChooseColumns()));
+            { ToolStripMenuItem hp = M(Tr.T("Masquer le « + » d'ajout de journal"), (EventHandler)((s, e) => { })); hp.Checked = LogTabs.HidePlus; hp.Click += (s, e) => { LogTabs.HidePlus = !LogTabs.HidePlus; hp.Checked = LogTabs.HidePlus; if (logTabs != null) logTabs.Invalidate(); }; view.DropDownItems.Add(hp); }
             view.DropDownOpening += (s, e) =>
             {
                 for (int k = view.DropDownItems.Count - 1; k >= 0; k--) if (view.DropDownItems[k].Tag as string == "hidelog") view.DropDownItems.RemoveAt(k);

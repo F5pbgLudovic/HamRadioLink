@@ -120,7 +120,7 @@ namespace HamRadioLink
         readonly Rig rig; readonly DataGridView grid; bool IsD { get { return rig != null && rig.SeenId != null && rig.SeenId.Contains("0252"); } }
         // valeurs possibles affichées : celles de l'utilisateur, sinon celles du manuel
         string Possible(int n) { string s; if (defs.TryGetValue(n.ToString("000") + ".vals", out s) && s.Length > 0) return s.Replace(";", "   "); return RigMenu.ManualP2(n, IsD); }
-        readonly Label status; readonly Button btnDl, btnStop; readonly TextBox find;
+        readonly Label status; readonly Button btnDl, btnStop, btnExp, btnImp; readonly TextBox find;
         Dictionary<int, string> vals; Dictionary<string, string> defs; readonly Dictionary<int, string> prev = new Dictionary<int, string>();
         volatile bool stop, busy; bool editing;
 
@@ -130,10 +130,11 @@ namespace HamRadioLink
             rig = r; RigMenu.Key = r.Def.Key; vals = RigMenu.LoadVals(); defs = RigMenu.LoadDefs();
             Text = "Menu du " + CmdServer.ModelName(r.Def) + " — menus 001 à " + RigMenu.Count.ToString("000"); ClientSize = FitScreen(owner); StartPosition = FormStartPosition.CenterParent; BackColor = T.Bg; ForeColor = T.Text; Font = new Font("Segoe UI", 9.5f); MinimumSize = new Size(560, 360);
             Panel top = new Panel { Dock = DockStyle.Top, Height = 46, BackColor = T.Panel };
-            btnDl = Mk("Télécharger les valeurs du poste", 8, 8, 270, delegate { Download(); }); btnStop = Mk("Arrêter", 286, 8, 90, delegate { stop = true; }); btnStop.Visible = false;
-            Label lf = new Label { Text = "Chercher :", AutoSize = true, Left = 400, Top = 14, ForeColor = T.Dim };
-            find = new TextBox { Left = 478, Top = 10, Width = 220, BackColor = T.Panel2, ForeColor = T.Text }; find.TextChanged += delegate { Filter(); };
-            top.Controls.AddRange(new Control[] { btnDl, btnStop, lf, find });
+            btnDl = Mk("Actualiser les valeurs du poste", 8, 8, 230, delegate { Download(); }); btnStop = Mk("Arrêter", 246, 8, 80, delegate { stop = true; }); btnStop.Visible = false;
+            btnExp = Mk("Exporter (TXT)…", 334, 8, 130, delegate { ExportTxt(); }); btnImp = Mk("Importer (TXT)…", 472, 8, 130, delegate { ImportTxt(); });
+            Label lf = new Label { Text = "Chercher :", AutoSize = true, Left = 622, Top = 14, ForeColor = T.Dim };
+            find = new TextBox { Left = 700, Top = 10, Width = 220, BackColor = T.Panel2, ForeColor = T.Text }; find.TextChanged += delegate { Filter(); };
+            top.Controls.AddRange(new Control[] { btnDl, btnStop, btnExp, btnImp, lf, find });
             status = new Label { Dock = DockStyle.Bottom, Height = 46, ForeColor = T.Dim, Padding = new Padding(8, 4, 8, 0) };
             grid = new DataGridView
             {
@@ -172,7 +173,7 @@ namespace HamRadioLink
             Shown += delegate
             {
                 poll.Start(); ReadVisible(true);
-                if (vals.Count == 0) Say("Aucune valeur mémorisée : cliquez sur « Télécharger les valeurs du poste » (première connexion).");
+                if (vals.Count == 0) Say("Aucune valeur mémorisée : cliquez sur « Actualiser les valeurs du poste » (première connexion).");
                 else Say(vals.Count + " valeurs mémorisées. Clic droit sur une ligne : renommer, définir les valeurs possibles. Double-clic sur une valeur : la modifier.");
                 if (vals.Count == 0 && rig.Link != null && MessageBox.Show(this, "C'est la première fois : lire maintenant les " + RigMenu.Count + " menus du poste ?\n(1 à 2 minutes ; vous pouvez arrêter à tout moment)", "Menu du poste", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes) Download();
             };
@@ -258,6 +259,91 @@ namespace HamRadioLink
                     }));
                 }
                 catch { }
+            });
+            th.IsBackground = true; th.Start();
+        }
+
+        // ---- export / import TXT : fichier lisible (nom, signification, valeurs possibles) ; l'identifiant du poste empêche l'import dans un autre modèle
+        void ExportTxt()
+        {
+            if (vals.Count == 0) { MessageBox.Show(this, "Aucune valeur à exporter : cliquez d'abord sur « Actualiser les valeurs du poste ».", "Menu du poste"); return; }
+            string model = CmdServer.ModelName(rig.Def); string variant = IsD ? "D" : "standard";
+            using (SaveFileDialog sd = new SaveFileDialog { Filter = "Texte (*.txt)|*.txt", FileName = "menu-" + RigMenu.Key + "-" + DateTime.Now.ToString("yyyyMMdd-HHmm") + ".txt", Title = "Exporter les paramètres du poste" })
+            {
+                if (sd.ShowDialog(this) != DialogResult.OK) return;
+                StringBuilder sb = new StringBuilder();
+                sb.AppendLine("# HamRadioLink - export des menus (paramètres) du poste");
+                sb.AppendLine("# NE PAS MODIFIER les lignes ID-POSTE, VARIANTE et NB-MENUS : elles empêchent d'importer ce fichier dans un autre poste.");
+                sb.AppendLine("ID-POSTE: " + RigMenu.Key);
+                sb.AppendLine("POSTE: " + model);
+                sb.AppendLine("VARIANTE: " + variant);
+                sb.AppendLine("NB-MENUS: " + RigMenu.Count);
+                sb.AppendLine("DATE: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
+                sb.AppendLine("# Chaque ligne :  NUMERO=VALEUR   # NOM DU MENU | signification de la valeur | valeurs possibles");
+                sb.AppendLine("# Seule la partie avant le # est lue à l'import. Les menus marqués [CRITIQUE] (liaison CAT, puissance...) ne sont pas importés automatiquement.");
+                sb.AppendLine();
+                int cnt = 0;
+                for (int n = 1; n <= RigMenu.Count; n++)
+                {
+                    string v; if (!vals.TryGetValue(n, out v)) continue; cnt++;
+                    string mean = RigMenu.Meaning(defs, n, v, IsD), poss = Possible(n);
+                    sb.AppendLine(n.ToString("000") + "=" + v + "   # " + RigMenu.Name(defs, n) + (RigMenu.Critical(n) ? " [CRITIQUE]" : "") + " | " + (mean.Length > 0 ? mean : "-") + " | " + (poss.Length > 0 ? poss.Replace("\r", " ").Replace("\n", " ") : "-"));
+                }
+                try { File.WriteAllText(sd.FileName, sb.ToString(), new UTF8Encoding(true)); Say(cnt + " menus exportés dans " + sd.FileName); }
+                catch (Exception ex) { MessageBox.Show(this, ex.Message, "Export impossible"); }
+            }
+        }
+
+        void ImportTxt()
+        {
+            if (busy) return; if (rig.Link == null) { MessageBox.Show(this, "Connectez d'abord le poste.", "Menu du poste"); return; }
+            string file; using (OpenFileDialog od = new OpenFileDialog { Filter = "Texte (*.txt)|*.txt", Title = "Importer les paramètres du poste" }) { if (od.ShowDialog(this) != DialogResult.OK) return; file = od.FileName; }
+            string id = null, variant = null, model = null; int nb = -1; Dictionary<int, string> imp = new Dictionary<int, string>();
+            try
+            {
+                foreach (string raw in File.ReadAllLines(file, Encoding.UTF8))
+                {
+                    string l = raw.Trim(); if (l.Length == 0 || l[0] == '#') continue;
+                    if (l.StartsWith("ID-POSTE:")) { id = l.Substring(9).Trim(); continue; }
+                    if (l.StartsWith("VARIANTE:")) { variant = l.Substring(9).Trim(); continue; }
+                    if (l.StartsWith("POSTE:")) { model = l.Substring(6).Trim(); continue; }
+                    if (l.StartsWith("NB-MENUS:")) { int.TryParse(l.Substring(9).Trim(), out nb); continue; }
+                    System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(l, @"^(\d{3})=([+\-]?\d+)\s*(#.*)?$");
+                    if (m.Success) imp[int.Parse(m.Groups[1].Value)] = m.Groups[2].Value;
+                }
+            }
+            catch (Exception ex) { MessageBox.Show(this, ex.Message, "Lecture impossible"); return; }
+            if (id == null) { MessageBox.Show(this, "Ce fichier n'a pas d'identifiant de poste (ligne ID-POSTE) : il n'a pas été créé par HamRadioLink. Import refusé.", "Import refusé", MessageBoxButtons.OK, MessageBoxIcon.Stop); return; }
+            if (!string.Equals(id, RigMenu.Key, StringComparison.OrdinalIgnoreCase)) { MessageBox.Show(this, "Import refusé : ce fichier vient d'un autre poste.\n\nFichier : " + id + (model != null ? " (" + model + ")" : "") + "\nPoste connecté : " + RigMenu.Key + " (" + CmdServer.ModelName(rig.Def) + ")", "Import refusé", MessageBoxButtons.OK, MessageBoxIcon.Stop); return; }
+            string curVar = IsD ? "D" : "standard";
+            if (variant != null && !string.Equals(variant, curVar, StringComparison.OrdinalIgnoreCase)) { MessageBox.Show(this, "Import refusé : variante différente du poste.\n\nFichier : " + variant + "\nPoste connecté : " + curVar, "Import refusé", MessageBoxButtons.OK, MessageBoxIcon.Stop); return; }
+            if (nb >= 0 && nb != RigMenu.Count) { MessageBox.Show(this, "Import refusé : nombre de menus différent (" + nb + " dans le fichier, " + RigMenu.Count + " dans le poste).", "Import refusé", MessageBoxButtons.OK, MessageBoxIcon.Stop); return; }
+            // menus à écrire : valeur différente de celle mémorisée, au bon format, hors menus critiques
+            List<int> todo = new List<int>(); int same = 0, crit = 0, bad = 0;
+            foreach (KeyValuePair<int, string> kv in imp)
+            {
+                int n = kv.Key; if (n < 1 || n > RigMenu.Count) { bad++; continue; }
+                string cur; if (!vals.TryGetValue(n, out cur)) { cur = RigMenu.Read(rig, n); if (cur != null) vals[n] = cur; }
+                if (cur == null || RigMenu.Format(cur, kv.Value) == null) { bad++; continue; }
+                if (RigMenu.Format(cur, kv.Value) == cur) { same++; continue; }
+                if (RigMenu.Critical(n)) { crit++; continue; }
+                todo.Add(n);
+            }
+            todo.Sort();
+            if (todo.Count == 0) { MessageBox.Show(this, "Rien à importer : " + same + " menus identiques, " + crit + " critiques ignorés, " + bad + " invalides.", "Import"); return; }
+            if (MessageBox.Show(this, todo.Count + " menu(s) vont être modifiés dans le poste (" + same + " identiques, " + crit + " critiques ignorés, " + bad + " invalides).\nFichier : " + Path.GetFileName(file) + "\n\nEnvoyer ces valeurs au poste ?", "Importer les paramètres", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+            busy = true; stop = false; btnDl.Enabled = btnImp.Enabled = btnExp.Enabled = false; btnStop.Visible = true; lastEditAt = DateTime.Now;
+            Thread th = new Thread(delegate()
+            {
+                int ok = 0, ko = 0, k = 0;
+                foreach (int n in todo)
+                {
+                    if (stop || IsDisposed) break; k++; int nn = n, kk = k; string cur = vals[n], nv = RigMenu.Format(cur, imp[n]);
+                    string back = RigMenu.Write(rig, n, nv);
+                    if (back != null && RigMenu.Format(nv, back) == nv) { ok++; lock (vals) { prev[n] = cur; vals[n] = back; } } else { ko++; if (back != null) lock (vals) vals[n] = back; }
+                    try { BeginInvoke(new Action(delegate { Say("Import : menu " + nn.ToString("000") + " (" + kk + " / " + todo.Count + ")"); RefreshRow(nn - 1); })); } catch { return; }
+                }
+                try { BeginInvoke(new Action(delegate { lock (vals) RigMenu.SaveVals(vals); busy = false; btnDl.Enabled = btnImp.Enabled = btnExp.Enabled = true; btnStop.Visible = false; lastEditAt = DateTime.Now; Say((stop ? "Import arrêté : " : "Import terminé : ") + ok + " menus acceptés par le poste, " + ko + " refusés ou sans réponse."); })); } catch { }
             });
             th.IsBackground = true; th.Start();
         }

@@ -124,7 +124,7 @@ Ce logiciel envoie des commandes à votre poste, y compris pour **émettre**. Es
 ## 4 septies. Nouveautés de la 1.2 (échelles, étalonnage, menu du poste)
 - **Paramètres ⚙ > Réglage S-mètre puissance / Réglage autres S-mètres / Réglage Width / CONT / RF PWR** : puissance max du poste, étalonnage du wattmètre (10 W, 20 W… jusqu'à la puissance max), des vumètres SWR, ALC, COMP, Id, Vdd, et des boutons Width, CONT, RF PWR (affichés en Hz / en W). « Pleine déviation de l'échelle Po » plus petite que la puissance max : le bouton RF PWR s'arrête à cette valeur.
 - **Vue config** : le bloc LIAISON est masqué ; **Aligner** donne la même taille aux boutons et potentiomètres de même forme d'une section (Retour arrière pour annuler).
-- **Bouton MENU** (postes Yaesu FT-2000, FTdx5000, FT-450, FT-950, FT-991A, FTdx3000) : table des menus du poste (commande EX). « Télécharger les valeurs du poste » à la première utilisation ; double-clic ou clic sur une valeur pour la modifier (relecture de contrôle) ; clic droit : renommer un menu, définir ses valeurs possibles. **Attention : chaque valeur modifiée est envoyée immédiatement au poste.**
+- **Bouton MENU** (postes Yaesu FT-2000, FTdx5000, FT-450, FT-950, FT-991A, FTdx3000) : table des menus du poste (commande EX). « Actualiser les valeurs du poste » à la première utilisation ; double-clic ou clic sur une valeur pour la modifier (relecture de contrôle) ; clic droit : renommer un menu, définir ses valeurs possibles. **Exporter (TXT) / Importer (TXT)** : fichier texte détaillé (nom, signification, valeurs possibles) portant l'identifiant du poste ; un export d'un poste ne peut pas être importé dans un autre modèle (ni variante), les menus critiques ne sont pas importés. **Attention : chaque valeur modifiée est envoyée immédiatement au poste.**
 - **LOG** : boutons ronds − / + / ↺ de zoom du texte (liste, réglette du cluster, trames du bas), bouton ↔ pour ajuster les colonnes, bouton QRZCQ, 12 nouveaux thèmes.
 
 ## 4 octies. Nouveautés de la 1.3 (FT-991A)
@@ -237,7 +237,9 @@ La suppression est définitive : faites d'abord une sauvegarde ADIF (Configurati
 
 **Journal : colonne Commentaire sur plusieurs lignes.** Un commentaire long passe à la ligne à la largeur de la colonne, entre deux mots (jamais au milieu d'un mot) ; la ligne du contact s'agrandit. Réduisez la colonne : le texte revient à la ligne. Le bouton **↔** limite cette colonne à environ 70 caractères. Les autres colonnes sont inchangées.
 
-## 6 duovicies. Nouveautés de la 1.20 à 1.38
+## 6 duovicies. Nouveautés de la 1.20 à 1.39
+
+- **1.39 (rapport, « + », menus)** : « Envoi aux logs en ligne » : un clic sur le libellé d'un service en erreur / refus place le rapport sur l'erreur suivante, et l'ascenseur ne bouge plus tant que vous ne le replacez pas tout en bas ; Journal > Affichage > « Masquer le « + » d'ajout de journal » ; fenêtre Menu du poste : « Actualiser les valeurs du poste » (ex « Télécharger »), **Exporter (TXT)** et **Importer (TXT)** : fichier détaillé avec ID-POSTE, VARIANTE et NB-MENUS, import refusé dans un autre modèle, menus critiques non importés, confirmation avant envoi.
 
 - **1.38 (flèches d'accord)** : deux flèches métal dans les coins noirs du bas de la molette d'accord : gauche = descend d'un pas, droite = monte ; maintenue (souris ou doigt sur la télécommande), la fréquence défile dans le même sens jusqu'au relâchement. Pas = celui choisi sous la molette.
 - **1.37 (support interne de saisie de fréquence)** : message du serveur de télécommande que l'application Android pouvait utiliser pour régler la fréquence ; **la saisie au clavier est une fonction de PhoneHamRadioLink** (depuis sa 1.03 elle règle la fréquence elle-même, sans ce support) ; sans effet pour WebHamRadioLink et les anciennes applications.

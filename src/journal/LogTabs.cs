@@ -14,6 +14,7 @@ namespace HamRadioLink.Journal
     {
         public event Action<LogRef> TabSelected; public event Action AddClicked; public event Action<LogRef> RenameRequested; public event Action<LogRef> RemoveRequested, DeleteRequested;
         readonly List<Rectangle> rects = new List<Rectangle>(); Rectangle plus; int hot = -2;
+        public static bool HidePlus { get { return App.Cfg.GetBool("log.hideplus", false); } set { App.Cfg.Set("log.hideplus", value); App.Cfg.Save(); } }   // Affichage > Masquer le « + »
         public event Action<int> ZoomStep; public event Action ZoomReset; Rectangle zMinus, zPlus, zReset; int zhot;   // boutons ronds − / + (zoom du texte de la liste), tout à droite de la ligne
         // Boutons d'action (Add, Delete…) dessinés sur la même ligne que les onglets, avec la même forme que le « + ».
         class TabItem { public string Text; public ToolStripButton Src; public int Kind; public Rectangle R; }   // Kind : 0 bouton, 1 séparateur, 2 libellé, 3 zone de recherche
@@ -51,9 +52,13 @@ items.Clear(); box = null;   // la zone de recherche n'est plus affichée (elle 
                     TextRenderer.DrawText(g, t, f, r, active ? Theme.Get("lb.accent.text") : text, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
                     x += w + 4;
                 }
-                plus = new Rectangle(x, 3, 30, Height - 6); Color tp = Looks.DrawButton(g, plus, null, bt, hot == -1, false, true, back);
-                TextRenderer.DrawText(g, "+", f, plus, tp, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
-                x = plus.Right + 16;
+                if (HidePlus) { plus = Rectangle.Empty; x += 12; }
+                else
+                {
+                    plus = new Rectangle(x, 3, 30, Height - 6); Color tp = Looks.DrawButton(g, plus, null, bt, hot == -1, false, true, back);
+                    TextRenderer.DrawText(g, "+", f, plus, tp, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                    x = plus.Right + 16;
+                }
                 for (int i = 0; i < items.Count; i++)
                 {
                     TabItem it = items[i];
