@@ -1028,6 +1028,7 @@ XV|TRANSVERTER FUNCTION|XVP1;|XV;
 ##UE|ENABLE/DISABLE KNS USER||(answer)
 ##VP|VOIP VOICE COMMUNICATION|##VPP1;|##VP;
 ";
+            CatalogsKw2.Add(D);   // catalogues Kenwood / Elecraft supplémentaires (CatalogsKw2.cs)
         }
     }
 }

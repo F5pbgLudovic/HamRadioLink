@@ -38,10 +38,22 @@ namespace HamRadioLink
         }
         static bool AnyLost() { try { if (AllRigs == null) return false; foreach (Rig r in AllRigs()) if (r.Link != null && !r.Connected && r.Status != null && r.Status.StartsWith("Plus de réponse")) return true; } catch { } return false; }
         public static void TestBeep() { int f = BeepHz, m = BeepMs, g = BeepGap; new Thread(delegate() { try { for (int i = 0; i < 3; i++) { Console.Beep(f, m); Thread.Sleep(g); } } catch { } }) { IsBackground = true }.Start(); }
+        // bouton au premier plan pour couper l'alerte sonore ; l'alerte repart seulement après un retour de la liaison puis une nouvelle perte
+        static volatile bool muted; static Form stopForm;
+        static void StopButton(bool show)
+        {
+            if (!show) { if (stopForm != null) { try { stopForm.Close(); stopForm.Dispose(); } catch { } stopForm = null; } return; }
+            if (stopForm != null && !stopForm.IsDisposed) return;
+            Form f = new Form(); f.FormBorderStyle = FormBorderStyle.None; f.TopMost = true; f.ShowInTaskbar = false; f.StartPosition = FormStartPosition.Manual; f.BackColor = Color.FromArgb(150, 156, 164); f.Padding = new Padding(3);
+            Rectangle wa = Screen.PrimaryScreen.WorkingArea; f.Size = new Size(330, 70); f.Location = new Point(wa.Right - f.Width - 20, wa.Top + 20);
+            Button bt = new Button(); bt.Dock = DockStyle.Fill; bt.Text = "ARRÊTER L'ALERTE SONORE\n(liaison avec le poste perdue)"; bt.BackColor = Color.FromArgb(170, 30, 30); bt.ForeColor = Color.White; bt.FlatStyle = FlatStyle.Flat; bt.FlatAppearance.BorderSize = 0; bt.Font = new Font("Segoe UI", 10f, FontStyle.Bold);
+            bt.Click += delegate { muted = true; StopButton(false); };
+            f.Controls.Add(bt); stopForm = f; f.Show();
+        }
         static void StartBeeper()
         {
             if (beeping) return; beeping = true;
-            new Thread(delegate() { try { while (Beep && AnyLost()) { Console.Beep(BeepHz, BeepMs); Thread.Sleep(BeepGap); } } catch { } finally { beeping = false; } }) { IsBackground = true, Name = "BtBeep" }.Start();
+            new Thread(delegate() { try { while (Beep && !muted && AnyLost()) { Console.Beep(BeepHz, BeepMs); Thread.Sleep(BeepGap); } } catch { } finally { beeping = false; } }) { IsBackground = true, Name = "BtBeep" }.Start();
         }
         public static int Hours { get { return Math.Max(1, Math.Min(12, Cfg.GetInt("bt.hours", 6))); } }
         public static volatile string LastMsg = ""; static volatile bool busy; static System.Windows.Forms.Timer timer;
@@ -80,7 +92,9 @@ namespace HamRadioLink
         // perte subite de liaison (« Plus de réponse du poste ») : au bout de LossSec secondes, le port COM du poste est rouvert ; nouvel essai toutes les LossSec secondes tant que le poste ne répond pas
         static void WatchLoss()
         {
-            if (Beep && !beeping && AnyLost()) StartBeeper();
+            bool lostNow = Beep && AnyLost();
+            if (!lostNow) muted = false; else if (!beeping && !muted) StartBeeper();
+            StopButton(lostNow && beeping && !muted);
             if (!Loss || AllRigs == null) { lostSince.Clear(); return; }
             foreach (Rig r in AllRigs())
             {

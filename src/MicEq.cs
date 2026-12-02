@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -8,7 +8,7 @@ using System.Windows.Forms;
 
 namespace HamRadioLink
 {
-    // Égaliseur paramétrique du micro du FTdx10 (menus EX 03 03 02…19 : « PRMTRC EQ » PROC éteint, « P PRMTRC EQ » PROC allumé) et filtre d'émission SSB (EX 01 01 12).
+    // Égaliseur paramétrique du micro du FTdx10, FTdx101, FTX-1 et FT-710 (FTdx10 : menus EX 03 03 02…19 : « PRMTRC EQ » PROC éteint, « P PRMTRC EQ » PROC allumé) et filtre d'émission SSB (EX 01 01 12).
     // Fenêtre non bloquante, ouverte par un clic droit sur MIC EQ. Chaque réglage part au poste dès qu'on le change ; la courbe montre la correction cumulée des trois bandes (indicative).
     public class MicEqForm : Form
     {
@@ -16,7 +16,19 @@ namespace HamRadioLink
         public static void Open(Rig rig, Form owner)
         {
             if (inst != null && !inst.IsDisposed) { inst.WindowState = FormWindowState.Normal; inst.BringToFront(); inst.Activate(); return; }
-            inst = new MicEqForm(rig); inst.Show(owner);
+            Config(rig.Def != null ? rig.Def.Key : "ftdx10"); inst = new MicEqForm(rig); inst.Show(owner);
+        }
+
+        // adresses EX selon le poste (FTdx10 par défaut, valeurs d'origine) : préfixe du groupe TX AUDIO, rang EX de « PRMTRC EQ1 FREQ », EX du filtre TX BPF SSB, bornes du gain et de BWTH
+        // FTdx101 : EX0303 03..20, TX BPF EX010110, -10..+10 (manuel CAT 2205-J table 2) ; FTX-1 : EX0304 02..19, TX BPF EX010112 (manuel CAT 2507-B table 3) ; FT-710 : EX0303 02..19, TX BPF EX010113 (manuel CAT 2212-B)
+        static string pfx = "EX0303", bpfAddr = "EX010112"; static int eqOff = 2, gMin = -20, wMin = 1;
+        public static bool Supports(string key) { return key == "ftdx10" || key == "ftdx101" || key == "ftx1" || key == "ft710"; }
+        static void Config(string key)
+        {
+            pfx = "EX0303"; eqOff = 2; bpfAddr = "EX010112"; gMin = -20; wMin = 1;
+            if (key == "ftdx101") { eqOff = 3; bpfAddr = "EX010110"; gMin = -10; }
+            else if (key == "ftx1") { pfx = "EX0304"; wMin = 0; }
+            else if (key == "ft710") { bpfAddr = "EX010113"; wMin = 0; }
         }
 
         // bandes : fréquences proposées (Hz) pour chaque valeur 01..n (00 = arrêt)
@@ -52,8 +64,8 @@ namespace HamRadioLink
                 pr.Controls.Add(new Label { Text = "Frequency", Left = x, Top = 30, Width = 70 }); pr.Controls.Add(new Label { Text = "Gain", Left = x + 74, Top = 30, Width = 56 }); pr.Controls.Add(new Label { Text = "Bandwidth", Left = x + 134, Top = 30, Width = 66 });
                 ComboBox c = new ComboBox { Left = x, Top = 50, Width = 68, DropDownStyle = ComboBoxStyle.DropDownList, BackColor = Edit, ForeColor = Txt, FlatStyle = FlatStyle.Flat }; c.Items.Add("- off -"); for (int v = 1; v <= Count[b]; v++) c.Items.Add(FreqOf(b, v).ToString()); c.SelectedIndex = 0;
                 c.SelectedIndexChanged += delegate { if (!loading) Changed(bi, 0, c.SelectedIndex); }; pr.Controls.Add(c); cf[b] = c;
-                NumericUpDown g = Num(x + 74, 50, 56, -20, 10); g.ValueChanged += delegate { if (!loading) Changed(bi, 1, (int)g.Value); }; pr.Controls.Add(g); ng[b] = g;
-                NumericUpDown w = Num(x + 134, 50, 56, 1, 10); w.ValueChanged += delegate { if (!loading) Changed(bi, 2, (int)w.Value); }; pr.Controls.Add(w); nb[b] = w;
+                NumericUpDown g = Num(x + 74, 50, 56, gMin, 10); g.ValueChanged += delegate { if (!loading) Changed(bi, 1, (int)g.Value); }; pr.Controls.Add(g); ng[b] = g;
+                NumericUpDown w = Num(x + 134, 50, 56, wMin, 10); w.ValueChanged += delegate { if (!loading) Changed(bi, 2, (int)w.Value); }; pr.Controls.Add(w); nb[b] = w;
             }
             status = new Label { Left = 14, Top = 82, Width = 628, Height = 18, ForeColor = Color.FromArgb(170, 170, 170) }; pr.Controls.Add(status);
 
@@ -100,7 +112,7 @@ namespace HamRadioLink
         static NumericUpDown Num(int x, int y, int w, int min, int max) { return new NumericUpDown { Left = x, Top = y, Width = w, Minimum = min, Maximum = max, BackColor = Edit, ForeColor = Txt, BorderStyle = BorderStyle.FixedSingle, TextAlign = HorizontalAlignment.Center }; }
 
         // ---- adresses EX : EX 03 03 P3 P4 ; (jeu PROC éteint : 02..10, PROC allumé : 11..19 ; FREQ, LEVEL, BWTH pour chaque bande)
-        static string Addr(int s, int band, int what) { return "EX0303" + ((s == 0 ? 2 : 11) + band * 3 + what).ToString("00"); }
+        static string Addr(int s, int band, int what) { return pfx + ((s == 0 ? eqOff : eqOff + 9) + band * 3 + what).ToString("00"); }
         static string Enc(int what, int v) { return what == 1 ? (v < 0 ? "-" : "+") + Math.Abs(v).ToString("00") : v.ToString("00"); }
         static bool Dec(int what, string a, string ans, out int v)
         {
@@ -119,7 +131,7 @@ namespace HamRadioLink
                 string a = Addr(s, b, w), ans = null; for (int tr = 0; tr < 3 && ans == null; tr++) ans = rig.AskPrefix(a + ";", a, 900); int v;
                 if (Dec(w, a, ans, out v)) { if (cur[s][b][w] != v) changed = true; cur[s][b][w] = v; if (baseline) old[s][b][w] = v; } else bad++;
             }
-            string q = rig.AskPrefix("EX010112;", "EX010112", 900); int bv; if (Dec(0, "EX010112", q, out bv) && bv >= 0 && bv < 5) { if (bpfSel != bv) changed = true; bpfSel = bv; } else bad++;
+            string q = rig.AskPrefix(bpfAddr + ";", bpfAddr, 900); int bv; if (Dec(0, bpfAddr, q, out bv) && bv >= 0 && bv < 5) { if (bpfSel != bv) changed = true; bpfSel = bv; } else bad++;
             return bad;
         }
         void ReadAll()
@@ -152,7 +164,7 @@ namespace HamRadioLink
         void ShowSet()
         {
             loading = true;
-            for (int b = 0; b < 3; b++) { int[] c = cur[set][b]; cf[b].SelectedIndex = Math.Max(0, Math.Min(Count[b], c[0])); ng[b].Value = Math.Max(-20, Math.Min(10, c[1])); nb[b].Value = Math.Max(1, Math.Min(10, c[2])); }
+            for (int b = 0; b < 3; b++) { int[] c = cur[set][b]; cf[b].SelectedIndex = Math.Max(0, Math.Min(Count[b], c[0])); ng[b].Value = Math.Max(gMin, Math.Min(10, c[1])); nb[b].Value = Math.Max(wMin, Math.Min(10, c[2])); }
             for (int i = 0; i < 5; i++) { bpf[i].BackColor = i == bpfSel ? Color.FromArgb(40, 100, 40) : Color.FromArgb(78, 78, 78); }
             loading = false; plot.Invalidate();
         }
@@ -197,7 +209,7 @@ namespace HamRadioLink
             }
             banner.Text = text; banner.Visible = true; banner.BringToFront(); bannerTm.Stop(); bannerTm.Start(); Say(text.Replace("\r\n", " "));
         }
-        void SetBpf(int i) { lastEdit = DateTime.Now; bpfSel = i; Send("EX010112", i.ToString()); ShowSet(); }
+        void SetBpf(int i) { lastEdit = DateTime.Now; bpfSel = i; Send(bpfAddr, i.ToString()); ShowSet(); }
         void Restore()
         {
             for (int s = 0; s < 2; s++) for (int b = 0; b < 3; b++) for (int w = 0; w < 3; w++) { cur[s][b][w] = old[s][b][w]; Send(Addr(s, b, w), Enc(w, old[s][b][w])); }

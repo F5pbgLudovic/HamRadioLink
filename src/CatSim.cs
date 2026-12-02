@@ -44,7 +44,7 @@ namespace HamRadioLink
 
         public CatalogSim(RadioDef def, List<string> bad, List<string> seen, Dictionary<string, string> s)
         {
-            Def = def; Bad = bad; Seen = seen; S = s; IdAnswer = def.IdAnswer; S["tx"] = "0"; S["ps"] = "1"; Kw = def.Catalog != null && def.Catalog.StartsWith("ts");
+            Def = def; Bad = bad; Seen = seen; S = s; IdAnswer = def.IdAnswer; S["tx"] = "0"; S["ps"] = "1"; Kw = def.Catalog != null && (def.Catalog.StartsWith("ts") || def.Catalog.StartsWith("k"));
             foreach (string line in (Catalogs.D[def.Catalog] + "\n" + (def.CatExtra ?? "")).Split('\n'))
             {
                 string[] p = line.TrimEnd('\r').Split('|'); if (p.Length < 4 || p[0].Length < 2 || p[0].Length > 5 || p[0][0] == '#') continue;
@@ -123,7 +123,7 @@ namespace HamRadioLink
         // ---- particularités Kenwood : réponses dont la forme diffère de l'envoi (TS-480 : IF, SM0, RM, BY, RA, PA ; TS-890 : SM, BY, TX/RX si AI actif)
         string Kenwood(string cmd, string c2, Ent e)
         {
-            bool t890 = Def.Catalog == "ts890"; if ((c2 == "BU" || c2 == "BD") && cmd.Length == 2) return "";
+            bool t890 = Def.Catalog == "ts890" || Def.Catalog == "ts990"; if ((c2 == "BU" || c2 == "BD") && cmd.Length == 2) return "";
             if (cmd == "IF" && !t890)
             {
                 string fa = st.ContainsKey("FA") ? st["FA"].Substring(2).TrimEnd(';') : "00014074000"; string md = st.ContainsKey("MD") ? st["MD"].Substring(2).TrimEnd(';') : "2";
@@ -152,9 +152,16 @@ namespace HamRadioLink
         {
             if (cmd == "ID") return IdAnswer;
             if (cmd.Length < 2) return Fail(cmd);
+            if (Kw) { string km = KwMenu2Sim.Handle(Def.Key, cmd, st); if (km != null) return km; }   // menus EX TS-990 / TS-2000 / TS-570 (MenuKw2.cs)
             string c2; Ent e = Find(cmd, out c2); if (e == null) return Fail(cmd);
             if (Kw) { string k = Kenwood(cmd, c2, e); if (k != null) return k; }
             if (c2 == "IF" && cmd.Length == 2) return Compose();
+            if (c2 == "EX" && (Def.Catalog == "ft891" || Def.Catalog == "ft710") && e.Read != null)
+            {   // FT-891 (EX + 4 chiffres) et FT-710 (EX + 6 chiffres) : lecture et écriture d'un menu par le poste simulé (fenêtre Menu du poste)
+                int kl = e.Read.Count; if (cmd.Length == kl) { string xw; return "EX" + cmd.Substring(2) + (st.TryGetValue("EXW" + cmd.Substring(2), out xw) ? xw : "0") + ";"; }
+                if (cmd.Length > kl && e.SetRx != null && e.SetRx.IsMatch(cmd)) { st["EXW" + cmd.Substring(2, kl - 2)] = cmd.Substring(kl); return ""; }
+            }
+            if (c2 == "EX" && cmd.Length == 9) { string xv9; return "EX" + cmd.Substring(2) + (st.TryGetValue("EXV" + cmd.Substring(2, 3), out xv9) && xv9.Length > 4 ? xv9.Substring(4) : "0") + ";"; }   // Kenwood : lecture d'un menu EXnnn0000 (fenêtre Menu du poste)
             if (c2 == "EX" && cmd.Length == 5) { string xv; if (st.TryGetValue("EXV" + cmd.Substring(2), out xv)) return "EX" + cmd.Substring(2) + xv + ";"; if (cmd == "EX073") return "EX073050;"; if (cmd == "EX090") return "EX0901;"; }
             if (c2 == "EX" && cmd.Length > 5 && e.SetRx != null && e.SetRx.IsMatch(cmd)) { st["EXV" + cmd.Substring(2, 3)] = cmd.Substring(5); return ""; }
             if (c2 == "SM" && cmd.Length == 3) return "SM" + cmd[2] + Wob(90, 40).ToString("000") + ";";
@@ -173,7 +180,7 @@ namespace HamRadioLink
                 if (e.Read != null && !e.Variable) { string k = KeyOf(e, cmd); st[k] = cmd + ";"; S[k.ToLowerInvariant()] = cmd.Length >= k.Length ? cmd.Substring(k.Length) : ""; }
                 if (c2 == "TX" || c2 == "MX") S["tx"] = cmd[2] == '0' ? "0" : "1";
                 if (c2 == "PS") S["ps"] = cmd.Substring(2);
-                if (c2 == "RU" && cmd.Length == 6) st["CLAR"] = "+" + cmd.Substring(2); if (c2 == "RD" && cmd.Length == 6) st["CLAR"] = "-" + cmd.Substring(2); if (c2 == "RC") st["CLAR"] = "+0000";
+                if (c2 == "RU" && cmd.Length == 6) st["CLAR"] = "+" + cmd.Substring(2); if (c2 == "RD" && cmd.Length == 6) st["CLAR"] = "-" + cmd.Substring(2); if (c2 == "RC") st["CLAR"] = "+0000"; if (c2 == "CF001" && cmd.Length == 10) st["CLAR"] = cmd.Substring(5);
                 return "";
             }
             return Fail(cmd);

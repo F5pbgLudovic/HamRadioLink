@@ -180,7 +180,7 @@ namespace HamRadioLink
                 return;
             }
             if (Def.Id == "af" && e.Button == MouseButtons.Right && Rig != null && Rig.Def != null && !NoSave && !CtrlHeld) { AfMenu(e.Location); return; }     
-            if (Def.Id == "meq" && e.Button == MouseButtons.Right && Rig != null && Rig.Def != null && Rig.Def.Key == "ftdx10" && !NoSave && !CtrlHeld) { MicEqForm.Open(Rig, FindForm()); return; }   // clic droit sur MIC EQ : fenêtre de l'égaliseur paramétrique (Ctrl + clic droit : verrou)
+            if (Def.Id == "meq" && e.Button == MouseButtons.Right && Rig != null && Rig.Def != null && MicEqForm.Supports(Rig.Def.Key) && !NoSave && !CtrlHeld) { MicEqForm.Open(Rig, FindForm()); return; }   // clic droit sur MIC EQ : fenêtre de l'égaliseur paramétrique (Ctrl + clic droit : verrou)
             if ((Def.Id == "nb" || Def.Id == "dnr") && e.Button == MouseButtons.Right && Rig != null && Rig.Def != null && Rig.Def.Key == "ftdx10" && !NoSave && !CtrlHeld) { RxFxForm.Open(Rig, FindForm(), Def.Id); return; }   // clic droit sur NB / DNR : fenêtre de réglage détaillé (Ctrl + clic droit : verrou)
             if ((Def.Id == "ptt" || Def.Id == "mox") && Def.K == Kind.Toggle && e.Button == MouseButtons.Right && Rig != null && Rig.Def != null && !NoSave && !CtrlHeld) { PttMenu(e.Location); return; }
             if (Def.Id == "notch" && Def.K == Kind.Toggle && e.Button == MouseButtons.Right && Rig != null && Rig.Def != null && Rig.Def.Key == "ftdx10" && !NoSave && !CtrlHeld) { (this as HBtn).NotchAsync(true); return; }   // clic droit sur NOTCH : largeur du notch large / étroit (Ctrl + clic droit : verrou)
@@ -213,6 +213,7 @@ namespace HamRadioLink
                 case "w": return WidthText(v);
                 case "wd": return Dsp.WidthText(rig != null ? rig.Get(c.Id.EndsWith("b") ? "md1" : "md0") : "", v);
                 case "x100hz": return (v * 100) + " Hz";
+                case "xgw": { string m = rig != null ? rig.Get("md0") : ""; int w = m == "02" || m == "05" ? (v + 1) * 200 : (v <= 9 ? (v + 1) * 50 : 600 + (v - 10) * 100); return w >= 1000 ? (w / 1000.0).ToString("0.#") + " kHz" : w + " Hz"; }   // largeur du filtre FI du X6200 (tableau 5 du manuel CI-V)
                 default: return v.ToString();
             }
         }
@@ -308,7 +309,8 @@ namespace HamRadioLink
             if (!was || !inside || e.Button != MouseButtons.Left) return;
             if (Def.Id == "tunemic") { TuneMic.Toggle(Rig); Invalidate(); return; }
             if (Def.Id == "rosmeas") { RosSweep.Open(Rig, FindForm()); Invalidate(); return; }
-            if (Def.Id == "menu" && Rig != null) { if (Rig.Def != null && Rig.Def.Key == "ftdx10") Ftdx10MenuForm.Open(Rig, FindForm()); else RigMenu.Open(Rig, FindForm()); return; }
+            if (Def.Id == "icmenu" && Rig != null) { IcomMenuForm.Open(Rig, FindForm()); return; }   // menu CI-V des postes Icom (IcomMenu.cs)
+            if (Def.Id == "menu" && Rig != null) { if (Rig.Def != null && Rig.Def.Key == "ftdx10") Ftdx10MenuForm.Open(Rig, FindForm()); else if (Rig.Def != null && KwElMenu.Has(Rig.Def.Key)) KwElMenu.Open(Rig, FindForm()); else RigMenu.Open(Rig, FindForm()); return; }
             if (Def.K == Kind.Toggle) { bool turnOn = !Rig.IsOn(Def); Rig.Set(Def, turnOn ? Def.OnSend : Def.OffSend); if (Def.Id == "ptt" || Def.Id == "mox") { if (turnOn) Rig.PttButtonStart(); else Rig.PttButtonStop(); } }
             else if (Def.K == Kind.Action)
             {
@@ -384,8 +386,13 @@ namespace HamRadioLink
         {
             Item[] it = Def.ItemList; int n = it.Length, rows = Math.Max(1, Def.Rows), cols = n == 0 ? 1 : (int)Math.Ceiling(n / (double)rows);
             if (cells.Length != n) cells = new Rectangle[n]; int gap = Math.Max(2, (int)(4 * T.Scale));
-            float cw = (Width - gap * (cols - 1)) / (float)cols, ch = (Height - gap * (rows - 1)) / (float)rows;
-            for (int i = 0; i < n; i++) { int cx = i % cols, cy = i / cols; cells[i] = new Rectangle((int)(cx * (cw + gap)), (int)(cy * (ch + gap)), (int)cw, (int)ch); }
+            int used = n == 0 ? 1 : (int)Math.Ceiling(n / (double)cols), lastRow = n == 0 ? 0 : (n - 1) / cols;   // la dernière rangée incomplète est étirée sur toute la largeur : pas de case vide
+            float ch = (Height - gap * (used - 1)) / (float)used;
+            for (int i = 0; i < n; i++)
+            {
+                int cx = i % cols, cy = i / cols, inRow = cy == lastRow ? n - lastRow * cols : cols; float cw = (Width - gap * (inRow - 1)) / (float)inRow;
+                cells[i] = new Rectangle((int)(cx * (cw + gap)), (int)(cy * (ch + gap)), (int)cw, (int)ch);
+            }
         }
         int Hit(Point p) { for (int i = 0; i < cells.Length; i++) if (cells[i].Contains(p)) return i; return -1; }
         protected override void Leaving() { hotI = -1; Invalidate(); }
@@ -771,6 +778,7 @@ namespace HamRadioLink
                 case Kind.Gauge: if (c.Id == "bigmeter") w = new HBigMeter(); else w = new HGauge(); break;
                 case Kind.Chain: w = new HChain(); break;
                 case Kind.Dsp: w = new HDsp(); break;
+                case Kind.Scope: w = new HScope(); break;
                 default: w = new HFrame(); break;
             }
             w.Def = c; return w;

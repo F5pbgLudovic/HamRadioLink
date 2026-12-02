@@ -698,8 +698,11 @@ namespace HamRadioLink.IC7760
         }
         static int R(int v, float s) { return (int)Math.Round(v * s); }
         static Padding R(Padding p, float s) { return new Padding(R(p.Left, s), R(p.Top, s), R(p.Right, s), R(p.Bottom, s)); }
-        void ApplyScale(Control parent, float s)
+        void ApplyScale(Control parent, float s) { ApplyScale(parent, s, s); }
+        // sx / sy : échelles horizontale et verticale (différentes quand la fenêtre est intégrée au bandeau commun et occupe toute la largeur) ; s : échelle des polices et des marges
+        void ApplyScale(Control parent, float sx, float sy)
         {
+            float s = Math.Min(sx, sy);
             foreach (Control c in parent.Controls)
             {
                 Snap n; if (!snaps.TryGetValue(c, out n)) continue;
@@ -709,18 +712,29 @@ namespace HamRadioLink.IC7760
                 c.Margin = R(n.Mg, s); c.Padding = R(n.Pd, s);
                 switch (n.Dock)
                 {
-                    case DockStyle.None: c.Bounds = new Rectangle(R(n.B.X, s), R(n.B.Y, s), R(n.B.Width, s), R(n.B.Height, s)); break;
-                    case DockStyle.Top: case DockStyle.Bottom: c.Height = R(n.B.Height, s); break;
-                    case DockStyle.Left: case DockStyle.Right: c.Width = R(n.B.Width, s); break;
+                    case DockStyle.None: c.Bounds = new Rectangle(R(n.B.X, sx), R(n.B.Y, sy), R(n.B.Width, sx), R(n.B.Height, sy)); break;
+                    case DockStyle.Top: case DockStyle.Bottom: c.Height = R(n.B.Height, sy); break;
+                    case DockStyle.Left: case DockStyle.Right: c.Width = R(n.B.Width, sx); break;
                 }
-                if (!(c is ScopeView)) ApplyScale(c, s);
+                if (!(c is ScopeView)) ApplyScale(c, sx, sy);
                 c.ResumeLayout(false);
             }
         }
+        float lastSx, lastSy;
         void LayoutStage()
         {
             if (!stageReady || WindowState == FormWindowState.Minimized) return;
             int cw = ClientSize.Width, ch = ClientSize.Height; if (cw < 50 || ch < 50) return;
+            if (!TopLevel)
+            {   // intégrée au bandeau commun de HamRadioLink : la scène occupe toute la zone (largeur comprise), échelles horizontale et verticale indépendantes
+                float fx = cw / (float)DesignW, fy = ch / (float)DesignH, fs = Math.Min(fx, fy);
+                stage.SuspendLayout();
+                if (Math.Abs(fs - T.Scale) > 0.001f || Math.Abs(fx - lastSx) > 0.001f || Math.Abs(fy - lastSy) > 0.001f) { T.Scale = fs; lastSx = fx; lastSy = fy; ApplyScale(stage, fx, fy); }
+                stage.Bounds = new Rectangle(0, 0, cw, ch);
+                stage.ResumeLayout(true);
+                foreach (ScopeView v in views) if (v != null) v.Invalidate();
+                Invalidate(true); return;
+            }
             float s = Math.Min(cw / (float)DesignW, ch / (float)DesignH);
             int sw = (int)Math.Round(DesignW * s), sh = (int)Math.Round(DesignH * s);
             if (sw > cw) sw = cw; if (sh > ch) sh = ch;
@@ -834,6 +848,20 @@ namespace HamRadioLink.IC7760
             if (setForm != null) using (Bitmap b = new Bitmap(setForm.Width, setForm.Height)) { setForm.DrawToBitmap(b, new Rectangle(0, 0, b.Width, b.Height)); b.Save(path + ".set.png", System.Drawing.Imaging.ImageFormat.Png); }
             if (monitor != null) using (Bitmap b = new Bitmap(monitor.Width, monitor.Height)) { monitor.DrawToBitmap(b, new Rectangle(0, 0, b.Width, b.Height)); b.Save(path + ".mon.png", System.Drawing.Imaging.ImageFormat.Png); }
         }
+        // commandes pour le bandeau commun de HamRadioLink (liaison, état, moniteur)
+        public bool IsConnected { get { return rig != null && rig.Link != null; } }
+        public bool LinkOk { get { return rig != null && rig.Connected; } }
+        public string StatusLine { get { return lbStatus.Text; } }
+        public void SetLink(bool virt, string port, string baud, string addr)
+        {
+            if (virt) cbPort.SelectedIndex = 0;
+            else if (!string.IsNullOrEmpty(port)) { int ix = cbPort.Items.IndexOf(port); if (ix < 0) { cbPort.Items.Add(port); ix = cbPort.Items.Count - 1; } cbPort.SelectedIndex = ix; }
+            if (!string.IsNullOrEmpty(baud)) cbBaud.Text = baud; if (!string.IsNullOrEmpty(addr)) tbAddr.Text = addr;
+        }
+        public void ConnectToggle() { ToggleConnect(); }
+        public void ShowMon() { ShowMonitor(); }
+        public void ShowCfg() { ShowConfig(); }
+        public void ShowHelpDlg() { ShowHelp(); }
         public void AutoStart(string how) { if (how == "virtual") { cbPort.SelectedIndex = 0; ToggleConnect(); } }
     }
 }

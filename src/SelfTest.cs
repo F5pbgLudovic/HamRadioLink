@@ -63,7 +63,7 @@ namespace HamRadioLink
                 YLegLink.NoDelay = true; CatLog.On = false;
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "ptt") { PttTimeoutTest(); throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "journal") { Journal.JournalTest.Run(Check, Info, tmp); throw new OperationCanceledException(); }   // journal (MariaDB intégré isolé)
-                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "menu") { MenuBackup(); throw new OperationCanceledException(); }
+                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "menu") { MenuBackup(); MenuYa1Checks(); throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "log") { CatLogTest(); throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "srv") { ServerTest(); throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "pttall") { foreach (RadioDef d in Radios.All()) { Ctl p = d.Find("ptt"); Check(p != null && p.K == Kind.Toggle, "touche PTT (menu clic droit : micro vers le poste) absente : " + d.Key + (d.Leg != null ? " [ancien]" : "")); } throw new OperationCanceledException(); }
@@ -73,10 +73,10 @@ namespace HamRadioLink
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "pickdead") { RadioDef q = Radios.ByKey("ftdx10"); PickChecks(q); DeadReads(); throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "pick") { foreach (RadioDef d in Radios.All()) PickChecks(d); throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "tci") { RadioDef t = Radios.ByKey("tci"); Definitions(t); Roundtrip(t); TciChecks(t); Persistence(t); throw new OperationCanceledException(); }
-                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "y5") { Y5Codec(); foreach (RadioDef d in Radios.All()) if (d.Bin) { foreach (string nt in d.Notes) sb.AppendLine("NOTE " + d.Key + " : " + nt); Definitions(d); Roundtrip(d); Y5Checks(d); Persistence(d); LockChecks(d); } throw new OperationCanceledException(); }   // Yaesu 5 octets seuls
+                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "y5") { Y5Codec(); Y5BTest.Run(Check, Info); foreach (RadioDef d in Radios.All()) if (d.Bin) { foreach (string nt in d.Notes) sb.AppendLine("NOTE " + d.Key + " : " + nt); Definitions(d); Roundtrip(d); Y5Checks(d); Persistence(d); LockChecks(d); } throw new OperationCanceledException(); }   // Yaesu 5 octets seuls
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "leg") { foreach (RadioDef d in Radios.All()) if (d.Leg != null) { foreach (string nt in d.Notes) sb.AppendLine("NOTE " + d.Key + " : " + nt); Definitions(d); Roundtrip(d); LegChecks(d); Persistence(d); LockChecks(d); } throw new OperationCanceledException(); }
-                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "kw") { foreach (RadioDef d in Radios.All()) if (d.Catalog != null && (d.Catalog.StartsWith("ts") || d.Key.StartsWith("k"))) { foreach (string nt in d.Notes) sb.AppendLine("NOTE " + d.Key + " : " + nt); Definitions(d); Roundtrip(d); StateMapping(d); EndToEnd(d); Persistence(d); LockChecks(d); } throw new OperationCanceledException(); }   // Kenwood / Elecraft seuls
-                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "civ") { Templates(); CivCodec(); int nc = 0; foreach (RadioDef d in Radios.All()) if (d.Civ >= 0) { Definitions(d); Roundtrip(d); CivChecks(d, ++nc); CivExtra(d); } throw new OperationCanceledException(); }   // CI-V seul (Icom, Xiegu) : essai rapide des faces et du poste simulé
+                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "kw") { foreach (RadioDef d in Radios.All()) if (d.Catalog != null && (d.Catalog.StartsWith("ts") || d.Key.StartsWith("k"))) { foreach (string nt in d.Notes) sb.AppendLine("NOTE " + d.Key + " : " + nt); Definitions(d); Roundtrip(d); StateMapping(d); EndToEnd(d); Persistence(d); LockChecks(d); } KwMenuChecks(); throw new OperationCanceledException(); }   // Kenwood / Elecraft seuls
+                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "civ") { Templates(); CivCodec(); int nc = 0; foreach (RadioDef d in Radios.All()) if (d.Civ >= 0) { if (Environment.GetEnvironmentVariable("HRL_PROGRESS") != null) File.AppendAllText(Environment.GetEnvironmentVariable("HRL_PROGRESS"), DateTime.Now.ToString("HH:mm:ss ") + d.Key + Environment.NewLine); Definitions(d); Roundtrip(d); CivChecks(d, ++nc); CivExtra(d); } IcomTest.Run(new Action<bool, string>(Check)); throw new OperationCanceledException(); }   // CI-V seul (Icom, Xiegu) : essai rapide des faces et du poste simulé
                 Templates(); CivCodec(); Y5Codec(); int nCiv = 0; string onlyR = Environment.GetEnvironmentVariable("HRL_RADIO");   // essai de postes précis (liste séparée par des virgules)
                 foreach (RadioDef d in Radios.All()) { if (onlyR != null && ("," + onlyR + ",").IndexOf("," + d.Key + ",") < 0) continue; foreach (string nt in d.Notes) sb.AppendLine("NOTE " + d.Key + " : " + nt); Definitions(d); Roundtrip(d); if (d.Civ >= 0) CivChecks(d, ++nCiv); else if (d.Bin) Y5Checks(d); else if (d.Leg != null) LegChecks(d); else if (d.Tci) TciChecks(d); else { StateMapping(d); EndToEnd(d); } Persistence(d); LockChecks(d); }
                 if (onlyR != null) throw new OperationCanceledException();
@@ -142,7 +142,7 @@ namespace HamRadioLink
                 Check(ids.Add(c.Id), d.Key + " : identifiant en double " + c.Id);
                 Check(c.X >= 0 && c.Y >= 118 && c.X + c.W <= 1860 && c.Y + c.H <= (d.Key == "ft2000" ? 985 : 980), d.Key + " : " + c.Id + " hors de la fenêtre (" + c.X + "," + c.Y + "," + c.W + "," + c.H + ")");
                 if (c.Set.Length > 0) Check(Tpl.Check(c.Set) == null, d.Key + " : gabarit invalide " + c.Id);
-                if (c.Parse.Length > 0) { try { new Regex(c.Parse); } catch { Check(false, d.Key + " : regex invalide " + c.Id); } Check(c.Read.Length > 0 || (d.Catalog == "ts890" && c.Id == "ptt") || c.Id == "clartxk", d.Key + " : " + c.Id + " a une réponse mais pas de lecture"); }
+                if (c.Parse.Length > 0) { try { new Regex(c.Parse); } catch { Check(false, d.Key + " : regex invalide " + c.Id); } Check(c.Read.Length > 0 || ((d.Catalog == "ts890" || d.Catalog == "ts990") && c.Id == "ptt") || c.Id == "clartxk", d.Key + " : " + c.Id + " a une réponse mais pas de lecture"); }
                 if (c.Read.Length > 0) { Check(c.Read.EndsWith(";"), d.Key + " : " + c.Id + " lecture sans ';'"); Check(c.Parse.Length > 0, d.Key + " : " + c.Id + " lecture sans format de réponse"); }
                 if (c.K == Kind.Choice) Check(c.ItemList.Length > 0, d.Key + " : " + c.Id + " sans valeurs");
                 if (c.K == Kind.Knob) Check(c.Min < c.Max, d.Key + " : " + c.Id + " min>=max");
@@ -229,7 +229,7 @@ namespace HamRadioLink
             if (ifMode) Check(rig.Get("md0") == "3", d.Key + " : IF → mode A (" + rig.Get("md0") + ")");
             if (!cat) Check(rig.Get("clarrx") == "1" && rig.Get("clartx") == "1", d.Key + " : IF → CLAR RX/TX");
             if (!cat) Check(rig.GetL("clar") == 150, d.Key + " : IF → décalage CLAR (" + rig.Get("clar") + ")"); }
-            bool kw = (d.Catalog ?? "").StartsWith("ts"); if (!kw) {
+            bool kw = (d.Catalog ?? "").StartsWith("ts") || (d.Catalog ?? "").StartsWith("k"); if (!kw) {
             rig.Feed("SM0123;"); Check(rig.Get("sm") == "123", d.Key + " : S-mètre");
             rig.Feed("GT05;"); Check(rig.Get("agc") == "4", d.Key + " : AGC AUTO-MID (5) reconnu comme AUTO (" + rig.Get("agc") + ")");
             rig.Feed("TX1;"); Check(rig.Tx, d.Key + " : TX1 → émission");
@@ -238,12 +238,26 @@ namespace HamRadioLink
             Info(d.Name + " : correspondance réponses → état vérifiée");
         }
 
+        // ---- menus Kenwood (EX) : tables du TS-590 et du TS-480, commande EXnnn0000 + valeur, lecture / écriture par le poste simulé
+        static void KwMenuChecks()
+        {
+            foreach (string k in new[] { "ts590", "ts480" })
+            {
+                RigMenu.Key = k; int cnt = RigMenu.Count; int named = 0, withVals = 0; for (int n = 1; n <= cnt; n++) { if (RigMenu.ManualName(n).Length > 0) named++; if (RigMenu.ManualChoices(n, false).Count > 0) withVals++; }
+                Check(cnt == (k == "ts590" ? 88 : 61) && named == cnt && withVals >= cnt / 2 && RigMenu.ManualName(1).StartsWith("[000] Display brightness") && KwMenu.Pre(1) == "EX0000000" && KwMenu.Pre(88) == "EX0870000", "Menu " + k + " : table du manuel (" + cnt + " menus, " + withVals + " listes de valeurs)");
+                RadioDef d = Radios.ByKey(k); Ctl mn = d.Find("menu"); Check(mn != null && mn.Local, "Menu " + k + " : touche MENU présente");
+            }
+            RadioDef t = Radios.ByKey("ts590"); Rig rig = new Rig(); VirtualLink vl = new VirtualLink(t); string err; Check(rig.Connect(t, vl, out err), "Menu ts590 : connexion virtuelle");
+            RigMenu.Key = "ts590"; string v0 = RigMenu.Read(rig, 4); Check(v0 != null, "Menu ts590 : lecture du menu 003 (" + v0 + ")");
+            string v1 = RigMenu.Write(rig, 4, "7"); Check(v1 == "7", "Menu ts590 : écriture / relecture du menu 003 (" + v1 + ")"); rig.Disconnect();
+            KwMenu2Test.Run(Check);   // TS-990 / TS-2000 / TS-B2000 / TS-570 (MenuKw2.cs)
+        }
         // ---- chaîne complète : moteur + liaison + poste simulé (thread de lecture, retenue, relecture)
         static void EndToEnd(RadioDef d)
         {
             Rig rig = new Rig(); VirtualLink vl = new VirtualLink(d); string err; string agk = d.Catalog == "ts890" ? "ag" : "ag0";
             Check(rig.Connect(d, vl, out err), d.Key + " : connexion virtuelle");
-            Wait(delegate { return rig.Connected && rig.Get("fa") != null && (d.Find("af") == null || rig.Get("af") != null) && !rig.Loading; }, 20000);   // les commandes sont refusées tant que tous les paramètres du poste ne sont pas lus
+            Wait(delegate { return rig.Connected && rig.Get("fa") != null && (d.Find("af") == null || rig.Get("af") != null) && !rig.Loading && (d.IdValue.Length == 0 || rig.SeenId.Length > 0); }, 20000);   // les commandes sont refusées tant que tous les paramètres du poste ne sont pas lus
             Check(rig.Connected, d.Key + " : connecté"); Check(d.IdValue.Length == 0 || rig.SeenId == d.IdValue, d.Key + " : identifiant ID lu (" + rig.SeenId + ")");
             Check(rig.GetL("fa") == 14074000, d.Key + " : fréquence A lue (" + rig.Get("fa") + ")");
             Ctl af = d.Find("af"); if (af != null) {
@@ -304,13 +318,13 @@ namespace HamRadioLink
         static void CivChecks(RadioDef d, int n)
         {
             Rig rig = new Rig(); rig.Def = d; int D = d.FreqDigits; string z = new string('0', D);
-            bool ms = d.Key == "ic7610" || d.Key == "ic7760" || d.Key == "ic7850" || d.Key == "ic7851" || d.Key == "ic7800"; string pf = ms ? "2500" : "03";   // IC-7610 / 785x : la fréquence principale se lit par 25 00 (03 suit la bande sélectionnée)
+            bool ms = d.Key == "ic7610" || d.Key == "ic7760" || d.Key == "ic7850" || d.Key == "ic7851" || d.Key == "ic7800" || d.Key == "ic7600"; string pf = ms ? "2500" : "03";   // IC-7610 / 785x : la fréquence principale se lit par 25 00 (03 suit la bande sélectionnée)
             rig.Feed(pf + (14074000L).ToString().PadLeft(D, '0') + ";"); Check(rig.GetL("fa") == 14074000, d.Key + " : réponse " + pf + " → fréquence (" + rig.Get("fa") + ")");
             if (!ms) { rig.Feed("00" + (7074000L).ToString().PadLeft(D, '0') + ";"); Check(rig.GetL("fa") == 7074000, d.Key + " : trame transceive 00 → fréquence"); }
-            rig.Feed("0401" + "01;"); Check(rig.Get("md0") == "01", d.Key + " : réponse 04 → mode USB (" + rig.Get("md0") + ")");
+            rig.Feed(d.Key == "x6200" ? "2600010001;" : "0401" + "01;"); Check(rig.Get("md0") == "01", d.Key + " : réponse " + (d.Key == "x6200" ? "26 00" : "04") + " → mode USB (" + rig.Get("md0") + ")");
             rig.Feed(pf + (ms ? "" : "00") + "1407"); rig.Feed("4000;"); Check(rig.GetL("fa") == 14074000 || D == 8, d.Key + " : réponse coupée en deux");
             if (d.Find("sm") != null) { rig.Feed("15020120;"); Check(rig.GetL("sm") == 120, d.Key + " : S-mètre"); }
-            if (d.Find("ptt") != null) { rig.Feed("1C0001;"); Check(rig.Tx, d.Key + " : 1C 00 01 → émission"); rig.Feed("1C0000;"); Check(!rig.Tx, d.Key + " : 1C 00 00 → réception"); }
+            if (d.Find("ptt") != null) { string pc = d.Find("ptt").Set.Substring(0, 4); rig.Feed(pc + "01;"); Check(rig.Tx, d.Key + " : " + pc + " 01 → émission"); rig.Feed(pc + "00;"); Check(!rig.Tx, d.Key + " : " + pc + " 00 → réception"); }
             rig.Feed("FB;"); rig.Feed("?;"); Check(rig.Errors == 1, d.Key + " : FB accepté, ?; compté");
 
             List<string> bad = new List<string>(), seen = new List<string>(); Dictionary<string, string> S = new Dictionary<string, string>(); CivSim sim = new CivSim(d, bad, seen, S);
@@ -498,6 +512,27 @@ namespace HamRadioLink
         }
 
         // ---- export / import par parties : menu interne (EXnnn) relu sur le poste simulé, puis remis en attente puis renvoyé
+        static void MenuYa1Checks()
+        {
+            { // menus FT-891 (EX 4 chiffres), FT-710 (EX 6 chiffres), FT-450D (EX 3 chiffres) : tables de MenuY_ya1.cs
+                string[] yk = { "ft891", "ft710", "ft450" }; int[] yn = { 159, 296, 64 };
+                for (int yi = 0; yi < 3; yi++)
+                {
+                    RigMenu.Key = yk[yi]; int cnt = RigMenu.Count, named = 0, withVals = 0, bad = 0;
+                    for (int n = 1; n <= cnt; n++) { string nm = RigMenu.ManualName(n); if (nm.Length > 0) named++; if (RigMenu.ManualChoices(n, false).Count > 0) withVals++; if (nm.Length < 3 || nm.Contains("|")) bad++; }
+                    Check(cnt == yn[yi] && named == cnt && withVals >= cnt / 4 && bad == 0 && RigMenu.HasTable, "Menu " + yk[yi] + " : table du manuel CAT (" + cnt + " menus, " + named + " noms, " + withVals + " listes de valeurs)");
+                }
+                RigMenu.Key = "ft891"; Check(YaMenu.Pre(1) == "EX0101" && YaMenu.Pre(RigMenu.Count) == "EX1803" && RigMenu.ManualName(1).StartsWith("[0101] AGC FAST") && RigMenu.FileVals.EndsWith("menu-ft891.ini"), "Menu FT-891 : EX + groupe et ligne sur 4 chiffres (EX0101 à EX1803)");
+                RigMenu.Key = "ft710"; Check(YaMenu.Pre(1) == "EX010101" && YaMenu.Pre(RigMenu.Count) == "EX060524" || YaMenu.Pre(RigMenu.Count).StartsWith("EX0605"), "Menu FT-710 : EX + groupe, sous-groupe et ligne sur 6 chiffres (" + YaMenu.Pre(RigMenu.Count) + ")");
+                RigMenu.Key = "ft450"; Check(RigMenu.ManualName(1) == "EXT MNU" && RigMenu.ManualName(64) == "VOXGAIN", "Menu FT-450D : 64 numéros du manuel CAT (001 EXT MNU à 064 VOXGAIN)");
+                foreach (string yk2 in new[] { "ft891", "ft710" })
+                {   // lecture / écriture par le poste simulé (EX + code du poste)
+                    RadioDef yd = Radios.ByKey(yk2); Rig yr = new Rig(); VirtualLink yv = new VirtualLink(yd); string yerr; bool yc = yr.Connect(yd, yv, out yerr); RigMenu.Key = yk2;
+                    string r0 = yc ? RigMenu.Read(yr, 2) : null; Check(yc && r0 != null, "Menu " + yk2 + " : lecture du menu 002 par le poste simulé (" + r0 + ")");
+                    string r1 = yc && r0 != null ? RigMenu.Write(yr, 2, r0) : null; Check(r1 != null && RigMenu.SameNumPublic(r1, r0), "Menu " + yk2 + " : écriture / relecture du menu 002 (" + r1 + ")"); if (yc) yr.Disconnect();
+                }
+            }
+        }
         static void MenuBackup()
         {
             RadioDef d = Radios.ByKey("ft2000"); d.LoadUser(); Rig rig = new Rig(); VirtualLink vl = new VirtualLink(d); string err; rig.Connect(d, vl, out err);
@@ -611,6 +646,7 @@ namespace HamRadioLink
                 for (int n = 1; n <= cnt; n++) { string nm = RigMenu.ManualName(n); if (nm.Length > 0) named++; if (RigMenu.ManualChoices(n, false).Count > 0) withVals++; if (nm.Length > 0 && (nm.Length < 3 || nm.Contains("|"))) bad++; }
                 Check(cnt >= 100 && named >= 100 && withVals >= 30 && bad == 0 && RigMenu.ManualName(1).StartsWith("AGC FAST"), "Menu " + k + " : table du manuel (" + cnt + " menus, " + named + " noms, " + withVals + " listes de valeurs)"); tables++;
             }
+            MenuYa1Checks();
             RigMenu.Key = "ft950"; Check(RigMenu.Name(new Dictionary<string, string>(), 999) == "Menu 999" && RigMenu.Name(new Dictionary<string, string>(), 1).StartsWith("AGC FAST") && RigMenu.FileVals.EndsWith("menu-ft950.ini") && RigMenu.FileDefs.EndsWith("menu-ft950-defs.ini"), "Menu FT-950 : nom par défaut, fichiers propres au poste");
             RigMenu.Key = "ftdx5000"; Check(!RigMenu.HasTable && RigMenu.Count == 199 && RigMenu.Name(new Dictionary<string, string>(), 5) == "Menu 005", "Menu FTdx5000 : pas de table, numéros seuls (199 menus, lecture jusqu'à 20 absences)");
             RigMenu.Key = "ft991a"; bool crit = false; for (int n = 1; n <= RigMenu.Count; n++) if (RigMenu.Critical(n)) crit = true; Check(crit, "Menu FT-991A : des menus critiques (CAT, puissance…) sont signalés");
@@ -618,11 +654,11 @@ namespace HamRadioLink
             int withBtn = 0, noBtn = 0, badBtn = 0; string ovl = "";
             foreach (RadioDef d in Radios.All())
             {
-                Ctl m = d.Find("menu"); bool has = Backup.HasMenu(d) || d.Key == "ftdx10";
+                Ctl m = d.Find("menu"); bool has = Backup.HasMenu(d) || d.Key == "ftdx10" || KwMenu.Has(d.Key) || KwElMenu.Has(d.Key) || YaMenu.Has(d.Key) || MenuY2.Has(d.Key);
                 if (has != (m != null)) badBtn++; else if (has) { withBtn++; if (!m.Local || m.K != Kind.Action || m.W < 60 || m.H < 30 || m.X < 0 || m.Y < 118 || m.X + m.W > 1860 || m.Y + m.H > 980) badBtn++; } else noBtn++;
                 foreach (Ctl o in d.C) if (has && m != null && o != m && o.K != Kind.Frame && m.X < o.X + o.W && o.X < m.X + m.W && m.Y < o.Y + o.H && o.Y < m.Y + m.H) { badBtn++; ovl += d.Key + ":" + o.Id + " "; }
             }
-            Check(withBtn == 8 && badBtn == 0, "Bouton MENU : sur les " + withBtn + " postes à menu (FTdx10 avec son menu propre, FT-2000, FTdx5000, FT-450, FT-950, FT-991A, FT-991A DF5DP, FTdx3000), absent des " + noBtn + " autres, sans chevauchement (" + badBtn + " défaut " + ovl + ")");
+            Check(withBtn == 25 && badBtn == 0, "Bouton MENU : sur les " + withBtn + " postes à menu (FTdx10 avec son menu propre, FT-2000, FTdx5000, FT-450, FT-710, FT-891, FT-950, FT-991A, FT-991A DF5DP, FTdx3000, TS-590, TS-480, TS-890, K3, K4, FTX-1 et autres menus ajoutés), absent des " + noBtn + " autres, sans chevauchement (" + badBtn + " défaut " + ovl + ")");
             // étalonnage Width / CONT / RF PWR : disponible sur tous les postes qui ont ces boutons ; sans étalonnage l'affichage d'origine est conservé
             int kn = 0, knBad = 0;
             foreach (RadioDef d in Radios.All())

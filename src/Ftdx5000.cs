@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 
 namespace HamRadioLink
@@ -89,6 +89,12 @@ namespace HamRadioLink
             b.Tog("lock", "LOCK", 24, 822, 100, 44, "LK{v};", "LK;", @"^LK(?<v>[0-7]);$", "1|5|7", "0|4|6").Hint = "FTdx5000 : LK0/LK1 = verrouillage VFO-A (LK2/LK3 = VFO-B) ; la réponse vaut 4 à 7 (5 et 7 = VFO-A verrouillé).";
             b.Tog("fast", "FAST", 128, 822, 100, 44, "FS{v};", "FS;", @"^FS(?<v>[0-7]);$", "1|5|7", "0|4|6").Hint = "FTdx5000 : FS0/FS1 = pas rapide VFO-A (FS2/FS3 = VFO-B) ; la réponse vaut 4 à 7 (5 et 7 = VFO-A rapide).";
             b.Tog("cs", "SPOT", 232, 822, 100, 44, "CS{v};", "CS;", @"^CS(?<v>[01]);$");
+            // mémoires et balayage du VFO-A (manuel CAT FTDX5000 1907-D : MA « MEMORY CHANNEL TO VFO-A », AM « VFO-A TO MEMORY CHANNEL », SC P1 0 arrêt / 1 balayage montant / 2 descendant) ; MCH ▲▼ = CH0 / CH1 dans le cadre ACCORD
+            c = b.Act("m2v", "MÉM ▶ VFO", 24, 870, 90, 28, "MA;"); c.Hint = "MA; : MEMORY CHANNEL TO VFO-A, copie la mémoire sélectionnée dans le VFO-A (manuel CAT FTDX5000 1907-D, commande MA).";
+            c = b.Act("v2m", "VFO ▶ MÉM", 118, 870, 90, 28, "AM;"); c.Hint = "AM; : VFO-A TO MEMORY CHANNEL, copie le VFO-A dans la mémoire sélectionnée (manuel CAT FTDX5000 1907-D, commande AM).";
+            c = b.Act("scanu", "SCAN ▲", 212, 870, 74, 28, "SC1;"); c.Hint = "SC1; : balayage vers le haut (manuel CAT FTDX5000 1907-D, commande SC P1 = 1).";
+            c = b.Act("scand", "SCAN ▼", 290, 870, 74, 28, "SC2;"); c.Hint = "SC2; : balayage vers le bas (SC P1 = 2).";
+            c = b.Act("scans", "SCAN ■", 368, 870, 74, 28, "SC0;"); c.Hint = "SC0; : arrêt du balayage (SC P1 = 0).";
 
             // ---------------------------------------------------------------- accord / bandes / modes
             b.Frame("f_tune", "ACCORD / BANDES / MODES", 460, 444, 520, 526);
@@ -157,6 +163,7 @@ namespace HamRadioLink
             b.Tog("kr", "KEYER", 1434, 760, 78, 40, "KR{v};", "KR;", @"^KR(?<v>[01]);$");
             b.Tog("bi", "BK-IN", 1516, 760, 78, 40, "BI{v};", "BI;", @"^BI(?<v>[01]);$");
             b.Act("pb0", "STOP", 1598, 760, 78, 40, "PB00;");
+            c = b.Tog("meq", "MIC EQ", 1680, 760, 78, 40, "PR{v};", "PR;", @"^PR(?<v>[0-2]);$", "2", "0"); c.Hint = "Égaliseur du micro : PR P1 = 2 (« Microphone Equalizer ON »), 0 = arrêt ; la même commande PR sert à PROC (P1 = 1) : un seul des deux est actif (manuel CAT FTDX5000 1907-D, commande PR).";
             for (int i = 1; i <= 5; i++) b.Act("ky" + i, "KY " + i, 1434 + (i - 1) * 82, 806, 78, 34, "KY" + i + ";");
             for (int i = 1; i <= 5; i++) b.Act("pb" + i, "VOIX " + i, 1434 + (i - 1) * 82, 846, 78, 34, "PB0" + i + ";");
             c = b.Cho("txbpf", "TX BPF", 1434, 888, 130, 38, "50-3000=0,100-2900=1,200-2800=2,300-2700=3,400-2600=4,3000 WB=5", "EX104{v};", "EX104;", @"^EX104(?<v>\d);$"); c.Hint = "Menu 104 SSB-TX-BPF du FTdx5000 (le 085 du FT-2000 serait un autre réglage). Numéro relevé dans le manuel CAT, non essayé sur un vrai FTdx5000.";

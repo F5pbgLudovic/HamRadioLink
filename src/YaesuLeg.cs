@@ -25,6 +25,10 @@ namespace HamRadioLink
         public string Rd = "";                // lectures d'état « JETON=SOURCE+OCTET:MASQUE » : F = drapeaux FA (FlagP1), B = bloc d'état ; ex. SP=F0:04,VF=B0:10
         public int MeterKind;                 // 1 = F7 du FT-1000MP (S) · 2 = F7 du FT-100 (S, Po, ALC) · 3 = S-mètre du FT-757GXII (10h P1=01) · 4 = FT-736R (E7 squelch, F7 S-mètre)
         public bool Rpt84;                    // shift relais par la commande 84 (FT-100, FT-990)
+        public string Raw = "";               // opcodes permis dans une trame brute « X » + 10 chiffres hexadécimaux (5 octets dans l'ordre d'envoi), d'après les manuels ; jamais de commande d'écriture de mémoire
+        public bool SplitInv;                 // FT-890 : le manuel donne SPLIT marche = T 0 (inversé par rapport aux autres)
+        public bool VfoB;                     // lecture / écriture de la fréquence du VFO-B (10h U=3 : 2 x 16 octets, 8A)
+        public bool RawHas(string op) { return ("," + Raw + ",").IndexOf("," + op + ",") >= 0; }
         public bool Has(string tok) { return ("," + Cap + ",").IndexOf("," + tok + ",") >= 0; }
         public bool Reads(string tok, out char src, out int idx, out int mask)
         {
@@ -162,7 +166,7 @@ namespace HamRadioLink
         {
             foreach (string t in s.Split(new char[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
             {
-                string c = t.Trim().ToUpperInvariant(); string o = null; Match mm;
+                string c = t.Trim().ToUpperInvariant(); string o = null; Match mm; char rs0; int ri0, rk0;
                 lock (io)
                 {
                     if ((mm = Regex.Match(c, @"^FA(\d{9})$")).Success) SetFreq(long.Parse(mm.Groups[1].Value, CultureInfo.InvariantCulture));
@@ -170,10 +174,16 @@ namespace HamRadioLink
                     else if (c == "TX1" || c == "TX0") SetPtt(c == "TX1");
                     else if ((mm = Regex.Match(c, @"^(SP|VF|LK|CR|CX|TU)([01])$")).Success) SetOpt(mm.Groups[1].Value, int.Parse(mm.Groups[2].Value, CultureInfo.InvariantCulture));
                     else if (c == "TG") SetOpt("TG", 0);
+                    else if ((mm = Regex.Match(c, @"^X([0-9A-F]{8})([0-9A-F]{2})$")).Success) { if (m.Kind == 3) { if (m.RawHas(mm.Groups[2].Value)) { string cmd3 = Y5.Hex(mm.Groups[1].Value) + Y5.Hex(mm.Groups[2].Value); if (!(cmd3[4] == 0x0A && (cmd3[3] == 0x60 || cmd3[3] == 0x70))) Status767Wrap(cmd3, Reply767(cmd3[4], cmd3[3])); } }      // jamais VFO > M (0A 60) ni échange VFO / mémoire (0A 70) : ils écrivent une mémoire
+                        else if ((m.Kind == 0 || m.Kind == 2) && m.RawHas(mm.Groups[2].Value)) { Write(Y5.Hex(mm.Groups[1].Value) + Y5.Hex(mm.Groups[2].Value)); block = null; flags = null; Pause(m.PostDelay); } }
+                    else if ((mm = Regex.Match(c, @"^(FX|FY|FO)(\d{9})$")).Success) { string fop = mm.Groups[1].Value == "FX" ? "1E" : mm.Groups[1].Value == "FY" ? "2E" : "F9"; if (m.Kind == 2 && m.RawHas(fop)) { Write(LegCodec.FreqCmd(m, long.Parse(mm.Groups[2].Value, CultureInfo.InvariantCulture)).Substring(0, 4) + (char)int.Parse(fop, NumberStyles.HexNumber)); Pause(m.PostDelay); } }      // FT-736R : fréquence RX / TX du duplex intégral (1E / 2E) et décalage relais (F9) : 8 chiffres BCD au pas de 10 Hz (manuel p.44-46)
+                    else if ((mm = Regex.Match(c, @"^FB(\d{9})$")).Success) { if (m.VfoB) { Write(LegCodec.FreqCmd(m, long.Parse(mm.Groups[1].Value, CultureInfo.InvariantCulture)).Substring(0, 4) + (char)0x8A); block = null; Pause(m.PostDelay); } }
+                    else if (c == "FB") o = ReadFreqB();
+                    else if (m.Reads(c, out rs0, out ri0, out rk0)) o = ReadOpt(c);
                     else if ((mm = Regex.Match(c, @"^RP([0-2])$")).Success) SetOpt("RP", int.Parse(mm.Groups[1].Value, CultureInfo.InvariantCulture));
                     else if ((mm = Regex.Match(c, @"^CT([0-9A-F]{2})$")).Success) SetOpt("CT", int.Parse(mm.Groups[1].Value, NumberStyles.HexNumber));
                     else if (Regex.IsMatch(c, @"^(SP|VF|LK|CR|CX|TU)$")) o = ReadOpt(c);
-                    else if (c == "SM" || c == "PO" || c == "AL" || c == "BY") o = ReadMeter(c);
+                    else if (c == "SM" || c == "PO" || c == "AL" || c == "BY" || c == "SR" || c == "VC" || c == "IC" || c == "MI") o = ReadMeter(c);
                     else if (c == "FA") o = ReadFreq(); else if (c == "MD") o = ReadMode(); else if (c == "TX") o = ReadTx();
                 }
                 if (o != null && o.Length > 0 && Data != null) Data(o);
@@ -187,20 +197,20 @@ namespace HamRadioLink
             if (m.Kind == 2)
             {
                 if (tok == "SP") f = "\0\0\0\0" + (char)(v == 1 ? 0x0E : 0x8E);                                  // split / satellite plein duplex (FT-736R)
-                else if (tok == "RP") f = "" + (char)(v == 0 ? 0x89 : (v == 1 ? 0x09 : 0x49)) + "\0\0\0" + (char)0x09;   // shift relais : 89 simplex, 09 -, 49 +
-                else if (tok == "CT") f = "" + (char)v + "\0\0\0" + (char)0x0A;                                 // CTCSS : 4A TONE, 0A TSQL, 8A arrêt
+                else if (tok == "RP") f = "\0\0\0\0" + (char)(v == 0 ? 0x89 : (v == 1 ? 0x09 : 0x49));       // sens du décalage : l'opcode est le dernier octet : 09 moins, 49 plus ; simplex : le tableau du manuel écrit 88 (déjà PTT réception) : on envoie 89 comme les sources publiques
+                else if (tok == "CT") f = "\0\0\0\0" + (char)v;                                              // CTCSS : l'opcode est le dernier octet : 4A encodeur, 0A encodeur + décodeur, 8A arrêt (manuel p.46)
             }
             else if (m.Kind == 3)
             {
                 if (tok != "SP" && tok != "CR") return;     // FT-767GX : 0A 30 / 0A 40 sont des bascules : on lit l'état avant d'agir
                 string b = Blk(false); if (b == null) return; int mask = tok == "SP" ? 0x08 : 0x40; if (((b[0] & mask) != 0) == (v == 1)) return;
-                Status767Wrap(F5(tok == "SP" ? 0x30 : 0x40, 0x0A), 8); return;
+                Status767Wrap(F5(tok == "SP" ? 0x30 : 0x40, 0x0A), 26); return;
             }
             else
             {
                 switch (tok)
                 {
-                    case "SP": f = F5(v, 0x01); break; case "VF": f = F5(v, 0x05); break; case "LK": f = F5(v, 0x04); break;
+                    case "SP": f = F5(m.SplitInv ? 1 - v : v, 0x01); break; case "VF": f = F5(v, 0x05); break; case "LK": f = F5(v, 0x04); break;
                     case "CR": f = F5(v, 0x09); break; case "CX": f = F5(0x80 | v, 0x09); break;
                     case "TU": f = F5(v, 0x81); break; case "TG": f = F5(0, 0x82); break; case "RP": f = F5(v, 0x84); break;
                 }
@@ -225,7 +235,19 @@ namespace HamRadioLink
             if (m.MeterKind == 0 || meterFails >= 3) return null; string r = null; string s;
             switch (m.MeterKind)
             {
-                case 1: if (tok != "SM") return null; s = Cmd(0, 0xF7, 5, 1); if (s != null) r = "SM" + (int)s[0] + ";"; break;
+                case 1:
+                    {
+                        int p1 = tok == "SM" ? 0 : tok == "PO" ? 0x80 : tok == "AL" ? 0x81 : tok == "SR" ? 0x85 : tok == "MI" ? 0x86 : tok == "IC" ? 0x83 : tok == "VC" ? 0x84 : -1;      // F7 du FT-1000MP : octet P1 = M (Mark-V p.96)
+                        if (p1 < 0) return null; s = Cmd(p1, 0xF7, 5, 1); if (s != null) r = tok + (int)s[0] + ";";
+                    }
+                    break;
+                case 5:
+                    {
+                        long now = clock.ElapsedMilliseconds; if (meterBlk == null || now - meterT > 120) { meterBlk = Cmd(0, 0xF7, 5, 4); meterT = clock.ElapsedMilliseconds; }      // FT-920 : F7 P1 = 00 : S/PO, ALC, tension, courant (note 12)
+                        if (meterBlk != null) { int ix = tok == "SM" || tok == "PO" ? 0 : tok == "AL" ? 1 : tok == "VC" ? 2 : tok == "IC" ? 3 : -1; if (ix >= 0) r = tok + (int)meterBlk[ix] + ";"; else return null; }
+                        else meterT = -10000;
+                    }
+                    break;
                 case 2:
                     {
                         long now = clock.ElapsedMilliseconds; if (meterBlk == null || now - meterT > 120) { meterBlk = Cmd(0, 0xF7, 9, 9); meterT = clock.ElapsedMilliseconds; }
@@ -233,10 +255,11 @@ namespace HamRadioLink
                         else meterT = -10000;
                     }
                     break;
+                case 7: case 6: if (tok != "SM") return null; s = Cmd(0, 0xF7, 5, 1); if (s != null) r = "SM" + (int)s[0] + ";"; break;      // FT-1000 : F7 renvoie 4 octets identiques puis F7 (manuel p.37)
                 case 3: if (tok != "SM") return null; s = Cmd(1, 0x10, 1, 1); if (s != null) r = "SM" + (int)s[0] + ";"; break;
                 case 4:
                     if (tok == "SM") { s = Cmd(0, 0xF7, 1, 1); if (s != null) r = "SM" + (int)s[0] + ";"; }
-                    else if (tok == "BY") { s = Cmd(0, 0xE7, 1, 1); if (s != null) r = "BY" + (s[0] == 0 ? "1" : "0") + ";"; }     // 00 = squelch ouvert
+                    else if (tok == "BY") { s = Cmd(0, 0xE7, 1, 1); if (s != null) r = "BY" + (s[0] != 0 ? "1" : "0") + ";"; }     // E7 : 00 = squelch fermé, 80h = ouvert (manuel FT-736R p.46)
                     else return null;
                     break;
             }
@@ -254,6 +277,11 @@ namespace HamRadioLink
             if (m.Kind == 3) { Status767Wrap(LegCodec.ModeCmd(m, v), 8); return; }
             Write(LegCodec.ModeCmd(m, v)); block = null; Pause(m.PostDelay);
         }
+        // FT-767GX (manuel p.34-35) : taille de la mise à jour renvoyée après chaque commande (5, 8, 26 ou 86 octets)
+        public static int Reply767(int op, int p1)
+        {
+            if (op == 0x00 || op == 0x01) return 86; if (op == 0x0A) return p1 < 0x20 ? 8 : (p1 == 0x60 || p1 == 0x70 ? 86 : 26); if (op == 0x0C) return 26; return 5;
+        }
         void Status767Wrap(string cmd, int reply)
         {
             if (Exchange("\0\0\0\0\0", 86) == null) return; Exchange(cmd, reply); Exchange("\0\0\0\u0001\0", 86); block = null;
@@ -263,6 +291,11 @@ namespace HamRadioLink
             lastTx = tx ? "1" : "0"; if (!m.CatPtt) return;
             if (m.Kind == 2) Write("\0\0\0\0" + (char)(tx ? 0x08 : 0x88)); else Write("\0\0\0" + (char)(tx ? 1 : 0) + (char)0x0F);
             Pause(m.PostDelay);
+        }
+        string ReadFreqB()
+        {
+            if (!m.VfoB) return null; string b = Cmd(3, 0x10, 32, 20); if (b == null || b.Length < 32) return null; long hz = LegCodec.GetFreq(m, b.Substring(16)); if (hz <= 0) return null;
+            return "FB" + hz.ToString(CultureInfo.InvariantCulture).PadLeft(9, '0') + ";";
         }
         string ReadFreq()
         {
@@ -291,14 +324,15 @@ namespace HamRadioLink
         public long Hz = 14074000; public string Mode = "01"; public bool Tx, CatOn; public readonly List<string> Bad = new List<string>(); public int Cmds;
         string pendingCmd; int pendingReply;      // FT-767GX : une commande attend l'accusé
         public bool Split, VfoB, Lock, ClarRx, ClarTx, Tuner; public int Rpt = -1, Ct = -1;      // états des ajouts (split, VFO B, verrou, CLAR, tuner, shift relais, CTCSS du FT-736R)
-        bool Opt(string tok) { if (m.Has(tok)) return true; Bad.Add("commande non prévue " + tok); return false; }
+        int curCmd; public long HzB = 7100000; public readonly List<string> RawSeen = new List<string>();
+        bool Opt(string tok) { if (m.Has(tok) || m.RawHas(curCmd.ToString("X2"))) return true; Bad.Add("commande non prévue " + tok); return false; }
         // positionne dans un bloc (src = B) ou dans les drapeaux FA (src = F) les bits des lectures déclarées dans LM.Rd
         void Mark(char[] b, char src)
         {
             foreach (string e in m.Rd.Split(new char[] { ',' }, StringSplitOptions.RemoveEmptyEntries))
             {
                 string tok = e.Split('=')[0]; char s; int idx, mask; if (!m.Reads(tok, out s, out idx, out mask) || s != src || idx >= b.Length) continue;
-                bool on = tok == "SP" ? Split : tok == "VF" ? VfoB : tok == "LK" ? Lock : tok == "CR" ? ClarRx : tok == "TU" ? Tuner : false; if (on) b[idx] = (char)(b[idx] | (m.Key == "ft920" && tok == "SP" ? 1 : mask));
+                bool on = tok == "SP" ? Split : tok == "VF" ? VfoB : tok == "LK" ? Lock : tok == "CR" ? ClarRx : tok == "CX" ? ClarTx : tok == "TU" ? Tuner : true; if (on) b[idx] = (char)(b[idx] | (m.Key == "ft920" && tok == "SP" ? 1 : mask));
             }
         }
         public string Name { get { return "Ancien Yaesu simulé (fil)"; } }
@@ -321,11 +355,11 @@ namespace HamRadioLink
                 rx.Append(s);
                 while (rx.Length >= 5)
                 {
-                    string f = rx.ToString(0, 5); rx.Remove(0, 5); Cmds++; int cmd = f[4];
+                    string f = rx.ToString(0, 5); rx.Remove(0, 5); Cmds++; int cmd = f[4]; curCmd = cmd;
                     if (m.Kind == 3) { Handshake(f, o); continue; }
                     if (m.Kind == 2)
                     {
-                        if (cmd == 0x01) Hz = LegCodec.FromFreqCmd(m, f); else if (cmd == 0x07) { Mode = ModeOf(f[0]); } else if (cmd == 0x08 || cmd == 0x88) Tx = cmd == 0x08; else if (cmd == 0x00 && f == "\0\0\0\0\0") CatOn = true; else if (f == "\u0080\u0080\u0080\u0080\u0080") CatOn = false; else if (cmd == 0x0E || cmd == 0x8E) { if (Opt("SP")) Split = cmd == 0x0E; } else if (cmd == 0x09) { if (Opt("RP")) Rpt = f[0] == 0x89 ? 0 : (f[0] == 0x09 ? 1 : 2); } else if (cmd == 0x0A) { if (Opt("CT")) Ct = f[0]; } else if (cmd == 0xE7) o.Append((char)0); else if (cmd == 0xF7) o.Append((char)77); else Bad.Add("commande FT-736R inconnue " + cmd.ToString("X2"));
+                        if (cmd == 0x01) Hz = LegCodec.FromFreqCmd(m, f); else if (cmd == 0x07) { Mode = ModeOf(f[0]); } else if (cmd == 0x08 || cmd == 0x88) Tx = cmd == 0x08; else if (cmd == 0x09 || cmd == 0x49 || cmd == 0x89) { if (Opt("RP")) Rpt = cmd == 0x89 ? 0 : (cmd == 0x09 ? 1 : 2); } else if (cmd == 0x0A || cmd == 0x4A || cmd == 0x8A) { if (Opt("CT")) Ct = cmd; } else if (m.RawHas(cmd.ToString("X2"))) RawSeen.Add(Y5.FromBcd(f, 5)); else if (cmd == 0x00 && f == "\0\0\0\0\0") CatOn = true; else if (f == "\u0080\u0080\u0080\u0080\u0080") CatOn = false; else if (cmd == 0x0E || cmd == 0x8E) { if (Opt("SP")) Split = cmd == 0x0E; } else if (cmd == 0xE7) o.Append((char)0x80); else if (cmd == 0xF7) o.Append((char)77); else Bad.Add("commande FT-736R inconnue " + cmd.ToString("X2"));
                         continue;
                     }
                     switch (cmd)
@@ -333,19 +367,22 @@ namespace HamRadioLink
                         case 0x0A: Hz = LegCodec.FromFreqCmd(m, f); break;
                         case 0x0C: Mode = ModeOf(f[3]); break;
                         case 0x0F: if (m.CatPtt && m.Kind != 1) Tx = f[3] == 1; else Bad.Add("PTT non prévu"); break;
-                        case 0x10: if (m.Kind == 0 && f[3] == m.P1) o.Append(Block()); else if (m.Kind == 0 && m.MeterKind == 3 && f[3] == 1) o.Append((char)77); else Bad.Add("lecture de bloc non prévue " + (int)f[3]); break;
+                        case 0x10: if (m.Kind == 0 && m.VfoB && f[3] == 3) { long h0 = Hz; string ba = Block(); Hz = HzB; string bb = Block(); Hz = h0; o.Append(ba).Append(bb); } else if (m.Kind == 0 && f[3] == m.P1) o.Append(Block()); else if (m.Kind == 0 && m.MeterKind == 3 && f[3] == 1) o.Append((char)77); else Bad.Add("lecture de bloc non prévue " + (int)f[3]); break;
                         case 0xFA: if (m.Kind == 0 && m.FlagP1 == f[3]) { char[] b = new char[m.FlagLen]; if (Tx) b[m.FlagByte] = '\u0080'; Mark(b, 'F'); o.Append(new string(b)); } else Bad.Add("drapeaux non prévus"); break;
-                        case 0x01: if (Opt("SP")) Split = f[3] == 1; break;
+                        case 0x01: if (Opt("SP")) Split = (f[3] == 1) != m.SplitInv; break;
                         case 0x05: if (Opt("VF")) VfoB = f[3] == 1; break;
                         case 0x04: if (Opt("LK")) Lock = f[3] == 1; break;
                         case 0x09: if (f[3] == 0x80 || f[3] == 0x81) { if (Opt("CX")) ClarTx = f[3] == 0x81; } else if (Opt("CR")) ClarRx = f[3] == 1; break;
                         case 0x81: if (Opt("TU")) Tuner = f[3] == 1; break;
                         case 0x82: Opt("TG"); break;
                         case 0x84: if (Opt("RP")) Rpt = f[3]; break;
+                        case 0x8A: if (m.VfoB) HzB = LegCodec.FromFreqCmd(m, f); else Bad.Add("VFO-B non prévu"); break;
                         case 0xF7:
-                            if (m.MeterKind == 1) o.Append((char)77).Append('\0', 4); else if (m.MeterKind == 2) { char[] mb = new char[9]; mb[1] = (char)33; mb[3] = (char)77; mb[8] = (char)21; o.Append(new string(mb)); } else Bad.Add("mesure F7 non prévue");
+                            if (m.MeterKind == 5) o.Append((char)77).Append((char)33).Append((char)66).Append((char)21).Append((char)0xF7);
+                            else if (m.MeterKind == 6 || m.MeterKind == 7) o.Append((char)77, 4).Append((char)0xF7);
+                            else if (m.MeterKind == 1) { int mv = f[3] == 0 ? 77 : f[3] == 0x80 ? 33 : f[3] == 0x81 ? 21 : f[3] == 0x85 ? 15 : 40; o.Append((char)mv, 4).Append((char)0xF7); } else if (m.MeterKind == 2) { char[] mb = new char[9]; mb[1] = (char)33; mb[3] = (char)77; mb[8] = (char)21; o.Append(new string(mb)); } else Bad.Add("mesure F7 non prévue");
                             break;
-                        default: Bad.Add("octet de commande inconnu " + cmd.ToString("X2")); break;
+                        default: if (m.RawHas(cmd.ToString("X2"))) RawSeen.Add(Y5.FromBcd(f, 5)); else Bad.Add("octet de commande inconnu " + cmd.ToString("X2")); break;
                     }
                 }
             }
@@ -363,10 +400,11 @@ namespace HamRadioLink
                 else if (cmd == 0x08) Hz = LegCodec.FromFreqCmd(m, c);
                 else if (cmd == 0x0A && c[3] == 0x30) { if (Opt("SP")) Split = !Split; }
                 else if (cmd == 0x0A && c[3] == 0x40) { if (Opt("CR")) ClarRx = !ClarRx; }
-                else if (cmd == 0x0A) { int code = c[3] - 0x10; Mode = ModeOf(code); }
+                else if (cmd == 0x0A && c[3] >= 0x10 && c[3] <= 0x15) { int code = c[3] - 0x10; Mode = ModeOf(code); }
+                else if (m.RawHas(cmd.ToString("X2"))) RawSeen.Add(Y5.FromBcd(c, 5));
                 o.Append(cmd == 0x00 ? reply : reply); return;
             }
-            o.Append(f); pendingCmd = f; int k = f[4]; pendingReply = k == 0x00 ? 86 : (k == 0x08 ? 5 : 8);
+            o.Append(f); pendingCmd = f; pendingReply = YLegLink.Reply767(f[4], f[3]);
         }
     }
 
@@ -377,15 +415,17 @@ namespace HamRadioLink
         static List<LM> LegModels()
         {
             List<LM> l = new List<LM>(); LM m;
-            m = L("ft747gx", "FT-747GX", LM5, "00=00,01=01,02=02,03=02,04=04,08=06,0C=00,0A=01", "01=08,02=04,04=02,08=01,10=00"); m.P1 = 0; m.Len = 344; m.FOff = 1; m.Fmt = 'B'; m.MOff = 0x18; m.ModeMask = 0x1F; m.TxMask = 0x20; m.ByteDelay = 5; m.Cap = "SP,VF,LK,CR"; l.Add(m);
-            m = L("ft757gx2", "FT-757GXII", LM5, "00=00,01=01,02=02,03=02,04=04,08=05,0C=00,0A=01", "00=00,01=01,02=02,03=02,04=04,05=08"); m.P1 = 0; m.Len = 75; m.FOff = 5; m.Fmt = 'L'; m.MOff = 9; m.TxMask = 0x20; m.ByteDelay = 50; m.CatPtt = false; m.Cap = "VF"; m.Rd = "VF=B0:08"; m.MeterKind = 3; l.Add(m);
+            m = L("ft747gx", "FT-747GX", "LSB=00,USB=01,CW=02,CW ÉTROIT=03,AM=04,AM ÉTROIT=05,FM=08,FM ÉTROIT=88", "00=00,01=01,02=02,03=03,04=04,05=05,08=06,88=07,0C=00,0A=01", "10=00,90=00,08=01,88=01,04=02,84=03,02=04,82=05,01=08,81=88"); m.P1 = 0; m.Len = 344; m.FOff = 1; m.Fmt = 'B'; m.MOff = 0x18; m.ModeMask = 0x9F; m.TxMask = 0x20; m.ByteDelay = 5; m.Cap = "SP,VF,LK,CR"; m.Rd = "LK=B0:01,SP=B0:02,CR=B0:04,VF=B0:08,MR=B0:10"; m.Raw = "02,06,07,08"; l.Add(m);      // FT-747GX : manuel p.27-29 (drapeaux, modes 0C : 03 CWN, 05 AMN, 07 FMN)
+            m = L("ft757gx2", "FT-757GXII", "LSB=00,USB=01,CW=02,CW ÉTROIT=03,AM=04,FM=08", "00=00,01=01,02=02,03=03,04=04,08=05,0C=00,0A=01", "00=00,01=01,02=02,03=03,04=04,05=08"); m.P1 = 0; m.Len = 75; m.FOff = 5; m.Fmt = 'L'; m.MOff = 9; m.TxMask = 0x20; m.ByteDelay = 50; m.CatPtt = false; m.Cap = "SP,VF,LK,CR"; m.Rd = "LK=B0:01,SP=B0:02,CR=B0:04,VF=B0:08,MR=B0:10,HG=B0:40"; m.Raw = "02,06,07,08,0D"; m.MeterKind = 3; l.Add(m);      // FT-757GXII : manuel p.30-32 (opcodes, drapeaux de l'octet 1, modes 0C)
             foreach (string n in new string[] { "FT-840", "FT-890", "FT-900" })
             {
-                m = L(n.Replace("-", "").ToLowerInvariant(), n, LM5, "00=00,01=01,02=02,03=02,04=04,08=06,0C=00,0A=01", "00=00,01=01,02=02,03=04,04=08"); m.P1 = 2; m.Len = 19; m.FOff = 2; m.Fmt = '3'; m.MOff = 7; m.ModeMask = 7; m.FlagP1 = 0; m.FlagLen = 5; m.FlagByte = 2; m.ByteDelay = n == "FT-900" ? 5 : 50; m.Cap = "SP,VF,CR,TU,TG"; l.Add(m);
+                m = L(n.Replace("-", "").ToLowerInvariant(), n, LM5, "00=00,01=01,02=02,03=02,04=04,08=06,0C=00,0A=01", "00=00,01=01,02=02,03=04,04=08"); m.P1 = 2; m.Len = 19; m.FOff = 2; m.Fmt = '3'; m.MOff = 7; m.ModeMask = 7; m.FlagP1 = 0; m.FlagLen = 5; m.FlagByte = 2; m.ByteDelay = n == "FT-900" ? 5 : 50; m.Cap = "SP,VF,CR,TU,TG";
+                if (true) { m.Cap = "SP,VF,LK,CR,TU,TG,RP"; m.Rpt84 = true; m.Rd = "LK=F0:01,GN=F0:02,SP=F0:04,MR=F0:20,VF=F0:40,TU=F2:20"; m.MeterKind = 7; m.Raw = n == "FT-840" ? "02,06,07,08,0D,85,8E" : "02,06,07,08,0D,85,8E,90,F8"; m.SplitInv = n == "FT-890"; m.Modes = "LSB=00,USB=01,CW=02,CW ÉTROIT=03,AM=04,AM ÉTROIT=05,FM=08"; m.Send = "00=00,01=01,02=02,03=03,04=04,05=05,08=06,0C=00,0A=01"; }      // FT-890 (manuel p.32-34) et FT-900 (p.43-48) : opcodes et drapeaux ; FT-840 : manuel d'utilisation p.36-39 (ManualsLib, en ligne) : mêmes opcodes que le FT-890 sauf 90 et F8 absents, SPLIT T = 1 marche
+                l.Add(m);
             }
-            m = L("ft920", "FT-920", LM3, "00=00,01=01,02=02,03=03,04=04,08=06,0C=08,0A=0A", "00=00,01=03,02=04,03=08,06=08,04=0C,05=0A,40=01,41=02"); m.P1 = 2; m.Len = 28; m.FOff = 1; m.Fmt = '4'; m.MOff = 7; m.ModeMask = 0x47; m.FlagP1 = 1; m.FlagLen = 8; m.FlagByte = 0; m.PostDelay = 80; m.Max = 56000000; m.Cap = "SP,VF,CR,TU,TG"; m.Rd = "SP=F0:03,TU=F2:02"; l.Add(m);
-            m = L("ft100", "FT-100 / FT-100D", LM3, "00=00,01=01,02=02,03=03,04=04,08=06,0C=00,0A=05", "00=00,01=01,02=02,03=03,04=04,05=0A,06=08,07=08"); m.P1 = 0; m.Len = 32; m.FOff = 1; m.Fmt = 'Q'; m.MOff = 5; m.ModeMask = 0x0F; m.FlagP1 = 1; m.FlagLen = 8; m.FlagByte = 0; m.PostDelay = 25; m.Max = 470000000; m.Cap = "SP,VF,RP"; m.Rd = "SP=F0:01,VF=F1:04"; m.MeterKind = 2; m.Rpt84 = true; l.Add(m);
-            m = L("ft600", "FT-600", "LSB=00,USB=01,CW=02,AM=04,DIG=0A", "00=00,01=01,02=03,03=03,04=04,0C=00,0A=09", "00=00,01=01,02=02,04=04,05=0A"); m.P1 = 2; m.Len = 19; m.FOff = 1; m.Fmt = '3'; m.MOff = 6; m.ByteDelay = 5; m.PostDelay = 200; l.Add(m);
+            m = L("ft920", "FT-920", LM3, "00=00,01=01,02=02,03=03,04=04,08=06,0C=08,0A=0A", "00=00,01=03,02=04,03=08,06=08,04=0C,05=0A,40=01,41=02"); m.P1 = 2; m.Len = 28; m.FOff = 1; m.Fmt = '4'; m.MOff = 7; m.ModeMask = 0x47; m.FlagP1 = 1; m.FlagLen = 8; m.FlagByte = 0; m.PostDelay = 80; m.Max = 56000000; m.Cap = "SP,VF,CR,TU,TG,RP"; m.Rd = "SP=F0:03,TU=F2:02"; m.MeterKind = 5; m.Raw = "02,06,70,90"; l.Add(m);
+            m = L("ft100", "FT-100 / FT-100D", LM3, "00=00,01=01,02=02,03=03,04=04,08=06,0C=00,0A=05", "00=00,01=01,02=02,03=03,04=04,05=0A,06=08,07=08"); m.P1 = 0; m.Len = 32; m.FOff = 1; m.Fmt = 'Q'; m.MOff = 5; m.ModeMask = 0x0F; m.FlagP1 = 1; m.FlagLen = 8; m.FlagByte = 0; m.PostDelay = 25; m.Max = 470000000; m.Cap = "SP,VF,RP"; m.Rd = "SP=F0:01,VF=F1:04,BZ=F6:08,AS=F6:20,AF=F6:40,HS=F5:80,BK=F5:02,KE=F5:04,AR=F5:01,PC=F7:20,NB=F7:40,VX=F7:80,NR=F4:08,NT=F4:04,BP=F4:02,PL=F4:10"; m.MeterKind = 2; m.Rpt84 = true; m.Raw = "8C,90,91,92"; l.Add(m);
+            m = L("ft600", "FT-600", "LSB=00,USB=01,CW=02,CW ÉTROIT=03,AM=04,DIG=0A,PKT=0C", "00=00,01=01,02=02,03=03,04=04,0C=08,0A=09", "00=00,01=01,02=02,03=03,04=04,05=0A"); m.P1 = 2; m.Len = 19; m.FOff = 2; m.Fmt = '3'; m.MOff = 7; m.ModeMask = 7; m.FlagP1 = 0; m.FlagLen = 5; m.FlagByte = 2; m.ByteDelay = 5; m.PostDelay = 200; m.Max = 30000000; m.Rd = "LK=F0:01,MR=F0:20,TU=F2:20"; m.Raw = "02,05,85,8E"; m.MeterKind = 7; l.Add(m);      // FT-600 / System 600 : manuel dealer p.33-36 (ManualsLib, en ligne) : opcodes 02 03 05 0A 8A 0C 0F 10 50 85 8E F7 FA
             string omodes = "LSB=00,USB=01,CW=02,AM=04,FM=08,DIG=0A,PKT=0C", osend = "00=00,01=01,02=02,03=02,04=04,08=06,0C=0A,0A=01", orecv = "00=00,01=01,02=02,03=04,04=08,05=0A,06=0C";
             string[][] old = { new string[] { "ft990", "FT-990" }, new string[] { "ft1000", "FT-1000" }, new string[] { "ft1000d", "FT-1000D" }, new string[] { "ft1000mp", "FT-1000MP" }, new string[] { "ft1000mpv", "FT-1000MP Mark-V" }, new string[] { "ft1000mpvf", "FT-1000MP Mark-V Field" } };
             foreach (string[] o in old)
@@ -393,13 +433,20 @@ namespace HamRadioLink
                 bool mp = o[1].Contains("MP"); m = L(o[0], o[1], mp ? omodes.Replace("CW=02,", "CW=02,CW-R=03,") : omodes, mp ? osend.Replace("03=02", "03=03") : osend, orecv);
                 m.P1 = 2; m.Len = o[0] == "ft990" ? 32 : 16; m.FOff = 1; m.Fmt = mp ? 'M' : '3'; m.MOff = 7; m.ModeMask = 7; m.ByteDelay = o[0] == "ft990" ? 50 : (mp ? 5 : 0);
                 if (!mp) { m.FlagP1 = 0; m.FlagLen = 5; m.FlagByte = 0; }
-                if (mp) { m.Max = 30000000; m.Cap = "SP,VF,CR,CX"; m.Rd = "SP=B0:01,VF=B0:10"; m.MeterKind = 1; }
-                if (o[0] == "ft990") { m.Cap = "SP,VF,LK,CR,CX,TU,TG,RP"; m.Rpt84 = true; }
+                if (mp) { m.Max = 30000000; m.Cap = "SP,VF,CR,CX"; m.Rd = "SP=B0:01,VF=B0:10"; m.MeterKind = 1; m.VfoB = true; m.Raw = "02,04,06,07,08,09,70,75,81,82,83,84,85,8C,8E,90"; }
+                if (o[0] == "ft1000" || o[0] == "ft1000d")
+                {
+                    // FT-1000 / 1000D : manuel p.37-38 et addendum (commandes, mises à jour 16 octets, modes 0C)
+                    m.Modes = "LSB=00,USB=01,CW=02,CW 500 Hz=03,AM=04,AM 2.4 kHz=05,FM=08,RTTY-LSB=06,RTTY-USB=07,PKT-LSB=0A,PKT-FM=0B"; m.Send = "00=00,01=01,02=02,03=03,04=04,05=05,08=06,06=08,07=09,0A=0A,0B=0B"; m.Recv = "00=00,01=01,02=02,03=04,04=08,05=06,06=0A";
+                    m.Cap = "SP,VF,LK,CR,CX,TU,TG,RP"; m.Rpt84 = true; m.VfoB = true; m.MeterKind = 6; m.Max = 30000000;
+                    m.Rd = "SP=F0:01,DU=F0:02,VF=F0:10,LK=F1:08,TU=F2:40,CR=B4:02,CX=B4:01"; m.Raw = "02,04,06,07,08,09,83,85,8C,8E,F8";
+                }
+                if (o[0] == "ft990") { m.Cap = "SP,VF,LK,CR,CX,TU,TG,RP"; m.Rpt84 = true; m.Raw = "85,8C,8E,F8,07,08"; }
                 l.Add(m);
             }
-            m = L("ft767gx", "FT-767GX", LM5, "00=00,01=01,02=02,03=02,04=03,08=04,0C=00,0A=01", "00=00,01=01,02=02,03=04,04=08,05=0A"); m.Kind = 3; m.Len = 86; m.FOff = 1; m.Fmt = 'S'; m.MOff = 6; m.ModeMask = 7; m.TxMask = 1; m.CatPtt = false; m.Max = 470000000; m.Cap = "SP,CR"; m.Rd = "SP=B0:08,CR=B0:40,VF=B0:10"; l.Add(m);
+            m = L("ft767gx", "FT-767GX", LM5 + ",FSK=0A", "00=00,01=01,02=02,03=02,04=03,08=04,0C=00,0A=05", "00=00,01=01,02=02,03=04,04=08,05=0A"); m.Kind = 3; m.Len = 86; m.FOff = 1; m.Fmt = 'S'; m.MOff = 6; m.ModeMask = 7; m.TxMask = 1; m.CatPtt = false; m.Max = 470000000; m.Cap = "SP,CR"; m.Rd = "SP=B0:08,CR=B0:40,VF=B0:10,HG=B0:02,MR=B0:20,TI=B0:04"; m.Raw = "02,03,04,05,06,07,09,0A,0C"; l.Add(m);      // FT-767GX : manuel p.34-36 (tableau des opcodes, drapeaux de l'octet 1, modes 10h à 15h)
             m = L("ft757gx", "FT-757GX", LM5, "00=00,01=01,02=02,03=02,04=04,08=05,0C=00,0A=01", "00=00"); m.Kind = 1; m.ByteDelay = 50; m.CatPtt = false; l.Add(m);
-            m = L("ft736r", "FT-736R", "LSB=00,USB=01,CW=02,FM=08", "00=00,01=01,02=02,08=08", "00=00"); m.Kind = 2; m.ByteDelay = 30; m.Max = 470000000; m.Cap = "SP,RP,CT"; m.MeterKind = 4; l.Add(m);
+            m = L("ft736r", "FT-736R", "LSB=00,USB=01,CW=02,CW ÉTROIT=82,FM=08,FM ÉTROIT=88", "00=00,01=01,02=02,82=82,08=08,88=88", "00=00"); m.Kind = 2; m.ByteDelay = 50; m.Max = 470000000; m.Cap = "SP,RP,CT"; m.MeterKind = 4; m.Raw = "17,27,0B,8B,0C,8C,0D,1E,2E,F9,FA"; l.Add(m);      // FT-736R : manuel p.44-46 (octets espacés de 50 à 200 ms, tableau des opcodes)
             return l;
         }
         public static LM LegProfile(string key) { foreach (LM m in LegModels()) if (m.Key == key) return m; return null; }
@@ -416,7 +463,29 @@ namespace HamRadioLink
         static void LegMeters(Bld b, LM m)
         {
             Ctl c;
-            if (m.MeterKind == 1 || m.MeterKind == 3) { c = b.Meter("sm", "S (brut)", 244, 310, 986, 34, 255, "SM;", @"^SM(?<v>\d+);$", "pct", false); c.Hint = "Valeur brute de la mesure du poste (0 à 255) : l'échelle en points S n'est pas connue."; }
+            if (m.MeterKind == 1)
+            {
+                c = b.Meter("sm", "S (brut)", 244, 300, 470, 30, 255, "SM;", @"^SM(?<v>\d+);$", "pct", false); c.Hint = "FT-1000MP : commande F7, P1 = 00 (S-mètre principal ; Mark-V p.96) ; valeur brute 0 à 255.";
+                c = b.Meter("po", "PO (brut)", 244, 336, 470, 30, 255, "PO;", @"^PO(?<v>\d+);$", "pct", true); c.Hint = "FT-1000MP : commande F7, P1 = 80 (PO mètre ; Mark-V p.96) ; valeur brute 0 à 255.";
+                c = b.Meter("alc", "ALC (brut)", 244, 372, 470, 30, 255, "AL;", @"^AL(?<v>\d+);$", "pct", true); c.Hint = "FT-1000MP : commande F7, P1 = 81 (ALC ; Mark-V p.96) ; valeur brute 0 à 255.";
+                c = b.Meter("swr", "SWR (brut)", 244, 408, 470, 30, 255, "SR;", @"^SR(?<v>\d+);$", "pct", true); c.Hint = "FT-1000MP : commande F7, P1 = 85 (SWR ; Mark-V p.96) ; valeur brute 0 à 255.";
+                c = b.Freq("fb", "VFO B (8A / 10h)", 730, 336, 500, 102, "FB{v:9};", "FB;", @"^FB(?<v>\d{9});$", "md0", "amber"); c.Period = 1500; c.Hint = "Fréquence du VFO-B : écriture par la commande 8A, lecture dans les données de VFO A et B (10h, U = 03, 2 x 16 octets) ; le mode du VFO-B se règle en le choisissant d'abord (touche VFO A / B)." ;
+            }
+            else if (m.MeterKind == 6)
+            {
+                c = b.Meter("sm", "MESURE (brut)", 244, 300, 470, 30, 255, "SM;", @"^SM(?<v>\d+);$", "pct", false); c.Hint = "FT-1000 : commande F7, « mesure numérisée » (4 octets identiques puis F7 ; manuel p.37) ; valeur brute 0 à 255.";
+                c = b.Freq("fb", "VFO B (sous-cadran, 8A / 10h)", 730, 336, 500, 102, "FB{v:9};", "FB;", @"^FB(?<v>\d{9});$", "md0", "amber"); c.Period = 1500; c.Hint = "FT-1000 : fréquence du sous-VFO : écriture par la commande 8A, lecture dans les données de VFO (10h, P1 = 03, 2 x 16 octets ; manuel p.37-38 et addendum).";
+            }
+            else if (m.MeterKind == 5)
+            {
+                c = b.Meter("sm", "S (brut)", 244, 300, 470, 30, 255, "SM;", @"^SM(?<v>\d+);$", "pct", false); c.Hint = "FT-920 : commande F7, P1 = 00, 1er octet S / PO (manuel FT-920 p.87 note 12) ; valeur brute 0 à 255.";
+                c = b.Meter("po", "PO (brut)", 244, 336, 470, 30, 255, "PO;", @"^PO(?<v>\d+);$", "pct", true); c.Hint = "FT-920 : commande F7, P1 = 00, 1er octet (S / PO ; p.87 note 12) ; valeur brute 0 à 255.";
+                c = b.Meter("alc", "ALC (brut)", 244, 372, 470, 30, 255, "AL;", @"^AL(?<v>\d+);$", "pct", true); c.Hint = "FT-920 : commande F7, P1 = 00, 2e octet (ALC ; p.87 note 12) ; valeur brute 0 à 255.";
+                c = b.Meter("vdd", "TENSION (brut)", 244, 408, 470, 30, 255, "VC;", @"^VC(?<v>\d+);$", "pct", false); c.Hint = "FT-920 : commande F7, P1 = 00, 3e octet (tension ; p.87 note 12) ; valeur brute 0 à 255.";
+                c = b.Meter("idd", "COURANT (brut)", 740, 408, 470, 30, 255, "IC;", @"^IC(?<v>\d+);$", "pct", true); c.Hint = "FT-920 : commande F7, P1 = 00, 4e octet (courant PA ; p.87 note 12) ; valeur brute 0 à 255.";
+            }
+            else if (m.MeterKind == 7) { c = b.Meter("sm", "S / PO (brut)", 244, 310, 986, 34, 255, "SM;", @"^SM(?<v>\d+);$", "pct", false); c.Hint = "Commande F7 « Read Meter » (manuel : 4 octets identiques puis F7h ; réception = force du signal, émission = puissance) : valeur brute 0 à 255, échelle non fournie."; }
+            else if (m.MeterKind == 3) { c = b.Meter("sm", "S (brut)", 244, 310, 986, 34, 255, "SM;", @"^SM(?<v>\d+);$", "pct", false); c.Hint = "Valeur brute de la mesure du poste (0 à 255) : l'échelle en points S n'est pas connue."; }
             else if (m.MeterKind == 2)
             {
                 c = b.Meter("sm", "S (brut)", 244, 300, 470, 30, 255, "SM;", @"^SM(?<v>\d+);$", "pct", false); c.Hint = "FT-100 : commande F7, 4e octet (sources publiques ft100.c) ; valeur brute 0 à 255.";
@@ -434,7 +503,7 @@ namespace HamRadioLink
         {
             bool led = m.Rd.IndexOf("VF=") >= 0 && !m.Has("VF"); if (m.Cap.Length == 0 && !led) return;
             const int rx = 1264; int n = 0; Ctl c; b.Frame("f_vfo", "VFO", 1250, 124, 600, 330);
-            string[][] tg = { new string[] { "SP", "split", "SPLIT" }, new string[] { "VF", "vfob", "VFO B" }, new string[] { "LK", "lock", "LOCK" }, new string[] { "CR", "clarrx", m.Has("CX") ? "CLAR RX" : "CLAR" }, new string[] { "CX", "clartx", "CLAR TX" }, new string[] { "TU", "tuner", "TUNER" } };
+            string[][] tg = { new string[] { "SP", "split", m.Kind == 2 ? "DUPLEX (SAT)" : "SPLIT" }, new string[] { "VF", "vfob", "VFO B" }, new string[] { "LK", "lock", "LOCK" }, new string[] { "CR", "clarrx", m.Has("CX") ? "CLAR RX" : "CLAR" }, new string[] { "CX", "clartx", "CLAR TX" }, new string[] { "TU", "tuner", "TUNER" } };
             foreach (string[] t in tg)
             {
                 if (!m.Has(t[0])) continue; char s; int i, k; bool rd = m.Reads(t[0], out s, out i, out k);
@@ -461,11 +530,12 @@ namespace HamRadioLink
             if (m.CatPtt) { c = b.Tog("ptt", "ÉMISSION (PTT)", 24, 152, 182, 60, "TX{v};", m.TxReadable ? "TX;" : "", m.TxReadable ? @"^TX(?<v>[01]);$" : "", "1", "0"); c.Accent = "red"; if (m.TxReadable) c.Period = 400; }
             b.Frame("f_scr", "ÉCRAN", 230, 124, 1010, 330);
             b.Freq("fa", "VFO", 244, 150, 986, 150, "FA{v:9};", "FA;", @"^FA(?<v>\d{9});$", "md0", "amber").Hint = "9 chiffres en Hz ; la liaison arrondit à la résolution du poste.";
-            if (m.CatPtt) b.Led("l_tx", "TX", m.MeterKind == 2 ? 740 : 244, m.MeterKind == 2 ? 300 : 400, 110, 30, "ptt", "1", "red");
+            if (m.CatPtt) b.Led("l_tx", "TX", m.MeterKind == 2 || m.MeterKind == 1 || m.MeterKind == 5 || m.MeterKind == 6 ? 740 : 244, m.MeterKind == 2 || m.MeterKind == 1 || m.MeterKind == 5 || m.MeterKind == 6 ? 300 : 400, 110, 30, "ptt", "1", "red");
             LegMeters(b, m);
             LegVfo(b, m);
+            LegExtras(b, m);
             b.Frame("f_mode", "BANDE / MODE", 10, 464, 830, 190);
-            c = b.Row("band", "BANDE", 24, 490, 802, 52, 1, m.Kind == 2 ? "144=144300000,430=433000000" : BandsFor(m.Max, 0), "FA{v};", "", ""); c.Hint = "Chaque touche envoie la fréquence type de la bande ; elle s'allume d'après la fréquence.";
+            c = b.Row("band", "BANDE", 24, 490, 802, 52, 1, m.Kind == 2 ? "50=050100000,144=144300000,220=222100000,430=433000000" : BandsFor(m.Max, 0), "FA{v};", "", ""); c.Hint = "Chaque touche envoie la fréquence type de la bande ; elle s'allume d'après la fréquence.";
             b.Row("md0", "MODE", 24, 550, 802, 90, 2, m.Modes, "MD{v};", "MD;", @"^MD(?<v>[0-9A-F]{2});$").Period = 1500;
             b.Frame("f_dial", "ACCORD", 850, 464, 340, 406); b.Dial("dial", "VFO", 870, 492, 300, 300, "fa", "step");
             c = b.Cho("step", "PAS", 870, 800, 300, 56, "10 Hz=10,100 Hz=100,500 Hz=500,1 kHz=1000,5 kHz=5000,10 kHz=10000,100 kHz=100000", "", "", ""); c.Local = true;

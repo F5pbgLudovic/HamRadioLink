@@ -11,7 +11,7 @@ namespace HamRadioLink
         // base : 0 = TS-480, 1 = TS-890 ; rm : identifiants d'éléments retirés (le poste ne les a pas) ; mini : face avant réduite (anciens postes)
         static RadioDef Kw(string key, string name, int baud, int baseKind, string id, long maxHz, string rm, bool mini, bool noTx)
         {
-            RadioDef r = Kenwood(baseKind == 1); r.Key = key; r.Name = name; r.DefBaud = baud; r.IdAnswer = id; r.MaxFreq = maxHz;
+            RadioDef r = Kenwood(baseKind == 1); r.Key = key; r.Catalog = key; r.Name = name; r.DefBaud = baud; r.IdAnswer = id; r.MaxFreq = maxHz;
             string note = "face avant de " + (baseKind == 1 ? "TS-890" : "TS-480") + (mini && key != "k2" ? " réduite (ancien poste ; commandes non vérifiées faute de manuel)" : " corrigée d après le manuel CAT du poste") + " ; jamais essayée sur le poste : à vérifier";
             HashSet<string> drop = new HashSet<string>(rm.Split(new char[] { ',' }, StringSplitOptions.RemoveEmptyEntries));
             HashSet<string> keep = new HashSet<string>(new string[] { "f_scr", "fa", "fb", "sm", "l_tx", "ptt", "f_mode", "band", "md0", "f_dial", "dial", "step", "f_vfo", "fr", "ft", "rit", "xit", "clr", "rup", "rdn", "f_rx", "af", "rf", "sql", "mic", "swr" });

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -50,7 +50,7 @@ namespace HamRadioLink
 
     public class MainForm : Form
     {
-        public const string Version = "1.45";
+        public const string Version = "1.46";
         const int DesignW = 1860, DesignH = 944; const double Ratio = DesignW / (double)DesignH;
         readonly List<RadioDef> radios = Radios.All(); RadioDef cur; Rig rig = new Rig();      // cur / rig / widgets = poste ACTIF (plusieurs postes peuvent être connectés en même temps)
         readonly Panel stage = new Panel(); readonly ToolTip tip = new ToolTip();
@@ -59,9 +59,9 @@ namespace HamRadioLink
         DarkCombo cbRadio, cbView, cbIface, cbPort, cbBaud, cbStop; TextBox tbHost, tbPort, tbCiv; Label lbCiv; CheckBox chkRts, chkDtr;
         Btn btnAlert, btnOpt, btnExp, btnConnect, btnMon, btnHelp, btnDefLayout, btnOk, btnUndo, btnReset, btnAdd, btnAlign, btnSMeter; List<string> undo = new List<string>(); string lastSnap = "", baseSnap = ""; Label lbRos, lbStatus, lbClock, lbHint, lbLink, lbRadio, lbView;
         MonitorForm monitor; int lastVer = -1, lastFull; bool loading = true;
-        IC7760.MainForm ic; Panel icBar; DarkCombo icRadio;
+        IC7760.MainForm ic;
         // un poste ouvert = une session : son moteur (Rig), sa face avant (panneau) et ses éléments
-        class Sess { public RadioDef Def; public Rig Rig = new Rig(); public List<HW> W = new List<HW>(); public Panel Pane = new Panel(); public float Scale = 1f; public int LastVer = -1; public bool PendingDone, Fresh = true, Shares; public string Port; }
+        class Sess { public RadioDef Def; public Rig Rig = new Rig(); public List<HW> W = new List<HW>(); public Panel Pane = new Panel(); public Label Note; public float Scale = 1f; public int LastVer = -1; public bool PendingDone, Fresh = true, Shares; public string Port; }
         readonly List<Sess> sess = new List<Sess>(); Sess act; int split; Btn btnSplitV, btnSplitH; bool quiet, updSess; string notice; int noticeUntil;
         // postes « épinglés » : après une connexion réussie le poste garde son bouton en haut (même après fermeture du programme) ; clic droit = le retirer
         List<string> Pins() { List<string> l = new List<string>(); foreach (string k in Cfg.Get("pins", "").Split(',')) if (k.Length > 0 && !l.Contains(k)) l.Add(k); return l; }
@@ -289,32 +289,18 @@ namespace HamRadioLink
             bool want = cur != null && cur.Key == "ic7760";
             if (!want)
             {
-                if (ic != null) { try { ic.Shutdown(); } catch { } Controls.Remove(ic); ic.Dispose(); ic = null; }
-                if (icBar != null) icBar.Visible = false;
-                stage.Visible = true; Text = "HamRadioLink " + Version + " @F5PBG 2026 - " + cur.Name; Relayout(); return;
+                if (ic != null) { try { ic.Shutdown(); } catch { } stage.Controls.Remove(ic); ic.Dispose(); ic = null; }
+                UpdateIface(); ApplyAppLock(); Text = "HamRadioLink " + Version + " @F5PBG 2026 - " + cur.Name; Relayout(); return;
             }
             if (rig.Link != null) { rig.Disconnect(); btnConnect.Checked = false; btnConnect.Text = "CONNECTER"; }
-            stage.Visible = false;
-            if (icBar == null)
-            {
-                icBar = new Panel(); icBar.Dock = DockStyle.Top; icBar.Height = 32; icBar.BackColor = T.Panel;
-
-                Label p = new Label(); p.Text = "Poste"; p.ForeColor = T.Dim; p.AutoSize = false; p.SetBounds(10, 3, 44, 26); p.TextAlign = ContentAlignment.MiddleLeft; icBar.Controls.Add(p);
-                icRadio = new DarkCombo(); icRadio.SetBounds(56, 3, 300, 26); icRadio.MaxDropDownItems = 32; foreach (RadioDef r in radios) icRadio.Items.Add(r.Name); icBar.Controls.Add(icRadio);
-                icRadio.SelectedIndexChanged += delegate { if (!loading && icRadio.SelectedIndex >= 0 && icRadio.SelectedIndex != cbRadio.SelectedIndex) cbRadio.SelectedIndex = icRadio.SelectedIndex; };
-                icLock = new Btn(); icLock.Text = "Lock"; icLock.LockStyle = true; icLock.SetBounds(372, 1, 60, 30); icLock.Checked = AppLocked; icLock.Click += delegate { ToggleAppLock(); }; icBar.Controls.Add(icLock);
-                icLog = new Btn(); icLog.Text = "LOG"; icLog.Accent = T.Cyan; icLog.SetBounds(440, 1, 80, 30); icLog.Click += delegate { ShowLog(); }; icBar.Controls.Add(icLog);   // le bouton LOG existe aussi dans la fenêtre de l'IC-7760
-                Controls.Add(icBar);
-            }
-            bool ol = loading; loading = true; icRadio.SelectedIndex = radios.IndexOf(cur); loading = ol; icBar.Visible = true;
+            // le bandeau commun (Poste, Vue, postes ouverts...) reste affiché ; la fenêtre de l'IC-7760 occupe la zone de la face, dessous, un peu plus petite
             if (ic == null)
             {
                 IC7760.Cfg.Load();
-                ic = new IC7760.MainForm(); ic.TopLevel = false; ic.FormBorderStyle = FormBorderStyle.None; ic.Dock = DockStyle.Fill; Controls.Add(ic); ic.Show(); ic.BringToFront(); icBar.SendToBack();
+                ic = new IC7760.MainForm(); ic.TopLevel = false; ic.FormBorderStyle = FormBorderStyle.None; stage.Controls.Add(ic); ic.Show();
             }
-            Text = "HamRadioLink " + Version + " @F5PBG 2026 - " + cur.Name;
+            UpdateIface(); ApplyAppLock(); Text = "HamRadioLink " + Version + " @F5PBG 2026 - " + cur.Name; Relayout();
         }
-
         // ============================================================ face avant
         void BuildRadio()
         {
@@ -438,8 +424,19 @@ namespace HamRadioLink
             undo.Clear(); BuildRadio(); rig.V.Clear(); LocalDefaults(); rig.Version++; baseSnap = lastSnap = Snap(); ViewButtons();
         }
         // ============================================================ connexion
+        // IC-7760 : le bouton CONNECTER du bandeau commun pilote la liaison de sa fenêtre (port, débit et adresse repris du bandeau)
+        void IcConnect()
+        {
+            if (!ic.IsConnected)
+            {
+                int i = cbIface.SelectedIndex; if (i == 1 || i == 3) { Warn("L'IC-7760 se commande par son port USB (CI-V) : choisissez « Port COM » ou « Poste virtuel » dans Liaison.", "Liaison"); return; }
+                ic.SetLink(i == 2, cbPort.Text, cbBaud.Text, tbCiv.Text.Trim());
+            }
+            ic.ConnectToggle();
+        }
         void ToggleConnect()
         {
+            if (ic != null && cur != null && cur.Key == "ic7760") { IcConnect(); return; }
             if (rig.Link != null) { bool lostRig = !rig.Connected && rig.Status.StartsWith("Plus de réponse"); rig.Disconnect(); act.Port = null; act.Shares = false; btnConnect.Checked = false; btnConnect.Text = "CONNECTER"; UpdateSessUi(); if (!lostRig) return; }
             ILink link; int i = cbIface.SelectedIndex;
             if (cur.Tci && (i == 0 || i == 1)) { Warn("Ce poste se commande en TCI : choisissez « TCI » (serveur d'ExpertSDR3 ou de Thetis) ou « Poste virtuel » dans Liaison.", "Liaison"); return; }
@@ -476,7 +473,7 @@ namespace HamRadioLink
                 if (cur.Civ >= 0 && (i == 0 || i == 1))
                 {
                     int ad; if (!int.TryParse(tbCiv.Text.Trim(), System.Globalization.NumberStyles.HexNumber, null, out ad) || ad < 1 || ad > 0xDF) { Warn("Adresse CI-V invalide (hexadécimal, 01 à DF).", "Liaison"); return; }
-                    Cfg.Set("civ." + cur.Key, ad.ToString("X2")); link = new CivLink(link, ad);
+                    Cfg.Set("civ." + cur.Key, ad.ToString("X2")); CivLink cvl = new CivLink(link, ad); cvl.ScopeFeed = ScopeData.For(cur.Key).Feed; link = cvl;
                 }
                 if (cur.Bin && (i == 0 || i == 1)) link = new Y5Link(link);
                 if (cur.Leg != null && (i == 0 || i == 1)) link = new YLegLink(link, cur.Leg);
@@ -504,7 +501,7 @@ namespace HamRadioLink
                 optDlg.ThemeChanged += delegate(Dictionary<int, Color> map) { Theme.Recolor(this, map); foreach (HW w in widgets) w.Invalidate(); Invalidate(true); };
                 optDlg.AllMeters += delegate(bool on) { Cfg.SetBool("analog.all", on); foreach (HW w in widgets) { HMeter m = w as HMeter; if (m != null) { m.Analog = on; Cfg.SetBool("analog." + cur.Key + "." + m.Def.Id, on); m.Invalidate(); } } Cfg.Save(); };
                 optDlg.UnlockAll += delegate { foreach (HW w in widgets) w.UnlockAll(); Cfg.Save(); };
-                optDlg.OpenMonitor += ShowMonitor; optDlg.RunUpdate += UpdateNow; optDlg.LookChanged += delegate { foreach (Sess z in sess) foreach (HW w in z.W) w.Invalidate(); };
+                optDlg.OpenMonitor += ShowMonitor; optDlg.RunUpdate += UpdateNow; optDlg.LookChanged += delegate { foreach (Sess z in sess) foreach (HW w in z.W) w.Invalidate(); if (ic != null) ic.Invalidate(true); };
                 optDlg.VeilChanged += delegate { foreach (Sess z in sess) foreach (HW w in z.W) w.Invalidate(); };
                 optDlg.ResetAllLocks += delegate { foreach (Sess z in sess) foreach (HW w in z.W) w.LoadLock(); };
             }
@@ -512,17 +509,19 @@ namespace HamRadioLink
         }
         void ShowExport()
         {
+            if (ic != null && cur != null && cur.Key == "ic7760") { ic.ShowCfg(); return; }   // IC-7760 : export / import des réglages de son propre poste (liaison de sa fenêtre)
             using (ExportDlg d = new ExportDlg(cur, rig))
             {
                 d.ShowDialog(this);
                 if (d.Imported) { importing = true; Application.Restart(); }
             }
         }
-        void ShowMonitor() { if (monitor == null || monitor.IsDisposed) { monitor = new MonitorForm(rig); monitor.Location = new Point(Left + 60, Top + 140); } monitor.Show(); monitor.BringToFront(); }
+        void ShowMonitor() { if (ic != null && cur != null && cur.Key == "ic7760") { ic.ShowMon(); return; } if (monitor == null || monitor.IsDisposed) { monitor = new MonitorForm(rig); monitor.Location = new Point(Left + 60, Top + 140); } monitor.Show(); monitor.BringToFront(); }
         AlertsForm alertsFrm;
         void ShowAlerts() { if (alertsFrm != null && !alertsFrm.IsDisposed) { alertsFrm.Activate(); return; } alertsFrm = new AlertsForm(); alertsFrm.FormClosed += delegate { btnAlert.Checked = false; btnAlert.Invalidate(); }; alertsFrm.Show(this); }
         void ShowHelp()
         {
+            if (ic != null && cur != null && cur.Key == "ic7760") { ic.ShowHelpDlg(); return; }
             if (MessageBox.Show(this,
                 "UTILISATION NORMALE\n• Chaque élément reproduit une touche, un bouton ou un potentiomètre de la face avant et envoie la commande CAT correspondante.\n" +
                 "• Potentiomètres : glisser verticalement, molette, double-clic = zéro (Maj = réglage fin).\n• Fréquence : clic en haut/bas d'un chiffre, molette, double-clic = saisie (14074 = kHz).\n" +
@@ -545,6 +544,12 @@ namespace HamRadioLink
         void OnTick(object s, EventArgs e)
         {
             int tick = Environment.TickCount; bool full = tick - lastFull > 90; if (full) lastFull = tick; bool anyTx = false;
+            if (full && ic != null && cur != null && cur.Key == "ic7760" && btnConnect != null)
+            {   // état de la liaison de l'IC-7760 reporté dans le bandeau commun
+                bool cn = ic.IsConnected; if (btnConnect.Checked != cn) { btnConnect.Checked = cn; btnConnect.Text = cn ? "DÉCONNECTER" : "CONNECTER"; btnConnect.Invalidate(); }
+                Color fc = ic.LinkOk ? T.ConnOk : T.ConnKo; if (btnConnect.Fill != fc) { btnConnect.Fill = fc; btnConnect.Invalidate(); }
+                string icSt = ic.StatusLine; if (lbStatus.Text != icSt) lbStatus.Text = icSt;
+            }
             foreach (Sess x in sess.ToArray())
             {
                 if (x != act && x.Rig.Link == null && !ServerBound(x.Def.Key)) { DropSess(x); continue; }      // poste en arrière-plan déconnecté : fermé
@@ -618,6 +623,17 @@ namespace HamRadioLink
                 }
                 int pw = (int)Math.Round(DesignW * ps), ph = (int)Math.Round(bodyH * ps); x.Scale = ps;
                 x.Pane.Bounds = new Rectangle(slot.X + (slot.Width - pw) / 2, slot.Y + (slot.Height - ph) / 2, pw, ph);
+                if (x.Def != null && x.Def.Key == "ic7760" && x == act && ic != null)
+                {   // l'IC-7760 actif : sa fenêtre occupe la zone de la face, sous le bandeau commun
+                    foreach (HW w in x.W) w.Visible = false; x.Pane.Visible = false; if (x.Note != null) x.Note.Visible = false;
+                    Rectangle rr = x.Pane.Bounds; if (ic.Bounds != rr) ic.Bounds = rr; ic.Visible = true; ic.BringToFront(); continue;
+                }
+                if (x.Def != null && x.Def.Key == "ic7760")
+                {   // l'IC-7760 a sa propre fenêtre (waterfall, vumètres) : en vue scindée on n'affiche pas une fausse face, seulement une explication
+                    foreach (HW w in x.W) w.Visible = false;
+                    if (x.Note == null) { x.Note = new Label(); x.Note.Dock = DockStyle.Fill; x.Note.TextAlign = ContentAlignment.MiddleCenter; x.Note.ForeColor = T.Dim; x.Note.BackColor = T.Panel; x.Note.Text = "IC-7760 : ce poste a sa propre interface (waterfall, vumètres, commandes) qui ne peut pas être affichée en vue scindée.\n\nCliquez sur « IC-7760 » à droite de « Vue » pour l'afficher en plein écran."; x.Pane.Controls.Add(x.Note); }
+                    x.Note.Font = T.Fn("Segoe UI", Math.Max(11f, 14f * ps)); x.Note.Visible = true; x.Note.BringToFront(); continue;
+                }
                 foreach (HW w in x.W) { w.Scale = ps; w.ApplyBounds(); }
             }
             stage.Bounds = new Rectangle((cw - sw) / 2, (ch - sh) / 2, sw, sh); stage.ResumeLayout(true); Invalidate(true);
@@ -669,17 +685,18 @@ namespace HamRadioLink
             LoadLink();
             int w = Cfg.GetInt("w", 0); if (w < MinW) w = (int)Math.Round(DesignW * T.Dpi / 96f * 0.9);
             Size nc = new Size(Width - ClientSize.Width, Height - ClientSize.Height); MinimumSize = new Size(nc.Width + MinW, nc.Height + (int)Math.Round(MinW / Ratio));
-            ClientSize = FitClient(w); CenterToScreen(); UpdateCiv(); Relayout(); StartServer(); AutoConnect();
+            if (WindowState == FormWindowState.Normal) { ClientSize = FitClient(w); CenterToScreen(); }   // fenêtre déjà agrandie (plein écran) : on ne la remet pas à la taille d'origine, sinon la zone utile ne suit plus la fenêtre
+            UpdateCiv(); Relayout(); StartServer(); AutoConnect();
         }
         // verrou général : tout le programme est bloqué sauf la touche Lock (rouge quand verrouillé)
-        public static bool AppLocked; Btn btnLock, icLock, icLog;
+        public static bool AppLocked; Btn btnLock;
         void ToggleAppLock() { AppLocked = !AppLocked; ApplyAppLock(); }
         void ApplyAppLock()
         {
-            bool l = AppLocked; if (btnLock != null) { btnLock.Checked = l; btnLock.Invalidate(); } if (icLock != null) { icLock.Checked = l; icLock.Invalidate(); }
+            bool l = AppLocked; if (btnLock != null) { btnLock.Checked = l; btnLock.Invalidate(); }
             foreach (Control c in stage.Controls) { bool en = !l || c == btnLock || c == btnLog; if (c.Enabled != en) { c.Enabled = en; c.Invalidate(); } }
-            if (icBar != null) foreach (Control c in icBar.Controls) { bool en = !l || c == icLock || c == icLog; if (c.Enabled != en) c.Enabled = en; }
             if (ic != null) ic.Enabled = !l;
+            if (cur != null && cur.Key == "ic7760" && btnShare != null && btnShare.Enabled) btnShare.Enabled = false;   // le partage de liaison ne s'applique pas à l'IC-7760
             foreach (Form f in Application.OpenForms) if (f != this && !(f.GetType().Namespace ?? "").StartsWith("HamRadioLink.Journal")) f.Enabled = !l;      // le journal (LOG) n'est jamais verrouillé
             Text = Text.Replace(" — VERROUILLÉ", "") + (l ? " — VERROUILLÉ" : "");
         }
@@ -827,7 +844,7 @@ namespace HamRadioLink
             t.Tick += delegate
             {
                 t.Stop();
-                try { using (Bitmap b = new Bitmap(Width, Height)) { if (Environment.GetEnvironmentVariable("HRL_SCREEN") == "1") { Activate(); Application.DoEvents(); using (Graphics sg = Graphics.FromImage(b)) sg.CopyFromScreen(Left, Top, 0, 0, b.Size); } else DrawToBitmap(b, new Rectangle(0, 0, b.Width, b.Height)); b.Save(path, System.Drawing.Imaging.ImageFormat.Png); } ShotEditor(path); } catch (Exception ex) { System.IO.File.WriteAllText(path + ".err", ex.ToString()); }
+                try { using (Bitmap b = new Bitmap(Width, Height)) { if (Environment.GetEnvironmentVariable("HRL_SCREEN") == "1") { Activate(); Application.DoEvents(); using (Graphics sg = Graphics.FromImage(b)) sg.CopyFromScreen(Left, Top, 0, 0, b.Size); } else { DrawToBitmap(b, new Rectangle(0, 0, b.Width, b.Height)); ShotFix.Paint(this, stage, b); } b.Save(path, System.Drawing.Imaging.ImageFormat.Png); } ShotEditor(path); } catch (Exception ex) { System.IO.File.WriteAllText(path + ".err", ex.ToString()); }
                 Close();
             };
             t.Start();
@@ -882,6 +899,9 @@ namespace HamRadioLink
                     case "applock": ToggleAppLock(); break;
                     case "txbtn": { Ctl p = cur.Find("ptt"); if (p != null) { Cfg.SetInt("ptt.timeout." + cur.Key, 300); rig.Set(p, p.OnSend); rig.PttButtonStart(); } } break;
                     case "two": { int ix = radios.FindIndex(delegate(RadioDef r) { return r.Key == "ft991a"; }); cbRadio.SelectedIndex = ix; cbIface.SelectedIndex = 2; ToggleConnect(); } break;
+                    case "two7760": { int ix = radios.FindIndex(delegate(RadioDef r) { return r.Key == "ic7760"; }); cbRadio.SelectedIndex = ix; cbIface.SelectedIndex = 2; ToggleConnect(); } break;
+                    case "maxwin": WindowState = FormWindowState.Maximized; break;
+                    case "normwin": WindowState = FormWindowState.Normal; break;
                     case "splitv": SetSplit(1); break;
                     case "splith": SetSplit(2); break;
                     case "next": NextSess(); break;

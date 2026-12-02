@@ -45,7 +45,7 @@ namespace HamRadioLink
                 R("rg0", @"RG0(\d{3})", "RG0", "RG0{0}", "255", 0, 255); R("rg1", @"RG1(\d{3})", "RG1", "RG1{0}", "255", 0, 255);
                 R("sq0", @"SQ0(\d{3})", "SQ0", "SQ0{0}", "000", 0, 255); R("sq1", @"SQ1(\d{3})", "SQ1", "SQ1{0}", "000", 0, 255);
                 R("mg", @"MG(\d{3})", "MG", "MG{0}", "050", 0, 255); R("pc", @"PC(\d{3})", "PC", "PC{0}", "100", 5, 100); R("pl", @"PL(\d{3})", "PL", "PL{0}", "050", 0, 255);
-                R("pr", "PR([01])", "PR", "PR{0}", "0");
+                R("pr", X5 ? "PR([0-2])" : "PR([01])", "PR", "PR{0}", "0");
                 R("ml0", @"ML0(\d{3})", "ML0", "ML0{0}", "000", 0, 1); R("ml1", @"ML1(\d{3})", "ML1", "ML1{0}", "050", 1, 255);
                 R("vg", @"VG(\d{3})", "VG", "VG{0}", "050", 0, 255);
                 R("nb0", "NB0([012])", "NB0", "NB0{0}", "0"); R("nb1", "NB1([012])", "NB1", "NB1{0}", "0");
@@ -126,6 +126,7 @@ namespace HamRadioLink
             A("VM", delegate(Match m) { S["vm"] = S["vm"] == "0" ? "1" : "0"; });
             A("QR", delegate(Match m) { }); A("QI", delegate(Match m) { }); A("QS", delegate(Match m) { });
             A("CH[01]", delegate(Match m) { });
+            if (X5) { A("MA", delegate(Match m) { }); A("AM", delegate(Match m) { }); A("SC([0-2])", delegate(Match m) { }); }   // FTdx5000 : MEM>VFO, VFO>MEM, SCAN (manuel CAT 1907-D)
             A("RC", delegate(Match m) { S["clar"] = "+0000"; if (S.ContainsKey("cf")) S["cf"] = "+0000"; });
             A("KY([1-9A])", delegate(Match m) { }); A("PB0([0-5])", delegate(Match m) { });
             A("B([UD])([01])", delegate(Match m) { long f = long.Parse(S["fa"]); int dir = m.Groups[1].Value == "U" ? 1 : -1; string k = m.Groups[2].Value == "0" ? "fa" : "fb"; int b = Band(long.Parse(S[k])); b = (b + dir + 12) % 12; SetBand(k, b); });

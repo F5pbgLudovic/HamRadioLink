@@ -22,6 +22,12 @@ namespace HamRadioLink
         // 0 = couleur par défaut (comme la touche PTT : vert au repos, rouge en émission)
         public static Color ColOff { get { int v = Cfg.GetInt("tune.coff", 0); return v != 0 ? Color.FromArgb(v) : Color.FromArgb(T.Green.R * 40 / 100, T.Green.G * 60 / 100, T.Green.B * 45 / 100); } }
         public static Color ColOn { get { int v = Cfg.GetInt("tune.con", 0); return v != 0 ? Color.FromArgb(v) : Color.FromArgb(T.Red.R * 80 / 100, T.Red.G * 55 / 100, T.Red.B * 55 / 100); } }
+        // niveau de la tonalité modifié dans Paramètres pendant un TUNE ou un test : appliqué tout de suite
+        public static void ApplyLevel() { TuneTone t = tone; if (t != null) t.Level = Level / 100f; }
+        // bouton « Test » de Paramètres > TUNE : même fonction que TUNE, mais l'émission dure 1 minute au plus ; un second clic l'arrête
+        static bool testing; public const int TestSeconds = 60;
+        public static bool TestingFor(Rig r) { return tone != null && rig == r && testing; }
+        public static void StartTest(Rig r) { if (tone != null || pending) { bool mine = tone != null && rig == r && testing; Stop("TUNE arrêté"); if (pending) { pending = false; } if (mine) return; if (tone != null) return; } testing = true; Start(r); if (tone == null && !pending) testing = false; }
         public static bool ActiveFor(Rig r) { return tone != null && rig == r; }
         public static bool SafeActiveFor(Rig r) { return tone != null && rig == r && pwr != null && safe; }
         // le % de sécurité vient de changer pendant le test : appliqué tout de suite au poste
@@ -69,9 +75,9 @@ namespace HamRadioLink
             Ctl p = r.Def.Find("ptt"); bool pttOk = p != null && p.K == Kind.Toggle; ptt = pttOk ? p : null;
             if (!Vox) { owned = !r.Tx; if (owned) { r.Set(ptt, ptt.OnSend); r.PttButtonStart(); } }
             tone = new TuneTone(MicRoute.CardFor(r.Def.Key), 1500, Level / 100f); tone.Start();
-            until = DateTime.UtcNow.AddSeconds(Seconds);
+            until = DateTime.UtcNow.AddSeconds(testing ? TestSeconds : Seconds);
             if (tm == null) { tm = new Timer(); tm.Interval = 200; tm.Tick += delegate { Tick(); }; }
-            tm.Start(); CatLog.Event("tune", "TUNE : émission " + Seconds + " s, niveau " + Level + " %, " + (Vox ? "VOX du poste" : "PTT par CAT")); Fire();
+            tm.Start(); CatLog.Event("tune", (testing ? "TEST TUNE : émission " + TestSeconds : "TUNE : émission " + Seconds) + " s, niveau " + Level + " %, " + (Vox ? "VOX du poste" : "PTT par CAT")); Fire();
         }
 
         static void Tick()
@@ -90,7 +96,7 @@ namespace HamRadioLink
             try { t.Stop(); } catch { }
             try { if (owned && ptt != null && rig != null && rig.Link != null) { rig.Set(ptt, ptt.OffSend); rig.PttButtonStop(); } } catch { }
             try { if (pwr != null && rig != null && rig.Link != null) rig.SetNow(pwr, pwrOrig); } catch { }
-            pwr = null; GndBack(); safe = false; forceVox = null; owned = false; if (why != null) CatLog.Event("tune", why); Fire();
+            pwr = null; GndBack(); safe = false; testing = false; forceVox = null; owned = false; if (why != null) CatLog.Event("tune", why); Fire();
         }
     }
 }

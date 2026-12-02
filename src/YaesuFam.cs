@@ -132,7 +132,7 @@ namespace HamRadioLink
         }
         static RadioDef YaesuModel(string key, string name, string cat, string id, int digits, long maxHz, int baud, string modes)
         {
-            RadioDef r = Ftdx10(); foreach (string xid in new[] { "clartxk", "clrclar", "menu", "txbpf" }) { Ctl xc = r.Find(xid); if (xc != null) r.C.Remove(xc); } { Ctl cl0 = r.Find("clar"); if (cl0 != null) { cl0.Label = "CLAR"; cl0.DLabel = "CLAR"; } }   /* CLAR TX et CLEAR CLAR sont propres au FTdx10 */ r.Key = key; r.Name = name; r.Catalog = cat; r.IdAnswer = id; r.FreqDigits = digits; r.MaxFreq = maxHz; r.DefBaud = baud;
+            CatalogsY2.Ensure(); string fam = FamOf(cat); RadioDef r = Ftdx10(); foreach (string xid in new[] { "clartxk", "clrclar", "menu", "txbpf" }) { Ctl xc = r.Find(xid); if (xc != null) r.C.Remove(xc); } { Ctl cl0 = r.Find("clar"); if (cl0 != null) { cl0.Label = "CLAR"; cl0.DLabel = "CLAR"; } }   /* CLAR TX et CLEAR CLAR sont propres au FTdx10 */ r.Key = key; r.Name = name; r.Catalog = cat; r.IdAnswer = id; r.FreqDigits = digits; r.MaxFreq = maxHz; r.DefBaud = baud;
             RadioDef probe = new RadioDef(); probe.Catalog = cat; probe.IdAnswer = id;
             CatalogSim cs = new CatalogSim(probe, new List<string>(), new List<string>(), new Dictionary<string, string>());
             string d = digits.ToString();
@@ -151,9 +151,14 @@ namespace HamRadioLink
             Ctl cl = r.Find("clar");
             if (cl != null && !cs.Valid("CF001+0010;") && cs.Valid("RU0010;") && cs.Valid("RD0010;") && cs.Valid("RC;"))
             { cl.Set = "RC;{p:RU:4:;}{n:RD:4:;}"; cl.Min = -9999; cl.Max = 9999; cl.Hint = "Pas de commande CF sur ce poste : le décalage s'écrit avec RC; puis RU (plus) ou RD (moins), par pas de 10 Hz ; il est lu avec IF; qui met aussi à jour fréquence A, mode A, CLAR RX/TX."; }
-            FixYaesu(r, cat, key);
-            if (cat == "ftdx101" || key == "ftdx9000") SubS(r, "SM1;", @"^SM1(?<v>\d{3});$", 255);   // manuels FTdx101 et FTdx9000 : SM P1 = 1 lit le S-mètre du récepteur secondaire (000 à 255)
+            FixYaesu(r, fam, key);
+            if (fam == "ftdx101" || key == "ftdx9000") SubS(r, "SM1;", @"^SM1(?<v>\d{3});$", 255);   // manuels FTdx101 et FTdx9000 : SM P1 = 1 lit le S-mètre du récepteur secondaire (000 à 255)
             List<Ctl> keep = new List<Ctl>();
+            if (key == "ftx1") { Ctl bd = r.Find("band"); if (bd != null)
+            {   // FTX-1 : touches 144 MHz (code 13) et 430 MHz (code 14) ajoutées ; BS P1 P2P3 (P1 = 0 : bande MAIN). Codes du dépôt Hamlib FTX-1 : 00 1,8 MHz ... 10 50 MHz, 11 GEN / 70 MHz, 12 AIR, 13 2 m, 14 70 cm
+                bd.Items = bd.DItems = "1.8=00,3.5=01,5=02,7=03,10=04,14=05,18=06,21=07,24.5=08,28=09,50=10,70=11,144=13,430=14"; bd.Set = bd.DSet = "BS0{v};";
+                bd.Hint = "BS P1 P2P3 : P1 = 0 (bande MAIN), puis 00 (1,8 MHz) à 10 (50 MHz), 11 (GEN / 70 MHz), 13 (144 MHz), 14 (430 MHz) d'après le code Hamlib du FTX-1 (manuel CAT 2507-B). Pas de lecture : la bande allumée vient de la fréquence.";
+            } }
             foreach (Ctl c in r.C)
             {
                 if (c.Id == "ft8")
@@ -166,10 +171,10 @@ namespace HamRadioLink
                         c.X = c.DX = m0.X + (int)(cx * (cw + 4)); c.Y = c.DY = m0.Y + (int)(cy * (ch + 4)); c.W = c.DW = (int)cw; c.H = c.DH = (int)ch; keep.Add(c);
                     }
                 }
-                else if (!c.HasCat || Conforms(cs, c) || Gen2Fix(r, cs, c, cat)) keep.Add(c); else r.Notes.Add(c.Id + " (" + c.Label + ") : commande absente du catalogue de " + name + ", élément retiré");
+                else if (!c.HasCat || Conforms(cs, c) || Gen2Fix(r, cs, c, fam) || FixY2(r, cs, c, fam, key)) keep.Add(c); else r.Notes.Add(c.Id + " (" + c.Label + ") : commande absente du catalogue de " + name + ", élément retiré");
             }
             keep = keep.FindAll(delegate(Ctl q) { return !(q.K == Kind.Led && q.Local && q.Ref.Length > 0 && !keep.Exists(delegate(Ctl z) { return z.Id == q.Ref; })); });
-            r.C = keep;
+            r.C = keep; Extras(r, cs, fam, key); YFaceOwn(r, key, cs);
             if (!cs.Valid("AI0;")) r.Init = "";
             new Bld(r).Fin();
             return r;
@@ -186,8 +191,8 @@ namespace HamRadioLink
         static RadioDef Ftdx3000() { return YaesuModel("ftdx3000", "Yaesu FTdx3000", "ftdx3000", "ID0460;", 8, 60000000, 4800, MODES_OLD); }
         // modèles voisins : pas de catalogue propre, ceux du FTdx3000 (FTdx1200, FTdx9000) et du FT-710 (FTX-1) servent de référence
         static RadioDef Neigh(RadioDef r, string ref0) { r.Notes.Add("pas de manuel CAT analysé pour ce poste : commandes contrôlées contre le catalogue du " + ref0 + ", à vérifier sur le poste"); return r; }
-        static RadioDef Ftdx1200() { RadioDef r = YaesuModel("ftdx1200", "Yaesu FTdx1200", "ftdx3000", "ID0583;", 8, 60000000, 4800, MODES_1200); r.Key = "ftdx1200"; return Neigh(r, "FTdx3000"); }
-        static RadioDef Ftdx9000() { RadioDef r = YaesuModel("ftdx9000", "Yaesu FTdx9000", "ftdx3000", "ID0101;", 8, 60000000, 4800, MODES_OLD); return Neigh(r, "FTdx3000"); }
-        static RadioDef Ftx1() { RadioDef r = YaesuModel("ftx1", "Yaesu FTX-1", "ft710", "ID0840;", 9, 75000000, 38400, MODES_NEW); return Neigh(r, "FT-710"); }
+        static RadioDef Ftdx1200() { RadioDef r = YaesuModel("ftdx1200", "Yaesu FTdx1200", "ftdx1200", "ID0583;", 8, 60000000, 4800, MODES_1200); r.Key = "ftdx1200"; return r; }
+        static RadioDef Ftdx9000() { RadioDef r = YaesuModel("ftdx9000", "Yaesu FTdx9000", "ftdx9000", "ID0101;", 8, 60000000, 4800, MODES_OLD); r.Notes.Add("catalogue = FTdx3000 + DP ; le manuel FTdx9000 (61 commandes, CatalogsY2.C9000) ne confirme pas BS, PS, RM, AB, SV, ST, NA... gardées du FTdx3000, à vérifier sur le poste"); return r; }
+        static RadioDef Ftx1() { RadioDef r = YaesuModel("ftx1", "Yaesu FTX-1", "ftx1", "ID0840;", 9, 470000000, 38400, MODES_NEW); r.Notes.Add("catalogue = FT-710 + FR, MX d'après le manuel FTX-1 (dépôt Hamlib) ; AS, AV, NB, NR, XT sont gardés du FT-710 sans confirmation FTX-1"); return r; }
     }
 }

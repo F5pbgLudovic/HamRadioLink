@@ -45,8 +45,19 @@ namespace HamRadioLink.Journal
                 new ColDef("Power", "COL_TX_PWR", 50, false, true), new ColDef("Satellite", "COL_SAT_NAME", 80, false), new ColDef("Rig", "COL_MY_RIG", 100, false) };
         }
 
+        // fin contour gris métal (environ 1 mm) pour repérer le bord de la fenêtre au moment de la déplacer
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e); if (WindowState == FormWindowState.Minimized) return; Rectangle r = ClientRectangle; if (r.Width < 8 || r.Height < 8) return;
+            using (Pen o = new Pen(Color.FromArgb(120, 126, 134), 1)) using (Pen m = new Pen(Color.FromArgb(176, 182, 190), 1)) using (Pen i = new Pen(Color.FromArgb(96, 101, 108), 1))
+            { e.Graphics.DrawRectangle(o, 0, 0, r.Width - 1, r.Height - 1); e.Graphics.DrawRectangle(m, 1, 1, r.Width - 3, r.Height - 3); e.Graphics.DrawRectangle(i, 2, 2, r.Width - 5, r.Height - 5); }
+        }
+        protected override void OnResize(EventArgs e) { base.OnResize(e); Invalidate(); }
+        protected override CreateParams CreateParams { get { return MetalTitleBar.Params(base.CreateParams); } }
+        protected override void WndProc(ref Message m) { if (MetalTitleBar.Wnd(this, ref m)) return; base.WndProc(ref m); }
         public LogbookForm()
         {
+            FormBorderStyle = FormBorderStyle.None; Padding = new Padding(3);
             Text = Tr.T("HamRadioLink ") + App.Version + " Logbook - [" + App.Cfg.Get("db.name", "F5PBG") + "]";
             Size = new Size(1300, 860); Font = Ui.Normal; StartPosition = FormStartPosition.CenterScreen; Icon = Ui.AppIcon; Ui.RememberWindow(this, "lb"); if (App.Cfg.Get("win.lb", "") == "" && !App.OffScreen) Load += (s, e) => { WindowState = FormWindowState.Maximized; };   /* tout premier démarrage : plein écran ; ensuite la taille de la dernière fermeture (RememberWindow) */
             cols = AllCols();
@@ -158,9 +169,9 @@ namespace HamRadioLink.Journal
             Shown += (s, e) => { try { BeginInvoke((Action)EnsureVisibleLog); } catch { } };
             strip = new ClusterStrip(); frames = new ClusterFrames();
             strip.Width = Math.Max(120, App.Cfg.GetInt("cl.w", 227)); frames.Height = Math.Max(50, App.Cfg.GetInt("cl.h", 131));
-            splitS = new Splitter { Dock = DockStyle.Right, Width = 4, MinSize = 120, MinExtra = 300, BackColor = Color.Black }; splitF = new Splitter { Dock = DockStyle.Bottom, Height = 4, MinSize = 50, MinExtra = 100, BackColor = Color.Black };
+            splitS = new Splitter { Dock = DockStyle.Right, Width = 4, MinSize = 120, MinExtra = 300, BackColor = Color.Black }; splitF = new Splitter { Dock = DockStyle.Bottom, Height = 4, MinSize = 50, MinExtra = 100, BackColor = Color.FromArgb(196, 201, 208) };   // liseré argenté entre le journal et les trames du cluster
             splitS.SplitterMoved += (s, e) => { App.Cfg.Set("cl.w", strip.Width.ToString()); App.Cfg.Save(); }; splitF.SplitterMoved += (s, e) => { App.Cfg.Set("cl.h", frames.Height.ToString()); App.Cfg.Save(); };
-            Controls.Add(grid); Controls.Add(splitF); Controls.Add(frames); Controls.Add(splitS); Controls.Add(strip); Controls.Add(logTabs); Controls.Add(ms); Controls.Add(status);
+            Controls.Add(grid); Controls.Add(splitF); Controls.Add(frames); Controls.Add(splitS); Controls.Add(strip); Controls.Add(logTabs); Controls.Add(ms); Controls.Add(status); Controls.Add(new MetalTitleBar(this));
             toolStrip = ts; statusBar = status; grid.ColumnDisplayIndexChanged += (s, e) => { SyncColOrder(); FixLast(); }; grid.ColumnWidthChanged += (s, e) => { if (applyingZoom || stretching) return; ColDef cd = e.Column.Tag as ColDef; if (cd != null) cd.Width = Math.Max(20, (int)Math.Round(e.Column.Width / LogZoom.Factor("main"))); StretchLast(); }; grid.SizeChanged += (s, e) => StretchLast(); grid.RowsAdded += (s, e) => StretchLast(); grid.RowsRemoved += (s, e) => StretchLast(); ApplyLanguage(); ApplyTheme(); Theme.Changed += ApplyTheme; FormClosed += (s, e) => Theme.Changed -= ApplyTheme;
             FormClosing += (s, e) => { SaveCols(); };
             DxCluster.SpotClicked += OnSpotClicked; FormClosed += (s, e) => DxCluster.SpotClicked -= OnSpotClicked;

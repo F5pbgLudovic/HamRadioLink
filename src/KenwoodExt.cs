@@ -140,7 +140,7 @@ namespace HamRadioLink
                 string sp = setf != null ? KwKey(cset) : null, rp = readf != null ? KwKey(c.Read) : null;
                 if (sp != null && rp != null) key = sp.StartsWith(rp) ? rp : (rp.StartsWith(sp) ? sp : sp); else key = sp ?? rp;
                 if (key == null || key.Length < 2) continue; if (key.Length > 5) key = key.Substring(0, 5);
-                if (key == "ID" || key == "IF" || key == "RM" || key == "AI" || key == "PS") continue;
+                if (key == "ID" || key == "IF" || key == "RM" || key == "AI" || key == "PS" || key.StartsWith("EX")) continue;
                 string[] b; if (basis.TryGetValue(key, out b))
                 {
                     bool sameSet = setf == null || (b[2].Length > 0 && KwFmtCount(b[2].Split(new string[] { " or " }, StringSplitOptions.None)[0]) == KwFmtCount(setf));
@@ -173,9 +173,88 @@ namespace HamRadioLink
                 case "ts890": KwTs890(r); break;
                 default: if (mini) KwOld(r, key, true); break;
             }
-            KwPack(r);
+            KwMore(r, key);
+            KwPack(r); KwFaceOwn(r, key);
             if (mini || key == "ts870" || key == "ts570" || key.StartsWith("k")) r.CatExtra = (r.CatExtra ?? "") + "\nTX|TRANSMIT|TX;|\nRX|RECEIVE|RX;|" + (key.StartsWith("k") ? "\nTQ|TRANSMIT QUERY||TQ;" : "");
             if (mini || key == "ts590" || key == "ts2000" || key == "tsb2000" || key == "ts480" || key == "ts890" || key == "ts990" || key == "ts870" || key == "ts570" || key.StartsWith("k")) r.CatExtra = (r.CatExtra ?? "") + "\n" + KwAutoCat(r);
+        }
+
+
+        // ---------------------------------------------------------------------------------------------------- ajouts de la passe « faces avant » (2026-12-02) : touches de la face réelle qui ont une commande au manuel CAT
+        static void KwMore(RadioDef r, string key)
+        {
+            if (key == "ts590")
+            {
+                KTog(r, "tone", "TONE", "TO{v};", "TO;", @"^TO(?<v>[01]);$", "1", "0").Hint = "FM : tonalité d'émission (TO) (manuel TS-590S/SG : TO P1 0/1).";
+                KTog(r, "ctcss", "CTCSS", "CT{v};", "CT;", @"^CT(?<v>[012]);$", "1|2", "0").Hint = "FM : CT P1 0 coupé, 1 CTCSS, 2 Cross Tone (manuel TS-590S/SG).";
+                KRow(r, "fil", "FILTRE FI A / B", 224, "FIL A=1,FIL B=2", "FL{v};", "FL;", @"^FL(?<v>[12]);$").Hint = "FL P1 : 1 = filtre FI A, 2 = filtre FI B (manuel TS-590S/SG).";
+                KRow(r, "mfab", "MENU A / B", 224, "MENU A=0,MENU B=1", "MF{v};", "MF;", @"^MF(?<v>[01]);$").Hint = "MF P1 : 0 = menu A, 1 = menu B (manuel TS-590S/SG).";
+            }
+            if (key == "ts2000" || key == "tsb2000")
+            {
+                KTog(r, "dcs", "DCS", "DQ{v};", "DQ;", @"^DQ(?<v>[01]);$", "1", "0").Hint = "DQ P1 0/1 : fonction DCS (manuel TS-2000, annexe).";
+                KTog(r, "amode", "AUTO MODE", "AM{v};", "AM;", @"^AM(?<v>[01]);$", "1", "0").Hint = "AM P1 0/1 : Auto Mode (manuel TS-2000, annexe).";
+                KTog(r, "alt", "ALT", "LT{v};", "LT;", @"^LT(?<v>[01]);$", "1", "0").Hint = "LT P1 0/1 : fonction ALT (manuel TS-2000, annexe).";
+            }
+            if (key == "ts990")
+            {
+                KTog(r, "mute", "MUTE", "MU0{v};", "MU0;", @"^MU0(?<v>[01]);$", "1", "0").Hint = "MU P1 P2 : P1 = 0 bande principale, P2 = 1 muet (manuel TS-990S).";
+                KTog(r, "presel", "PRÉSÉLECT.", "SE0{v};", "SE0;", @"^SE0(?<v>[01]);$", "1", "0").Hint = "SE0 P1 0/1 : présélecteur (manuel TS-990S).";
+                KRow(r, "bi", "BK-IN", 340, "OFF=0,SEMI=1,FULL=2", "BI{v};", "BI;", @"^BI(?<v>[0-2]);$").Hint = "BI P1 : 0 coupé, 1 semi, 2 full ; réglable en CW seulement (manuel TS-990S).";
+                KRow(r, "dvox", "DATA VOX", 340, "OFF=0,ACC2=1,USB=2,OPT=3", "DV{v};", "DV;", @"^DV(?<v>[0-3]);$").Hint = "DV P1 : 0 OFF, 1 ACC2, 2 USB audio, 3 optique (manuel TS-990S).";
+            }
+            if (key == "ts870")
+            {
+                KTog(r, "moni", "MONI", "MN{v};", "MN;", @"^MN(?<v>[01]);$", "1", "0").Hint = "MN P1 0/1 : moniteur d'émission (annexe du manuel TS-870S).";
+                KTog(r, "eq", "EQ TX", "EQ{v};", "EQ;", @"^EQ(?<v>[01]);$", "1", "0").Hint = "EQ P1 0/1 : égaliseur d'émission (annexe du manuel TS-870S).";
+                KTog(r, "nt", "NOTCH", "NT{v};", "NT;", @"^NT(?<v>[01]);$", "1", "0").Hint = "NT P1 0/1 : notch (annexe du manuel TS-870S).";
+                KKnob(r, "ext", "monil", "MONI NIV.", 0, 255, 1, "ML{v:3};", "ML;", @"^ML(?<v>\d{3});$", "raw", "ML : 000 à 255 (annexe du manuel TS-870S).");
+                KKnob(r, "ext", "cg", "PORTEUSE", 0, 255, 1, "CG{v:3};", "CG;", @"^CG(?<v>\d{3});$", "raw", "CG : 000 à 255 (annexe du manuel TS-870S).");
+                KKnob(r, "ext", "nbl", "NB NIV.", 0, 255, 1, "NL{v:3};", "NL;", @"^NL(?<v>\d{3});$", "raw", "NL : 000 à 255 (annexe du manuel TS-870S).");
+                KKnob(r, "ext", "vd", "VOX DÉLAI", 150, 2700, 150, "VD{v:4};", "VD;", @"^VD(?<v>\d{4});$", "raw", "VD : 0150 à 2700 ms par pas de 150 (annexe du manuel TS-870S).");
+            }
+            // ---- égaliseurs (MIC EQ / RX EQ) : préréglages choisis par le menu EX (TS-590, TS-480) ou marche / arrêt EQT0 / EQR0 (TS-890, TS-990)
+            if (key == "ts590")
+            {
+                KAdd("ext", new Bld(r).Cho("txeq", "EQ TX", 0, 0, 90, 110, "OFF=0,HB1=1,HB2=2,FP=3,BB1=4,BB2=5,C=6,U=7", "EX0300000{v};", "EX0300000;", @"^EX0300000(?<v>\d);$")).Hint = "Menu 030 « Transmit equalizer » du TS-590S/SG par EX (manuel PC Command, table des menus) : OFF, HB1, HB2, FP, BB1, BB2, C, U. Le réglage fin 18 bandes (UR / UT) est dans le catalogue « Ajouter ».";
+                KAdd("ext", new Bld(r).Cho("rxeq", "EQ RX", 0, 0, 90, 110, "OFF=0,HB1=1,HB2=2,FP=3,BB1=4,BB2=5,FLAT=6,U=7", "EX0310000{v};", "EX0310000;", @"^EX0310000(?<v>\d);$")).Hint = "Menu 031 « Receive equalizer » du TS-590S/SG par EX : OFF, HB1, HB2, FP, BB1, BB2, FLAT, U.";
+            }
+            if (key == "ts480")
+            {
+                KAdd("ext", new Bld(r).Cho("txeq", "EQ TX", 0, 0, 90, 110, "OFF=0,HB1=1,HB2=2,FP=3,BB1=4,BB2=5,C=6,U=7", "EX0190000{v};", "EX0190000;", @"^EX0190000(?<v>\d);$")).Hint = "Menu 019 « DSP TX equalizer » du TS-480 par EX (manuel PC Command) : OFF, Hb1, Hb2, FP, bb1, bb2, c, U.";
+                KAdd("ext", new Bld(r).Cho("rxeq", "EQ RX", 0, 0, 90, 110, "OFF=0,HB1=1,HB2=2,FP=3,BB1=4,BB2=5,C=6,U=7", "EX0180000{v};", "EX0180000;", @"^EX0180000(?<v>\d);$")).Hint = "Menu 018 « DSP RX equalizer » du TS-480 par EX : OFF, Hb1, Hb2, FP, bb1, bb2, c, U.";
+            }
+            if (key == "ts890")
+            {
+                KTog(r, "txeq", "EQ TX", "EQT0{v};", "EQT0;", @"^EQT0(?<v>[01]);$", "1", "0").Hint = "EQT0 P1 0/1 : égaliseur d'émission (manuel TS-890S) ; refusé en CW / FSK / PSK.";
+                KTog(r, "rxeq", "EQ RX", "EQR0{v};", "EQR0;", @"^EQR0(?<v>[01]);$", "1", "0").Hint = "EQR0 P1 0/1 : égaliseur de réception (manuel TS-890S).";
+            }
+            if (key == "ts990")
+            {
+                KTog(r, "txeq", "EQ TX", "EQT0{v};", "EQT0;", @"^EQT0(?<v>[01]);$", "1", "0").Hint = "EQT0 P1 0/1 : égaliseur d'émission (manuel TS-990S).";
+                KTog(r, "rxeq", "EQ RX", "EQR00{v};", "EQR00;", @"^EQR00(?<v>[01]);$", "1", "0").Hint = "EQR0 P1 P2 : P1 = 0 bande principale, P2 0/1 = égaliseur de réception (manuel TS-990S).";
+            }
+            // ---- SCAN et MULTI/CH (touches [SCAN] et molette MULTI/CH de la face réelle)
+            if (key == "ts590" || key == "ts2000" || key == "tsb2000" || key == "ts870" || key == "ts570" || key == "ts480")
+                KTog(r, "scan", "SCAN", "SC{v};", "SC;", key == "ts590" ? @"^SC(?<v>[01])\d?;$" : @"^SC(?<v>[01]);$", "1", "0").Hint = "SC P1 0 / 1 : balayage (manuel CAT du poste, commande SC) ; touche [SCAN] de la face avant.";
+            if (key == "ts990") KTog(r, "scan", "SCAN", "SC0{v};", "SC0;", @"^SC0(?<v>[01]);$", "1", "0").Hint = "SC0 P1 0 / 1 : balayage (manuel TS-990S).";
+            if (key == "ts590" || key == "ts480")
+            {
+                KAct(r, "chu", "MULTI/CH ▲", "CH0;").Hint = "CH P1 = 0 : un cran vers le haut de la molette MULTI/CH (manuel PC Command, commande CH).";
+                KAct(r, "chd", "MULTI/CH ▼", "CH1;").Hint = "CH P1 = 1 : un cran vers le bas de la molette MULTI/CH (manuel PC Command, commande CH).";
+            }
+            if (key == "ts590") KAct(r, "qmin", "Q-M.IN", "QI;").Hint = "QI; : enregistre le réglage dans la mémoire rapide (touche [Q-M.IN]) (manuel TS-590S, commande QI).";
+            if (key == "ts570")
+                KTog(r, "ctcss", "CTCSS", "CT{v};", "CT;", @"^CT(?<v>[01]);$", "1", "0").Hint = "CT P1 0/1 : CTCSS (annexe du manuel TS-570 p. 76).";
+            if (key == "k3" || key == "kx3" || key == "kx2")
+                KTog(r, "apf", "APF (CW)", "AP{v};", "AP;", @"^AP(?<v>[01]);$", "1", "0").Hint = "AP n : 0 coupé, 1 actif ; CW seulement, si CONFIG:DUAL PB = APF (K3 Programmer's Reference, AP).";
+            if (key == "k3")
+            {
+                KTog(r, "lnk", "LIEN VFO", "LN{v};", "LN;", @"^LN(?<v>[01]);$", "1", "0").Hint = "LN n : 1 = VFO A et B liés (K3 seulement, K3 Programmer's Reference, LN).";
+                KTog(r, "rxant", "ANT RX", "AR{v};", "AR;", @"^AR(?<v>[01]);$", "1", "0").Hint = "AR n : antenne de réception ON/OFF (K3 / K3S seulement).";
+            }
+            if (key == "k4")
+                KTog(r, "na", "AUTO NOTCH", "NA{v};", "NA;", @"^NA(?<v>[01]);$", "1", "0").Hint = "NA n : 0 / 1, modes SSB seulement (K4 Programmer's Reference, NA).";
         }
 
         // ---------------------------------------------------------------------------------------------------- vumètres RM : « RM n; » choisit le vumètre, « RM; » le lit (TS-480, TS-570, TS-590, TS-870, TS-2000)

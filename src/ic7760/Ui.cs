@@ -57,20 +57,24 @@ namespace HamRadioLink.IC7760
             g.Clear(Parent != null ? Parent.BackColor : T.Panel);
             RectangleF r = new RectangleF(0.5f, 0.5f, Width - 2, Height - 2);
             Color top = Checked ? Color.FromArgb(58, 66, 82) : Color.FromArgb(46, 55, 70), bot = Checked ? Color.FromArgb(34, 40, 52) : Color.FromArgb(28, 34, 45);
+            bool lookb = HamRadioLink.Look.Enabled("ic7760"); Color acc = Accent;   // look acier (Paramètres > Look des boutons) : touches plates bleu ardoise, actives bleu nuit à contour orange
+            if (lookb) { if (Checked) { acc = Color.FromArgb(232, 166, 40); top = Color.FromArgb(20, 46, 122); bot = Color.FromArgb(14, 36, 100); } else { top = Color.FromArgb(42, 50, 66); bot = Color.FromArgb(29, 36, 49); } }
             if (hot) { top = ControlPaint.Light(top, 0.15f); bot = ControlPaint.Light(bot, 0.1f); }
             if (down) { Color t = top; top = bot; bot = t; }
             if (!Enabled) { top = Color.FromArgb(20, 24, 31); bot = top; }
-            using (GraphicsPath p = T.Round(r, 5))
+            using (GraphicsPath p = T.Round(r, lookb ? 4 : 5))
             {
                 using (LinearGradientBrush b = new LinearGradientBrush(r, top, bot, 90f)) g.FillPath(b, p);
-                using (Pen pen = new Pen(IsLocked ? T.Lock : (Checked ? Accent : T.Edge), IsLocked ? 2f : (Checked ? 1.4f : 1f))) g.DrawPath(pen, p);
+                using (Pen pen = new Pen(IsLocked ? T.Lock : (Checked ? acc : (lookb ? Color.FromArgb(12, 16, 24) : T.Edge)), IsLocked ? 2f : (Checked ? 1.6f : 1f))) g.DrawPath(pen, p);
+                if (lookb && !Checked) using (Pen hp = new Pen(Color.FromArgb(34, 255, 255, 255), 1f)) g.DrawLine(hp, r.X + 4, r.Y + 1.5f, r.Right - 4, r.Y + 1.5f);
             }
             float tx = 0;
             if (Led)
             {
                 float d = 6; float lx = 8, ly = Height / 2f - d / 2;
-                using (Brush b = new SolidBrush(IsLocked ? T.Lock : (Checked ? Accent : Color.FromArgb(60, 68, 80)))) g.FillEllipse(b, lx, ly, d, d);
-                if (Checked) using (Brush b = new SolidBrush(Color.FromArgb(60, Accent))) g.FillEllipse(b, lx - 3, ly - 3, d + 6, d + 6);
+                if (lookb) using (Brush b = new SolidBrush(Checked ? Color.FromArgb(24, 44, 104) : Color.FromArgb(24, 29, 40))) g.FillEllipse(b, lx - 2.5f, ly - 2.5f, d + 5, d + 5);
+                using (Brush b = new SolidBrush(IsLocked ? T.Lock : (Checked ? acc : Color.FromArgb(60, 68, 80)))) g.FillEllipse(b, lx, ly, d, d);
+                if (Checked && !lookb) using (Brush b = new SolidBrush(Color.FromArgb(60, Accent))) g.FillEllipse(b, lx - 3, ly - 3, d + 6, d + 6);
                 tx = 8;
             }
             StringFormat sf = new StringFormat(); sf.Alignment = StringAlignment.Center; sf.LineAlignment = StringAlignment.Center; sf.Trimming = StringTrimming.EllipsisCharacter; sf.FormatFlags = StringFormatFlags.NoWrap;
@@ -119,6 +123,7 @@ namespace HamRadioLink.IC7760
                 else if (t > 0.002) g.DrawArc(p, ar, 135, (float)(270 * t));
             }
             double ang = (135 + 270 * t) * Math.PI / 180.0; float rr = d / 2 - 7 * k;
+            if (HamRadioLink.Look.Enabled("ic7760")) HamRadioLink.Look.Knob(g, cx, cy, d, 135 + 270 * t, k); else
             using (Pen p = new Pen(T.Text, 2f * k)) { p.EndCap = LineCap.Round; g.DrawLine(p, cx + (float)Math.Cos(ang) * (rr * 0.3f), cy + (float)Math.Sin(ang) * (rr * 0.3f), cx + (float)Math.Cos(ang) * rr, cy + (float)Math.Sin(ang) * rr); }
             StringFormat sf = new StringFormat(); sf.Alignment = StringAlignment.Center;
             string vs = Fmt != null ? Fmt(Value) : Value.ToString();

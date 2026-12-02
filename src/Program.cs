@@ -17,6 +17,7 @@ namespace HamRadioLink
             foreach (string a in args) if (a.StartsWith("--dump=") || a.StartsWith("--selftest=")) Journal.WsjtListener.Disabled = true;
             foreach (string a in args) if (a.StartsWith("--dump=") || a.StartsWith("--selftest=") || a.StartsWith("--shot=")) Updater.Disabled = true;
             foreach (string a in args) if (a.StartsWith("--dump=")) { SelfTest.Dump(a.Substring(7)); return; }
+            foreach (string a in args) if (a.StartsWith("--keys=")) { System.Text.StringBuilder kb = new System.Text.StringBuilder(); foreach (RadioDef d in Radios.All()) kb.AppendLine(d.Key); System.IO.File.WriteAllText(a.Substring(7), kb.ToString()); return; }
             foreach (string a in args) if (a.StartsWith("--selftest=")) { Environment.Exit(SelfTest.Run(a.Substring(11))); return; }
             foreach (string a in args) if (a.StartsWith("--rxfxshot=")) { RxFxForm.Shot(a.Substring(11)); return; }
             foreach (string a in args) if (a.StartsWith("--consist=")) { Journal.WsjtListener.Disabled = true; Updater.Disabled = true; Environment.Exit(SelfTest.ConsistOnly(a.Substring(10))); return; }

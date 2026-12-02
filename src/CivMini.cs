@@ -24,6 +24,7 @@ namespace HamRadioLink
         public static void Load(Dictionary<string, string> d)
         {
             d["ic7700"] = Build(C7700); d["ic7800"] = Build(C7700); d["ic7600"] = Build(C7600); d["ic746pro"] = Build(C746); d["ic7200"] = Build(C7200); d["ic718"] = Build(C718);
+            Radios.OldCatalogs(d);   // anciens Icom (IcomOld.cs)
         }
         static string Build(string spec)
         {

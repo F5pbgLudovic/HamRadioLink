@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 namespace HamRadioLink
 {
     // Genere depuis analyse\civ\*.civ (manuels CI-V Icom) : commande|sous-commande|donnees|nom|notes. Ne pas modifier a la main.
@@ -3080,6 +3080,8 @@ namespace HamRadioLink
 28|00|00 to 08|Voice TX Memory
 ";
             CivMini.Load(D);   // IC-7200, 7600, 7700, 7800, 746PRO, 718 : tableaux relevés dans leurs manuels (voir CivMini.cs)
+            CivCatalogs3.Add(D);   // catalogues relus dans les manuels (groupe ia3)
+            CivCatalogs2.Add(D);   // IC-705 / IC-905, octet MAIN des commandes de scope, noms des catalogues réduits (voir CivCatalogs2.cs)
         }
     }
 }

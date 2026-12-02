@@ -80,17 +80,25 @@ namespace HamRadioLink
     public class CivLink : ILink
     {
         readonly ILink inner; readonly int addr; readonly StringBuilder rx = new StringBuilder(); readonly object lk = new object();
-        public event Action<string> Data;
+        public event Action<string> Data; public Action<string> ScopeFeed;   // ScopeFeed : trames 27 00 (spectre) détournées vers l'affichage, sans passer par le moteur de commandes
         public string Name { get { return inner.Name + " · CI-V " + addr.ToString("X2") + "h"; } }
         public int Baud { get { return inner.Baud; } }
         public CivLink(ILink inner, int addr) { this.inner = inner; this.addr = addr; }
         public bool Open(out string err) { inner.Data += OnRaw; if (inner.Open(out err)) return true; inner.Data -= OnRaw; return false; }
         public void Close() { inner.Data -= OnRaw; inner.Close(); }
+        string lastData = "00", lastFil = "01", lastFreq = "";   // X6200 : drapeau DATA, filtre et fréquence lus (26 00 / 03 / 25 00), pour 26@M / 26@D / 26@F et 07@A2B
+        string lastMode = "";   // dernier mode lu (04 / 01 / 26 00) : sert à « 06@ff » (choix du filtre FIL1-3 sans changer de mode)
         public void Send(string s)
         {
             foreach (string tok in s.Split(new char[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
             {
-                string h = tok.Trim().ToUpperInvariant(); if (!Civ.IsHex(h) && !Civ.IsSignedRit(h)) continue;
+                string h = tok.Trim().ToUpperInvariant();
+                if (Regex.IsMatch(h, "^06@0[1-3]$")) { if (lastMode.Length != 2) continue; h = "06" + lastMode + h.Substring(3); }
+                Match m26 = Regex.Match(h, "^26@([MDF])([0-9A-F]{2})$");   // X6200 : mode (M), drapeau DATA (D) ou filtre (F) avec le reste de l'état courant (26 00 mm dd ff)
+                if (m26.Success) { if (lastMode.Length != 2) continue; string mm = lastMode, dd = lastData, ff = lastFil, vv = m26.Groups[2].Value; char kd = m26.Groups[1].Value[0]; if (kd == 'M') { mm = vv; if (vv != "00" && vv != "01") dd = "00"; } else if (kd == 'D') dd = vv; else ff = vv; h = "2600" + mm + dd + ff; }
+                else if (h == "26@UD") { if (lastMode.Length != 2) continue; h = "2600" + "01" + "01" + lastFil; }   // USB + DATA, filtre conservé (macro FT8/FT4 du X6200)
+                else if (h == "07@A2B") { if (lastFreq.Length == 10 && lastMode.Length == 2) { inner.Send(Civ.Frame(addr, Civ.Ctrl, Civ.Swap("2501" + lastFreq))); inner.Send(Civ.Frame(addr, Civ.Ctrl, "2601" + lastMode + lastData + lastFil)); } continue; }   // A=B : fréquence et mode du VFO sélectionné copiés dans l'autre VFO
+                if (!Civ.IsHex(h) && !Civ.IsSignedRit(h)) continue;
                 if (Regex.IsMatch(h, "^(FE)+$")) { inner.Send(new string((char)0xFE, h.Length / 2)); continue; }   // réveil : octets FE bruts
                 inner.Send(Civ.Frame(addr, Civ.Ctrl, Civ.Swap(h)));
             }
@@ -101,6 +109,9 @@ namespace HamRadioLink
             foreach (string[] f in fr)
             {
                 if (f[1] != addr.ToString("X2") || (f[0] != "E0" && f[0] != "00")) continue;   // écho de nos propres trames, autres postes
+                if (f[2].StartsWith("2700", StringComparison.Ordinal) && f[2].Length > 10) { Action<string> sf = ScopeFeed; if (sf != null) sf(f[2]); continue; }
+                if (Regex.IsMatch(f[2], "^0[14][0-9A-F]{2}([0-9A-F]{2})?$")) lastMode = f[2].Substring(2, 2); else if (Regex.IsMatch(f[2], "^2600[0-9A-F]{6}$")) { lastMode = f[2].Substring(4, 2); lastData = f[2].Substring(6, 2); lastFil = f[2].Substring(8, 2); }
+                { Match mf = Regex.Match(Civ.FromWire(f[2]), "^(?:03|2500)([0-9]{10})$"); if (mf.Success) lastFreq = mf.Groups[1].Value; }
                 if (f[2] == "FB") o.Append("FB;"); else if (f[2] == "FA") o.Append("?;"); else o.Append(Civ.FromWire(f[2])).Append(';');
             }
             if (o.Length > 0 && Data != null) Data(o.ToString());
@@ -139,7 +150,7 @@ namespace HamRadioLink
         readonly Dictionary<string, E> ents = new Dictionary<string, E>(); readonly HashSet<string> withSub = new HashSet<string>();
         readonly List<string> Bad, Seen; readonly Dictionary<string, string> S; readonly RadioDef Def; public int Count;
         readonly Dictionary<string, string> st = new Dictionary<string, string>(); readonly Random rnd = new Random(5);
-        string fa, fb; int sel; string md = "01", filt = "01"; readonly int digits;
+        string fa, fb; int sel; string md = "01", filt = "01", data = "00"; readonly int digits;
         public int Entries { get { return ents.Count; } }
         public bool Has(string key) { return ents.ContainsKey(key); }
         // la commande (octets hexadécimaux du début d'un gabarit) existe-t-elle dans le catalogue ? (commande seule, ou commande + sous-commande)
@@ -159,7 +170,7 @@ namespace HamRadioLink
                 E e = new E(); string sub = p[1].Replace(" ", "").ToUpperInvariant(); e.Key = p[0].ToUpperInvariant() + sub; e.Data = p[2]; e.Name = p[3];
                 if (sub.Length > 0) withSub.Add(p[0].ToUpperInvariant());
                 Match m = Regex.Match(p[2], @"BCD (\d+) bytes?", RegexOptions.IgnoreCase); if (m.Success) { e.Len = int.Parse(m.Groups[1].Value); e.Bcd = true; }
-                else { m = Regex.Match(p[2], @"^(\d+) byte", RegexOptions.IgnoreCase); if (m.Success) e.Len = int.Parse(m.Groups[1].Value); else if (p[2].Trim() == "none") e.Len = 0; }
+                else { m = Regex.Match(p[2], @"^(\d+) byte", RegexOptions.IgnoreCase); if (m.Success) e.Len = int.Parse(m.Groups[1].Value); else if (p[2].Trim() == "none" || p[2].Trim() == "(none)") e.Len = 0; }
                 if (Regex.IsMatch(p[2], @"0000\s*(~|to)\s*0255")) e.Max = 255;
                 if (!ents.ContainsKey(e.Key)) ents[e.Key] = e;
             }
@@ -174,7 +185,9 @@ namespace HamRadioLink
             StringBuilder o = new StringBuilder();
             foreach (string tok in text.Split(new char[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
             {
-                string h = tok.Trim().ToUpperInvariant(); if (Regex.IsMatch(h, "^(FE)+$")) continue; Count++; Seen.Add(h + ";"); string r = Do(h);
+                string h = tok.Trim().ToUpperInvariant(); if (Regex.IsMatch(h, "^(FE)+$")) continue; if (Regex.IsMatch(h, "^06@0[1-3]$")) h = "06" + md + h.Substring(3);
+                { Match m26 = Regex.Match(h, "^26@([MDF])([0-9A-F]{2})$"); if (m26.Success) { string mm = md, dd = data, ff = filt, vv = m26.Groups[2].Value; char kd = m26.Groups[1].Value[0]; if (kd == 'M') { mm = vv; if (vv != "00" && vv != "01") dd = "00"; } else if (kd == 'D') dd = vv; else ff = vv; h = "2600" + mm + dd + ff; } else if (h == "26@UD") { h = "2600" + "01" + "01" + filt; } else if (h == "07@A2B") { if (sel == 0) fb = fa; else fa = fb; Mirror(); Count++; Seen.Add(h + ";"); o.Append("FB;"); continue; } }
+                Count++; Seen.Add(h + ";"); string r = Do(h);
                 if (r == "?") Bad.Add(h + ";"); o.Append(r).Append(';');
             }
             return o.ToString();
@@ -198,6 +211,9 @@ namespace HamRadioLink
                     if (rest == "C0" || rest == "C1") { if (!ents.ContainsKey("07" + rest)) return NG; st["07C2"] = rest == "C1" ? "01" : "00"; return OK; }   // dualwatch (IC-7610, 7760)
                     if (rest == "C2") return ents.ContainsKey("07C2") ? "07C2" + Get("07C2", "00") : NG;
                     return NG;
+                case "08": if (rest.Length == 0 && ents.ContainsKey("08")) return OK; if (ents.ContainsKey("08") && !withSub.Contains("08")) { if (rest.Length == 0 || ((rest.Length == 2 || rest.Length == 4) && AllDigits(rest))) { st["08"] = rest; return OK; } return NG; } break;   // mémoire : « 08 » seul = mode mémoire, « 08 nn » = canal BCD (anciens Icom, IcomOld.cs)
+                case "13": if ((rest == "00" || rest == "01" || rest == "02") && (ents.ContainsKey("13") || ents.ContainsKey("1300"))) return OK; break;   // annonce vocale
+                case "0E": if (rest.Length == 2 && ents.ContainsKey("0E" + rest) && ents["0E" + rest].Len <= 0) return OK; break;   // balayage : 0E 00 / 01 / 02 / 03 / 22 ... sans donnée
                 case "0F":
                     if (rest.Length == 0) return "0F" + Get("0F", "00"); if (rest == "00" || rest == "01") { st["0F"] = rest; return OK; } if (rest == "10" || rest == "11" || rest == "12" || rest == "13") return OK; return NG;
                 case "10":
@@ -212,7 +228,7 @@ namespace HamRadioLink
                     if ((rest.StartsWith("00") || rest.StartsWith("01")) && rest.Length == 2 + digits && AllDigits(rest.Substring(2))) { bool selected = rest.StartsWith("00"); if ((selected && sel == 0) || (!selected && sel == 1)) fa = rest.Substring(2); else fb = rest.Substring(2); Mirror(); return OK; }
                     return NG;
                 case "26":
-                    if (!ents.ContainsKey("26")) return NG; if (rest == "00" || rest == "01") return "26" + rest + md + "00" + filt; if (rest.Length >= 4 && IsMode(rest.Substring(2, 2))) { if (rest.StartsWith("00")) { md = rest.Substring(2, 2); Mirror(); } return OK; } return NG;
+                    if (!ents.ContainsKey("26")) return NG; if (rest == "00" || rest == "01") return "26" + rest + md + data + filt; if (rest.Length >= 4 && IsMode(rest.Substring(2, 2))) { if (rest.StartsWith("00")) { md = rest.Substring(2, 2); if (rest.Length >= 8) { data = rest.Substring(4, 2); filt = rest.Substring(6, 2); } Mirror(); } return OK; } return NG;
             }
             return Generic(cmd, rest);
         }
@@ -234,6 +250,8 @@ namespace HamRadioLink
                 if (e == null) return NG;
             }
             else if (!ents.TryGetValue(cmd, out e)) return NG;
+            if (cmd == "27" && data == "00" && e.Len > 1)   // lecture d'un réglage de scope : « 27 14 00 » = lecture pour MAIN, réponse « 27 14 00 <valeur> » (manuel IC-7610 p. 13-14)
+            { string sv = Get(key, null); return key + "00" + (sv != null && sv.Length == (e.Len - 1) * 2 ? sv : new string('0', (e.Len - 1) * 2)); }
             if (data.Length == 0)
             {
                 if (e.Len == 0) return OK;
@@ -245,7 +263,8 @@ namespace HamRadioLink
             if (e.Len >= 0 && data.Length != e.Len * 2) return NG;
             if (e.Bcd && !AllDigits(data)) return NG;
             if (e.Max >= 0 && AllDigits(data) && long.Parse(data) > e.Max) return NG;
-            st[key] = data; if (key == "1C00") S["tx"] = data == "01" ? "1" : "0"; S["c" + key] = data; return OK;
+            if (cmd == "27" && e.Len > 1 && data.StartsWith("00")) data = data.Substring(2);
+            st[key] = data; if (key == "1C00" || (key == "1C01" && Def.Key == "ic718")) S["tx"] = data == "01" ? "1" : "0"; S["c" + key] = data; return OK;
         }
     }
 }

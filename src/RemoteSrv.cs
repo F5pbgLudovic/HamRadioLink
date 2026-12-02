@@ -287,7 +287,7 @@ namespace HamRadioLink
         // ---------------------------------------------------------------- touchers rejoués sur la face avant
         [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, IntPtr l);
         const int WM_MOUSEMOVE = 0x200, WM_LBUTTONDOWN = 0x201, WM_LBUTTONUP = 0x202, WM_RBUTTONDOWN = 0x204, WM_RBUTTONUP = 0x205, WM_MOUSEWHEEL = 0x20A, MK_LBUTTON = 1, MK_RBUTTON = 2;
-        static readonly string[] Blocked = { "poff", "menu", "rosmeas" };   // ouvrent une fenêtre ou une question sur le PC : refusés à distance
+        static readonly string[] Blocked = { "poff", "menu", "rosmeas", "icmenu" };   // ouvrent une fenêtre ou une question sur le PC : refusés à distance
 
         Control freqHold; Point freqPt; bool freqForwarded;
         static bool IsFreq(Control ch) { HW w = ch as HW; return w != null && w.Def != null && w.Def.K == Kind.Freq; }

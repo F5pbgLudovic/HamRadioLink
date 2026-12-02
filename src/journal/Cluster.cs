@@ -366,7 +366,7 @@ namespace HamRadioLink.Journal
         const int Seg = 10, ColW = 33; readonly float[] shown = new float[13]; readonly int[] target = new int[13]; Control like; readonly System.Windows.Forms.Timer tm;
         public BandMeter(Control like)
         {
-            this.like = like; Dock = DockStyle.Right; Width = ColW * 13 + 8; DoubleBuffered = true; ResizeRedraw = true; Cursor = Cursors.Default;
+            this.like = like; Dock = DockStyle.Right; Width = Math.Max(120, App.Cfg.GetInt("cl.mw", ColW * 13 + 8)); DoubleBuffered = true; ResizeRedraw = true; Cursor = Cursors.Default;
             tm = new System.Windows.Forms.Timer { Interval = 90 }; tm.Tick += delegate { Step(); }; tm.Start(); Disposed += delegate { tm.Dispose(); };
             Theme.Changed += Redo; Disposed += delegate { Theme.Changed -= Redo; };
         }
@@ -396,7 +396,7 @@ namespace HamRadioLink.Journal
                 int lab = 14, top = 6, h = Height - lab - top - 4; if (h < Seg * 3) return; int sh = h / Seg, gap = Math.Max(1, sh / 5);
                 for (int i = 0; i < 13; i++)
                 {
-                    int x = 4 + i * ColW, w = ColW - 6; int on = (int)Math.Ceiling(shown[i] - 0.01f);
+                    int cwid = Math.Max(9, (Width - 8) / 13), x = 4 + i * cwid, w = cwid - 6; int on = (int)Math.Ceiling(shown[i] - 0.01f);
                     for (int k = 0; k < Seg; k++)
                     {
                         Color c = k < 6 ? Color.FromArgb(40, 205, 70) : k < 8 ? Color.FromArgb(235, 205, 30) : Color.FromArgb(230, 55, 45);
@@ -420,7 +420,8 @@ namespace HamRadioLink.Journal
             bAl = new TabButton("Alerte", 80) { Anchor = AnchorStyles.Top | AnchorStyles.Right }; bAl.Clicked = delegate { Ui.ShowFree(new AlertForm(), FindForm()); };
             bCl = new TabButton(Tr.T("Aucun cluster"), 150) { Anchor = AnchorStyles.Top | AnchorStyles.Right }; bCl.Clicked = ClusterMenu;
             zp = new ZoomPair { Width = 56 }; zp.Step += delegate(int d) { LogZoom.Step("bot", d); ApplyZoom(); };
-            meter = new BandMeter(tb); Controls.Add(tb); Controls.Add(meter); tb.BringToFront(); Controls.Add(bAl); Controls.Add(bCl); Controls.Add(zp); bAl.BringToFront(); bCl.BringToFront(); zp.BringToFront(); ApplyZoom();
+            meter = new BandMeter(tb); Splitter sp = new Splitter { Dock = DockStyle.Right, Width = 4, MinSize = 120, MinExtra = 150, BackColor = Color.FromArgb(120, 126, 134), Cursor = Cursors.VSplit }; sp.SplitterMoved += delegate { App.Cfg.Set("cl.mw", meter.Width.ToString()); App.Cfg.Save(); meter.Invalidate(); };
+            Controls.Add(tb); Controls.Add(sp); Controls.Add(meter); tb.BringToFront(); Controls.Add(bAl); Controls.Add(bCl); Controls.Add(zp); bAl.BringToFront(); bCl.BringToFront(); zp.BringToFront(); ApplyZoom();
             Layout += delegate { zp.Location = new Point(Width - meter.Width - zp.Width - 22, 0); bAl.Location = new Point(zp.Left - bAl.Width - 4, 2); bCl.Location = new Point(bAl.Left - bCl.Width - 4, 2); };
             DxCluster.Changed += Fill; Disposed += delegate { DxCluster.Changed -= Fill; }; Fill();
         }

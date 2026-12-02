@@ -57,7 +57,7 @@ namespace HamRadioLink
         public static void SetBool(string k, bool v) { SetInt(k, v ? 1 : 0); }
     }
 
-    public enum Kind { Toggle, Knob, Choice, Action, Freq, Meter, Led, Dial, Frame, Text, Gauge, Chain, Dsp }
+    public enum Kind { Toggle, Knob, Choice, Action, Freq, Meter, Led, Dial, Frame, Text, Gauge, Chain, Dsp, Scope }
 
     // Un élément d'un choix : libellé affiché, code envoyé dans {v}, et codes équivalents reconnus à la lecture (alias)
     public class Item

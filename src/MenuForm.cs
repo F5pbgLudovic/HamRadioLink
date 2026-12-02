@@ -15,7 +15,7 @@ namespace HamRadioLink
     public static class RigMenu
     {
         public static string Key = "ft2000";                          // poste dont le menu est ouvert
-        static string[] Tbl { get { string[] t; return RigMenuTables.Tab.TryGetValue(Key.StartsWith("ft991a") ? "ft991a" : Key, out t) ? t : null; } }
+        static string[] Tbl { get { string[] t; if (MenuY2.Has(Key)) return MenuY2.Table(Key); if (KwMenu.Has(Key)) return KwMenu.Table(Key); if (YaMenu.HasTable(Key)) return YaMenu.Table(Key); return RigMenuTables.Tab.TryGetValue(Key.StartsWith("ft991a") ? "ft991a" : Key, out t) ? t : null; } }
         static int tmax = -1; static string tmaxKey = "";
         // nombre de menus : 149 pour le FT-2000, le plus grand numéro du manuel pour les autres postes à table, sinon 199 (lecture jusqu'à 20 absences de réponse)
         public static int Count { get { if (Key == "ft2000") return 149; string[] t = Tbl; if (t == null) return 199; if (tmaxKey != Key) { tmax = 0; foreach (string l in t) { int n; if (int.TryParse(l.Substring(0, 3), out n) && n > tmax) tmax = n; } tmaxKey = Key; } return tmax; } }
@@ -24,9 +24,9 @@ namespace HamRadioLink
         static string D { get { return Dir ?? Cfg.Dir ?? "."; } }
         public static string FileVals { get { return Path.Combine(D, "menu-" + Key + ".ini"); } }
         public static string FileDefs { get { return Path.Combine(D, "menu-" + Key + "-defs.ini"); } }
-        public static bool Applies(RadioDef d) { return Backup.HasMenu(d); }
+        public static bool Applies(RadioDef d) { return Backup.HasMenu(d) || KwMenu.Has(d.Key) || KwElMenu.Has(d.Key) || YaMenu.Has(d.Key) || MenuY2.Has(d.Key); }
         static readonly HashSet<int> critical = new HashSet<int> { 28, 29, 30, 143, 144, 147 };   // liaison CAT, polarisation, puissance maximale, puissance du tuner
-        public static bool Critical(int n) { if (Key == "ft2000") return critical.Contains(n); return System.Text.RegularExpressions.Regex.IsMatch(ManualName(n), @"bCATb|RTS|BAUD|POWER|TUNER|BIAS|PTT|TX GND|TOT|TX TIME"); }
+        public static bool Critical(int n) { if (KwMenu.Has(Key)) return KwMenu.Critical(ManualName(n)); if (YaMenu.Has(Key)) return YaMenu.Critical(ManualName(n)); if (Key == "ft2000") return critical.Contains(n); return System.Text.RegularExpressions.Regex.IsMatch(ManualName(n), @"bCATb|RTS|BAUD|POWER|TUNER|BIAS|PTT|TX GND|TOT|TX TIME"); }
 
         // ---- valeurs lues (numéro -> texte tel que le poste le renvoie, signe et zéros compris)
         public static Dictionary<int, string> LoadVals()
@@ -97,13 +97,13 @@ namespace HamRadioLink
         // ---- échanges avec le poste
         public static string Read(Rig rig, int n)
         {
-            string pre = "EX" + n.ToString("000"); string a = rig.AskPrefix(pre + ";", pre, 700); if (a == null) a = rig.AskPrefix(pre + ";", pre, 700);
+            string pre = MenuY2.Has(Key) ? MenuY2.Pre(Key, n) : KwMenu.Has(Key) ? KwMenu.Pre(n) : YaMenu.Has(Key) ? YaMenu.Pre(n) : "EX" + n.ToString("000"); string a = rig.AskPrefix(pre.TrimEnd() + ";", pre, 700); if (a == null) a = rig.AskPrefix(pre.TrimEnd() + ";", pre, 700);
             if (a == null) return null; a = a.Trim(); if (!a.StartsWith(pre) || a.Length <= pre.Length) return null; return a.Substring(pre.Length).TrimEnd(';');
         }
         // envoie la valeur puis la relit : renvoie la valeur lue (null = pas de réponse)
         public static string Write(Rig rig, int n, string val)
         {
-            rig.Raw("EX" + n.ToString("000") + val + ";"); Thread.Sleep(250); return Read(rig, n);
+            rig.Raw((MenuY2.Has(Key) ? MenuY2.Pre(Key, n) : KwMenu.Has(Key) ? KwMenu.Pre(n) : YaMenu.Has(Key) ? YaMenu.Pre(n) : "EX" + n.ToString("000")) + val + ";"); Thread.Sleep(250); return Read(rig, n);
         }
 
         // ouvre la fenêtre (une seule à la fois)

@@ -46,6 +46,7 @@ namespace HamRadioLink
         static string Neighbour(RadioDef d)
         {
             if (d.Catalog != null) return d.Catalog;
+            string y5k = CatalogsY5.Key(d); if (y5k != null) return y5k;      // Yaesu à trames de 5 octets : catalogues des manuels (CatalogsY5.cs)
             switch (d.Key) { case "ftdx10": return "ftdx101"; case "ft2000": return "ft950"; case "ftdx5000": return "ftdx3000"; }
             return null;
         }
@@ -81,7 +82,7 @@ namespace HamRadioLink
                     {
                         string[] p = line.TrimEnd('\r').Split('|'); if (p.Length < 4 || p[2].Length == 0 && p[3].Length == 0) continue;
                         string k = "C|" + p[2] + "|" + p[3]; if (!seen.Add(k)) continue;
-                        Entry e = new Entry(); e.Origin = "Catalogue " + cat.ToUpperInvariant() + (cat == cur.Catalog ? "" : " (modèle voisin)"); e.Name = p[0] + " — " + p[1]; Template(e, p[2], p[3]); e.Meter = IsSName(e); all.Add(e);
+                        Entry e = new Entry(); e.Origin = "Catalogue " + cat.ToUpperInvariant() + (cat == cur.Catalog || cat == CatalogsY5.Key(cur) ? "" : " (modèle voisin)"); e.Name = p[0] + " — " + p[1]; Template(e, p[2], p[3]); e.Meter = IsSName(e); all.Add(e);
                     }
             }
             all.Sort(delegate(Entry a, Entry b) { if (a.FromCtl != b.FromCtl) return a.FromCtl ? -1 : 1; return string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase); });

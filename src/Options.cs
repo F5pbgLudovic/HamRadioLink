@@ -220,7 +220,10 @@ namespace HamRadioLink
             page.Controls.Clear(); Head("Bouton TUNE", "Émet une tonalité de 1500 Hz sur la carte son d'émission du poste (celle de « Micro vers le poste »), avec le PTT par CAT ou le VOX du poste. Réglages communs à tous les postes.");
             Label l1 = new Label(); l1.Text = "Niveau de la tonalité (%)"; l1.SetBounds(6, 104, 220, 24); page.Controls.Add(l1);
             NumericUpDown n1 = new NumericUpDown(); n1.Minimum = 1; n1.Maximum = 100; n1.Value = TuneMic.Level; n1.SetBounds(230, 101, 70, 24); n1.BackColor = T.Panel2; n1.ForeColor = T.Text; page.Controls.Add(n1);
-            n1.ValueChanged += delegate { Cfg.SetInt("tune.niveau", (int)n1.Value); Cfg.Save(); };
+            n1.ValueChanged += delegate { Cfg.SetInt("tune.niveau", (int)n1.Value); Cfg.Save(); TuneMic.ApplyLevel(); };
+            Button tst = Mk("Test (1 min max)", 310, 100, 230); tst.Click += delegate { TuneMic.StartTest(rig); };
+            Action tstUpd = delegate { bool on = TuneMic.TestingFor(rig); tst.Text = on ? "Arrêter le test (" + TuneMic.Left + " s)" : "Test (1 min max)"; tst.BackColor = on ? TuneMic.ColOn : T.Panel2; };
+            TuneMic.Changed += tstUpd; tst.Disposed += delegate { TuneMic.Changed -= tstUpd; }; tstUpd();
             Label l2 = new Label(); l2.Text = "Durée de l'émission (5 à 60 s)"; l2.SetBounds(6, 138, 220, 24); page.Controls.Add(l2);
             NumericUpDown n2 = new NumericUpDown(); n2.Minimum = 5; n2.Maximum = 60; n2.Value = TuneMic.Seconds; n2.SetBounds(230, 135, 70, 24); n2.BackColor = T.Panel2; n2.ForeColor = T.Text; page.Controls.Add(n2);
             n2.ValueChanged += delegate { Cfg.SetInt("tune.duree", (int)n2.Value); Cfg.Save(); };

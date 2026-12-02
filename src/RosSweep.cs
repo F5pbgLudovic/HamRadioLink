@@ -13,25 +13,71 @@ namespace HamRadioLink
     // Touche « Mesure ROS » (FT-2000, FTdx10) : balayage de la bande en cours, de 10 kHz en 10 kHz, avec la puissance de la touche TUNE ; courbe du ROS, lecture à la souris, export PDF.
     public static class RosSweep
     {
-        static bool busy;
+        static bool busy; static Form curForm;
         static readonly int[][] Bands = {
             new[] { 1810, 2000 }, new[] { 3500, 3800 }, new[] { 5351, 5367 }, new[] { 7000, 7200 }, new[] { 10100, 10150 }, new[] { 14000, 14350 },
             new[] { 18068, 18168 }, new[] { 21000, 21450 }, new[] { 24890, 24990 }, new[] { 28000, 29700 }, new[] { 50000, 52000 }, new[] { 70000, 70500 } };
-        public static long StepOf(long lo, long hi) { return hi - lo < 60000 ? 5000 : 10000; }   // bandes de moins de 60 kHz : un point tous les 5 kHz
+        static long customStep;
+        public static long StepOf(long lo, long hi) { if (customStep > 0) return customStep; return hi - lo < 60000 ? 5000 : 10000; }   // bandes de moins de 60 kHz : un point tous les 5 kHz
         public static bool BandOf(long hz, out long lo, out long hi) { lo = hi = 0; foreach (int[] b in Bands) if (hz >= b[0] * 1000L - 5000 && hz <= b[1] * 1000L + 5000) { lo = b[0] * 1000L; hi = b[1] * 1000L; return true; } return false; }
 
         public static void Open(Rig r, Form owner)
         {
-            if (busy) return;
+            if (busy) { try { if (curForm != null && !curForm.IsDisposed) { if (curForm.WindowState == FormWindowState.Minimized) curForm.WindowState = FormWindowState.Normal; curForm.Activate(); } } catch { } return; }
             if (r == null || r.Def == null || r.Link == null || !r.Connected || r.Loading) { MessageBox.Show(owner, "Connectez d'abord le poste (et attendez la fin de la lecture de ses réglages).", "Mesure ROS"); return; }
             if (TuneMic.ActiveFor(r)) { MessageBox.Show(owner, "Un TUNE est en cours : arrêtez-le d'abord.", "Mesure ROS"); return; }
             if (r.Def.Find("swr") == null || r.Def.Find("fa") == null) { MessageBox.Show(owner, "Ce poste ne donne pas le ROS ou la fréquence par CAT.", "Mesure ROS"); return; }
             bool vox = TuneMic.Vox; Ctl ptt = r.Def.Find("ptt");
             if (MicRoute.CardFor(r.Def.Key).Length == 0) { MessageBox.Show(owner, "Choisissez d'abord la carte son d'émission du poste (Paramètres > Micro vers le poste).", "Mesure ROS"); return; }
             if (!vox && (ptt == null || ptt.K != Kind.Toggle)) { MessageBox.Show(owner, "Ce poste n'a pas de touche PTT : choisissez « VOX du poste » dans Paramètres > TUNE.", "Mesure ROS"); return; }
-            long f0 = r.GetL("fa"), lo, hi; if (!BandOf(f0, out lo, out hi)) { MessageBox.Show(owner, "La fréquence en cours (" + (f0 / 1e6).ToString("0.000", CultureInfo.InvariantCulture) + " MHz) n'est pas dans une bande radioamateur connue.", "Mesure ROS"); return; }
-            if (MessageBox.Show(owner, "Mesure du ROS sur la bande en cours : " + (lo / 1e6).ToString("0.###", CultureInfo.InvariantCulture) + " à " + (hi / 1e6).ToString("0.###", CultureInfo.InvariantCulture) + " MHz, de " + (StepOf(lo, hi) / 1000) + " kHz en " + (StepOf(lo, hi) / 1000) + " kHz, avec la puissance de la touche TUNE.\nLe poste va émettre une porteuse à chaque pas. Branchez la charge ou l'antenne voulue. Continuer ?", "Mesure ROS", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
-            busy = true; try { new RosForm(r, lo, hi, f0).ShowDialog(owner); } finally { busy = false; }
+            long f0 = r.GetL("fa"), lo, hi; customStep = 0;
+            if (!BandOf(f0, out lo, out hi))
+            {
+                long cs; if (!AskRange(owner, f0, out lo, out hi, out cs)) return; customStep = cs;
+                if (MessageBox.Show(owner, "Mesure du ROS de " + (lo / 1000) + " à " + (hi / 1000) + " kHz, de " + (cs / 1000) + " kHz en " + (cs / 1000) + " kHz, avec la puissance de la touche TUNE.\nLe poste va émettre une porteuse à chaque pas. Branchez la charge ou l'antenne voulue. Continuer ?", "Mesure ROS", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+            }
+            else if (MessageBox.Show(owner, "Mesure du ROS sur la bande en cours : " + (lo / 1e6).ToString("0.###", CultureInfo.InvariantCulture) + " à " + (hi / 1e6).ToString("0.###", CultureInfo.InvariantCulture) + " MHz, de " + (StepOf(lo, hi) / 1000) + " kHz en " + (StepOf(lo, hi) / 1000) + " kHz, avec la puissance de la touche TUNE.\nLe poste va émettre une porteuse à chaque pas. Branchez la charge ou l'antenne voulue. Continuer ?", "Mesure ROS", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+            busy = true; try { RosForm rf = new RosForm(r, lo, hi, f0); curForm = rf; rf.FormClosed += delegate { busy = false; if (curForm == rf) curForm = null; }; rf.Show(owner); } catch { busy = false; curForm = null; throw; }   // fenêtre non bloquante : la fenêtre principale reste utilisable pendant la mesure
+        }
+
+        public const int MaxPoints = 2000;
+        // contrôle des valeurs saisies (en kHz) : départ < arrivée, fréquences de 10 à 1 000 000 kHz, pas de 1 à 1000 kHz ; null si tout est correct, sinon la raison du refus
+        public static string CheckRange(long startK, long endK, long stepK)
+        {
+            if (startK < 10 || startK > 1000000 || endK < 10 || endK > 1000000) return "Les fréquences doivent être comprises entre 10 et 1 000 000 kHz.";
+            if (startK >= endK) return "La fréquence de départ doit être inférieure à la fréquence de fin.";
+            if (stepK < 1 || stepK > 1000) return "Le pas doit être compris entre 1 et 1000 kHz.";
+            if ((endK - startK) / stepK + 1 > MaxPoints) return "Trop de mesures (" + ((endK - startK) / stepK + 1) + ", maximum " + MaxPoints + ") : augmentez le pas ou réduisez la plage.";
+            return null;
+        }
+        static bool AskRange(Form owner, long f0, out long lo, out long hi, out long step)
+        {
+            lo = hi = step = 0;
+            using (Form d = new Form())
+            {
+                d.Text = "Mesure ROS — plage à mesurer"; d.FormBorderStyle = FormBorderStyle.FixedDialog; d.StartPosition = FormStartPosition.CenterParent; d.MaximizeBox = d.MinimizeBox = false; d.ShowInTaskbar = false;
+                d.ClientSize = new Size(640, 400); d.BackColor = T.Bg; d.ForeColor = T.Text; d.Font = new Font("Segoe UI", 10f);
+                Label inf = new Label(); inf.SetBounds(16, 12, 608, 30); inf.Font = new Font("Segoe UI", 11f); inf.Text = "La fréquence du poste (" + (f0 / 1e6).ToString("0.000", CultureInfo.InvariantCulture) + " MHz) n'est pas dans une bande radioamateur connue. Indiquez la plage à mesurer."; inf.Height = 50; d.Controls.Add(inf);
+                Label rules = new Label(); rules.SetBounds(16, 68, 608, 120); rules.Font = new Font("Segoe UI", 14f, FontStyle.Bold); rules.ForeColor = Color.FromArgb(255, 200, 80);
+                rules.Text = "TOUTES LES VALEURS EN KILOHERTZ (kHz)\r\n• Fréquences : de 10 à 1 000 000 kHz\r\n• Départ inférieur à la fin\r\n• Pas : de 1 à 1000 kHz"; d.Controls.Add(rules);
+                string[] nm = { "Fréquence de départ (kHz)", "Fréquence de fin (kHz)", "Pas entre deux mesures (kHz)" }; string[] dv = { "14000", "14350", "10" }; TextBox[] tb = new TextBox[3];
+                for (int i = 0; i < 3; i++)
+                {
+                    Label l = new Label(); l.SetBounds(16, 206 + i * 44, 330, 28); l.Font = new Font("Segoe UI", 12f, FontStyle.Bold); l.Text = nm[i]; d.Controls.Add(l);
+                    TextBox t = new TextBox(); t.SetBounds(360, 202 + i * 44, 180, 30); t.Font = new Font("Segoe UI", 13f); t.Text = dv[i]; t.TextAlign = HorizontalAlignment.Right; tb[i] = t; d.Controls.Add(t);
+                }
+                Button ok = new Button(), ca = new Button(); ok.Text = "Mesurer"; ca.Text = "Annuler"; ok.SetBounds(360, 346, 120, 36); ca.SetBounds(490, 346, 120, 36); ca.DialogResult = DialogResult.Cancel; d.Controls.Add(ok); d.Controls.Add(ca); d.CancelButton = ca; d.AcceptButton = ok;
+                long a = 0, e = 0, s = 0;
+                ok.Click += delegate
+                {
+                    long x0, x1, x2;
+                    if (!long.TryParse(tb[0].Text.Replace(" ", "").Trim(), out x0) || !long.TryParse(tb[1].Text.Replace(" ", "").Trim(), out x1) || !long.TryParse(tb[2].Text.Replace(" ", "").Trim(), out x2)) { MessageBox.Show(d, "Saisissez trois nombres entiers (en kHz). Aucune mesure n'est faite.", "Mesure ROS", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
+                    string err = CheckRange(x0, x1, x2); if (err != null) { MessageBox.Show(d, err + "\nAucune mesure n'est faite.", "Mesure ROS", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
+                    a = x0; e = x1; s = x2; d.DialogResult = DialogResult.OK;
+                };
+                if (d.ShowDialog(owner) != DialogResult.OK) return false;
+                lo = a * 1000L; hi = e * 1000L; step = s * 1000L; return true;
+            }
         }
 
         sealed class RosForm : Form

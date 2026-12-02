@@ -155,6 +155,12 @@ namespace HamRadioLink
             }
             if ((m = Regex.Match(c, @"^([a-z_]+):0(?:,(-?\d{1,4}))?$")).Success)
                 foreach (string d in NumRx) { string[] q = d.Split(':'); if (q[0] != m.Groups[1].Value) continue; if (!m.Groups[2].Success) return q[0] + ":0," + (S.ContainsKey(q[0]) ? S[q[0]] : "0") + ";"; int v = int.Parse(m.Groups[2].Value); if (v < int.Parse(q[1]) || v > int.Parse(q[2])) return Fail(c); S[q[0]] = v.ToString(); return Note(c + ";"); }
+            if (c == "cw_macros_stop") return Note(c + ";");      // arrêt des messages CW en cours (TCI 2.1 p.8-9)
+            if ((m = Regex.Match(c, @"^(rx_volume|rx_balance):0,0(?:,(-?\d{1,3}))?$")).Success)      // niveau et balance de la voie 0 du récepteur 0 (TCI 2.1 p.24-25) : -60 à 0 dB, -40 à +40 dB
+            {
+                key = m.Groups[1].Value; int lo = key == "rx_volume" ? -60 : -40, hi = key == "rx_volume" ? 0 : 40;
+                if (!m.Groups[2].Success) return key + ":0,0," + (S.ContainsKey(key) ? S[key] : "0") + ";"; int v = int.Parse(m.Groups[2].Value); if (v < lo || v > hi) return Fail(c); S[key] = v.ToString(); return Note(c + ";");
+            }
             if ((m = Regex.Match(c, @"^agc_mode:0(?:,(normal|fast|off))?$")).Success) { if (!m.Groups[1].Success) return "agc_mode:0," + (S.ContainsKey("agc_mode") ? S["agc_mode"] : "normal") + ";"; S["agc_mode"] = m.Groups[1].Value; return Note(c + ";"); }
             if ((m = Regex.Match(c, @"^rx_channel_enable:0,1(?:,(true|false))?$")).Success) { if (!m.Groups[1].Success) return "rx_channel_enable:0,1," + (S.ContainsKey("rx_channel_enable") ? S["rx_channel_enable"] : "false") + ";"; S["rx_channel_enable"] = m.Groups[1].Value; return Note(c + ";"); }
             if ((m = Regex.Match(c, @"^mon_enable(?::(true|false))?$")).Success) { if (!m.Groups[1].Success) return "mon_enable:" + (S.ContainsKey("mon_enable") ? S["mon_enable"] : "false") + ";"; S["mon_enable"] = m.Groups[1].Value; return Note(c + ";"); }
@@ -290,6 +296,9 @@ namespace HamRadioLink
             TciKnob(b, "bkd", "DÉLAI MACROS", sx + 2 * sp, 632, 10, 1000, 10, "cw_macros_delay:{v};", "cw_macros_delay;", @"^cw_macros_delay:(?<v>\d+);$", "ms", "Délai avant l'émission d'un message CW en ms (cw_macros_delay, p.22-23) : 10 à 1000.");
             TciKnob(b, "digl", "DIGL Hz", sx + 3 * sp, 632, 0, 4000, 10, "digl_offset:{v};", "digl_offset;", @"^digl_offset:(?<v>\d+);$", "raw", "Décalage du mode DIGL en Hz (digl_offset, p.31-32) : 0 à 4000.");
             TciKnob(b, "digu", "DIGU Hz", sx, 772, 0, 4000, 10, "digu_offset:{v};", "digu_offset;", @"^digu_offset:(?<v>\d+);$", "raw", "Décalage du mode DIGU en Hz (digu_offset, p.31-32) : 0 à 4000.");
+            TciKnob(b, "rxvol", "VOLUME VOIE 0", sx + sp, 772, -60, 0, 1, "rx_volume:0,0,{v};", "rx_volume:0,0;", @"^rx_volume:0,0,(?<v>-?\d+);$", "sgn", "Niveau de la voie 0 du récepteur 0 en dB (rx_volume, TCI 2.1 p.24) : -60 à 0 ; distinct du volume principal.");
+            TciKnob(b, "rxbal", "BALANCE VOIE 0", sx + 2 * sp, 772, -40, 40, 1, "rx_balance:0,0,{v};", "rx_balance:0,0;", @"^rx_balance:0,0,(?<v>-?\d+);$", "sgn", "Balance gauche / droite de la voie 0 en dB (rx_balance, TCI 2.1 p.25) : -40 à +40.");
+            c = b.Act("cwstop", "ARRÊT MESSAGES CW", sx + 3 * sp, 800, 130, 60, "cw_macros_stop;"); c.Hint = "Arrête les messages CW en cours d'émission (cw_macros_stop, TCI 2.1 p.9).";
             b.Fin();
             return r;
         }
