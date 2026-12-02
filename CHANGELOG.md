@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 1.45 — 2026-12-02
+
+- **journal\JApp.cs** : `Connect` : si `db.mode` n'est plus « embedded » (perdu ou remplacé par « external ») alors que le moteur intégré et son journal existent, que le mot de passe du moteur (`emb.pass`) est connu, que la base visée est `127.0.0.1` sur le port du moteur et que personne n'écoute, le mode « embedded » est rétabli et le moteur est redémarré (cas « connexion au journal impossible : refusée 127.0.0.1:3307 »).
+- **Updater.cs** : `AutoOn` par défaut à vrai (`maj.auto`) : la nouvelle version est proposée au démarrage sans avoir à cocher la case (les utilisateurs qui l'avaient décochée gardent leur choix).
+- Non essayé sur le poste concerné.
+
 ## 1.44 — 2026-12-02
 
 - **journal\Countries.cs** : `Load` ne lit plus que `cty.csv` (country-files.com) ; `Fetch(force)` : téléchargement si absent ou > `RefreshDays` (7) jours, comparaison au fichier existant (`LastChanged`, `LastOk`), écriture via .tmp ; au lancement en tâche de fond (`JApp.cs`) ; Countries.txt ignoré.

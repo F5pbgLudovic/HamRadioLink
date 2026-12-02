@@ -164,6 +164,12 @@ namespace HamRadioLink.Journal
             App.Init();
             if (App.Db != null && App.Log != null) return true;
             if (!App.Cfg.GetBool("setup.done", false) && App.Cfg.Get("db.host", "").Length == 0) return false;
+            // mode « embedded » perdu ou remplacé par « external » alors que la base visée est le moteur intégré (127.0.0.1, port du moteur, mot de passe du moteur connu) et que personne n'écoute : on le redémarre
+            if (App.Cfg.Get("db.mode", "") != "embedded" && Embedded.EnginePresent && Embedded.DataReady && App.Cfg.Get("emb.pass", "").Length > 0)
+            {
+                string eh = App.Cfg.Get("db.host", ""); int ep = App.Cfg.GetInt("emb.port", 3307), dp = App.Cfg.GetInt("db.port", 0);
+                if ((eh.Length == 0 || eh == "127.0.0.1" || eh == "localhost") && (dp == 0 || dp == ep) && !Embedded.PortOpen(ep)) { App.Cfg.Set("db.mode", "embedded"); App.Cfg.Save(); }
+            }
             if (App.Cfg.Get("db.mode", "") == "embedded") { try { Embedded.EnsureRunning(); } catch (Exception ex) { if (owner != null) MessageBox.Show(owner, Tr.T("MariaDB intégré : ") + ex.Message, "Journal"); else return false; } }
             if (App.Cfg.Get("db.host", "").Length > 0) { try { App.ConnectDb(); } catch (Exception ex) { if (owner != null) MessageBox.Show(owner, Tr.T("Connexion au journal impossible : ") + ex.Message + "\r\n\r\nChoisissez la base dans la fenêtre suivante.", "Journal"); return false; } }
             return App.Log != null;

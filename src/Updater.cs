@@ -19,7 +19,7 @@ namespace HamRadioLink
         public static string ApiOverride;            // pour les essais : adresse (file:// ou http) à la place de GitHub
         static bool aa; public static bool AutoAccept { get { return aa || Environment.GetEnvironmentVariable("HRL_UPDATE_AUTO") == "1"; } set { aa = value; } }   // pour les essais : accepte sans fenêtre
         public const string Repo = "F5pbgLudovic/HamRadioLink";
-        public static bool AutoOn { get { return Cfg.GetBool("maj.auto", false); } }
+        public static bool AutoOn { get { return Cfg.GetBool("maj.auto", true); } }
         public class Info { public string Tag = "", Version = "", Url = "", Notes = ""; public long Size; }
 
         static string Api
