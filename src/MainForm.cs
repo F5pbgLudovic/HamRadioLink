@@ -50,7 +50,7 @@ namespace HamRadioLink
 
     public class MainForm : Form
     {
-        public const string Version = "1.43";
+        public const string Version = "1.44";
         const int DesignW = 1860, DesignH = 944; const double Ratio = DesignW / (double)DesignH;
         readonly List<RadioDef> radios = Radios.All(); RadioDef cur; Rig rig = new Rig();      // cur / rig / widgets = poste ACTIF (plusieurs postes peuvent être connectés en même temps)
         readonly Panel stage = new Panel(); readonly ToolTip tip = new ToolTip();
@@ -697,6 +697,16 @@ namespace HamRadioLink
                 {
                     if (!Journal.RigState.Enabled) return; if (ic != null && cur != null && cur.Key == "ic7760") { ic.TuneTo(hz); return; } if (act == null) return; Ctl f = act.Def.Find("fa"); if (f != null) act.Rig.Set(f, hz.ToString());
                     Ctl m = act.Def.Find("md0"); if (m == null || m.ItemList == null || string.IsNullOrEmpty(modes)) return;
+                    foreach (string want in modes.Split('|')) foreach (Item it in m.ItemList) if (string.Equals(it.Label, want, StringComparison.OrdinalIgnoreCase)) { act.Rig.Set(m, it.Code); return; }
+                }
+                catch { }
+            };
+            Journal.RigState.TuneBFn = delegate(long hz, string modes)   // double clic sur un indicatif du cluster : VFO B
+            {
+                try
+                {
+                    if (!Journal.RigState.Enabled || act == null || (ic != null && cur != null && cur.Key == "ic7760")) return; Ctl f = act.Def.Find("fb"); if (f != null) act.Rig.Set(f, hz.ToString());
+                    Ctl m = act.Def.Find("md1"); if (m == null || m.ItemList == null || string.IsNullOrEmpty(modes)) return;
                     foreach (string want in modes.Split('|')) foreach (Item it in m.ItemList) if (string.Equals(it.Label, want, StringComparison.OrdinalIgnoreCase)) { act.Rig.Set(m, it.Code); return; }
                 }
                 catch { }

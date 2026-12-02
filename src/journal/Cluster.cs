@@ -33,12 +33,12 @@ namespace HamRadioLink.Journal
         public static void RaiseSpotClicked(Spot s) { Action<Spot> h = SpotClicked; if (h != null) h(s); }
         static SynchronizationContext ui; static volatile bool run; static TcpClient tcp; static int gen;
 
-        public static bool ShowStrip { get { return App.Cfg.Get("cl.strip", "0") == "1"; } set { Set("cl.strip", value); } }
-        public static bool ShowFrames { get { return App.Cfg.Get("cl.frames", "0") == "1"; } set { Set("cl.frames", value); } }
-        public static bool AutoConnect { get { return App.Cfg.Get("cl.auto", "0") == "1"; } set { Set("cl.auto", value); } }
-        public static bool AutoReconnect { get { return App.Cfg.Get("cl.reco", "0") == "1"; } set { Set("cl.reco", value); } }
+        public static bool ShowStrip { get { return App.Cfg.Get("cl.strip", "1") == "1"; } set { Set("cl.strip", value); } }
+        public static bool ShowFrames { get { return App.Cfg.Get("cl.frames", "1") == "1"; } set { Set("cl.frames", value); } }
+        public static bool AutoConnect { get { return App.Cfg.Get("cl.auto", "1") == "1"; } set { Set("cl.auto", value); } }
+        public static bool AutoReconnect { get { return App.Cfg.Get("cl.reco", "1") == "1"; } set { Set("cl.reco", value); } }
         public static bool ShowVfoA { get { return App.Cfg.Get("cl.vfoa", "1") == "1"; } set { Set("cl.vfoa", value); } }
-        public static bool ShowVfoB { get { return App.Cfg.Get("cl.vfob", "0") == "1"; } set { Set("cl.vfob", value); } }
+        public static bool ShowVfoB { get { return App.Cfg.Get("cl.vfob", "1") == "1"; } set { Set("cl.vfob", value); } }
         // Filtres : 0 numérique, 1 CW, 2 phonie, 3 FreeDV (tout coché par défaut)
         public static bool Shows(int n) { return App.Cfg.Get("cl.f" + n, "1") == "1"; }
         public static void SetShows(int n, bool v) { Set("cl.f" + n, v); Hub.ClusterChanged(); }
@@ -226,7 +226,7 @@ namespace HamRadioLink.Journal
             // durée d'affichage d'un spot : 5 à 30 minutes (pas de 5), mémorisée
             dur = new ComboBox { Dock = DockStyle.Right, DropDownStyle = ComboBoxStyle.DropDownList, Width = 64 };
             for (int m = 5; m <= 30; m += 5) dur.Items.Add(m + " min");
-            dur.SelectedIndex = Math.Max(0, Math.Min(5, App.Cfg.GetInt("cl.spotmin", 30) / 5 - 1));
+            dur.SelectedIndex = Math.Max(0, Math.Min(5, App.Cfg.GetInt("cl.spotmin", 15) / 5 - 1));
             dur.SelectedIndexChanged += delegate { App.Cfg.Set("cl.spotmin", ((dur.SelectedIndex + 1) * 5).ToString()); try { App.Cfg.Save(); } catch { } Fill(); };
             top.Controls.Add(band); top.Controls.Add(dur);
             state = new Label { Dock = DockStyle.Bottom, Height = 34, ForeColor = SystemColors.GrayText };
@@ -284,8 +284,17 @@ namespace HamRadioLink.Journal
         }
         protected override void OnMouseUp(MouseEventArgs e)
         {
-            bool was = drag && !moved; drag = false; if (!was || e.Button != MouseButtons.Left) return;
-            Spot s = HitAt(e.Location); if (s == null) return; if (RigState.TuneFn != null) RigState.TuneFn((long)Math.Round(s.Khz * 1000), DxCluster.ModeCandidates(s)); DxCluster.RaiseSpotClicked(s);
+            bool was = drag && !moved; drag = false; if (dbl) { dbl = false; return; } if (!was || e.Button != MouseButtons.Left) return;
+            Spot s = HitAt(e.Location); if (s == null) return;
+            // clic simple : VFO A, après le délai de double clic (un double clic règle le VFO B à la place)
+            pending = s; if (clk == null) { clk = new System.Windows.Forms.Timer(); clk.Tick += delegate { clk.Stop(); Spot p = pending; pending = null; if (p == null) return; if (RigState.TuneFn != null) RigState.TuneFn((long)Math.Round(p.Khz * 1000), DxCluster.ModeCandidates(p)); DxCluster.RaiseSpotClicked(p); }; Disposed += delegate { clk.Dispose(); }; }
+            clk.Stop(); clk.Interval = Math.Max(50, SystemInformation.DoubleClickTime); clk.Start();
+        }
+        Spot pending; System.Windows.Forms.Timer clk; bool dbl;
+        protected override void OnMouseDoubleClick(MouseEventArgs e)
+        {
+            base.OnMouseDoubleClick(e); if (e.Button != MouseButtons.Left) return; dbl = true; if (clk != null) clk.Stop(); pending = null;
+            Spot s = HitAt(e.Location); if (s != null && RigState.TuneBFn != null) RigState.TuneBFn((long)Math.Round(s.Khz * 1000), DxCluster.ModeCandidates(s));
         }
         Spot HitAt(Point p) { foreach (KeyValuePair<RectangleF, Spot> h in hits) if (h.Key.Contains(p)) return h.Value; return null; }
         void Menu(Point p)
@@ -304,22 +313,22 @@ namespace HamRadioLink.Journal
                 float zf = Font.Size / 9.5f; int x0 = (int)(52 * zf), lh = Math.Max(13, Font.Height - 2); g.DrawLine(axis, x0, 10, x0, Height - 10);
                 double span = vhi - vlo, step = span > 1000 ? 100 : span > 300 ? 50 : span > 100 ? 10 : span > 40 ? 5 : span > 15 ? 1 : 0.5;
                 for (double f = Math.Ceiling(vlo / step) * step; f <= vhi; f += step) { float y = Y(f); g.DrawLine(axis, x0 - 5, y, x0, y); g.DrawString(f.ToString(step < 1 ? "0.0" : "0", CultureInfo.InvariantCulture), Font, txt, 0, y - lh / 2f); }
-                Cursor1(g, a, Color.Red, "A"); Cursor1(g, bb, Color.DeepSkyBlue, "B");
-                List<Spot> o = new List<Spot>(spots); o.Sort((p, q) => p.Khz.CompareTo(q.Khz)); float prev = -100;
+                List<RectangleF> labels = new List<RectangleF>(); List<Spot> o = new List<Spot>(spots); o.Sort((p, q) => p.Khz.CompareTo(q.Khz)); float prev = -100;
                 foreach (Spot s in o)
                 {
                     if (s.Khz < vlo || s.Khz > vhi) continue; float y = Y(s.Khz), ty = Math.Max(y - lh / 2f, prev + lh); prev = ty;
                     g.DrawLine(axis, x0, y, x0 + 8, y); g.DrawLine(axis, x0 + 8, y, x0 + 14, ty + lh / 2f); g.DrawString(s.Call, Font, spot, x0 + 15, ty);
-                    hits.Add(new KeyValuePair<RectangleF, Spot>(new RectangleF(x0 + 8, ty, Width - x0 - 8, lh), s));
+                    hits.Add(new KeyValuePair<RectangleF, Spot>(new RectangleF(x0 + 8, ty, Width - x0 - 8, lh), s)); labels.Add(new RectangleF(x0 + 15, ty, g.MeasureString(s.Call, Font).Width, lh));
                 }
+                Cursor1(g, a, Color.Red, "A", labels); Cursor1(g, bb, Color.DeepSkyBlue, "B", labels);   // les traits des VFO ne passent pas sur les indicatifs
 
             }
         }
-        void Cursor1(Graphics g, double khz, Color c, string n)
+        void Cursor1(Graphics g, double khz, Color c, string n, List<RectangleF> labels)
         {
             if (khz < vlo || khz > vhi) return; float y = Y(khz);
             using (Pen p = new Pen(c, 2)) using (Brush b = new SolidBrush(c)) using (StringFormat sf = new StringFormat { Alignment = StringAlignment.Far })
-            { g.DrawLine(p, 36, y, Width, y); g.FillPolygon(b, new[] { new PointF(30, y - 5), new PointF(30, y + 5), new PointF(42, y) }); g.DrawString(Tr.T("VFO ") + n + " " + khz.ToString("0.00", CultureInfo.InvariantCulture), Font, b, new RectangleF(40, y - 15, Width - 44, 14), sf); }
+            { System.Drawing.Drawing2D.GraphicsState gs = g.Save(); foreach (RectangleF r in labels) g.SetClip(r, System.Drawing.Drawing2D.CombineMode.Exclude); g.DrawLine(p, 36, y, Width, y); g.Restore(gs); g.FillPolygon(b, new[] { new PointF(30, y - 5), new PointF(30, y + 5), new PointF(42, y) }); g.DrawString(Tr.T("VFO ") + n + " " + khz.ToString("0.00", CultureInfo.InvariantCulture), Font, b, new RectangleF(40, y - 15, Width - 44, 14), sf); }
         }
     }
 
@@ -366,7 +375,7 @@ namespace HamRadioLink.Journal
         void Step()
         {
             if (!Visible || !DxCluster.ShowFrames) return;
-            int[] cnt = new int[13]; DateTime lim = DateTime.Now.AddMinutes(-Math.Max(5, App.Cfg.GetInt("cl.spotmin", 30)));
+            int[] cnt = new int[13]; DateTime lim = DateTime.Now.AddMinutes(-Math.Max(5, App.Cfg.GetInt("cl.spotmin", 15)));
             lock (DxCluster.Spots) foreach (Spot sp in DxCluster.Spots) { if (sp.Got < lim) continue; int i = Array.IndexOf(WsjtListener.BandNames, sp.Band); if (i >= 0) cnt[i]++; }
             bool ch = false;
             for (int i = 0; i < 13; i++)

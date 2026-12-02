@@ -77,7 +77,7 @@ namespace HamRadioLink.Journal
                 ToolStripSeparator sp = new ToolStripSeparator(); sp.Tag = "hidelog"; view.DropDownItems.Add(sp);
                 foreach (LogRef lg in App.Logs.ToArray()) { LogRef x = lg; ToolStripMenuItem mi = new ToolStripMenuItem(Tr.T("Masquer le journal") + " " + x.Name); mi.Tag = "hidelog"; mi.Checked = x.Hidden; mi.Click += (a, b) => HideLog(x, !x.Hidden); view.DropDownItems.Add(mi); }
             };
-            ToolStripMenuItem logb = M("Logbook", M("Awards tracking...", (s, e) => ShowAwards(0)), M("Statistics...", (s, e) => Stats()), M("Find duplicates...", (s, e) => FindDupes()), M(Tr.T("QSL à envoyer (filtre)"), (s, e) => SetFilter("COL_QSL_SENT='Y' AND COL_QSL_RCVD<>'Y'")), M("Backup (ADIF)...", (s, e) => ExportAdif(true)), M("Update countries from QRZ/HamQTH data", (s, e) => UpdateFromCountries()));
+            ToolStripMenuItem logb = M("Logbook", M("Awards tracking...", (s, e) => ShowAwards(0)), M("Statistics...", (s, e) => Stats()), M("Find duplicates...", (s, e) => FindDupes()), M(Tr.T("QSL à envoyer (filtre)"), (s, e) => SetFilter("COL_QSL_SENT='Y' AND COL_QSL_RCVD<>'Y'")), M("Backup (ADIF)...", (s, e) => ExportAdif(true)), M("Update countries from QRZ/HamQTH data", (s, e) => UpdateFromCountries()), new ToolStripSeparator(), M(Tr.T("Mise à jour Base de données des Pays"), (s, e) => UpdateCountryDb()));
             ToolStripMenuItem tools = M("Tools", M(Tr.T("Vérifier les distances"), (s, e) => CheckDistances()), M("Online services...", (s, e) => { if (onlineFrm != null && !onlineFrm.IsDisposed) { onlineFrm.Activate(); return; } onlineFrm = new OnlineForm(); Ui.CenterOn(onlineFrm, this); onlineFrm.Show(this); }), M(Tr.T("Envoi automatique..."), (s, e) => AutoSend.ShowDialog(this)), M(Tr.T("Envoyer à tous les logs en ligne..."), (s, e) => SendAllOnline()), M(Tr.T("Exporter pour LoTW (fichier à importer à la main)..."), (s, e) => ExportLotw()),
                 new ToolStripSeparator(), M("Upload selection to QRZ.com Logbook", (s, e) => SendAllOnline("qrz")),
                 M("Upload selection to Club Log", (s, e) => SendAllOnline("clublog")), M("Upload selection to eQSL.cc", (s, e) => SendAllOnline("eqsl")), M("Upload selection to LoTW (TQSL)", (s, e) => SendAllOnline("lotw")), M("Upload selection to HRDLog.net", (s, e) => SendAllOnline("hrdlog")), M("Upload selection to QRZCQ.com", (s, e) => SendAllOnline("qrzcq")), M("Upload selection to HamQTH", (s, e) => SendAllOnline("hamqth")), M("Upload selection to World Radio League", (s, e) => SendAllOnline("wrl")),
@@ -157,7 +157,7 @@ namespace HamRadioLink.Journal
             logTabs = new LogTabs(); logTabs.ZoomStep += d => { LogZoom.Step("main", d); ApplyZoomMain(); }; logTabs.ZoomReset += () => { LogZoom.ResetAll(); ApplyZoomMain(); strip.ApplyZoom(); frames.ApplyZoom(); }; logTabs.TabSelected += SwitchLog; logTabs.AddClicked += () => NewLog(""); logTabs.RenameRequested += RenameLog; logTabs.RemoveRequested += RemoveLog; logTabs.DeleteRequested += DeleteLog;
             Shown += (s, e) => { try { BeginInvoke((Action)EnsureVisibleLog); } catch { } };
             strip = new ClusterStrip(); frames = new ClusterFrames();
-            strip.Width = Math.Max(120, App.Cfg.GetInt("cl.w", 200)); frames.Height = Math.Max(50, App.Cfg.GetInt("cl.h", 120));
+            strip.Width = Math.Max(120, App.Cfg.GetInt("cl.w", 227)); frames.Height = Math.Max(50, App.Cfg.GetInt("cl.h", 131));
             splitS = new Splitter { Dock = DockStyle.Right, Width = 4, MinSize = 120, MinExtra = 300, BackColor = Color.Black }; splitF = new Splitter { Dock = DockStyle.Bottom, Height = 4, MinSize = 50, MinExtra = 100, BackColor = Color.Black };
             splitS.SplitterMoved += (s, e) => { App.Cfg.Set("cl.w", strip.Width.ToString()); App.Cfg.Save(); }; splitF.SplitterMoved += (s, e) => { App.Cfg.Set("cl.h", frames.Height.ToString()); App.Cfg.Save(); };
             Controls.Add(grid); Controls.Add(splitF); Controls.Add(frames); Controls.Add(splitS); Controls.Add(strip); Controls.Add(logTabs); Controls.Add(ms); Controls.Add(status);
@@ -194,6 +194,21 @@ namespace HamRadioLink.Journal
             }, () => ReloadKeep());
         }
 
+        // Journal > Mise à jour Base de données des Pays : télécharge tout de suite cty.csv (country-files.com) et recharge la table
+        void UpdateCountryDb()
+        {
+            Cursor = Cursors.WaitCursor; bool ok = false;
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate
+            {
+                try { ok = Countries.Fetch(true); if (ok) Countries.Load(); } catch { }
+                try { BeginInvoke(new Action(delegate
+                {
+                    Cursor = Cursors.Default;
+                    if (Countries.LastOk) MessageBox.Show(this, Tr.T(Countries.LastChanged ? "Base mise à jour" : "Base déjà à jour"), Tr.T("Mise à jour Base de données des Pays"));
+                    else MessageBox.Show(this, Tr.T("Mise à jour impossible (connexion Internet ?)"), Tr.T("Mise à jour Base de données des Pays"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                })); } catch { }
+            });
+        }
         // Outils > Vérifier les doublons : même indicatif, même bande, heures à ± 2 minutes. On garde le contact le plus renseigné,
         // on y reporte les champs qui lui manquent, on supprime l'autre.
         static bool Filled(string v) { return !string.IsNullOrEmpty(v) && v != "0" && !v.StartsWith("0000-00-00") && v != "0.0"; }
@@ -1269,7 +1284,7 @@ namespace HamRadioLink.Journal
         void UpdateFromCountries()
         {
             if (!Countries.Loaded) { Cursor = Cursors.WaitCursor; try { if (Countries.Fetch(true)) Countries.Load(); } finally { Cursor = Cursors.Default; } }
-            if (!Countries.Loaded) { MessageBox.Show(this, Tr.T("Table des pays absente (fichier Countries.txt dans le dossier data/journal)."), "Pays"); return; }
+            if (!Countries.Loaded) { MessageBox.Show(this, Tr.T("Table des pays absente : téléchargement de cty.csv (country-files.com) impossible. Vérifiez la connexion Internet ou copiez cty.csv dans le dossier data/journal."), "Pays"); return; }
             if (!Ui.Ask(this, Tr.T("Compléter les QSO sans pays / DXCC d'après l'indicatif ?"))) return;
             Bg.Run(this, Tr.T("Compléter les pays"), (log, db, say, cancelled) =>
             {

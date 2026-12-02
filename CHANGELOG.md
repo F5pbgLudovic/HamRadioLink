@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 1.44 — 2026-12-02
+
+- **journal\Countries.cs** : `Load` ne lit plus que `cty.csv` (country-files.com) ; `Fetch(force)` : téléchargement si absent ou > `RefreshDays` (7) jours, comparaison au fichier existant (`LastChanged`, `LastOk`), écriture via .tmp ; au lancement en tâche de fond (`JApp.cs`) ; Countries.txt ignoré.
+- **journal\LogbookForm.cs** : menu Journal > « Mise à jour Base de données des Pays » (`UpdateCountryDb`, messages « Base mise à jour » / « Base déjà à jour » / impossible) ; `cl.w` 227 et `cl.h` 131 par défaut.
+- **journal\Cluster.cs** : double clic gauche sur un indicatif = `RigState.TuneBFn` (VFO B, `MainForm.cs`), clic simple différé du délai de double clic ; traits VFO coupés sous les indicatifs (`labels` dans `OnPaint`/`Cursor1`) ; défauts de première installation : cl.auto, cl.reco, cl.strip, cl.frames, cl.vfob = 1, cl.spotmin = 15.
+- Non essayé sur poste réel.
+
 ## 1.43 — 2026-12-02
 
 - **journal\LogbookForm.cs** : largeurs de colonnes plafonnées (2000 à la relecture de `lb.colw` et au bouton ↔, 20000 pour zoom et étirement de la dernière colonne) : corrige « la valeur 75475 n'est pas valide pour width ».

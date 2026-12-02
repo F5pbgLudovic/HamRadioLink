@@ -48,7 +48,7 @@ namespace HamRadioLink.Journal
         public static Func<long> HzFn; public static Func<string> ModeFn; public static Func<string> NameFn;
         public static long Hz { get { try { return Enabled && HzFn != null ? HzFn() : 0; } catch { return 0; } } }
         public static bool Enabled = true;   // faux quand la télécommande est fermée : plus aucun lien avec le poste
-        public static Func<long> HzBFn; public static Action<long, string> TuneFn;   // TuneFn(Hz, « mode1|mode2 »)
+        public static Func<long> HzBFn; public static Action<long, string> TuneFn, TuneBFn;   // TuneFn(Hz, « mode1|mode2 »)
         public static long HzB { get { try { return Enabled && HzBFn != null ? HzBFn() : 0; } catch { return 0; } } }
         public static string Mode { get { try { return Enabled && ModeFn != null ? ModeFn() : ""; } catch { return ""; } } }
         public static string Radio { get { try { return Enabled && NameFn != null ? NameFn() : ""; } catch { return ""; } } }
@@ -72,7 +72,7 @@ namespace HamRadioLink.Journal
         {
             if (DataDir != null) return;
             DataDir = Path.Combine(HamRadioLink.Cfg.Dir ?? ".", "journal"); Directory.CreateDirectory(DataDir);
-            try { Countries.Load(); if (!Countries.Loaded) new System.Threading.Thread(delegate() { try { if (Countries.Fetch(false)) Countries.Load(); } catch { } }) { IsBackground = true }.Start(); } catch { } try { Skin.Install(); } catch { }
+            try { Countries.Load(); new System.Threading.Thread(delegate() { try { if (Countries.Fetch(false)) Countries.Load(); } catch { } }) { IsBackground = true }.Start(); } catch { } try { Skin.Install(); } catch { }
         }
         public static bool OtherInstancesAlive() { return false; }
         public static List<InstInfo> Instances() { List<InstInfo> l = new List<InstInfo>(); string n = RigState.Radio; if (n.Length > 0) l.Add(new InstInfo { N = 1, Name = n, Online = true, Hz = RigState.Hz, Mode = RigState.Mode }); return l; }
