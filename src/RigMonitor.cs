@@ -25,6 +25,7 @@ namespace HamRadioLink
         // « Volume TX sur PC » (1.45) : seulement le son rejoué dans les haut-parleurs. REC, la diversité et les décodeurs
         // ouvrent leur propre capture de la carte : ce volume, même à 0, ne leur enlève rien.
         public volatile float Gain = 1f;
+        public volatile float Boost = 1f;   // ampli BF (0 à +20 dB, réglage au clic droit sur le volume) ; limiteur doux au-delà de 0,8
         // Problème d'ouverture ou de lecture (appelé depuis le fil audio, une fois par message différent) ; null = tout va bien.
         public event Action<string> Problem;
         public string CardName { get; private set; }
@@ -252,11 +253,12 @@ namespace HamRadioLink
             int size = todo * outFmt.Align;
             if (outBytes.Length < size) outBytes = new byte[size];
             int o = 0, bytes = outFmt.Bits / 8;
-            float g = Gain;
+            float g = Gain, bst = Boost; bool lim = bst > 1.001f; g *= bst;
             for (int i = 0; i < todo; i++)
             {
                 int k = (head + i) % (ring.Length / 2) * 2;
                 float l = ring[k] * g, r = ring[k + 1] * g;
+                if (lim) { l = SoftLimit(l); r = SoftLimit(r); }
                 for (int c = 0; c < outFmt.Channels; c++)
                 {
                     float v = outFmt.Channels == 1 ? (l + r) * 0.5f : c % 2 == 0 ? l : r;
@@ -267,6 +269,13 @@ namespace HamRadioLink
             Marshal.Copy(outBytes, 0, buf, size);
             Marshal.ThrowExceptionForHR(render.ReleaseBuffer(todo, 0));
             Drop(todo);
+        }
+
+        // limiteur doux : linéaire jusqu'à 0,8 puis courbe qui tend vers 1 (pas d'écrêtage dur après l'ampli)
+        static float SoftLimit(float v)
+        {
+            float a = Math.Abs(v); if (a <= 0.8f) return v;
+            float o = 0.8f + 0.2f * (float)Math.Tanh((a - 0.8f) / 0.2f); return v < 0 ? -o : o;
         }
 
         void Drop(int frames)

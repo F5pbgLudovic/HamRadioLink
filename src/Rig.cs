@@ -155,8 +155,12 @@ namespace HamRadioLink
 
         // ------------------------------------------------------------- écriture
         // v : valeur à placer dans {v} (pour une action : null). La mise à jour locale est immédiate.
+        public string[] G90Modes = new string[2]; public int G90SwapTick = int.MinValue / 2;   // G90 : dernier mode connu de chaque VFO (A, B), sauvegardé dans settings.ini (g90.modeA / g90.modeB)
+        public bool G90Data;   // G90 : mode données (DATA-U / DATA-L) activé par la face
+        public bool G90B;   // G90 : VFO B sélectionné (suivi des touches A ⇄ B, le poste ne le dit pas)
         public void Set(Ctl c, string v)
         {
+            if (c != null && Def != null && Def.Key == "g90" && c.Id == "swap") { G90B = !G90B; G90SwapTick = Environment.TickCount; }
             if (c != null && (c.Id == "ft8" || c.Id == "ft8w") && !ft8Quiet && clock.ElapsedMilliseconds < ft8Until) return;   // FT8/FT4 : pas de nouveau clic tant que les commandes précédentes ne sont pas toutes passées
             Set0(c, v);
         }
@@ -177,6 +181,12 @@ namespace HamRadioLink
                 { Ctl cl = Def.Find("clar"); int o = c.Id == "clarrx" ? ClarRx : ClarTx; if (cl != null) { clarSent = o; Raw(Tpl.Fill(cl.Set, o.ToString())); } }   // le clarifier qu'on allume reprend sa propre position
             }
             if (Loading && !(c != null && c.Id == "ptt" && v == c.OffSend)) return;
+            if (Def != null && Def.Key == "g90" && G90B && c != null && (c.Id == "fa" || c.Id == "fb")) c = Def.Find(c.Id == "fa" ? "fb" : "fa") ?? c;   // G90 : VFO B sélectionné, la case A écrit l'autre VFO (25 01) et la case B le VFO sélectionné
+            if (Def != null && Def.Key == "g90" && c != null && c.Id == "md0" && v != null)
+            {   // G90 : DATA-U / DATA-L = USB / LSB + drapeau données (CI-V 26 00 mode données filtre) ; tout autre mode coupe le drapeau
+                if (v == "D1" || v == "D0") { G90Data = true; V[c.Id] = v == "D1" ? "01" : "00"; Version++; Raw("2600" + (v == "D1" ? "01" : "00") + "0101;"); return; }
+                G90Data = false;
+            }
             if (v != null) V[c.Id] = v; Version++;
             Hooks(c, v);
             if (c.Local) { if (c.K == Kind.Choice && v != null) Cfg.Set("local." + c.Id, v); return; }

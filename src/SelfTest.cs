@@ -180,6 +180,7 @@ namespace HamRadioLink
                 foreach (string v in vals)
                 {
                     if (c.Set.Length == 0) break;
+                    if (d.Key == "g90" && c.Id == "md0" && (v == "D1" || v == "D0")) continue;   // DATA-U / DATA-L : commande 26 envoyée par Rig.SetRadio
                     if (d.Key == "ftdx10" && c.Id == "band" && v == "13") continue;   // touche 70 : le programme envoie FA070000000; (voir Rig.SetRadio), pas de code BS
                     string cmd = Tpl.Fill(c.Set, v); sim.Bad.Clear(); string r = SendSteps(sim, cmd); if (d.Civ >= 0) r = r.Replace("FB;", ""); tested++;
                     Check(r == "" && sim.Bad.Count == 0, d.Key + " : « " + cmd + " » (" + c.Id + ") refusé par le poste : " + r);

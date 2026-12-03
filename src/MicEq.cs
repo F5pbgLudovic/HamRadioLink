@@ -47,7 +47,7 @@ namespace HamRadioLink
         public MicEqForm(Rig rig)
         {
             this.rig = rig; AutoScaleMode = AutoScaleMode.None; Text = "Microphone Equalizer — " + (rig.Def != null ? rig.Def.Name : ""); FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false; StartPosition = FormStartPosition.CenterParent;
-            ClientSize = new Size(784, 590); BackColor = Back; ForeColor = Txt; Font = new Font("Segoe UI", 8.25f); Icon = Application.OpenForms.Count > 0 ? Application.OpenForms[0].Icon : null;
+            ClientSize = new Size(968, 590); BackColor = Back; ForeColor = Txt; Font = new Font("Segoe UI", 8.25f); Icon = Application.OpenForms.Count > 0 ? Application.OpenForms[0].Icon : null;
             for (int s = 0; s < 2; s++) { cur[s] = new int[3][]; old[s] = new int[3][]; for (int b = 0; b < 3; b++) { cur[s][b] = new int[] { 0, 0, 5 }; old[s][b] = new int[] { 0, 0, 5 }; } }
             plot = new Plot(this) { Left = 10, Top = 10, Width = 764, Height = 376 }; Controls.Add(plot);
 
@@ -79,7 +79,64 @@ namespace HamRadioLink
             Button close = Flat("Close", 540, 40, 100, 26); close.Click += delegate { Close(); }; ps.Controls.Add(close);
             Ctl pr0 = rig.Def != null ? rig.Def.Find("proc") : null; set = pr0 != null && rig.IsOn(pr0) ? 1 : 0; (set == 1 ? rOn : rOff).Checked = true;
             rOff.CheckedChanged += delegate { if (rOff.Checked) { set = 0; ShowSet(); } }; rOn.CheckedChanged += delegate { if (rOn.Checked) { set = 1; ShowSet(); } };
-            ShowSet(); Shown += delegate { ReadAll(); StartPoll(); }; FormClosed += delegate { inst = null; };
+            BuildPresets(); ShowSet(); Shown += delegate { ReadAll(); StartPoll(); }; FormClosed += delegate { inst = null; };
+        }
+
+        // ---- préréglages : jeux complets (2 jeux x 3 bandes x freq/gain/bw + filtre SSB) enregistrés par poste dans settings.ini (meq.<poste>.<n>.nom / .v)
+        ListBox lstPre; string preKey;
+        void BuildPresets()
+        {
+            preKey = "meq." + (rig.Def != null ? rig.Def.Key : "ftdx10") + ".";
+            Panel pp = new Panel { Left = 784, Top = 10, Width = 176, Height = 572, BackColor = Color.FromArgb(64, 64, 64) }; Controls.Add(pp);
+            pp.Controls.Add(new Label { Text = "Presets", Left = 0, Top = 6, Width = 176, TextAlign = ContentAlignment.MiddleCenter, ForeColor = Color.White, Font = new Font(Font, FontStyle.Bold) });
+            lstPre = new ListBox { Left = 8, Top = 30, Width = 160, Height = 460, BackColor = Edit, ForeColor = Txt, BorderStyle = BorderStyle.FixedSingle, IntegralHeight = false }; pp.Controls.Add(lstPre);
+            Button sv = Flat("Save current settings", 8, 498, 160, 28); sv.Click += delegate { SavePreset(); }; pp.Controls.Add(sv);
+            Button ld = Flat("Load selected", 8, 532, 160, 28); ld.Click += delegate { LoadPreset(); }; pp.Controls.Add(ld);
+            ContextMenuStrip cm = new ContextMenuStrip(); ToolStripItem mL = cm.Items.Add("Load"), mR = cm.Items.Add("Rename…"), mD = cm.Items.Add("Delete");
+            mL.Click += delegate { LoadPreset(); }; mR.Click += delegate { RenamePreset(); }; mD.Click += delegate { DeletePreset(); };
+            lstPre.MouseDown += delegate(object o, MouseEventArgs e) { if (e.Button == MouseButtons.Right) { int i = lstPre.IndexFromPoint(e.Location); if (i >= 0) lstPre.SelectedIndex = i; } };
+            cm.Opening += delegate(object o, System.ComponentModel.CancelEventArgs e) { if (lstPre.SelectedIndex < 0) e.Cancel = true; };
+            lstPre.ContextMenuStrip = cm; lstPre.DoubleClick += delegate { LoadPreset(); };
+            lstPre.KeyDown += delegate(object o, KeyEventArgs e) { if (e.KeyCode == Keys.F2) RenamePreset(); else if (e.KeyCode == Keys.Delete) DeletePreset(); else if (e.KeyCode == Keys.Enter) LoadPreset(); };
+            ReloadList(-1);
+        }
+        int PreCount() { return Cfg.GetInt(preKey + "n", 0); }
+        void ReloadList(int sel)
+        {
+            lstPre.Items.Clear(); int n = PreCount(); for (int i = 0; i < n; i++) lstPre.Items.Add(Cfg.Get(preKey + i + ".nom", "Preset " + (i + 1)));
+            if (sel >= 0 && sel < lstPre.Items.Count) lstPre.SelectedIndex = sel;
+        }
+        void SavePreset()
+        {
+            int n = PreCount(); string nom = "Preset " + (n + 1); List<string> v = new List<string>();
+            for (int s = 0; s < 2; s++) for (int b = 0; b < 3; b++) for (int w = 0; w < 3; w++) v.Add(cur[s][b][w].ToString());
+            v.Add(bpfSel.ToString()); Cfg.Set(preKey + n + ".nom", nom); Cfg.Set(preKey + n + ".v", string.Join(",", v.ToArray())); Cfg.SetInt(preKey + "n", n + 1); Cfg.Save();
+            ReloadList(n); Say("Settings saved as \"" + nom + "\" (right-click the list to rename it).");
+        }
+        void LoadPreset()
+        {
+            int i = lstPre.SelectedIndex; if (i < 0) return; string[] t = Cfg.Get(preKey + i + ".v", "").Split(','); if (t.Length < 19) return; int k = 0, x;
+            for (int s = 0; s < 2; s++) for (int b = 0; b < 3; b++) for (int w = 0; w < 3; w++) if (int.TryParse(t[k++], out x)) { cur[s][b][w] = x; Send(Addr(s, b, w), Enc(w, x)); }
+            if (int.TryParse(t[18], out x) && x >= 0 && x < 5) { bpfSel = x; Send(bpfAddr, x.ToString()); }
+            lastEdit = DateTime.Now; ShowSet(); Say("Preset \"" + lstPre.Items[i] + "\" sent to the radio.");
+            for (int s = 0; s < 2; s++) for (int b = 0; b < 3; b++) for (int w = 1; w < 3; w++) Verify(s, b, w, cur[s][b][w]);
+        }
+        void RenamePreset()
+        {
+            int i = lstPre.SelectedIndex; if (i < 0) return;
+            using (Form f = new Form { Text = "Rename preset", FormBorderStyle = FormBorderStyle.FixedDialog, StartPosition = FormStartPosition.CenterParent, ClientSize = new Size(300, 84), MaximizeBox = false, MinimizeBox = false, ShowInTaskbar = false })
+            {
+                TextBox tb = new TextBox { Left = 10, Top = 12, Width = 280, Text = (string)lstPre.Items[i] }; Button ok = new Button { Text = "OK", Left = 134, Top = 46, Width = 76, DialogResult = DialogResult.OK }, ca = new Button { Text = "Cancel", Left = 214, Top = 46, Width = 76, DialogResult = DialogResult.Cancel };
+                f.Controls.AddRange(new Control[] { tb, ok, ca }); f.AcceptButton = ok; f.CancelButton = ca; tb.SelectAll();
+                if (f.ShowDialog(this) == DialogResult.OK && tb.Text.Trim().Length > 0) { Cfg.Set(preKey + i + ".nom", tb.Text.Trim()); Cfg.Save(); ReloadList(i); }
+            }
+        }
+        void DeletePreset()
+        {
+            int i = lstPre.SelectedIndex, n = PreCount(); if (i < 0) return;
+            if (MessageBox.Show(this, "Delete preset \"" + lstPre.Items[i] + "\" ?", "Presets", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            for (int j = i; j < n - 1; j++) { Cfg.Set(preKey + j + ".nom", Cfg.Get(preKey + (j + 1) + ".nom", "")); Cfg.Set(preKey + j + ".v", Cfg.Get(preKey + (j + 1) + ".v", "")); }
+            Cfg.RemovePrefix(preKey + (n - 1) + "."); Cfg.SetInt(preKey + "n", n - 1); Cfg.Save(); ReloadList(Math.Min(i, n - 2));
         }
 
         // essai sur un vrai poste : change chaque réglage par les contrôles de la fenêtre, relit le poste, remet la valeur d'origine

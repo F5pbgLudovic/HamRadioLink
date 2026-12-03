@@ -1,5 +1,17 @@
 # Historique des versions
 
+## 1.47 — 2026-12-02
+
+- **NoIp.cs (dossier src)** (nouveau) : client DDNS (No-IP, Dynu, FreeDNS, DuckDNS, ChangeIP, DynDNS ; réglages noip.on / svc / host / user / pw / ip / last) ; lecture de l'adresse publique toutes les 5 min, mise à jour si elle change ou tous les 7 jours, arrêt sur « identifiants refusés » ; démarré par `MainForm.StartServer`. Bloc DDNS dans `ServerDlg.cs` ; adresse IP du PC à côté de « Activer le serveur de commande ».
+- **RemoteSrv.cs** : ordre tactile 5 = appui long (flèche d'un `HDial` : WM_LBUTTONDOWN maintenu jusqu'au relâchement ; ailleurs clic droit) ; `touch5=1` annoncé dans le message d'information ; `HDial.OnArrow` (Widgets.cs).
+- **MemList.cs, MemYaesu.cs, MemIcom.cs, MemKenwood.cs** : touche MÉMOIRES (Charger, Modifier, Nouvelle, Supprimer, Enregistrer / Restaurer une configuration), essai hors poste `--memtest=fichier.txt`.
+- **MicEq.cs** : préréglages de l'égaliseur d'émission. **FTX-1** : corrections de face.
+- **MemList.cs** : bouton Supprimer (Icom `1A 00 … FF`, TS-890 `MA5`, autres Kenwood fréquence 0, Yaesu écriture à fréquence 0 puis relecture).
+- **RxAudio.cs / RigMonitor.cs** : ampli BF de l'écoute sur le PC, 0 à +20 dB par 5 dB (clic droit sur le volume), limiteur doux, réglage `rx.<poste>.amp`.
+- **IcScopeUi.cs, IcScope.cs** : waterfall à la manière de l'IC-7760 pour tous les postes à spectre (dB, heure UTC, bande passante d'émission, survol, touches `wf_*`), `ScopeData.RowT` / `Paused`.
+- **G90Fix.cs** (nouveau) : face du Xiegu G90 (colonne d'alimentation, vumètres à barres S / Po / Swr, FIL, VFO A / VFO B fixes avec clic et mode mémorisé par VFO, modes DATA-U / DATA-L / WFM par `Ctl.Spans`, TUNE sous PAS, bande passante d'émission selon FIL et le mode, « Tone CW », « CW WPM »). Commandes non confirmées sur poste : `25 01`, `26 00`, FIL (`06` / `04`), WFM.
+- Aucun essai sur poste réel, ni DDNS réel, ni 4G réelle.
+
 ## 1.46 — 2026-12-02
 
 - **Faces avant (tous les postes sauf ft2000, ftdx10, ft991a-df5dp)** : refaites d'après les manuels. Dispatchers par famille : `KwFace.cs` + `KwFace_kw1..kw5.cs` (Kenwood / Elecraft), `YFace.cs` + `YFace_ya1.cs`, `YFace_ya1t.cs`, `YFace_ya2.cs`, `YaesuFace2.cs` (Yaesu récents), `FaceKit.cs` + `YLegFace.cs` (Yaesu anciens), `IcomOld.cs`, `IFace.cs`, `IFace_ia2.cs`, `IFace3.cs`, `IFace_ia3.cs`, `IFace_ia4.cs` (Icom / Xiegu) ; catalogues de commandes `CatalogsKw2.cs`, `CatalogsY2.cs`, `CatalogsY5.cs`, `CatalogsYb2.cs`, `CivCatalogs2.cs`, `CivCatalogs3.cs` ; toutes les commandes du catalogue sont proposées dans « Ajouter » (vue config).

@@ -23,6 +23,8 @@ namespace HamRadioLink
             foreach (string a in args) if (a.StartsWith("--consist=")) { Journal.WsjtListener.Disabled = true; Updater.Disabled = true; Environment.Exit(SelfTest.ConsistOnly(a.Substring(10))); return; }
             foreach (string a in args) if (a.StartsWith("--menushot=")) { Ftdx10MenuForm.Shot(a.Substring(11)); return; }
             foreach (string a in args) if (a.StartsWith("--metershot=")) { HBigMeter.Shot(a.Substring(12)); return; }
+            foreach (string a in args) if (a.StartsWith("--memtest=")) { System.IO.File.WriteAllText(a.Substring(10), MemIcom.SelfTest() + MemKenwood.SelfTest(), System.Text.Encoding.UTF8); return; }
+            foreach (string a in args) if (a.StartsWith("--memshot=")) { MemListForm.Shot(a.Substring(10)); return; }
             foreach (string a in args) if (a.StartsWith("--miceqshot=")) { MicEqForm.Shot(a.Substring(12)); return; }
             foreach (string a in args) if (a == "--ddeprobe") { Application.EnableVisualStyles(); Application.Run(new DdeProbeForm()); return; }
             foreach (string a in args) if (a.StartsWith("--fxtest=")) { AudioFxTest.Run(a.Substring(9)); return; }

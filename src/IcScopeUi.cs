@@ -16,6 +16,8 @@ namespace HamRadioLink
         readonly string key;
         public int Pal, Avg; public double Gamma, Floor, Speed; public bool PeakHold, ShowPeaks, BandPlan, Fill, Auto;
         public double ViewLo, ViewHi;   // zoom local (0 = tout le scope)
+        // affichage « riche » (waterfall à la manière de l'IC-7760, spectre Xiegu I/Q) : dB, heure UTC, bande passante d'émission, survol
+        public bool Rich; public string Head = ""; public double PassLo, PassHi; public bool PassTx; public int HoverX = -1, HoverY = -1;
         public int RefTenth;            // niveau de référence demandé au poste (1/10 dB)
         public readonly List<KeyValuePair<RectangleF, double>> PeakHit = new List<KeyValuePair<RectangleF, double>>();
         ScopeUi(string k)
@@ -62,11 +64,27 @@ namespace HamRadioLink
         }
         public static double EffFloor(ScopeData d, ScopeUi ui) { if (!ui.Auto) return ui.Floor; lock (d.Lk) return d.Line.Length > 4 ? AutoFloor(d.Line) : ui.Floor; }
 
+        // heure UTC qui descend avec la cascade : un repère à chaque changement de pas de temps (1, 2, 5, 10, 15, 30 ou 60 s), espacés d'au moins 38 px
+        static void DrawTimes(Graphics g, Rectangle wf, List<DateTime> times, double spd, float k, Font f)
+        {
+            if (times.Count < 3) return; double dt = (times[0] - times[Math.Min(19, times.Count - 1)]).TotalSeconds; double rps = dt > 0.05 ? Math.Min(19, times.Count - 1) / dt : 10;
+            double pxs = rps * spd; double step = 60; foreach (double s in new double[] { 1, 2, 5, 10, 15, 30, 60 }) if (pxs * s >= 38 * k) { step = s; break; }
+            int lh = (int)Math.Ceiling(f.GetHeight()); float lastY = -1000;
+            using (Brush tb = new SolidBrush(Color.FromArgb(185, 200, 215, 230))) using (Pen tp = new Pen(Color.FromArgb(90, 200, 215, 230))) using (Brush bb = new SolidBrush(Color.FromArgb(150, 4, 6, 10)))
+                for (int i = 0; i + 1 < times.Count; i++)
+                {
+                    float y = wf.Y + (float)(i * spd); if (y > wf.Bottom - lh) break;
+                    long a = (long)Math.Floor((times[i] - new DateTime(2000, 1, 1)).TotalSeconds / step), b = (long)Math.Floor((times[i + 1] - new DateTime(2000, 1, 1)).TotalSeconds / step);
+                    if (a == b || y - lastY < 30 * k || y < wf.Y + lh / 2f) continue; lastY = y;
+                    string txt = new DateTime(2000, 1, 1).AddSeconds(a * step).ToString("HH:mm:ss"); SizeF tsz = g.MeasureString(txt, f);
+                    g.FillRectangle(bb, wf.X + 7, y - lh / 2f, tsz.Width, lh); g.DrawLine(tp, wf.X, y, wf.X + 6, y); g.DrawString(txt, f, tb, wf.X + 8, y - lh / 2f);
+                }
+        }
         public static void Draw(Graphics g, Rectangle r, ScopeData d, ScopeUi ui, double markHz, string msg, float k, string overlay)
         {
             using (Brush bb = new SolidBrush(Color.FromArgb(4, 6, 10))) g.FillRectangle(bb, r);
-            byte[] line; List<byte[]> rows; double fLo, fHi; bool ok;
-            lock (d.Lk) { ok = d.Valid; line = d.Line; fLo = d.Lo; fHi = d.Hi; int need = Math.Max(Math.Max(10, r.Height), 40); rows = new List<byte[]>(d.Rows.GetRange(0, Math.Min(d.Rows.Count, need))); }
+            byte[] line; List<byte[]> rows; List<DateTime> times; double fLo, fHi; bool ok;
+            lock (d.Lk) { ok = d.Valid; line = d.Line; fLo = d.Lo; fHi = d.Hi; int need = Math.Max(Math.Max(10, r.Height), 40); rows = new List<byte[]>(d.Rows.GetRange(0, Math.Min(d.Rows.Count, need))); times = new List<DateTime>(d.RowT.GetRange(0, Math.Min(d.RowT.Count, rows.Count))); }
             Font f = T.Fn("Segoe UI", 7.5f); ui.PeakHit.Clear();
             if (!ok || line.Length < 2)
             {
@@ -75,7 +93,7 @@ namespace HamRadioLink
                 return;
             }
             double lo, hi; Range(d, ui, out lo, out hi); double span = hi - lo; int n = line.Length; double full = fHi - fLo; if (span <= 0 || full <= 0) return;
-            int specH = (int)(r.Height * 0.38), axis = (int)(13 * k); Rectangle sp = new Rectangle(r.X, r.Y, r.Width, specH), wf = new Rectangle(r.X, r.Y + specH, r.Width, r.Height - specH);
+            int specH = (int)(r.Height * (ui.Rich ? 0.46 : 0.38)), axis = (int)(13 * k); Rectangle sp = new Rectangle(r.X, r.Y, r.Width, specH), wf = new Rectangle(r.X, r.Y + specH, r.Width, r.Height - specH);
             Rectangle plot = new Rectangle(sp.X, sp.Y + 2, sp.Width, sp.Height - axis - 2); int W = Math.Max(2, plot.Width);
             Func<double, float> X = delegate(double hz) { return (float)(r.X + (hz - lo) / span * (r.Width - 1)); };
             // courbe : moyenne des dernières lignes de même longueur ; crêtes : maximum sur les ~3 dernières secondes
@@ -83,7 +101,17 @@ namespace HamRadioLink
             if (na == 0) { for (int i = 0; i < n; i++) cur[i] = line[i]; na = 1; } for (int i = 0; i < n; i++) cur[i] = Math.Min(1f, cur[i] / na / ScopeData.Full);
             float[] pk = null; if (ui.PeakHold) { pk = new float[n]; int c = 0; for (int q = 0; q < rows.Count && c < 30; q++) if (rows[q].Length == n) { for (int i = 0; i < n; i++) pk[i] = Math.Max(pk[i], rows[q][i] / (float)ScopeData.Full); c++; } }
             Region oldClip = g.Clip; g.SetClip(plot);
-            using (Pen gp = new Pen(Color.FromArgb(40, 60, 80))) for (int q = 1; q < 4; q++) g.DrawLine(gp, plot.X, plot.Y + plot.Height * q / 4, plot.Right, plot.Y + plot.Height * q / 4);
+            if (ui.Rich)
+            {   // grille tous les 10 dB (0,5 dB par unité, 160 = 0 dB) et étiquettes
+                using (Pen gp = new Pen(Color.FromArgb(34, 44, 58))) using (Brush lb = new SolidBrush(Color.FromArgb(120, 150, 170, 190)))
+                    for (int u = plot.Height < 120 * k ? 40 : 20; u < 160; u += plot.Height < 120 * k ? 40 : 20) { float y = plot.Bottom - u / 160f * plot.Height; g.DrawLine(gp, plot.X, y, plot.Right, y); if (y - plot.Y > 12 * k && plot.Bottom - y > 6 * k) g.DrawString(((u - 160) / 2).ToString() + " dB", f, lb, plot.X + 3, y - 12 * k); }
+            }
+            else using (Pen gp = new Pen(Color.FromArgb(40, 60, 80))) for (int q = 1; q < 4; q++) g.DrawLine(gp, plot.X, plot.Y + plot.Height * q / 4, plot.Right, plot.Y + plot.Height * q / 4);
+            if (ui.Rich && ui.PassHi > ui.PassLo)
+            {   // bande passante d'émission
+                float px1 = X(ui.PassLo), px2 = X(ui.PassHi); Color pc = ui.PassTx ? Color.FromArgb(255, 90, 70) : Color.FromArgb(255, 200, 60);
+                using (Brush pb = new SolidBrush(Color.FromArgb(ui.PassTx ? 70 : 40, pc))) g.FillRectangle(pb, Math.Min(px1, px2), plot.Y, Math.Max(2, Math.Abs(px2 - px1)), plot.Height);
+            }
             int i0 = Math.Max(0, (int)Math.Floor((lo - fLo) / full * (n - 1)) - 1), i1 = Math.Min(n - 1, (int)Math.Ceiling((hi - fLo) / full * (n - 1)) + 1);
             if (i1 - i0 >= 1)
             {
@@ -145,13 +173,42 @@ namespace HamRadioLink
                     g.InterpolationMode = InterpolationMode.NearestNeighbor; g.PixelOffsetMode = PixelOffsetMode.Half; g.DrawImage(bm, new Rectangle(wf.X, wf.Y, wf.Width, nrow));
                 }
             }
+            if (ui.Rich)
+            {
+                if (ui.PassHi > ui.PassLo)
+                {
+                    float px1 = X(ui.PassLo), px2 = X(ui.PassHi); Color pc = ui.PassTx ? Color.FromArgb(255, 90, 70) : Color.FromArgb(255, 200, 60);
+                    using (Brush pb = new SolidBrush(Color.FromArgb(ui.PassTx ? 60 : 34, pc))) g.FillRectangle(pb, Math.Min(px1, px2), wf.Y, Math.Max(2, Math.Abs(px2 - px1)), wf.Height);
+                    using (Pen pp = new Pen(Color.FromArgb(110, 255, 255, 255), 1f)) { g.DrawLine(pp, px1, wf.Y, px1, wf.Bottom); g.DrawLine(pp, px2, wf.Y, px2, wf.Bottom); }
+                    string tx = "TX " + ((ui.PassHi - ui.PassLo) / 1000.0).ToString("0.#", CultureInfo.InvariantCulture) + " kHz"; SizeF tz = g.MeasureString(tx, f);
+                    using (Brush tb = new SolidBrush(Color.FromArgb(230, ui.PassTx ? Color.FromArgb(255, 120, 100) : Color.FromArgb(255, 210, 90)))) g.DrawString(tx, f, tb, Math.Min(px1, px2), sp.Y + 2);
+                }
+                DrawTimes(g, wf, times, spd, k, f);
+            }
             if (markHz >= lo && markHz <= hi)
             {
                 float x = X(markHz);
                 using (Pen mp = new Pen(Color.FromArgb(235, 255, 70, 60), 1.5f)) g.DrawLine(mp, x, r.Y, x, r.Bottom);
                 using (Brush mb = new SolidBrush(Color.FromArgb(255, 70, 60))) g.FillPolygon(mb, new PointF[] { new PointF(x - 4 * k, r.Y), new PointF(x + 4 * k, r.Y), new PointF(x, r.Y + 6 * k) });
             }
-            using (Brush ib = new SolidBrush(Color.FromArgb(170, 190, 210))) g.DrawString((span / 1000.0).ToString("0.#", CultureInfo.InvariantCulture) + " kHz" + (span < full * 0.98 ? " (zoom)" : ""), f, ib, r.X + 4, r.Y + 1);
+            if (!ui.Rich) using (Brush ib = new SolidBrush(Color.FromArgb(170, 190, 210))) g.DrawString((span / 1000.0).ToString("0.#", CultureInfo.InvariantCulture) + " kHz" + (span < full * 0.98 ? " (zoom)" : ""), f, ib, r.X + 4, r.Y + 1);
+            if (ui.Rich)
+            {
+                int rps = 0; if (times.Count > 4) { double dt = (times[0] - times[Math.Min(19, times.Count - 1)]).TotalSeconds; if (dt > 0.05) rps = (int)Math.Round(Math.Min(19, times.Count - 1) / dt); }
+                string head = ui.Head + "   ±" + (span / 2000.0).ToString("0.#", CultureInfo.InvariantCulture) + " kHz   Moy " + ui.Avg + "   " + (rps > 0 ? rps + " img/s" : "—");
+                Font fm = T.Fn("Segoe UI", 8.5f); using (Brush hb = new SolidBrush(Color.FromArgb(190, 210, 225, 240))) g.DrawString(head, fm, hb, r.Right - 10 - g.MeasureString(head, fm).Width, wf.Y + 3);
+                if (ui.HoverX >= r.X && ui.HoverX < r.Right && ui.HoverY >= r.Y && ui.HoverY < r.Bottom && !(ui.HoverY >= plot.Bottom && ui.HoverY < wf.Y))
+                {
+                    double hf = lo + span * (ui.HoverX - r.X) / (double)Math.Max(1, r.Width - 1);
+                    using (Pen hp = new Pen(Color.FromArgb(120, 255, 255, 255), 1f) { DashStyle = DashStyle.Dot }) g.DrawLine(hp, ui.HoverX, r.Y, ui.HoverX, r.Bottom);
+                    string hs = (hf / 1e6).ToString("0.000", CultureInfo.InvariantCulture).Replace('.', ',') ; { long hz = (long)Math.Round(hf); hs = (hz / 1000000) + "." + ((hz / 1000) % 1000).ToString("000") + "." + (hz % 1000).ToString("000"); }
+                    if (ui.HoverY < sp.Bottom) { int ix = (int)Math.Max(0, Math.Min(n - 1, Math.Round((hf - fLo) / full * (n - 1)))); hs += "   " + ((cur[ix] * ScopeData.Full - ScopeData.Full) / 2.0).ToString("0") + " dB"; }
+                    long kk = (long)(hf / 1000); foreach (int[] sg in HamRadioLink.IC7760.BandPlan.Seg) if (kk >= sg[0] && kk < sg[1]) { hs += "   [" + HamRadioLink.IC7760.BandPlan.Nom[sg[2]] + "]"; break; }
+                    SizeF hz2 = g.MeasureString(hs, fm); float tx2 = ui.HoverX + 14; if (tx2 + hz2.Width + 6 > r.Right) tx2 = ui.HoverX - hz2.Width - 18; float ty2 = Math.Max(r.Y + 4, ui.HoverY - 28);
+                    using (Brush bb = new SolidBrush(Color.FromArgb(210, 14, 18, 26))) g.FillRectangle(bb, tx2 - 3, ty2 - 1, hz2.Width + 8, hz2.Height + 2);
+                    using (Brush tb = new SolidBrush(Color.FromArgb(255, 255, 240, 150))) g.DrawString(hs, fm, tb, tx2, ty2);
+                }
+            }
             if (overlay != null) using (Brush ob = new SolidBrush(Color.FromArgb(255, 170, 60))) using (Brush bg = new SolidBrush(Color.FromArgb(170, 0, 0, 0)))
             { SizeF sz = g.MeasureString(overlay, T.Fn("Segoe UI Semibold", 10f)); g.FillRectangle(bg, r.X + r.Width / 2 - sz.Width / 2 - 6, r.Y + r.Height / 2 - sz.Height / 2 - 3, sz.Width + 12, sz.Height + 6); g.DrawString(overlay, T.Fn("Segoe UI Semibold", 10f), ob, r.X + r.Width / 2 - sz.Width / 2, r.Y + r.Height / 2 - sz.Height / 2); }
         }
@@ -172,8 +229,42 @@ namespace HamRadioLink
         public void Paint(Graphics g, Rectangle area, float k, string msg)
         {
             Rig r = getRig(); if (r == null || r.Def == null) return;
-            ScopePaint.Draw(g, area, ScopeData.For(r.Def.Key), ScopeUi.For(r.Def.Key), r.GetL("fa"), msg, k, Overlay);
+            ScopeUi ui = ScopeUi.For(r.Def.Key); ui.Rich = true; XgPass(r, ui);
+            ScopePaint.Draw(g, area, ScopeData.For(r.Def.Key), ui, r.GetL("fa"), msg, k, Overlay);
         }
+        // bande passante d'ÉMISSION du poste Xiegu d'après le mode : BLU 300 à 2700 Hz, AM ±3 kHz, FM ±5 kHz, CW ±150 Hz (décalage de la note)
+        static void XgPass(Rig r, ScopeUi ui)
+        {
+            ui.Head = r.Def.Name; double f = r.GetL("fa"); int m = -1; try { string v = r.Get("md0"); if (!string.IsNullOrEmpty(v)) m = Convert.ToInt32(v.Length > 2 ? v.Substring(0, 2) : v, 16); } catch { }
+            if (r.Def.Key == "g90")
+            {   // G90 : largeur selon le filtre FIL1 / FIL2 / FIL3 et le mode (valeurs supposées, le poste ne les donne pas)
+                int fi = 0; try { string fv = r.Get("fil"); if (!string.IsNullOrEmpty(fv)) fi = Math.Max(0, Math.Min(2, Convert.ToInt32(fv, 16) - 1)); } catch { }
+                double[] ssb = { 2700, 2400, 1800 }, am = { 6000, 4000, 3000 }, cw = { 500, 250, 100 };   // largeur en Hz : BLU (de 300 Hz à 300 Hz + largeur), AM (totale), CW (totale)
+                switch (m)
+                {
+                    case 0: ui.PassHi = f - 300; ui.PassLo = ui.PassHi - ssb[fi]; break;
+                    case 1: ui.PassLo = f + 300; ui.PassHi = ui.PassLo + ssb[fi]; break;
+                    case 2: ui.PassLo = f - am[fi] / 2; ui.PassHi = f + am[fi] / 2; break;
+                    case 3: case 7: ui.PassLo = f - cw[fi] / 2; ui.PassHi = f + cw[fi] / 2; break;
+                    case 5: ui.PassLo = f - 5000; ui.PassHi = f + 5000; break;     // NFM : 10 kHz
+                    case 6: ui.PassLo = f - 90000; ui.PassHi = f + 90000; break;   // WFM : 180 kHz (déborde du spectre)
+                    default: ui.PassLo = f - 1200; ui.PassHi = f + 1200; break;
+                }
+                Ctl pt0 = r.Def.Find("ptt"); ui.PassTx = pt0 != null && r.Connected && r.IsOn(pt0); return;
+            }
+            switch (m)
+            {
+                case 0: ui.PassLo = f - 2700; ui.PassHi = f - 300; break;           // LSB
+                case 1: ui.PassLo = f + 300; ui.PassHi = f + 2700; break;           // USB
+                case 2: ui.PassLo = f - 3000; ui.PassHi = f + 3000; break;          // AM
+                case 3: case 7: ui.PassLo = f - 150; ui.PassHi = f + 150; break;    // CW
+                case 5: case 6: ui.PassLo = f - 5000; ui.PassHi = f + 5000; break;  // FM
+                default: ui.PassLo = f - 1200; ui.PassHi = f + 1200; break;
+            }
+            Ctl pt = r.Def.Find("ptt"); ui.PassTx = pt != null && r.Connected && r.IsOn(pt);
+        }
+        public void Hover(Point p) { Rig r = getRig(); if (r == null || r.Def == null) return; ScopeUi ui = ScopeUi.For(r.Def.Key); if (!ui.Rich) return; ui.HoverX = p.X; ui.HoverY = p.Y; host.Invalidate(); }
+        public void Leave() { Rig r = getRig(); if (r == null || r.Def == null) return; ScopeUi ui = ScopeUi.For(r.Def.Key); if (ui.HoverX >= 0) { ui.HoverX = ui.HoverY = -1; host.Invalidate(); } }
         public void Down(MouseEventArgs e)
         {
             Rig r = getRig(); if (r == null || r.Def == null) return;
@@ -183,7 +274,7 @@ namespace HamRadioLink
         }
         public void Move(MouseEventArgs e)
         {
-            Rig r = getRig(); if (r == null || r.Def == null || !downOn) return;
+            Rig r = getRig(); if (r == null || r.Def == null) return; Hover(e.Location); if (!downOn) return;
             if (!noise && (Math.Abs(e.X - down.X) > 5 || Math.Abs(e.Y - down.Y) > 5)) { moved = true; hold.Stop(); }
             if (noise) { ScopeUi ui = ScopeUi.For(r.Def.Key); ui.Floor = Math.Max(0, Math.Min(0.6, floor0 + (down.Y - e.Y) / (double)Math.Max(80, host.Height) * 0.8)); host.Invalidate(); }
         }
@@ -290,6 +381,50 @@ namespace HamRadioLink
         }
     }
 
+    // touches sous le waterfall (postes Xiegu I/Q) : PICS, PLAN, MOY, VITESSE, HOLD, EFFACER, ZOOM -, ZOOM +, PALETTE (identifiants « wf_... »)
+    public static class ScopeBtn
+    {
+        public static readonly string[] Ids = { "wf_peaks", "wf_plan", "wf_avg", "wf_speed", "wf_hold", "wf_clear", "wf_zout", "wf_zin", "wf_pal" };
+        static readonly int[] AvgV = { 1, 2, 3, 4, 6 }; static readonly double[] SpdV = { 0.5, 1, 2, 3 };
+        public static bool Is(string id) { return id != null && id.StartsWith("wf_", StringComparison.Ordinal) && id != "wf"; }
+        public static bool On(Rig r, string id)
+        {
+            if (r == null || r.Def == null) return false; ScopeUi ui = ScopeUi.For(r.Def.Key);
+            switch (id) { case "wf_peaks": return ui.ShowPeaks; case "wf_plan": return ui.BandPlan; case "wf_hold": return ScopeData.For(r.Def.Key).Paused; case "wf_zout": case "wf_zin": return false; }
+            return false;
+        }
+        public static string Label(Rig r, string id, string def)
+        {
+            if (r == null || r.Def == null) return def; ScopeUi ui = ScopeUi.For(r.Def.Key);
+            if (id == "wf_avg") return "MOY " + ui.Avg; if (id == "wf_speed") return "DÉFIL. " + ui.Speed.ToString("0.#", CultureInfo.InvariantCulture) + "×";
+            if (id == "wf_pal") { string[] pn = HamRadioLink.IC7760.Palettes.Names; return "PALETTE " + (ui.Pal + 1) + "/" + pn.Length; }
+            return def;
+        }
+        public static void Click(Rig r, string id)
+        {
+            if (r == null || r.Def == null) return; ScopeUi ui = ScopeUi.For(r.Def.Key); ScopeData d = ScopeData.For(r.Def.Key);
+            switch (id)
+            {
+                case "wf_peaks": ui.ShowPeaks = !ui.ShowPeaks; break;
+                case "wf_plan": ui.BandPlan = !ui.BandPlan; break;
+                case "wf_hold": d.Paused = !d.Paused; break;
+                case "wf_clear": d.Clear(); break;
+                case "wf_avg": { int i = Array.IndexOf(AvgV, ui.Avg); ui.Avg = AvgV[(i + 1) % AvgV.Length]; break; }
+                case "wf_speed": { int i = 0; for (int q = 0; q < SpdV.Length; q++) if (Math.Abs(SpdV[q] - ui.Speed) < 0.01) i = q; ui.Speed = SpdV[(i + 1) % SpdV.Length]; break; }
+                case "wf_pal": ui.Pal = (ui.Pal + 1) % Math.Max(1, HamRadioLink.IC7760.Palettes.Names.Length); break;
+                case "wf_zin": Zoom(r, ui, d, 1); break;
+                case "wf_zout": Zoom(r, ui, d, -1); break;
+            }
+            ui.Save(); d.Ver++;
+        }
+        static void Zoom(Rig r, ScopeUi ui, ScopeData d, int dir)
+        {
+            double lo, hi; if (!ScopePaint.Range(d, ui, out lo, out hi)) return; double fLo, fHi; lock (d.Lk) { fLo = d.Lo; fHi = d.Hi; }
+            double w = (hi - lo) / (dir > 0 ? 2 : 0.5); if (w >= (fHi - fLo) * 0.98) { ui.ViewLo = ui.ViewHi = 0; return; } if (w < 1500) return;
+            double c = r.GetL("fa"); if (c < lo || c > hi) c = (lo + hi) / 2; double a = Math.Max(fLo, Math.Min(fHi - w, c - w / 2)); ui.ViewLo = a; ui.ViewHi = a + w;
+        }
+    }
+
     // élément de la face avant : spectre et waterfall
     public class HScope : HW
     {
@@ -322,6 +457,7 @@ namespace HamRadioLink
         }
         protected override void Down(MouseEventArgs e) { Sc.Down(e); }
         protected override void Moving(MouseEventArgs e) { Sc.Move(e); }
+        protected override void Leaving() { Sc.Leave(); }
         protected override void Up(MouseEventArgs e) { Sc.Up(e); }
         protected override void Wheel(MouseEventArgs e) { Sc.Wheel(e); }
     }

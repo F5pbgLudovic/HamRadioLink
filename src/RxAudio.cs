@@ -26,6 +26,9 @@ namespace HamRadioLink
             return Math.Max(0f, Math.Min(1f, (v - af.Min) / (float)span));
         }
         static void ApplyGain(string key, Ctl af) { RigMonitor m; lock (mons) { if (mons.TryGetValue(key, out m) && m != null) m.Gain = Active4(key) ? GainOf(key, af) : 1f; } }
+        // ampli BF : 0, +5, +10, +15, +20 dB (rx.<poste>.amp)
+        public static int AmpDb(string key) { int v; if (!int.TryParse(Cfg.Get(K(key, "amp"), "0"), out v)) v = 0; return Math.Max(0, Math.Min(20, v / 5 * 5)); }
+        static float AmpOf(string key) { return (float)Math.Pow(10, AmpDb(key) / 20.0); }
         static bool Active4(string key) { return On(key) && Mute(key) && CardId(key).Length > 0; }
         // Appelée par Rig.Set pour le bouton AF : en mode « volume sur le PC », la valeur règle le volume de l'écoute et n'est PAS envoyée au poste.
         public static bool Local(Rig rig, Ctl c, string v)
@@ -56,6 +59,14 @@ namespace HamRadioLink
             ToolStripMenuItem mu = new ToolStripMenuItem("Couper le haut-parleur du poste (le son reste sur le PC)"); mu.Checked = Mute(key); mu.Enabled = rig.Def.Find("af") != null;
             mu.ToolTipText = "Met le volume AF du transceiver à 0 tant que l'écoute sur le PC est active ; le volume d'origine est rétabli à la désactivation.";
             mu.Click += delegate { Cfg.SetBool(K(key, "coupe"), !Mute(key)); Cfg.Save(); CatLog.Event(key, Mute(key) ? "réception : haut-parleur du poste coupé" : "réception : haut-parleur du poste rétabli"); Tick(rig); }; m.Items.Add(mu);
+            ToolStripMenuItem amp = new ToolStripMenuItem("Ampli BF de l'écoute sur le PC : " + (AmpDb(key) == 0 ? "0 dB" : "+" + AmpDb(key) + " dB"));
+            for (int d = 0; d <= 20; d += 5)
+            {
+                int db = d; ToolStripMenuItem it = new ToolStripMenuItem(db == 0 ? "0 dB (aucun gain)" : "+" + db + " dB"); it.Checked = AmpDb(key) == db;
+                it.Click += delegate { Cfg.Set(K(key, "amp"), db.ToString()); Cfg.Save(); CatLog.Event(key, "réception : ampli BF " + db + " dB"); lock (mons) { RigMonitor mm; if (mons.TryGetValue(key, out mm) && mm != null) mm.Boost = AmpOf(key); } };
+                amp.DropDownItems.Add(it);
+            }
+            m.Items.Add(amp);
             m.Items.Add(new ToolStripSeparator());
             ToolStripMenuItem eqr = new ToolStripMenuItem("Égaliseur 10 bandes (réception)…"); eqr.Checked = FxCfg.Active(false);
             eqr.Click += delegate { AudioFxForm.Open(Application.OpenForms.Count > 0 ? Application.OpenForms[0] : null, false); }; m.Items.Add(eqr);
@@ -76,7 +87,7 @@ namespace HamRadioLink
                 if (cur != null && (!want || cur.CaptureId != CardId(key))) { mons.Remove(key); try { cur.Stop(); } catch { } cur = null; }
                 if (want && cur == null)
                 {
-                    RigMonitor r = new RigMonitor(CardId(key), false); string k = key; { RadioDef rd = Radios.All().Find(x => x.Key == key); if (rd != null && Active4(key)) r.Gain = GainOf(key, rd.Find("af")); }
+                    RigMonitor r = new RigMonitor(CardId(key), false); r.Boost = AmpOf(key); string k = key; { RadioDef rd = Radios.All().Find(x => x.Key == key); if (rd != null && Active4(key)) r.Gain = GainOf(key, rd.Find("af")); }
                     r.Problem += delegate(string msg) { if (msg != null) { CatLog.Event(k, "réception : carte son indisponible : " + msg); AlertLog.Add(k, "Carte son du poste indisponible (réception sur le PC) : " + msg); } };
                     mons[key] = r;
                 }

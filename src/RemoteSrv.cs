@@ -235,7 +235,7 @@ namespace HamRadioLink
             sb.Append("key=").Append(key).Append('\n'); sb.Append("name=").Append(r != null && r.Def != null ? CmdServer.ModelName(r.Def) : "").Append('\n');
             sb.Append("connected=").Append(r != null && r.Connected ? 1 : 0).Append('\n');
             sb.Append("rxcard=").Append(RxAudio.CardId(key).Length > 0 ? 1 : 0).Append('\n'); sb.Append("txcard=").Append(MicRoute.CardFor(key).Length > 0 ? 1 : 0).Append('\n');
-            sb.Append("ptt=").Append(r != null && r.Def != null && r.Def.Find("ptt") != null ? 1 : 0).Append('\n'); sb.Append("keyed=").Append(Keyed ? 1 : 0).Append('\n');
+            sb.Append("ptt=").Append(r != null && r.Def != null && r.Def.Find("ptt") != null ? 1 : 0).Append('\n'); sb.Append("keyed=").Append(Keyed ? 1 : 0).Append('\n'); sb.Append("touch5=1\n");      // capacité : ordre tactile 5 (appui long) compris
             sb.Append("radios="); if (GetRadios != null) { bool first = true; foreach (string[] a in GetRadios()) { if (!first) sb.Append('|'); first = false; sb.Append(a[0]).Append(':').Append(a[1]); } }
             return sb.ToString();
         }
@@ -343,6 +343,14 @@ namespace HamRadioLink
                         freqHold = null;
                         if (cap != null && !cap.IsDisposed) Post(cap, WM_LBUTTONUP, 0, pt, pane); cap = null; break;
                     case 3: { Control h = Hit(pane, pt); if (h != null) { Post(h, WM_RBUTTONDOWN, MK_RBUTTON, pt, pane); Post(h, WM_RBUTTONUP, 0, pt, pane); } } break;
+                    case 5:      // appui long du téléphone : flèche d'accord (coin d'une molette) = appui continu ; ailleurs = clic droit
+                        {
+                            Control h = Hit(pane, pt); if (h == null) break;
+                            HDial dl = h as HDial; Point lp = h.PointToClient(pane.PointToScreen(pt));
+                            if (dl != null && dl.OnArrow(lp)) { cap = h; Post(cap, WM_LBUTTONDOWN, MK_LBUTTON, pt, pane); }
+                            else { Post(h, WM_RBUTTONDOWN, MK_RBUTTON, pt, pane); Post(h, WM_RBUTTONUP, 0, pt, pane); }
+                        }
+                        break;
                     case 4: { Control h = Hit(pane, pt); if (h != null) Post(h, WM_MOUSEWHEEL, (delta & 0xFFFF) << 16, pt, pane); } break;
                 }
             }

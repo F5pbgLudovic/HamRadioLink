@@ -19,6 +19,8 @@ namespace HamRadioLink
         public readonly object Lk = new object();
         public double Lo, Hi; public bool Valid; public int Mode; public byte[] Line = new byte[0];
         public readonly List<byte[]> Rows = new List<byte[]>();   // la plus récente en premier
+        public readonly List<DateTime> RowT = new List<DateTime>();   // heure UTC de chaque ligne (même ordre)
+        public volatile bool Paused;   // HOLD : le balayage est figé
         public const int MaxRows = 400, Full = 160;
         static readonly HashSet<Rig> warned = new HashSet<Rig>();
         public volatile int Ver; public int LastTick = int.MinValue / 2; int lastEnable = int.MinValue / 2, lastSynth;
@@ -57,7 +59,7 @@ namespace HamRadioLink
         }
         void Commit(byte[] line, double lo, double hi)
         {
-            if (hi <= lo) return; Lo = lo; Hi = hi; Line = line; Valid = true; Rows.Insert(0, line); if (Rows.Count > MaxRows) Rows.RemoveRange(MaxRows, Rows.Count - MaxRows); Ver++;
+            if (hi <= lo || Paused) return; Lo = lo; Hi = hi; Line = line; Valid = true; Rows.Insert(0, line); RowT.Insert(0, DateTime.UtcNow); if (Rows.Count > MaxRows) { Rows.RemoveRange(MaxRows, Rows.Count - MaxRows); RowT.RemoveRange(MaxRows, RowT.Count - MaxRows); } Ver++;
         }
         // balayage fictif (poste virtuel) : bruit de fond et quelques porteuses autour de la fréquence du poste
         readonly Random rnd = new Random(7); double ph;
@@ -94,7 +96,7 @@ namespace HamRadioLink
         }
         // balayage fourni par une sortie I/Q (Xiegu) : mêmes données qu'un balayage CI-V, bornes = fréquence centrale ± fréquence d'échantillonnage / 2
         public void CommitIq(byte[] line, double lo, double hi) { lock (Lk) { Mode = 0; LastTick = Environment.TickCount; Commit(line, lo, hi); } }
-        public void Clear() { lock (Lk) { Rows.Clear(); Ver++; } }
+        public void Clear() { lock (Lk) { Rows.Clear(); RowT.Clear(); Ver++; } }
         public bool SlowLink(Rig r) { return r != null && r.Link is CivLink && r.Link.Baud != 0 && r.Link.Baud < 57600; }
     }
 

@@ -103,7 +103,7 @@ namespace HamRadioLink
         protected override void Up(MouseEventArgs e)
         {
             if (Rig == null || Rig.Def == null || !ClientRectangle.Contains(e.Location)) return;
-            if (e.Button == MouseButtons.Right) { BigMeterCfg.Toggle(Rig.Def); return; }
+            if (e.Button == MouseButtons.Right) { if (Rig != null && Rig.Def != null && Rig.Def.Key == "g90") return; BigMeterCfg.Toggle(Rig.Def); return; }   // G90 : pas de clic droit sur l'aiguille
             if (e.Button != MouseButtons.Left) return;
             List<Fn> fns = Fns(); if (fns.Count == 0) return; int n = (cur + 1) % fns.Count; Fn f = fns[n];
             if (f.Code != null && MeterCtl != null) Rig.Set(MeterCtl, f.Code); else { Cfg.SetInt("bigmeter.fn." + Rig.Def.Key, n); Cfg.Save(); }

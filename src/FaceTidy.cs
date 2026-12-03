@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 
 namespace HamRadioLink
@@ -92,11 +92,88 @@ namespace HamRadioLink
         }
 
         // FTX-1 : « Mesure ROS » commence au niveau de KEYER ; METER, MENU et TUNE ont la même taille, alignés en bas à droite du cadre OUTILS / SCOPE, leur haut au niveau du haut de MARK et leur bas au niveau du bas de PEAK
+        // touche MÉMOIRES des autres Yaesu : cherche une place libre dans le cadre des touches de mémoire (QMB, V/M, MCH…), la plus proche d'elles, à la taille de ces touches ; sinon dans un autre cadre
+        static void AddMemFree(RadioDef r)
+        {
+            Ctl rf = null; foreach (string id in new[] { "qmb", "vm", "mchu", "m2v", "v2m", "bd", "band" }) { rf = r.Find(id); if (rf != null && !rf.Hidden && rf.W > 0) break; rf = null; }
+            if (rf == null) foreach (Ctl c in r.C) if ((c.K == Kind.Action || c.K == Kind.Toggle) && !c.Hidden && c.W >= 60 && c.H >= 26) { rf = c; break; }   // pas de touche de mémoire connue : n'importe quelle touche
+            if (rf == null) return;
+            List<Ctl> items = new List<Ctl>(), frames = new List<Ctl>();
+            foreach (Ctl c in r.C) { if (c.Hidden || c.W <= 0 || c.H <= 0) continue; if (c.K == Kind.Frame) frames.Add(c); else items.Add(c); }
+            int rcx = rf.X + rf.W / 2, rcy = rf.Y + rf.H / 2; bool btn = rf.K == Kind.Action || rf.K == Kind.Toggle;
+            int w0 = btn ? rf.W : 100, h0 = btn ? Math.Min(rf.H, 46) : 40;
+            frames.Sort(delegate(Ctl a, Ctl b)
+            {
+                bool ia = rcx >= a.X && rcx <= a.X + a.W && rcy >= a.Y && rcy <= a.Y + a.H, ib = rcx >= b.X && rcx <= b.X + b.W && rcy >= b.Y && rcy <= b.Y + b.H;
+                if (ia != ib) return ia ? -1 : 1;
+                if (ia) return (a.W * a.H).CompareTo(b.W * b.H);
+                bool ma = a.Label != null && a.Label.ToUpper().Contains("MÉMOIRE"), mb = b.Label != null && b.Label.ToUpper().Contains("MÉMOIRE"); if (ma != mb) return ma ? -1 : 1;   // un cadre MÉMOIRES passe d'abord
+                return (Math.Abs(a.X + a.W / 2 - rcx) + Math.Abs(a.Y + a.H / 2 - rcy)).CompareTo(Math.Abs(b.X + b.W / 2 - rcx) + Math.Abs(b.Y + b.H / 2 - rcy));
+            });
+            for (double k = 1.0; k >= 0.6; k -= 0.2)
+            {
+                int w = (int)(w0 * k), h = (int)(h0 * k); if (w < 60 || h < 26) break;
+                foreach (Ctl f in frames)
+                {
+                    int bx = -1, by = -1; double bd = double.MaxValue;
+                    for (int y = f.Y + 26; y + h <= f.Y + f.H - 6; y += 2) for (int x = f.X + 6; x + w <= f.X + f.W - 6; x += 2)
+                    {
+                        bool ok = true; foreach (Ctl c in items) if (x < c.X + c.W + 5 && x + w + 5 > c.X && y < c.Y + c.H + 5 && y + h + 5 > c.Y) { ok = false; break; }
+                        if (!ok) continue; foreach (Ctl g in frames) if (g != f && g.X >= f.X && g.Y >= f.Y && g.X + g.W <= f.X + f.W && g.Y + g.H <= f.Y + f.H && x < g.X + g.W && x + w > g.X && y < g.Y + g.H && y + h > g.Y) { ok = false; break; }
+                        if (!ok) continue; double d = Math.Abs(x + w / 2 - rcx) + 1.5 * Math.Abs(y + h / 2 - rcy); if (d < bd) { bd = d; bx = x; by = y; }
+                    }
+                    if (bx >= 0) { MemCtl(r, bx, by, w, h); return; }
+                }
+            }
+            // face pleine : on prend la place sur la touche large (Action / Toggle) la plus proche, rétrécie d'autant
+            Ctl bestw = null; double bdist = double.MaxValue; int nw = Math.Max(70, w0 * 4 / 5), nh = 0;
+            foreach (Ctl c in items) if ((c.K == Kind.Action || c.K == Kind.Toggle) && c.W >= nw * 2 + 10 && c.H >= 26) { double d = Math.Abs(c.X + c.W / 2 - rcx) + 1.5 * Math.Abs(c.Y + c.H / 2 - rcy); if (d < bdist) { bdist = d; bestw = c; } }
+            if (bestw != null)
+            {
+                nh = bestw.H; bestw.W -= nw + 4; bestw.DW = bestw.W; MemCtl(r, bestw.X + bestw.W + 4, bestw.Y, nw, nh); return;
+            }
+            r.Notes.Add("MÉMOIRES : aucune place libre sur la face pour la touche (à placer en vue config)");
+        }
+        static void MemCtl(RadioDef r, int x, int y, int w, int h)
+        {
+            Ctl t = new Ctl(); t.K = Kind.Action; t.Id = "memlist"; t.Label = t.DLabel = "MÉMOIRES"; t.Local = true; t.X = t.DX = x; t.Y = t.DY = y; t.W = t.DW = w; t.H = t.DH = h;
+            t.DSet = t.DRead = t.DParse = t.DItems = ""; t.DOnVal = "1"; t.DOffVal = "0";
+            t.Tip = "Liste des mémoires du poste : nom, mode, fréquence, relais, tonalité, clarifier ; Charger, Modifier, enregistrement et restauration de la configuration (MR / MW / MT, manuel CAT)."; r.C.Add(t);
+        }
+        // touche MÉMOIRES (FTX-1) au-dessus de BAND ▼ : liste, rappel, modification des mémoires du poste (MemList.cs)
+        static void AddMemKey(RadioDef r)
+        {
+            if (!MemListForm.Supports(r.Key) || r.Find("memlist") != null) return;
+            if (r.Key != "ftx1") { AddMemFree(r); return; }
+            Ctl bd = r.Find("bd");   // touche MÉMOIRES au-dessus de BAND ▼ : même colonne, même largeur, dans le vide qui reste entre BAND et ce qui est au-dessus
+            if (bd != null && !bd.Hidden && r.Find("memlist") == null)
+            {
+                int top = 0; foreach (Ctl c in r.C) if (c != bd && !c.Hidden && c.K != Kind.Frame && c.W > 0 && c.X < bd.X + bd.W && c.X + c.W > bd.X && c.Y + c.H <= bd.Y + 2 && c.Y + c.H > top) top = c.Y + c.H;
+                int gp = 6, hh = Math.Min(bd.H, bd.Y - gp - top - gp);
+                if (hh >= 22)
+                {
+                    Ctl t = new Ctl(); t.K = Kind.Action; t.Id = "memlist"; t.Label = t.DLabel = "MÉMOIRES"; t.Local = true; t.X = t.DX = bd.X; t.W = t.DW = bd.W; t.H = t.DH = hh; t.Y = t.DY = bd.Y - gp - hh;
+                    t.DSet = t.DRead = t.DParse = t.DItems = ""; t.DOnVal = "1"; t.DOffVal = "0";
+                    t.Tip = "Liste des mémoires du poste (canaux 001 à 099) : nom, mode, fréquence, décalage de relais, tonalité, clarifier. Lecture par MR / MT (manuel CAT FTX-1 2508-C, FT-710 2212-B) ; Charger, Modifier, enregistrement et restauration de la configuration."; r.C.Add(t);
+                }
+            }
+        }
         static void Ftx1Fix(RadioDef r)
         {
             if (r.Key != "ftx1") return;
             Ctl kr = r.Find("kr"), ros = r.Find("rosmeas"), mk = r.Find("scopemk"), me = r.Find("meter"), mn = r.Find("menu"), tu = r.Find("tunemic");
             Ctl bi = r.Find("bi");
+            Ctl m0 = r.Find("md0"), m1 = r.Find("md1"), f8 = r.Find("ft8");   // modes : 8 colonnes jointives jusqu'à MODE SUB (rétréci), FT8/FT4 dans la case libre de la 2e rangée
+            if (m0 != null && m1 != null && f8 != null && !m0.Hidden && !m1.Hidden)
+            {
+                int cut = m1.W * 2 / 5; m1.X += cut; m1.W -= cut; m0.W = m1.X - 4 - m0.X; m0.NoStretch = true;
+                int n = m0.ItemList.Length, cols = (n + 1) / 2; if (n % 2 == 1)
+                {
+                    float cw = (m0.W - 4 * (cols - 1)) / (float)cols, ch = (m0.H - 4) / 2f;
+                    f8.X = m0.X + (int)((n % cols) * (cw + 4)); f8.Y = m0.Y + (int)(ch + 4); f8.W = (int)cw; f8.H = (int)ch; f8.DX = f8.X; f8.DY = f8.Y; f8.DW = f8.W; f8.DH = f8.H;
+                }
+                foreach (Ctl c in new Ctl[] { m0, m1 }) { c.DX = c.X; c.DW = c.W; }
+            }
             if (ros != null && kr != null) { ros.X = kr.X; ros.DX = ros.X; if (bi != null && bi.X + bi.W > ros.X + 40) { ros.W = bi.X + bi.W - ros.X; ros.DW = ros.W; } }   // de KEYER (bord gauche) jusqu'au bord droit de BK-IN
             if (me == null || mk == null || mn == null || tu == null) return;
             Ctl fr = null; int cx = me.X + me.W / 2, cy = me.Y + me.H / 2;

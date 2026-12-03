@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
@@ -8,14 +8,31 @@ namespace HamRadioLink
     // Fenêtre « Serveur de commande » : le premier serveur reste sur le premier poste ; un second serveur (autre port) peut piloter un second poste
     public class ServerDlg : Form
     {
-        CheckBox chOn, chNet, ch2, chDde, chRem, chTls, chTlsOnly; TextBox tbRemPort, tbRemPw, tbRemUser, tbTlsPort; TextBox tbPort, tb2; DarkCombo cb2; Label lbState;
+        CheckBox chOn, chNet, ch2, chDde, chRem, chTls, chTlsOnly, chNoip; TextBox tbNoHost, tbNoUser, tbNoPw; Label lbNoip; DarkCombo cbSvc; TextBox tbRemPort, tbRemPw, tbRemUser, tbTlsPort; TextBox tbPort, tb2; DarkCombo cb2; Label lbState;
         public static Func<string> State; public static List<string[]> Others = new List<string[]>(), AllRadios = new List<string[]>(); public static string First = ""; DarkCombo cb1; List<string[]> keys1 = new List<string[]>();
+        // adresses IPv4 locales des cartes réseau actives (hors boucle locale) : celle à saisir dans le logiciel qui se connecte depuis un autre ordinateur
+        static string LocalIps()
+        {
+            List<string> l = new List<string>();
+            try
+            {
+                foreach (System.Net.NetworkInformation.NetworkInterface ni in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces())
+                {
+                    if (ni.OperationalStatus != System.Net.NetworkInformation.OperationalStatus.Up || ni.NetworkInterfaceType == System.Net.NetworkInformation.NetworkInterfaceType.Loopback || ni.NetworkInterfaceType == System.Net.NetworkInformation.NetworkInterfaceType.Tunnel) continue;
+                    foreach (System.Net.NetworkInformation.UnicastIPAddressInformation ua in ni.GetIPProperties().UnicastAddresses)
+                        if (ua.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && !ua.Address.ToString().StartsWith("169.254.")) l.Add(ua.Address.ToString());
+                }
+            }
+            catch { }
+            return l.Count > 0 ? string.Join(" / ", l.ToArray()) : "(aucune)";
+        }
         public ServerDlg()
         {
-            Text = "Serveur de commande"; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = MinimizeBox = false; StartPosition = FormStartPosition.CenterParent; BackColor = T.Panel; ClientSize = new Size(620, 810); ShowInTaskbar = false;
+            Text = "Serveur de commande"; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = MinimizeBox = false; StartPosition = FormStartPosition.CenterParent; BackColor = T.Panel; ClientSize = new Size(620, 998); ShowInTaskbar = false;
             Label l = new Label(); l.Text = "HamRadioLink ouvre un serveur de commande IP : WSJT-X, JTDX, JS8Call, SDRLink et les autres logiciels qui savent piloter un poste par un serveur IP pilotent alors le poste choisi dans HamRadioLink (fréquence, mode, émission, split, volume), quel que soit son modèle.\n\nDans le logiciel : choisissez le type de poste qui se connecte à un serveur IP (son nom exact dépend du logiciel), serveur = 127.0.0.1 (ou l'adresse de ce PC), port = celui ci-dessous (7809 par défaut). Si un autre programme occupe déjà ce port, fermez-le ou changez de port.";
             l.SetBounds(14, 10, 592, 120); l.ForeColor = T.Dim; l.BackColor = Color.Transparent; Controls.Add(l);
-            chOn = new CheckBox(); chOn.Text = "Activer le serveur de commande"; chOn.SetBounds(14, 136, 580, 24); chOn.ForeColor = T.Text; chOn.BackColor = Color.Transparent; chOn.Checked = Cfg.GetBool("srv.on", false); Controls.Add(chOn);
+            chOn = new CheckBox(); chOn.Text = "Activer le serveur de commande"; chOn.SetBounds(14, 136, 230, 24); chOn.ForeColor = T.Text; chOn.BackColor = Color.Transparent; chOn.Checked = Cfg.GetBool("srv.on", false); Controls.Add(chOn);
+            Label lip = new Label(); lip.Text = "Adresse IP de l'ordinateur : " + LocalIps(); lip.SetBounds(250, 138, 356, 22); lip.ForeColor = T.Cyan; lip.BackColor = Color.Transparent; Controls.Add(lip);   // toujours affichée, serveur activé ou non
             Label lp = new Label(); lp.Text = "Port TCP"; lp.SetBounds(34, 168, 70, 24); lp.ForeColor = T.Dim; lp.BackColor = Color.Transparent; Controls.Add(lp);
             tbPort = new TextBox(); tbPort.SetBounds(108, 166, 80, 24); tbPort.BackColor = T.Panel2; tbPort.ForeColor = T.Text; tbPort.BorderStyle = BorderStyle.FixedSingle; tbPort.Text = Cfg.GetInt("srv.port", 7809).ToString(); Controls.Add(tbPort);
             Label n1 = new Label(); n1.Text = "Poste"; n1.SetBounds(206, 168, 46, 24); n1.ForeColor = T.Dim; n1.BackColor = Color.Transparent; Controls.Add(n1);
@@ -46,8 +63,25 @@ namespace HamRadioLink
             chTlsOnly = new CheckBox(); chTlsOnly.Text = "TLS seulement (ne pas ouvrir la liaison en clair : l'application Android n'y accède plus)"; chTlsOnly.SetBounds(34, 642, 570, 24); chTlsOnly.ForeColor = T.Text; chTlsOnly.BackColor = Color.Transparent; chTlsOnly.Checked = Cfg.GetBool("remote.tlsonly", false); Controls.Add(chTlsOnly);
             Label lfp = new Label(); string fp = Cfg.Get("remote.fp", ""); lfp.Text = "Empreinte du certificat (SHA-256) à comparer lors de la 1re connexion de WebHamRadioLink :\n" + (fp.Length > 0 ? fp : "(créée au premier démarrage du serveur TLS)"); lfp.SetBounds(34, 670, 570, 40); lfp.ForeColor = T.Cyan; lfp.BackColor = Color.Transparent; lfp.Font = new Font("Consolas", 8f); Controls.Add(lfp);
             Label lrn = new Label(); lrn.Text = "Le téléphone voit le poste affiché dans HamRadioLink (fenêtre ouverte, non réduite). Réception : carte son du poste (clic droit sur le volume AF). Émission : carte son d'émission du poste (clic droit sur PTT). Le PTT est relâché si la liaison tombe."; lrn.SetBounds(34, 712, 560, 48); lrn.ForeColor = T.Dim; lrn.BackColor = Color.Transparent; Controls.Add(lrn);
-            Btn ok = new Btn(); ok.Text = "OK"; ok.Accent = T.Green; ok.SetBounds(400, 768, 100, 30); ok.Click += delegate { Save(); }; Controls.Add(ok);
-            Btn ca = new Btn(); ca.Text = "Annuler"; ca.SetBounds(510, 768, 100, 30); ca.Click += delegate { DialogResult = DialogResult.Cancel; Close(); }; Controls.Add(ca);
+            chNoip = new CheckBox(); chNoip.Text = "Nom DDNS (service au choix) pour joindre le poste depuis la 4G : HamRadioLink tient le nom à jour"; chNoip.SetBounds(14, 766, 592, 24); chNoip.ForeColor = T.Text; chNoip.BackColor = Color.Transparent; chNoip.Checked = Cfg.GetBool("noip.on", false); Controls.Add(chNoip);
+            Label lnh = new Label(); lnh.Text = "Nom d'hôte"; lnh.SetBounds(34, 798, 90, 24); lnh.ForeColor = T.Dim; lnh.BackColor = Color.Transparent; Controls.Add(lnh);
+            tbNoHost = new TextBox(); tbNoHost.SetBounds(128, 796, 300, 24); tbNoHost.BackColor = T.Panel2; tbNoHost.ForeColor = T.Text; tbNoHost.BorderStyle = BorderStyle.FixedSingle; tbNoHost.Text = Cfg.Get("noip.host", ""); Controls.Add(tbNoHost);
+            Label lsv = new Label(); lsv.Text = "Service"; lsv.SetBounds(440, 798, 56, 24); lsv.ForeColor = T.Dim; lsv.BackColor = Color.Transparent; Controls.Add(lsv);
+            cbSvc = new DarkCombo(); cbSvc.SetBounds(498, 796, 112, 24); foreach (string sn in NoIp.Names) cbSvc.Items.Add(sn); cbSvc.SelectedIndex = NoIp.Svc; Controls.Add(cbSvc);
+            Label lnu = new Label(); lnu.Text = "Compte"; lnu.SetBounds(34, 830, 90, 24); lnu.ForeColor = T.Dim; lnu.BackColor = Color.Transparent; Controls.Add(lnu);
+            tbNoUser = new TextBox(); tbNoUser.SetBounds(128, 828, 200, 24); tbNoUser.BackColor = T.Panel2; tbNoUser.ForeColor = T.Text; tbNoUser.BorderStyle = BorderStyle.FixedSingle; tbNoUser.Text = Cfg.Get("noip.user", ""); Controls.Add(tbNoUser);
+            Label lnp = new Label(); lnp.Text = "Mot de passe"; lnp.SetBounds(340, 830, 100, 24); lnp.ForeColor = T.Dim; lnp.BackColor = Color.Transparent; Controls.Add(lnp);
+            tbNoPw = new TextBox(); tbNoPw.SetBounds(444, 828, 150, 24); tbNoPw.BackColor = T.Panel2; tbNoPw.ForeColor = T.Text; tbNoPw.BorderStyle = BorderStyle.FixedSingle; tbNoPw.UseSystemPasswordChar = true; tbNoPw.Text = Cfg.Get("noip.pw", ""); Controls.Add(tbNoPw);
+            Btn nt = new Btn(); nt.Text = "Mettre à jour maintenant"; nt.SetBounds(34, 862, 200, 28); Controls.Add(nt);
+            lbNoip = new Label(); lbNoip.Text = NoIp.Status; lbNoip.SetBounds(244, 862, 360, 44); lbNoip.ForeColor = T.Cyan; lbNoip.BackColor = Color.Transparent; Controls.Add(lbNoip);
+            nt.Click += delegate
+            {
+                string h = tbNoHost.Text.Trim(), u = tbNoUser.Text.Trim(), p = tbNoPw.Text.Trim(); lbNoip.Text = "DDNS : essai…"; nt.Enabled = false; int sv = Math.Max(0, cbSvc.SelectedIndex);
+                System.Threading.ThreadPool.QueueUserWorkItem(delegate { string r; try { r = NoIp.Update(sv, h, u, p, "", true); } catch (Exception ex) { r = NoIp.Names[sv] + " : " + ex.Message; } try { BeginInvoke((MethodInvoker)delegate { lbNoip.Text = r; nt.Enabled = true; }); } catch { } });
+            };
+            Label lni = new Label(); lni.Text = "Créez un nom gratuit chez le service choisi (No-IP, Dynu, FreeDNS, DuckDNS : jeton dans « Mot de passe », ChangeIP, DynDNS), puis redirigez sur votre box le port TLS (7822) vers ce PC. Dans le téléphone : adresse = ce nom, port TLS, case TLS. Ne pas rediriger le port en clair."; lni.SetBounds(34, 896, 572, 54); lni.ForeColor = T.Dim; lni.BackColor = Color.Transparent; Controls.Add(lni);
+            Btn ok = new Btn(); ok.Text = "OK"; ok.Accent = T.Green; ok.SetBounds(400, 956, 100, 30); ok.Click += delegate { Save(); }; Controls.Add(ok);
+            Btn ca = new Btn(); ca.Text = "Annuler"; ca.SetBounds(510, 956, 100, 30); ca.Click += delegate { DialogResult = DialogResult.Cancel; Close(); }; Controls.Add(ca);
         }
         List<string[]> keys = new List<string[]>();
         static List<string[]> AllRadiosFallback() { return AllRadiosList(); }
@@ -64,6 +98,7 @@ namespace HamRadioLink
             int tport; if (!int.TryParse(tbTlsPort.Text.Trim(), out tport) || tport < 1024 || tport > 65535 || tport == rport) { MessageBox.Show(this, "Port TLS invalide (1024 à 65535, différent du port en clair).", "Serveur de commande"); return; }
             Cfg.SetBool("remote.tls", chTls.Checked); Cfg.SetInt("remote.tlsport", tport); Cfg.SetBool("remote.tlsonly", chTlsOnly.Checked); Cfg.Set("remote.user", tbRemUser.Text.Trim());
             Cfg.SetBool("remote.on", chRem.Checked); Cfg.SetInt("remote.port", rport); Cfg.Set("remote.pw", tbRemPw.Text.Trim());
+            Cfg.SetInt("noip.svc", Math.Max(0, cbSvc.SelectedIndex)); Cfg.SetBool("noip.on", chNoip.Checked); Cfg.Set("noip.host", tbNoHost.Text.Trim()); Cfg.Set("noip.user", tbNoUser.Text.Trim()); Cfg.Set("noip.pw", tbNoPw.Text.Trim());
             Cfg.SetBool("srv.on", chOn.Checked); Cfg.SetBool("dde.on", chDde.Checked); Cfg.SetInt("srv.port", port); Cfg.SetBool("srv.net", chNet.Checked);
             Cfg.SetBool("srv2.on", ch2.Checked); Cfg.SetInt("srv2.port", port2); if (cb2.SelectedIndex >= 0 && cb2.SelectedIndex < keys.Count) Cfg.Set("srv2.radio", keys[cb2.SelectedIndex][0]); Cfg.Save(); DialogResult = DialogResult.OK; Close();
         }
