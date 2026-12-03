@@ -127,6 +127,10 @@ namespace HamRadioLink
                 case "ic756":
                     Ia4Ant(r, k);
                     Ia4Dw(r, "manuel IC-756 p. 20");
+                    {   // manuel IC-756 p. 20 : modes 06 = LSB, USB, AM, CW, RTTY, FM (pas de CW-R ni RTTY-R) ; 10 = TS : 00 OFF, 01 1 kHz, 02 5 kHz, 03 9 kHz, 04 10 kHz
+                        Ctl md = r.Find("md0"); if (md != null) { System.Collections.Generic.List<string> keep = new System.Collections.Generic.List<string>(); foreach (string it in md.Items.Split(',')) { string u = it.ToUpperInvariant(); if (u.StartsWith("CW-R") || u.StartsWith("RTTY-R")) continue; keep.Add(it); } md.DItems = md.Items = string.Join(",", keep.ToArray()); }
+                        Ctl ts = r.Find("tstep2"); if (ts != null) { ts.DItems = ts.Items = "OFF=00,1 kHz=01,5 kHz=02,9 kHz=03,10 kHz=04"; ts.Hint = "TS 10 : 00 = OFF, 01 = 1 kHz, 02 = 5 kHz, 03 = 9 kHz, 04 = 10 kHz (manuel IC-756 p. 20)."; }
+                    }
                     break;
                 case "ic7400": case "ic746pro":
                     Ia4Data(r, "d0"); Ia4Ant(r, k);
@@ -143,6 +147,9 @@ namespace HamRadioLink
                     // IC-756PRO (manuel p. 79) : tableau plus court que celui du PRO II : ni 1A 03 / 04 / 05 / 06 / 07, ni 1C 01
                     Ia4NoTuner(r); Ia4Ant(r, k); Ia4Dw(r, "manuel IC-756PRO p. 79");
                     Ia4Tog(r, "rttyf", "FILTRE RTTY", "1649", "Filtre RTTY (notch) 16 49 (manuel IC-756PRO p. 79).");
+                    Ia4Knob(r, "bal", "BAL", "1410", "Balance 14 10 : 0000 = butée anti-horaire, 0128 = centre, 0255 = butée horaire (manuel IC-756PRO p. 79).");
+                    Ia4Tog(r, "tone", "TONE", "1642", "Tonalité subaudible 16 42 : 00 / 01 (manuel IC-756PRO p. 79).");
+                    Ia4Tog(r, "tsql", "TSQL", "1643", "Squelch à tonalité 16 43 : 00 / 01 (manuel IC-756PRO p. 79).");
                     break;
                 case "ic756proii": case "ic756proiii":
                     if (k != "ic756proiii") Ia4NoTuner(r);
@@ -155,6 +162,9 @@ namespace HamRadioLink
                     Ia4Knob(r, "voxl", "VOX gain", "1A0558", "Gain VOX 1A 05 58 : 0000 à 0255 (manuel IC-756PRO II p. 81).");
                     Ia4Knob(r, "ovox", "ANTI-VOX", "1A0559", "Gain anti-VOX 1A 05 59 : 0000 à 0255 (manuel IC-756PRO II p. 81).");
                     Ia4Knob(r, "monl", "MONI niv.", "1A0503", "Gain du moniteur 1A 05 03 : 0000 à 0255 (manuel IC-756PRO II p. 80).");
+                    Ia4Knob(r, "bal", "BAL", "1410", "Balance 14 10 : 0000 = butée anti-horaire, 0128 = centre, 0255 = butée horaire (tableau des commandes du manuel IC-756PRO II / III).");
+                    Ia4Tog(r, "tone", "TONE", "1642", "Tonalité subaudible 16 42 : 00 / 01 (tableau des commandes du manuel).");
+                    Ia4Tog(r, "tsql", "TSQL", "1643", "Squelch à tonalité 16 43 : 00 / 01 (tableau des commandes du manuel).");
                     break;
             }
         }

@@ -23,18 +23,18 @@ namespace HamRadioLink
             Dictionary<string, OS> d = new Dictionary<string, OS>();
             string T41 = "tableau 4-1 du manuel CI-V 1993", T42 = "tableaux 4-2 / 4-3 du manuel CI-V 1993";
             // groupe [IC-735] : 07 00 / 01, 08, 08 mc, 09, 0A (ni 0B, ni scan, ni split)
-            d["ic735"] = new OS("ic735", M5, "vfo mem mch mw m2v", 0, T41);
+            d["ic735"] = new OS("ic735", M5, "vfo mem mch mw m2v", 12, T41);
             // groupe [IC-751 / 751A / 761] : 07 seul (« Selects VFO mode »), mémoires, pas de scan ni de split
-            d["ic751"] = new OS("ic751", M6, "vfom mem mch mw m2v", 0, T41); d["ic761"] = new OS("ic761", M6, "vfom mem mch mw m2v", 0, T41);
+            d["ic751"] = new OS("ic751", M6, "vfom mem mch mw m2v", 32, T41); d["ic761"] = new OS("ic761", M6, "vfom mem mch mw m2v", 0, T41);
             // groupe [IC-271 / 471] : 07 seul, mémoires, décalage de relais 0C / 0D, pas de scan
             d["ic271"] = new OS("ic271", M4, "vfom mem mch mw m2v offs", 0, T41); d["ic471"] = new OS("ic471", M4, "vfom mem mch mw m2v offs", 0, T41);
             // groupe [IC-575 / 275 / 375 / 475 / 1275] : 07 00 / 01, mémoires + 0B, décalage 0C / 0D, scan 0E 00 / 01
-            string g3 = "vfo mem mch mw m2v mclr offs scan";
-            d["ic575"] = new OS("ic575", M5, g3, 0, T41); d["ic275"] = new OS("ic275", M4, g3, 0, T41); d["ic375"] = new OS("ic375", M4, g3, 0, T41);
-            d["ic475"] = new OS("ic475", M4, g3, 0, T41); d["ic1275"] = new OS("ic1275", M4, g3, 0, T41);
+            string g3 = "vfo mem mch mw m2v mclr offs scan p12", g3c = g3 + " call";   // canaux spéciaux 08 0100 = P1, 0101 = P2 (tous), 0102 = CALL (IC-275 / 375 / 475 ; l'IC-575 n'a pas de canal d'appel : tableau 6-3 du manuel CI-V)
+            d["ic575"] = new OS("ic575", M5, g3, 0, T41); d["ic275"] = new OS("ic275", M4, g3c, 0, T41); d["ic375"] = new OS("ic375", M4, g3c, 0, T41);
+            d["ic475"] = new OS("ic475", M4, g3c, 0, T41); d["ic1275"] = new OS("ic1275", M4, g3, 0, T41);
             // groupe [IC-725 / 726 / 728 / 729] : 07 00 / 01 / A0, mémoires + 0B, scan 0E 00 / 01, split 0F 00 / 01
             string g6 = "vfo a2b mem mch mw m2v mclr scan split";
-            d["ic725"] = new OS("ic725", M5, g6, 26, T41); d["ic726"] = new OS("ic726", M5, g6, 26, T41); d["ic728"] = new OS("ic728", M5, g6, 0, T41); d["ic729"] = new OS("ic729", M5, g6, 0, T41);
+            d["ic725"] = new OS("ic725", M5, g6, 26, T41); d["ic726"] = new OS("ic726", M5, g6, 26, T41); d["ic728"] = new OS("ic728", M5, g6, 26, T41); d["ic729"] = new OS("ic729", M5, g6, 26, T41);
             d["ic737"] = new OS("ic737", M5, "vfo a2b mem mch mw m2v scan split ant", 0, T42);       // 737 : pas de 0B (colonne absente du tableau 4-2), antenne 12 00 / 01
             d["ic765"] = new OS("ic765", M6, "vfo a2b mem mch mw m2v mclr scan split", 0, T42);
             d["ic781"] = new OS("ic781", M6, "vfo a2b swp dw mem mch mw m2v mclr scan split", 0, T42);
@@ -47,10 +47,10 @@ namespace HamRadioLink
             d["ic910h"] = new OS("ic910h", "LSB=00,USB=01,CW=03,FM=05|04", "vfo a2b swp ms mem mch mw m2v mclr offs scan split dup", 0, "tableau CI-V p. 78-79 du manuel d'utilisation de l'IC-910H");
             // IC-707 / IC-736 / IC-738 / IC-78 : AUCUN tableau CI-V disponible (manuels d'utilisation sans tableau) ; jeu limité d'après les définitions Hamlib (rigs/icom/ic707.c, ic736.c, ic738.c, ic78.c : fonctions / niveaux / opérations de VFO / scan déclarés) : source secondaire, à confirmer sur le poste
             string h707 = "source secondaire : définition Hamlib rigs/icom/ic707.c (aucun tableau CI-V disponible)";
-            d["ic707"] = new OS("ic707", M5, "vfo a2b mem mch mw m2v scan split", 25, h707);
+            d["ic707"] = new OS("ic707", M5, "vfo a2b mem mch mw m2v scan split", 32, h707);
             d["ic736"] = new OS("ic736", M5, "vfo a2b mem mch mw m2v scan split", 99, "source secondaire : définition Hamlib rigs/icom/ic736.c (aucun tableau CI-V disponible)");
             d["ic738"] = new OS("ic738", M5, "vfo a2b mem mch mw m2v scan split", 99, "source secondaire : définition Hamlib rigs/icom/ic738.c (aucun tableau CI-V disponible)");
-            d["ic78"] = new OS("ic78", "LSB=00,USB=01,AM=02,CW=03,CW-R=07,RTTY=04,RTTY-R=08", "vfo a2b mem mch mw m2v scan x78", 99, "source secondaire : définition Hamlib rigs/icom/ic78.c (aucun tableau CI-V disponible)");
+            d["ic78"] = new OS("ic78", "LSB=00,USB=01,AM=02,CW=03,CW-R=07,RTTY=04,RTTY-R=08", "vfo mem mch scan x78", 99, "manuel d'utilisation de l'IC-78 (A-5658H-1EX) p. 41-42, tableau des commandes CI-V (19 commandes)");
             d["ic775"] = new OS("ic775", M6, "swp a2bs dw mem mch mw m2v mclr scan split ts ant", 0, "tableau CI-V p. 20 du manuel d'utilisation de l'IC-775DSP");
             oldSpecs = d; return d;
         }
@@ -89,7 +89,7 @@ namespace HamRadioLink
                 if (HasTok(o, "ts")) { sb.Append("10|00|none|[TS] OFF (10 Hz step)|" + o.Src + "\n"); sb.Append("10|01|none|[TS] ON (1-10 kHz steps)|" + o.Src + "\n"); }
                 if (HasTok(o, "ant")) { sb.Append("12|00|none|Select [ANT 1]|" + o.Src + "\n"); sb.Append("12|01|none|Select [ANT 2]|" + o.Src + "\n"); }
                 if (o.Key == "ic775") sb.Append("17||ASCII|Electronic keyer input (A-Z, 0-9, / ? . - ( ) and space)|" + o.Src + "\n");
-                if (HasTok(o, "x78")) foreach (string l in new string[] { "11||1 byte|Attenuator (00 OFF, 20 = 20 dB)", "14|01|BCD 2 bytes 0000~0255|AF level", "14|02|BCD 2 bytes 0000~0255|RF gain level", "14|03|BCD 2 bytes 0000~0255|Squelch level", "15|02|BCD 2 bytes 0000~0255|S-meter level", "16|02|1 byte|Pre-amp (00 OFF, 01 / 02 = 10 / 20 dB)", "16|22|1 byte|Noise blanker (00 / 01)", "16|44|1 byte|Speech compressor (00 / 01)" }) sb.Append(l).Append('|').Append(o.Src).Append('\n');
+                if (HasTok(o, "x78")) foreach (string l in new string[] { "11||1 byte|Attenuator (00 OFF, 20 = 20 dB)", "14|01|BCD 2 bytes 0000~0255|AF level", "14|02|BCD 2 bytes 0000~0255|RF gain level", "14|03|BCD 2 bytes 0000~0255|Squelch level", "15|01|1 byte|Read squelch open / close", "15|02|BCD 2 bytes 0000~0255|S-meter level", "16|02|1 byte|Pre-amp (00 OFF, 01)", "19|00|none|Read ID", "16|22|1 byte|Noise blanker (00 / 01)", "16|44|1 byte|Speech compressor (00 / 01)" }) sb.Append(l).Append('|').Append(o.Src).Append('\n');
                 if (o.Key == "ic910h") Cat910(sb, o.Src);
                 d[o.Key] = sb.ToString();
             }
@@ -159,21 +159,30 @@ namespace HamRadioLink
             OTog(b, "bscope", "BANDSCOPE", x + 1048, y, "1A08", "Bandscope simple 1A 08 (" + src + ").");
             y = 836;
             c = b.Cho("tstep", "PAS D'ACCORD DU POSTE", x, y, 1100, 56, "1 Hz=00,10 Hz=01,50 Hz=02,100 Hz=03,1 kHz=04,5 kHz=05,6.25 kHz=06,10 kHz=07,12.5 kHz=08,20 kHz=09,25 kHz=10,100 kHz=11", "10{v};", "", ""); c.Hint = "Pas d'accord du poste, commande 10 (" + src + ")."; c.Period = 0;
+            { string r910 = "manuel de l'IC-910H p. 78-79";
+              c = b.Knob("voxg", "VOX GAIN", 374 + 11 * 104, 550, 96, 108, 0, 255, "1A02{v:4};", "1A02;", @"^1A02(?<v>\d{4});$", "raw"); c.Hint = "Gain VOX 1A 02 : 0000 à 0255 (" + r910 + ")."; c.Period = 4000;
+              c = b.Knob("avox", "ANTI-VOX", 374 + 12 * 104, 550, 96, 108, 0, 255, "1A04{v:4};", "1A04;", @"^1A04(?<v>\d{4});$", "raw"); c.Hint = "Anti-VOX 1A 04 : 0000 à 0255 (" + r910 + ")."; c.Period = 4000;
+              c = b.Knob("voxd", "VOX DÉLAI", 374 + 13 * 104, 550, 96, 108, 0, 20, "1A03{v:4};", "1A03;", @"^1A03(?<v>\d{4});$", "raw"); c.Hint = "Délai VOX 1A 03 (BCD 2 octets) : 0 = 0,0 s à 20 = 2,0 s (" + r910 + ")."; c.Period = 4000;
+              c = b.Row("scanres", "REPRISE DU SCAN", x, 900, 330, 56, 1, "REPRISE OFF=D0,REPRISE ON=D3", "0E{v};", "", ""); c.Hint = "Reprise du balayage 0E D0 (arrêt) / 0E D3 (marche) (" + r910 + ").";
+              b.Act("spk2", "ANN. FRÉQ.", x + 1304, y + 6, 100, 44, "1301;").Hint = "Annonce de la fréquence 13 01 (" + r910 + ").";
+              b.Act("spk3", "ANN. MODE", x + 1412, y + 6, 100, 44, "1302;").Hint = "Annonce du mode 13 02 (" + r910 + "). "; }
             b.Act("spk1", "ANNONCE F + MODE", x + 1112, y + 6, 180, 44, "1300;").Hint = "Synthèse vocale : annonce tous les niveaux S, la fréquence et le mode (13 00, " + src + ").";
         }
 
         static void IcOld78(RadioDef r, Bld b, IM m)
         {
-            string src = "définition Hamlib ic78.c (secondaire)"; Ctl c; int x = 374;
-            r.Notes.Add("IC-78 : niveaux AF / RF / SQL, ATT, préampli, NB, COMP et S-mètre d'après la définition Hamlib (aucun tableau CI-V disponible) ; pas de PTT, de RIT, de manipulateur ni de tuner en CI-V dans cette définition : éléments retirés de l'ancienne face (non confirmés)");
-            Ctl fa = r.Find("fa"); fa.H = 110; c = b.Meter("sm", "S", 24, 270, 800, 34, 241, "1502;", @"^1502(?<v>\d{4});$", "s", false); c.Hint = "Niveau du signal 15 02 : BCD 2 octets 0000-0255 (" + src + ").";
+            string src = "manuel de l'IC-78 p. 41-42"; Ctl c; int x = 374;
+            r.Notes.Add("IC-78 : face d'après la face avant du poste ; seules les 19 commandes du tableau CI-V du manuel (p. 41-42) sont proposées : fréquence, mode, mémoires (08), balayage (0E), ATT (11), AF / RF / SQL (14 01-03), squelch et S-mètre (15 01-02), préampli (16 02), NB (16 22), compresseur (16 44) ; formats de données non donnés par le manuel (convention Icom). Le poste n'a PAS de PTT, tuner, RIT, VFO A/B, split, mémoire écrite ni émulation de touches en CI-V : ces touches de la face avant ne sont pas reprises. S-mètre à aiguille du FT-2000 posé à côté de la fréquence.");
+            Ctl fa = r.Find("fa"); fa.H = 140;
+            c = b.Meter("sm", "S", 1130, 600, 480, 34, 241, "1502;", @"^1502(?<v>\d{4});$", "s", false); c.Hint = "Niveau du signal 15 02 : BCD 2 octets 0000-0255 (" + src + ").";
+            b.LedRd("l_busy", "SQUELCH", 930, 564, 110, 26, "1501;", @"^1501(?<v>0[01]);$", "green").Hint = "État du squelch 15 01 (" + src + ").";
             b.Frame("f_lvl", "RÉCEPTION", 360, 524, 1490, 200);
             string[][] kn = { new string[] { "af", "AF", "1401" }, new string[] { "rf", "RF", "1402" }, new string[] { "sql", "SQL", "1403" } };
             foreach (string[] k in kn) { OKnob(b, k[0], k[1], x, 552, 0, 255, k[2], "Niveau " + k[1] + " (14 " + k[2].Substring(2) + ", 0000 à 0255 ; " + src + ")"); x += 104; }
             c = b.Cho("att", "ATT", x + 20, 552, 200, 56, "OFF=00,20 dB=20", "11{v};", "11;", @"^11(?<v>[0-9]{2});$"); c.Hint = "Atténuateur 11 : 00 / 20 dB (" + src + ")."; c.Period = 4000;
-            c = b.Cho("pre", "PRÉAMPLI", x + 232, 552, 300, 56, "OFF=00,10 dB=01,20 dB=02", "1602{v};", "1602;", @"^1602(?<v>0[0-2]);$"); c.Hint = "Préampli 16 02 : 00 / 01 / 02 (10 et 20 dB déclarés par " + src + ")."; c.Period = 4000;
-            OTog(b, "nb", "NB", x + 544, 552, "1622", "Noise blanker 16 22 (" + src + ").");
-            OTog(b, "comp", "COMP", x + 660, 552, "1644", "Compresseur 16 44 (" + src + ").");
+            OTog(b, "pre", "P.AMP", 374, 672, "1602", "Préampli 16 02 : 00 / 01 (" + src + ").");
+            OTog(b, "nb", "NB", 490, 672, "1622", "Noise blanker 16 22 (" + src + ").");
+            OTog(b, "comp", "COMP", 606, 672, "1644", "Compresseur 16 44 (" + src + ").");
         }
 
         static Ctl OAct(Bld b, string id, string label, int x, int y, int w, string cmd, string hint) { Ctl c = b.Act(id, label, x, y, w, 44, cmd); c.Hint = hint; return c; }
@@ -199,7 +208,7 @@ namespace HamRadioLink
             if (HasTok(o, "vfom")) { OAct(b, "vfom", "VFO", x, y, 108, "07;", "Sélectionne le mode VFO (07 sans sous-commande, « Selects VFO mode », " + src + ")"); x += step; }
             if (HasTok(o, "a2b")) { OAct(b, "a2b", "A = B", x, y, 108, "07A0;", "VFO A = VFO B (07 A0, " + src + ")"); x += step; }
             if (HasTok(o, "a2bs")) { OAct(b, "a2b", "MAIN = SUB", x, y, 108, "07B1;", "MAIN = SUB (07 B1, " + src + ")"); x += step; }
-            if (HasTok(o, "swp")) { OAct(b, "swap", HasTok(o, "dw") || HasTok(o, "ms") ? "MAIN ⇄ SUB" : "A ⇄ B", x, y, 108, "07B0;", "Échange les deux VFO (07 B0, " + src + ")"); x += step; }
+            if (HasTok(o, "swp")) { OAct(b, "swap", (HasTok(o, "dw") || HasTok(o, "ms")) && o.Key != "ic781" && o.Key != "ic910h" ? "MAIN ⇄ SUB" : "A ⇄ B", x, y, 108, "07B0;", "Échange les deux VFO (07 B0, " + src + ")"); x += step; }
             y = 204; x = rx;
             if (HasTok(o, "split")) { c = b.Tog("split", "SPLIT", x, y, 108, 44, "0F{v};", "", "", "01", "00"); c.Hint = "Split marche / arrêt (0F 01 / 0F 00, " + src + ") ; le poste ne renvoie pas son état par CI-V : le voyant suit la dernière commande envoyée."; x += step; }
             if (HasTok(o, "dw")) { c = b.Tog("dw", "DUALWATCH", x, y, 108, 44, "07C{v};", "", "", "1", "0"); c.Hint = "Dualwatch marche / arrêt (07 C1 / 07 C0, " + src + ")."; x += step; }
@@ -216,7 +225,7 @@ namespace HamRadioLink
                 if (HasTok(o, "mw")) { OAct(b, "mw", "MW", x, y, 108, "09;", "Écrit l'affichage dans la mémoire (09, " + src + ")"); x += step; }
                 if (HasTok(o, "m2v")) { OAct(b, "m2v", "MÉM → VFO", x, y, 108, "0A;", "Mémoire vers VFO (0A, " + src + ")"); x += step; }
                 if (HasTok(o, "mclr")) { OAct(b, "mclr", "EFFACER", x, y, 108, "0B;", "Efface la mémoire affichée (0B, " + src + ")"); x += step; }
-                c = b.Knob("mch", "CANAL", rx, 404, 100, 100, 0, 99, "08{v:2};", "", "", "raw"); c.Hint = "Sélection du canal mémoire 00 à 99 (08 + numéro BCD, " + src + ")" + (o.Mem > 0 ? " ; le " + m.Name + " a " + o.Mem + " canaux (manuel d'utilisation)" : "") + " : le poste répond NG pour un canal absent.";
+                c = b.Knob("mch", "CANAL", rx, 404, 100, 100, 0, o.Mem > 0 && o.Mem < 99 ? o.Mem : 99, "08{v:2};", "", "", "raw"); c.Hint = "Sélection du canal mémoire 00 à 99 (08 + numéro BCD, " + src + ")" + (o.Mem > 0 ? " ; le " + m.Name + " a " + o.Mem + " canaux (manuel d'utilisation)" : "") + " : le poste répond NG pour un canal absent.";
                 x = rx + 116;
                 if (HasTok(o, "scan")) { OAct(b, "scan", "SCAN", x, 420, 108, "0E01;", "Démarre le balayage programmé / mémoire (0E 01, " + src + ")"); OAct(b, "scanx", "STOP SCAN", x + 116, 420, 108, "0E00;", "Arrête le balayage (0E 00, " + src + ")"); }
             }

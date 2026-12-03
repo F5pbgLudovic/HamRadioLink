@@ -12,7 +12,7 @@ namespace HamRadioLink
     public static class Look
     {
         // Option par poste (Paramètres > Look des boutons) : activée d'office pour le FT-991A DF5DP seulement, jamais pour les autres postes sauf choix de l'utilisateur
-        public static bool Enabled(string key) { return key != null && Cfg.GetBool("look.metal." + key, key == "ft991a-df5dp"); }
+        public static bool Enabled(string key) { return key != null && Cfg.GetBool("look.metal." + key, true); }
         public static bool On(HW w) { return w != null && w.Rig != null && w.Rig.Def != null && Enabled(w.Rig.Def.Key); }
         // logo et cadres sans titre : propres à la disposition du FT-991A DF5DP
         public static bool Df5(HW w) { return On(w) && w.Rig.Def.Key == "ft991a-df5dp"; }

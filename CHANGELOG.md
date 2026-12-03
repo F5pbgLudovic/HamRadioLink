@@ -1,5 +1,16 @@
 # Historique des versions
 
+## 1.48 — 2026-12-03
+
+- **Radios.cs** : `BigForce(key)` / `AddBigForce` : S-mètre à aiguille (`Kind.Gauge` « bigmeter », `HBigMeter`) sur tous les postes sauf ft2000 / ftdx10 / ftx1 / g90 / ft991a-df5dp, placé à droite du plus large afficheur de fréquence (jamais en bas), barres `sm` derrière ; inerte avec un message si le poste n'a pas de lecture S. `Harmonize` appelle aussi `Ftdx9000Fix`, `Ts10Fix`, `Ic706Fix`.
+- **SMeterImg.cs, MainForm.cs (ApplyBigMeter), Widgets.cs, FaceTidy.cs** : 2e aiguille « bigmeter2 » (S du récepteur secondaire en réception, ALC en émission : FTdx9000) ; plusieurs aiguilles par face.
+- **Df5dpLook.cs** : `Look.Enabled` vrai par défaut (boutons acier brossé pour tous).
+- **KwFace_kw4.cs** : face du Elecraft K2 refaite (16 touches SW nn, SW36 / 37 / 80 / 81, menu direct). **IcomOld.cs** : IC-78 (aiguille à côté de la fréquence), mémoires (nombre de canaux), P1 / P2 / CALL, IC-910H (VOX gain / anti / délai 1A 02-04, reprise du scan 0E, annonces 13 00-02). **IFace_ia4.cs** : IC-756 / PRO / PRO II / PRO III. **Fix9000.cs** (nouveau) : FTdx9000 (RM 06-11, ML0 3 chiffres, KP 0-15, NL 0-255, SH 0-31, IS ±1000). **Fix10.cs** (nouveau) : TS-790 (XT retiré, libellé ALT). **Fix706.cs** (nouveau) : IC-706 / IC-706MkII (commandes absentes retirées, cadres vides supprimés).
+- **src/Acom/** (nouveau) : `AcomProto.cs` (trames 0x55 + type + longueur + contenu + somme, messages 0x11 / 0x27 / 0x2F, commandes 0x81 / 0x86 / 0x91 / 0x92, 144 défauts), `AcomLink.cs` (liaison série 9600 8N1 sans flux, ouverture / fermeture / écritures en arrière-plan, acquittement de chaque message, interrogation de secours, délai de réponse 5 s, mise sous tension DTR + RTS 3 s, ampli simulé `AcomSimPort`), `AcomForm.cs` (panneau 3 présentations, `AcomColors` 18 couleurs, fenêtre INFO), `AcomManager.cs` (gestion des amplis, `AcomHub`), `AcomTest.cs` (essais `HRL_ONLY=acom`, 41 vérifications). Réglages `amp.*` (settings.ini). Aucune boîte de dialogue modale.
+- **MainForm.cs** : touche « Ampli » (1552, 50) ; `FitCivRow` resserre la rangée port / CI-V ; actions d'essai `amp0…`, `ampoff`, `ampinfo`, `ampmgr`, `optcol`, `ampcol`, `g90dial`, `comview`. **Options.cs** : section « Ampli ACOM » (18 couleurs, page défilante) dans « Couleurs de l'interface ».
+- **Widgets.cs** : `HDial.Bump` : sur le G90 avec le VFO B actif la molette écrit le VFO sélectionné ; `HFreq` : VFO B cerclé de jaune. `HRow` : grille maître (`Tail`, `Tail2`, `TailOf` dans `Ctl`) : 15 modes + FT8/FT4 en cases identiques, MODE SUB sur 2 × 2, 1 pixel réservé au bord ; `HBtn` : tracé identique aux cases de la grille quand `TailOf`. **FaceTidy.cs** (`Ftx1Fix`) : zone Mode du FTX-1 en une seule grille. **Ftx1ModeTest.cs** (nouveau, sous-ensemble `y5`) : mesure des pixels dessinés à 15 échelles.
+- **journal/LogbookForm.cs, JApp.cs** : la sélection des contacts exportés reste (`ReloadKeep`).
+- Version 1.48 (`MainForm.Version`). Sous-ensembles d'essai : kw, y5, leg, civ, tci, menu, pick, ptt, srv, maj, dead, acom (tous verts).
 ## 1.47 — 2026-12-02
 
 - **NoIp.cs (dossier src)** (nouveau) : client DDNS (No-IP, Dynu, FreeDNS, DuckDNS, ChangeIP, DynDNS ; réglages noip.on / svc / host / user / pw / ip / last) ; lecture de l'adresse publique toutes les 5 min, mise à jour si elle change ou tous les 7 jours, arrêt sur « identifiants refusés » ; démarré par `MainForm.StartServer`. Bloc DDNS dans `ServerDlg.cs` ; adresse IP du PC à côté de « Activer le serveur de commande ».
@@ -34,13 +45,13 @@
 ## 1.44 — 2026-12-02
 
 - **journal\Countries.cs** : `Load` ne lit plus que `cty.csv` (country-files.com) ; `Fetch(force)` : téléchargement si absent ou > `RefreshDays` (7) jours, comparaison au fichier existant (`LastChanged`, `LastOk`), écriture via .tmp ; au lancement en tâche de fond (`JApp.cs`) ; Countries.txt ignoré.
-- **journal\LogbookForm.cs** : menu Journal > « Mise à jour Base de données des Pays » (`UpdateCountryDb`, messages « Base mise à jour » / « Base déjà à jour » / impossible) ; `cl.w` 227 et `cl.h` 131 par défaut.
+- **journal/LogbookForm.cs** : menu Journal > « Mise à jour Base de données des Pays » (`UpdateCountryDb`, messages « Base mise à jour » / « Base déjà à jour » / impossible) ; `cl.w` 227 et `cl.h` 131 par défaut.
 - **journal\Cluster.cs** : double clic gauche sur un indicatif = `RigState.TuneBFn` (VFO B, `MainForm.cs`), clic simple différé du délai de double clic ; traits VFO coupés sous les indicatifs (`labels` dans `OnPaint`/`Cursor1`) ; défauts de première installation : cl.auto, cl.reco, cl.strip, cl.frames, cl.vfob = 1, cl.spotmin = 15.
 - Non essayé sur poste réel.
 
 ## 1.43 — 2026-12-02
 
-- **journal\LogbookForm.cs** : largeurs de colonnes plafonnées (2000 à la relecture de `lb.colw` et au bouton ↔, 20000 pour zoom et étirement de la dernière colonne) : corrige « la valeur 75475 n'est pas valide pour width ».
+- **journal/LogbookForm.cs** : largeurs de colonnes plafonnées (2000 à la relecture de `lb.colw` et au bouton ↔, 20000 pour zoom et étirement de la dernière colonne) : corrige « la valeur 75475 n'est pas valide pour width ».
 - **PmaxGuard.cs / Options.cs** : `Ft8Max(key)` (`cal.<poste>.pmaxft8w`, plafonné à Pmax) et `PmFor(key, ft8)` : seuil de la sécurité, de l'alerte et de la remontée quand la touche FT8/FT4 est active ; ligne dédiée dans la page « Réglage S-mètre puissance et Pmax » (page descendue, contrôles décalés).
 - **MeterCal.cs** : `PFullAuto` (`cal.<poste>.pfullmode`, coche « Fonction du mode ») : `PFull` = Pmax, ou `Ft8Max` si `PmaxGuard.Ft8Now(key)` ; `Ver++` quand l'état FT8 change.
 - **Ftdx10Menu.cs** : boutons Exporter/Importer (TXT) dans la fenêtre MENU du FTdx10 (`ExportTxt`/`ImportTxt`, `AllLines`, `Critical`) ; **Options.cs** : `Backup.HasMenu` inclut `ftdx10`, `ReadMenu10` (export global du menu interne).

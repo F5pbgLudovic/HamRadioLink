@@ -192,6 +192,11 @@ namespace HamRadioLink
             K2Pos(r, "fa", 334, 150, 370, 120); K2Pos(r, "fb", 712, 150, 306, 120);
             K2Pos(r, "sm", 334, 276, 370, 34); K2Pos(r, "po", 334, 314, 370, 34); K2Pos(r, "swr", 334, 352, 370, 34); K2Pos(r, "vdd", 334, 390, 370, 34); K2Pos(r, "bigmeter", 334, 276, 370, 148);
             K2Pos(r, "alc", 712, 276, 306, 34); K2Pos(r, "comp", 712, 314, 306, 34); K2Pos(r, "idd", 712, 352, 306, 34);
+            if (is9000 && r.Find("bigmeter2") == null)
+            {   // 2e S-mètre à aiguille (sous-récepteur : S en réception, ALC en émission), posé sur les barres ALC / COMP / Id comme sur la face avant réelle (compteur de droite)
+                Ctl t2 = new Ctl(); t2.K = Kind.Gauge; t2.Id = "bigmeter2"; t2.Label = t2.DLabel = "S-MÈTRE SUB / ALC"; t2.Local = true; t2.X = t2.DX = 712; t2.Y = t2.DY = 276; t2.W = t2.DW = 306; t2.H = t2.DH = 110; t2.DSet = t2.DRead = t2.DParse = t2.DItems = ""; t2.DOnVal = "1"; t2.DOffVal = "0";
+                t2.Hint = "S-mètre à aiguille du sous-récepteur (S en réception, ALC en émission) ; clic droit = retour aux barres."; r.C.Add(t2);
+            }
             K2Line(r, 334, 430, 4, "l_busy:84:26,l_tx:84:26,l_mem:84:26,l_split:84:26"); K2Line(r, 712, 392, 4, "meter:306:44");
             // ---- bandes et mode
             K2Line(r, 1048, 150, 4, "band:790:44"); K2Line(r, 1048, 232, 4, "md0:790:86"); Y2Ft8(r);

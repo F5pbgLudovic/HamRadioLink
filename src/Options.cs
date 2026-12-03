@@ -51,10 +51,11 @@ namespace HamRadioLink
             Text = "Paramètres"; BackColor = T.Bg; ForeColor = T.Text; Font = new Font("Segoe UI", 9f); ClientSize = new Size(880, 580); StartPosition = FormStartPosition.CenterParent; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false; ShowInTaskbar = false;
             ListBox menu = new ListBox(); menu.SetBounds(0, 0, 250, 580); menu.BackColor = Color.FromArgb(14, 18, 26); menu.ForeColor = T.Text; menu.BorderStyle = BorderStyle.None; menu.Font = new Font("Segoe UI Semibold", 10f); menu.ItemHeight = 28; menu.IntegralHeight = false; Controls.Add(menu);
             foreach (string s in new string[] { "  Couleurs de l'interface", "  Vumètres", "  Réglage molette souris", "  Verrous", "  Commande manuelle", "  Réinitialiser les verrous", "  Journal des commandes", "  Réglages des ports", "  Micro vers le poste", "  Bouton TUNE", "  Alerte ROS", "  Mise à jour", "  Réglage S-mètre puissance et Pmax", "  Réglage autres S-mètres", "  Réglage Width / CONT / RF PWR", "  Touche FT8/FT4", "  Look des boutons", "  Gestion interface Bluetooth" }) menu.Items.Add(s);
-            menu.SelectedIndexChanged += delegate { switch (menu.SelectedIndex) { case 7: PortsPage(); break; case 8: MicPage(); break; case 9: TunePage(); break; case 10: RosPage(); break; case 11: UpdatePage(); break; case 12: ScalePage(); break; case 13: OtherScalePage(); break; case 14: KnobScalePage(); break; case 15: Ft8Page(); break; case 16: LookPage(); break; case 17: BtPage(); break; case 1: Meters(); break; case 2: Wheel(); break; case 3: Locks(); break; case 4: Manual(); break; case 5: ResetLocks(); break; case 6: LogPage(); break; default: Colors(); break; } };
+            menu.SelectedIndexChanged += delegate { page.AutoScroll = false; page.AutoScrollMinSize = Size.Empty; page.AutoScrollPosition = Point.Empty; switch (menu.SelectedIndex) { case 7: PortsPage(); break; case 8: MicPage(); break; case 9: TunePage(); break; case 10: RosPage(); break; case 11: UpdatePage(); break; case 12: ScalePage(); break; case 13: OtherScalePage(); break; case 14: KnobScalePage(); break; case 15: Ft8Page(); break; case 16: LookPage(); break; case 17: BtPage(); break; case 1: Meters(); break; case 2: Wheel(); break; case 3: Locks(); break; case 4: Manual(); break; case 5: ResetLocks(); break; case 6: LogPage(); break; default: Colors(); break; } };
             FormClosed += delegate { Cfg.Save(); };
             page.SetBounds(260, 0, 620, 580); Controls.Add(page); menu.SelectedIndex = 0;
         }
+        internal void TestScroll(int y) { page.AutoScrollPosition = new Point(0, y); page.Invalidate(true); }
         Label Head(string t, string sub) { Label h = new Label(); h.Text = t; h.Font = new Font("Segoe UI Semibold", 12f); h.ForeColor = T.Amber; h.SetBounds(6, 8, 400, 26); page.Controls.Add(h); Label d = new Label(); d.Text = sub; d.SetBounds(6, 38, 586, 52); page.Controls.Add(d); return d; }
         Button Mk(string t, int x, int y, int w) { Button b = new Button(); b.Text = t; b.SetBounds(x, y, w, 30); b.FlatStyle = FlatStyle.Flat; b.BackColor = T.Panel2; b.ForeColor = T.Text; b.FlatAppearance.BorderColor = T.Edge; page.Controls.Add(b); return b; }
         Color Ask(Color c, string title) { using (IC7760.ColorPickForm f = new IC7760.ColorPickForm(c, title)) return f.ShowDialog(this) == DialogResult.OK ? f.Result : c; }
@@ -163,6 +164,18 @@ namespace HamRadioLink
                 if (ThemeChanged != null) ThemeChanged(Theme.Map(before, Theme.Snapshot())); Colors();
             };
             Button cl = Mk("Fermer", 500, 380, 90); cl.Click += delegate { Close(); };
+            // couleurs du panneau de l'amplificateur ACOM : sous les couleurs de l'interface (la page defile)
+            Label ah = new Label(); ah.Text = "Ampli ACOM (panneau de la touche Ampli)"; ah.Font = new Font("Segoe UI Semibold", 12f); ah.ForeColor = T.Amber; ah.SetBounds(6, 512, 520, 26); page.Controls.Add(ah);
+            Label ad = new Label(); ad.Text = "Cliquez sur une couleur pour la modifier. Le panneau de l'ampli, s'il est ouvert, change tout de suite."; ad.ForeColor = T.Dim; ad.SetBounds(6, 540, 580, 20); page.Controls.Add(ad);
+            for (int q = 0; q < AcomColors.Names.Length; q++)
+            {
+                int k = q; int x = 6 + (k / 9) * 296, y = 570 + (k % 9) * 32;
+                Panel p = new Panel(); p.SetBounds(x, y, 60, 28); p.BorderStyle = BorderStyle.FixedSingle; p.Cursor = Cursors.Hand; p.BackColor = AcomColors.Get(k); page.Controls.Add(p);
+                Label l = new Label(); l.Text = AcomColors.Names[k]; l.SetBounds(x + 66, y + 4, 222, 20); page.Controls.Add(l);
+                p.Click += delegate { Color c = Ask(AcomColors.Get(k), AcomColors.Names[k]); if (c.ToArgb() == AcomColors.Get(k).ToArgb()) return; AcomColors.Set(k, c); p.BackColor = c; };
+            }
+            Button ar = Mk("R\u00e9tablir les couleurs de l'ampli", 6, 868, 260); ar.Click += delegate { AcomColors.Reset(); Colors(); };
+            page.AutoScroll = true; page.AutoScrollMinSize = new Size(0, 916);
         }
         void Meters()
         {

@@ -84,6 +84,7 @@ namespace HamRadioLink
     {
         public string Id, Label, DLabel, Group, Tip; public Kind K;
         public int[] Spans;                            // HRow : largeur de chaque case en sixièmes de rangée (les cases passent à la ligne au sixième plein) ; null = grille régulière
+        public string Tail, Tail2, TailOf;             // HRow maitre : Tail = touche rangee dans la case libre (meme taille, meme ecart), Tail2 = grande case sur 2 colonnes x toutes les rangees a droite ; TailOf = touche placee par ce maitre
         public bool NoStretch;                         // HRow : la dernière rangée incomplète garde la largeur des autres cases (la case libre reçoit une autre touche, ex. FT8/FT4)
         public int X, Y, W, H;                         // position et taille actuelles (unités de conception)
         public int DX, DY, DW, DH;                     // position par défaut

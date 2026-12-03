@@ -41,7 +41,7 @@ namespace HamRadioLink
                     d["ftdx1200"] = b.ToString() + "\n";
                     // --- FTdx9000 : le chapitre CAT du manuel ne liste que 61 commandes (C9000) ; les autres (BS, PS, RM, AB...) ne sont pas confirmées mais gardées du FTdx3000
                     // (même génération) pour ne pas retirer de la face les touches du poste ; DP (écran TFT) vient du manuel FTdx9000.
-                    d["ftdx9000"] = t3.TrimEnd() + "\nDP|TFT DISPLAY SET|DPP1;|DP;\n";
+                    d["ftdx9000"] = System.Text.RegularExpressions.Regex.Replace(System.Text.RegularExpressions.Regex.Replace(System.Text.RegularExpressions.Regex.Replace(t3.TrimEnd(), @"(?m)^RM\|READ METER\|\|RMP1;", "RM|READ METER||RMP1P1;"), @"(?m)^ML\|[^\r\n]*", "ML|MONITOR LEVEL|MLP1P2P2P2;|MLP1;"), @"(?m)^KP\|[^\r\n]*", "KP|KEY PITCH|KPP1P1;|KP;") + "\nDP|TFT DISPLAY SET|DPP1;|DP;\n";   // EH010H121 : RM à 2 chiffres, ML P2 sur 3 chiffres\n";
                 }
                 // --- FTX-1 : base FT-710 + commandes ajoutées par le manuel FTX-1
                 string t7; if (d.TryGetValue("ft710", out t7))

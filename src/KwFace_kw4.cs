@@ -335,16 +335,38 @@ namespace HamRadioLink
             int b = KfBox(r, "f_pwr", "ÉMISSION", 10, 124, 254, 112, 6, 38, "h60:ptt*2", "lock split", "ant*2");
             KfFrame(r, "f_dial", "ACCORD", 10, b + 8, 254, 296);
             KfAt(r, "dial", 37, b + 8 + 28, 200, 200); KfAt(r, "step", 24, b + 8 + 28 + 208, 226, 44);
-            KfFrame(r, "f_scr", "ÉCRAN", 272, 124, 770, 250);
+            KfFrame(r, "f_scr", "ÉCRAN", 272, 124, 770, 320);
             KfAt(r, "fa", 286, 152, 364, 120); KfAt(r, "fb", 662, 152, 364, 120); KfAt(r, "sm", 286, 282, 480, 34);
+            if (r.Find("bigmeter") == null)
+            {   // S-mètre à aiguille comme celui du FT-2000 (image de l'afficheur, aiguille redessinée) : en réception le signal S
+                Ctl t = new Ctl(); t.K = Kind.Gauge; t.Id = "bigmeter"; t.Label = t.DLabel = "S-MÈTRE"; t.Local = true; t.X = t.DX = 286; t.Y = t.DY = 282; t.W = t.DW = 480; t.H = t.DH = 148;
+                t.DSet = t.DRead = t.DParse = t.DItems = ""; t.DOnVal = "1"; t.DOffVal = "0"; t.Hint = "Grand S-mètre à aiguille (clic droit dessus pour revenir à la barre ; clic gauche = fonction suivante)."; r.C.Add(t);
+            }
             string[][] led = new string[][] { new string[] { "l_tx", "l_rit" }, new string[] { "l_xit", "l_split" }, new string[] { "l_lock" } };
             for (int i = 0; i < led.Length; i++) for (int j = 0; j < led[i].Length; j++) KfAt(r, led[i][j], 778 + j * 86, 282 + i * 24, 80, 20);
-            KfFrame(r, "f_mode", "BANDE / MODE", 272, 382, 770, 190);
-            KfAt(r, "band", 286, 410, 742, 44); KfAt(r, "md0", 286, 462, 742, 72);
-            KfBox(r, "f_rx", "RÉCEPTION : NB / PRÉAMPLI / ATT / AGC", 272, 580, 770, 118, 4, 76, "nb pre att agc*2");
+            KfFrame(r, "f_mode", "BANDE / MODE", 272, 452, 770, 190);
+            KfAt(r, "band", 286, 480, 742, 44); KfAt(r, "md0", 286, 532, 742, 72);
+            KfBox(r, "f_rx", "RÉCEPTION : NB / PRÉAMPLI / ATT / AGC", 272, 650, 770, 118, 4, 76, "nb pre att agc*2");
             int cb = KfBox(r, "f_vfo", "RIT / XIT", 1052, 124, 798, 120, 6, 40, "rit xit clr rup rdn");
-            KfBox(r, "f_ext", "RÉGLAGES (POTENTIOMÈTRES)", 1052, cb + 8, 798, 90, 6, 110, "sql pwr ks");
-            r.Notes.Add("Elecraft K2 : face rangée en cadres ; ajoutés NB, PA, RA, GT (commandes de la liste K2 du KIO2 Programmer's Reference rev. E) ; aucune touche SW : l'émulation de touches du K2 n'est pas documentée dans les sources disponibles. Jamais essayée sur le poste.");
+            int kb = KfBox(r, "f_ext", "RÉGLAGES (POTENTIOMÈTRES)", 1052, cb + 8, 798, 90, 6, 110, "sql pwr ks");
+            // ---- touches de la face avant : SW nn; (tableau 3 du manuel : appui court nn, maintien nn + 16 ; chiffres du clavier = RATE 0, MODE 1, A/B 2, A=B 3, PRE/ATT 4, AGC 5, XFIL 6, RIT 7, XIT 8, MSG 9)
+            const string SW = "K2 / KIO2 Programmer's Reference rev. E, commande SW (tables 3 à 5)";
+            KfKeys(r, SW, new string[] {
+                "k_bandp|BAND+|SW01;|RCL|SW17;", "k_bandm|BAND-|SW03;|STORE|SW19;", "k_disp|DISPLAY|SW02;|RF/ALC|SW18;", "k_ant|ANT 1/2|SW04;|TUNE|SW20;", "k_menu|MENU|SW05;|EDIT|SW21;",
+                "k_nbk|NB|SW06;|LEVEL|SW22;", "k_rate|RATE|SW07;|LOCK|SW23;", "k_mode|MODE|SW08;|VOX|SW24;",
+                "k_ab|A/B|SW09;|REV|SW25;", "k_a2b|A=B|SW10;|SPLIT|SW26;", "k_pre|PRE/ATT|SW11;|SPOT|SW27;", "k_agck|AGC|SW12;|CW RV|SW28;", "k_xfil|XFIL|SW13;|AFIL|SW29;",
+                "k_ritk|RIT|SW14;|PF1|SW30;", "k_xitk|XIT|SW15;|PF2|SW31;", "k_msg|MSG|SW16;|REC|SW32;",
+                "k_fine|FINE RIT|SW33;||", "k_fent|FREQ ENT|SW34;||", "k_pwrm|PUISS. AV/RÉF|SW35;||", "k_agcof|AGC ON/OFF|SW36;||", "k_xfst|XFIL/AFIL ÉTAT|SW37;||", "k_notch|NOTCH (KDSP2)|SW80;||", "k_nred|NR (KDSP2)|SW81;||" });
+            KfFrame(r, "f_keys", "TOUCHES DE LA FACE AVANT (appui court en haut, maintien en dessous)", 1052, kb + 8, 798, 0);
+            int mb = KfKeyMatrix(r, 1066, kb + 8 + 28, 84, 8, 30, 22, new string[][] {
+                new string[] { "k_bandp", "k_bandm", "k_menu", "k_nbk", "k_disp", "k_ant", "k_rate", "k_mode" },
+                new string[] { "k_ab", "k_a2b", "k_pre", "k_agck", "k_xfil", "k_ritk", "k_xitk", "k_msg" } });
+            string[] ex = { "k_fine", "k_fent", "k_pwrm", "k_agcof", "k_xfst", "k_notch", "k_nred" };
+            for (int i = 0; i < ex.Length; i++) KfAt(r, ex[i], 1066 + (i % 8) * 92, mb + 8 + (i / 8) * 34, 84, 30);
+            KfCho(r, "menusel", "MENU : ENTRÉE DIRECTE", false, "ST L=38,ST P=39,T-R=40,INP=41,RPT=42,IAB=43,SSBA=44,SSBC=45,LCD=46,GRPH=47,OPT=48,ATU=49,RANT=50,CAL=51,PF1=52,PF2=53,SLCH=54,RATES=55,DOT=56,FPLY=57,PORT=58,SPLT=59,Po28=60,RTTY=61,RTC=62,RIT=63,ACC=64,AT2=65,PA=66,TRN1=67,TRN2=68,TRN3=69", "SW{v:2};", "", "", SW + ", table 5 : sélection directe d'une entrée du menu ; ensuite MENU / EDIT / BAND+ / BAND- règlent la valeur.");
+            KfAt(r, "menusel", 1066, mb + 8 + 38, 360, 56);
+            KfFrame(r, "f_keys", "TOUCHES DE LA FACE AVANT (appui court en haut, maintien en dessous)", 1052, kb + 8, 798, mb + 8 + 38 + 56 + 14 - (kb + 8));
+            r.Notes.Add("Elecraft K2 : face refaite d'après la face avant du poste ; touches = commande SW nn; du KIO2 Programmer's Reference rev. E (tables 3 à 5, lu dans le PDF officiel) : appui court nn, maintien nn+16, déduit de la mise en page du tableau ; S-mètre à aiguille du FT-2000 ; AF GAIN / RF GAIN non pilotables par CAT (manuel). Jamais essayée sur le poste.");
         }
     }
 }

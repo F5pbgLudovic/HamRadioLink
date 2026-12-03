@@ -163,16 +163,15 @@ namespace HamRadioLink
             if (r.Key != "ftx1") return;
             Ctl kr = r.Find("kr"), ros = r.Find("rosmeas"), mk = r.Find("scopemk"), me = r.Find("meter"), mn = r.Find("menu"), tu = r.Find("tunemic");
             Ctl bi = r.Find("bi");
-            Ctl m0 = r.Find("md0"), m1 = r.Find("md1"), f8 = r.Find("ft8");   // modes : 8 colonnes jointives jusqu'à MODE SUB (rétréci), FT8/FT4 dans la case libre de la 2e rangée
+            Ctl m0 = r.Find("md0"), m1 = r.Find("md1"), f8 = r.Find("ft8");   // modes : une seule grille exacte (HRow maitre) : 15 modes + FT8/FT4 en 2 rangees de 8 cases identiques, MODE SUB sur 2 colonnes x 2 rangees ; marges egales dans le cadre
             if (m0 != null && m1 != null && f8 != null && !m0.Hidden && !m1.Hidden)
             {
-                int cut = m1.W * 2 / 5; m1.X += cut; m1.W -= cut; m0.W = m1.X - 4 - m0.X; m0.NoStretch = true;
-                int n = m0.ItemList.Length, cols = (n + 1) / 2; if (n % 2 == 1)
-                {
-                    float cw = (m0.W - 4 * (cols - 1)) / (float)cols, ch = (m0.H - 4) / 2f;
-                    f8.X = m0.X + (int)((n % cols) * (cw + 4)); f8.Y = m0.Y + (int)(ch + 4); f8.W = (int)cw; f8.H = (int)ch; f8.DX = f8.X; f8.DY = f8.Y; f8.DW = f8.W; f8.DH = f8.H;
-                }
-                foreach (Ctl c in new Ctl[] { m0, m1 }) { c.DX = c.X; c.DW = c.W; }
+                Ctl mf = null; int mcx = m0.X + m0.W / 2, mcy = m0.Y + m0.H / 2;
+                foreach (Ctl f in r.C) if (f.K == Kind.Frame && !f.Hidden && mcx >= f.X && mcx <= f.X + f.W && mcy >= f.Y && mcy <= f.Y + f.H && (mf == null || f.W * f.H < mf.W * mf.H)) mf = f;
+                int rgt = m1.X + m1.W, bot = m0.Y + m0.H;
+                if (mf != null) { int mg = Math.Max(6, m0.X - mf.X); rgt = mf.X + mf.W - mg; bot = Math.Min(bot, mf.Y + mf.H - mg); }
+                m0.W = rgt - m0.X; m0.H = bot - m0.Y; m0.Rows = 2; m0.NoStretch = true; m0.Tail = "ft8"; m0.Tail2 = "md1"; f8.TailOf = "md0"; m1.TailOf = "md0";
+                foreach (Ctl c in new Ctl[] { m0 }) { c.DX = c.X; c.DW = c.W; c.DH = c.H; }
             }
             if (ros != null && kr != null) { ros.X = kr.X; ros.DX = ros.X; if (bi != null && bi.X + bi.W > ros.X + 40) { ros.W = bi.X + bi.W - ros.X; ros.DW = ros.W; } }   // de KEYER (bord gauche) jusqu'au bord droit de BK-IN
             if (me == null || mk == null || mn == null || tu == null) return;
@@ -270,7 +269,7 @@ namespace HamRadioLink
         // hauteur utile, et dans chaque bande les colonnes (éléments qui se recouvrent horizontalement) étalées sur toute la largeur ; les touches grossissent
         // de 35 % (hauteur) / 50 % (largeur) au plus, le reste va dans les espaces entre éléments ; potentiomètres, molette et grand S-mètre ne grossissent pas.
         class TSeg { public double Lo, Hi, NLo, NHi; public List<Ctl> Items = new List<Ctl>(); public bool Fix; public double Cap = TFixZoom; }
-        static bool TFixed(Ctl c) { return c.K == Kind.Knob || c.K == Kind.Dial || (c.K == Kind.Gauge && c.Id == "bigmeter"); }
+        static bool TFixed(Ctl c) { return c.K == Kind.Knob || c.K == Kind.Dial || (c.K == Kind.Gauge && (c.Id == "bigmeter" || c.Id == "bigmeter2")); }
         static List<TSeg> TSegs(List<Ctl> items, Dictionary<Ctl, int[]> old, bool horiz)
         {
             List<Ctl> s = new List<Ctl>(items); int ax = horiz ? 0 : 1, aw = horiz ? 2 : 3;

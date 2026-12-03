@@ -61,23 +61,24 @@ namespace HamRadioLink
             string l = (label ?? "").Trim().ToUpperInvariant(); if (l == "PO" || l.StartsWith("PO ") || l == "POWER") return "PO"; if (l.StartsWith("SWR") || l.StartsWith("ROS")) return "SWR"; if (l.StartsWith("ALC")) return "ALC";
             if (l.StartsWith("COMP")) return "COMP"; if (l == "ID" || l.StartsWith("ID ") || l == "IDD") return "ID"; if (l.StartsWith("VDD")) return "VDD"; return null;
         }
-        Ctl MeterCtl { get { return Rig != null && Rig.Def != null ? Rig.Def.Find("meter") : null; } }
+        Ctl MeterCtl { get { return Rig != null && Rig.Def != null && !IsSub ? Rig.Def.Find("meter") : null; } }
         // fonctions proposées : celles de la commande METER du poste, sinon les vumètres d'émission présents
         List<Fn> Fns()
         {
-            List<Fn> l = new List<Fn>(); Ctl mc = MeterCtl;
+            List<Fn> l = new List<Fn>(); Ctl mc = MeterCtl; if (IsSub) { l.Add(new Fn { Name = "ALC", Id = "alc", Code = null }); return l; }
             if (mc != null && mc.ItemList.Length > 0)
             {
                 foreach (Item it in mc.ItemList) { string n = Canon(it.Label); int k = Array.IndexOf(AllNames, n); if (n != null) l.Add(new Fn { Name = n, Id = AllIds[k], Code = it.Code }); }
                 if (l.Count > 0) return l;
             }
-            for (int i = 0; i < AllNames.Length; i++) if (Rig.Def.Find(AllIds[i]) != null) l.Add(new Fn { Name = AllNames[i], Id = AllIds[i], Code = null });
+            for (int i = 0; i < AllNames.Length; i++) { Ctl mm = Rig.Def.Find(AllIds[i]); if (mm != null && mm.K == Kind.Meter) l.Add(new Fn { Name = AllNames[i], Id = AllIds[i], Code = null }); }
             if (l.Count == 0) l.Add(new Fn { Name = "PO", Id = "po", Code = null });
             return l;
         }
         // puissance max réglée à 200 W ou plus : le Vdd nominal est 50 V (image « 50 » au lieu de « 13.8 », aiguille sur le repère à 50 V)
         bool Vdd200 { get { return Rig != null && Rig.Def != null && MeterCal.PMax(Rig.Def.Key) >= 200; } }
-        string SId { get { foreach (string s in new[] { "sm", "s" }) if (Rig.Def.Find(s) != null) return s; return "sm"; } }
+        bool IsSub { get { return Def != null && Def.Id == "bigmeter2"; } }
+        string SId { get { if (IsSub) return "sm1"; foreach (string s in new[] { "sm", "s" }) if (Rig.Def.Find(s) != null) return s; return "sm"; } }
         double Norm(string id, string s) { int v = 0; if (s != null) int.TryParse(s, out v); Ctl c = Rig.Def.Find(id); double mx = c != null && c.Max > 0 ? c.Max : 255; return Math.Max(0, Math.Min(1, v / mx)); }
         public override void Sync()
         {
@@ -98,7 +99,7 @@ namespace HamRadioLink
                 }
             }
             double nval = val + (nv - val) * (nv > val ? 0.7 : 0.35); if (Math.Abs(nval - nv) < 0.003) nval = nv;
-            string ln = BigMeterCfg.Line(Rig, SId); if (ln != line) { line = ln; Invalidate(); } if (Math.Abs(nval - val) > 0.0005 || i != cur || fns[i].Name != curName) { val = nval; cur = i; curName = fns[i].Name; Invalidate(); }
+            string ln = IsSub ? "" : BigMeterCfg.Line(Rig, SId); if (ln != line) { line = ln; Invalidate(); } if (Math.Abs(nval - val) > 0.0005 || i != cur || fns[i].Name != curName) { val = nval; cur = i; curName = fns[i].Name; Invalidate(); }
         }
         protected override void Up(MouseEventArgs e)
         {

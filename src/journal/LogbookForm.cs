@@ -436,7 +436,7 @@ namespace HamRadioLink.Journal
         readonly List<QsoForm> qsoWins = new List<QsoForm>();
         void ShowQso(QsoForm f, Action onSaved)
         {
-            f.ContactsChanged = () => Reload();
+            f.ContactsChanged = () => ReloadKeep();
             f.OpenQso = delegate(Qso old) { ShowQso(new QsoForm(old, null, null), () => { Reload(); f.RefreshPrev(); }); };
             int n = qsoWins.Count; Rectangle wa = Screen.FromControl(this).WorkingArea;
             int x = Left + 70 + 30 * (n % 12), y = Top + 90 + 30 * (n % 12);
@@ -622,14 +622,17 @@ namespace HamRadioLink.Journal
         }
 
         // Recharge la liste SANS la ramener en haut : même position de défilement, mêmes lignes sélectionnées (après un envoi, une suppression…)
-        void ReloadKeep()
+        internal void ReloadKeep()
         {
-            int first = 0, cur = -1, col = 0; List<int> sel = new List<int>();
+            int first = 0, cur = -1, col = 0, oldTotal = grid.RowCount; List<int> sel = new List<int>();
             try { if (grid.RowCount > 0 && grid.FirstDisplayedScrollingRowIndex >= 0) first = grid.FirstDisplayedScrollingRowIndex; if (grid.CurrentCell != null) { cur = grid.CurrentCell.RowIndex; col = grid.CurrentCell.ColumnIndex; } foreach (DataGridViewRow r in grid.SelectedRows) sel.Add(r.Index); } catch { }
             Reload();
             try
             {
                 if (grid.RowCount == 0) return;
+                // nouveaux contacts (WSJT-X…) : triée par heure décroissante, ils arrivent en tête et décalent les lignes ; la sélection suit les mêmes contacts
+                int shift = (sortCol == "COL_TIME_ON" && sortDesc && sel.Count > 0 && grid.RowCount > oldTotal && oldTotal > 0) ? grid.RowCount - oldTotal : 0;
+                if (shift > 0) { for (int i = 0; i < sel.Count; i++) sel[i] += shift; if (cur >= 0) cur += shift; if (first > 0) first += shift; }
                 grid.ClearSelection(); if (cur >= 0 && cur < grid.RowCount && col >= 0 && col < grid.ColumnCount) grid.CurrentCell = grid[col, cur];
                 foreach (int r in sel) if (r < grid.RowCount) grid.Rows[r].Selected = true;
                 grid.FirstDisplayedScrollingRowIndex = Math.Min(first, grid.RowCount - 1);

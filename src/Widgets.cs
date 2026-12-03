@@ -109,7 +109,7 @@ namespace HamRadioLink
             lk.Click += delegate { Locked = !locked; Cfg.SetBool(LockKey, locked); Cfg.Save(); }; mn.Items.Add(lk);
             RemoteSrv.Popup(mn, this, p);
         }
-        float UseScale() { float o = T.Scale; T.Scale = Scale; return o; }
+        protected internal float UseScale() { float o = T.Scale; T.Scale = Scale; return o; }
         int mode; Point p0; Rectangle r0; const int Grid = 4;
         protected HW() { SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true); }
         public abstract void Sync();
@@ -121,7 +121,10 @@ namespace HamRadioLink
         protected virtual void DblClick(MouseEventArgs e) { }
         protected virtual void Leaving() { }
         protected bool Ready { get { return Rig != null; } }
-        public void ApplyBounds() { float s = Scale > 0 ? Scale : T.Scale; Bounds = new Rectangle((int)Math.Round(Def.X * s), (int)Math.Round((Def.Y - HeaderH) * s), Math.Max(4, (int)Math.Round(Def.W * s)), Math.Max(4, (int)Math.Round(Def.H * s))); }
+        // une touche placee par un maitre (HRow) : le maitre calcule sa position exacte dans sa grille
+        bool PlacedByMaster() { if (Def.TailOf == null || Parent == null) return false; foreach (Control c in Parent.Controls) { HRow m = c as HRow; if (m != null && m.Def.TailOf == null && (m.Def.Tail == Def.Id || m.Def.Tail2 == Def.Id)) { m.PlaceTails(); return true; } } return false; }
+        protected virtual void AfterBounds() { }
+        public void ApplyBounds() { if (PlacedByMaster()) return; float s = Scale > 0 ? Scale : T.Scale; Bounds = new Rectangle((int)Math.Round(Def.X * s), (int)Math.Round((Def.Y - HeaderH) * s), Math.Max(4, (int)Math.Round(Def.W * s)), Math.Max(4, (int)Math.Round(Def.H * s))); AfterBounds(); }
 
         protected override void OnPaint(PaintEventArgs e) { float o = UseScale(); try { PaintInner(e); } finally { T.Scale = o; } }
         void PaintInner(PaintEventArgs e)
@@ -330,7 +333,7 @@ namespace HamRadioLink
             bool lk = Locked && !HW.Edit; bool on = Ready && Def.K == Kind.Toggle && Rig.IsOn(Def); bool flashing = Def.K == Kind.Action && Environment.TickCount - flash < 180;
             bool tmx = Def.Id == "tunemic"; if (tmx) on = TuneMic.ActiveFor(Rig); if (ScopeBtn.Is(Def.Id)) on = ScopeBtn.On(Rig, Def.Id);
             Color acc = Accent(T.Amber);
-            RectangleF r = new RectangleF(0.5f, 0.5f, Width - 2, Height - 2);
+            RectangleF r = Def.TailOf != null ? new RectangleF(0.5f, 0.5f, Width - 1, Height - 1) : new RectangleF(0.5f, 0.5f, Width - 2, Height - 2);   // touche rangee dans une grille (FTX-1 : FT8/FT4, MODE SUB) : meme trace que les cases de la grille, a leur pixel pres
             Color top = on || flashing ? ControlPaint.Light(T.OnBg, 0.12f) : Color.FromArgb(46, 55, 70), bot = on || flashing ? T.OnBg : Color.FromArgb(28, 34, 45);
             if (Def.Id == "ptt" && Def.K == Kind.Toggle)      // touche ÉMISSION : toute la case VERTE au repos, ROUGE en émission
             {
@@ -382,10 +385,39 @@ namespace HamRadioLink
     // ------------------------------------------------------------------ rangée de boutons (bandes, modes...)
     public class HRow : HW
     {
-        int hotI = -1; Rectangle[] cells = new Rectangle[0];
+        int hotI = -1; Rectangle[] cells = new Rectangle[0]; Rectangle tailR1, tailR2;
         public override void Sync() { Invalidate(); }
+        internal Rectangle[] TestCells() { float o = UseScale(); try { Lay(); } finally { T.Scale = o; } return cells; }
+        internal Rectangle TestTail1 { get { return tailR1; } }
+        internal Rectangle TestTail2 { get { return tailR2; } }
+        protected override void AfterBounds() { if (Def.Tail != null) PlaceTails(); }
+        // maitre d'une zone de touches (FTX-1 : modes MAIN / SUB) : toutes les cases ont exactement la meme taille et le meme ecart, la grille est centree dans la zone, rien ne depasse
+        void LayGrid()
+        {
+            Item[] it = Def.ItemList; int n = it.Length, rows = Math.Max(1, Def.Rows), total = n + (Def.Tail != null ? 1 : 0), icols = Math.Max(1, (int)Math.Ceiling(total / (double)rows)), cols = icols + (Def.Tail2 != null ? 2 : 0);
+            if (cells.Length != n) cells = new Rectangle[n]; int gap = Math.Max(2, (int)(4 * T.Scale));
+            // chaque case se dessine sur sa taille + 1 pixel (le trait de contour) : on reserve ce pixel au bord pour que rien ne soit tronque
+            int aw = Math.Max(8, Width - 1), ah = Math.Max(8, Height - 1);
+            int cw = Math.Max(4, (aw - gap * (cols - 1)) / cols), ch = Math.Max(4, (ah - gap * (rows - 1)) / rows);
+            int x0 = Math.Max(0, (aw - (cols * cw + gap * (cols - 1))) / 2), y0 = Math.Max(0, (ah - (rows * ch + gap * (rows - 1))) / 2);
+            for (int i = 0; i < n; i++) cells[i] = new Rectangle(x0 + (i % icols) * (cw + gap), y0 + (i / icols) * (ch + gap), cw, ch);
+            int t = n; tailR1 = Def.Tail != null ? new Rectangle(x0 + (t % icols) * (cw + gap), y0 + (t / icols) * (ch + gap), cw, ch) : Rectangle.Empty;
+            tailR2 = Def.Tail2 != null ? new Rectangle(x0 + icols * (cw + gap), y0, 2 * cw + gap, rows * ch + (rows - 1) * gap) : Rectangle.Empty;
+        }
+        internal void PlaceTails()
+        {
+            if (Parent == null) return; float o = UseScale(); try { Lay(); } finally { T.Scale = o; }
+            List<HW> sl = new List<HW>(); foreach (Control c in Parent.Controls) { HW w = c as HW; if (w != null && w != this && (w.Def.Id == Def.Tail || w.Def.Id == Def.Tail2)) sl.Add(w); }   // copie : BringToFront change l'ordre de la collection
+            foreach (HW w in sl)
+            {
+                Rectangle t = w.Def.Id == Def.Tail ? tailR1 : tailR2; if (t.IsEmpty) continue;
+                w.Bounds = new Rectangle(Left + t.X, Top + t.Y, t.Width + 1, t.Height + 1);   // meme trace que les cases de la grille : taille + 1 pixel de contour
+                w.BringToFront();   // au-dessus du maitre, qui recouvre toute la zone
+            }
+        }
         void Lay()
         {
+            if (Def.Tail != null) { LayGrid(); return; }
             Item[] it = Def.ItemList; int n = it.Length, rows = Math.Max(1, Def.Rows), cols = n == 0 ? 1 : (int)Math.Ceiling(n / (double)rows);
             if (cells.Length != n) cells = new Rectangle[n]; int gap = Math.Max(2, (int)(4 * T.Scale));
             if (Def.Spans != null && Def.Spans.Length == n && n > 0)
@@ -638,7 +670,7 @@ namespace HamRadioLink
         }
         protected override void Draw(Graphics g)
         {
-            g.Clear(Parent != null ? Parent.BackColor : T.Panel); Calc(); string lab = Def.Label; if (Rig != null && Rig.Def != null && Rig.Def.Key == "g90" && (Def.Id == "fa" || Def.Id == "fb")) lab = Def.Id == "fa" ? "VFO A" : "VFO B"; Color acc = Accent(T.Amber); float k = T.Scale;
+            g.Clear(Parent != null ? Parent.BackColor : T.Panel); Calc(); string lab = Def.Label; if (Rig != null && Rig.Def != null && Rig.Def.Key == "g90" && (Def.Id == "fa" || Def.Id == "fb")) lab = Def.Id == "fa" ? "VFO A" : "VFO B"; Color acc = Accent(T.Amber); float k = T.Scale; if (sel && Rig != null && Rig.Def != null && Rig.Def.Key == "g90" && (Def.Id == "fa" || Def.Id == "fb")) acc = T.Amber;   // G90 : le VFO sélectionné, A ou B, est toujours cerclé de jaune
             RectangleF r = new RectangleF(0.5f, 0.5f, Width - 2, Height - 2); Color border = tx ? T.Red : (sel ? acc : T.Edge); bool oled = Def.Fmt == "oled"; if (oled) border = tx ? T.Red : Color.FromArgb(sel ? 200 : 120, 90, 30);
             using (GraphicsPath p = T.Round(r, 8 * k))
             {
@@ -734,9 +766,11 @@ namespace HamRadioLink
             int n = (int)(acc2 / 8.0); if (n != 0) { acc2 -= n * 8.0; Bump(n); } Invalidate();
         }
         protected override void Wheel(MouseEventArgs e) { Bump(e.Delta > 0 ? 1 : -1); ang += e.Delta > 0 ? 8 : -8; Invalidate(); }
+        internal void TestBump(int n) { Bump(n); }
         void Bump(int n)
         {
-            if (!Ready) return; Ctl fc = Rig.Def.Find(Def.Ref); if (fc == null) return; long f = Rig.GetL(Def.Ref); if (f <= 0) return;
+            if (!Ready) return; string rid = Def.Ref; if (Rig.Def.Key == "g90" && Rig.G90B && rid == "fa") rid = "fb";   // G90 : la molette règle le VFO actif ; "fa" = VFO sélectionné à la lecture, mais à l'écriture la case B (fb) vise le VFO sélectionné quand B est actif
+            Ctl fc = Rig.Def.Find(rid); if (fc == null) return; long f = Rig.GetL(Def.Ref); if (f <= 0) return;
             long nf = f + n * StepHz(); if (nf < 30000) nf = 30000; if (nf > Rig.Def.MaxFreq) nf = Rig.Def.MaxFreq; Rig.Set(fc, nf.ToString());
         }
         protected override void Draw(Graphics g)
@@ -800,7 +834,7 @@ namespace HamRadioLink
                 case Kind.Freq: w = new HFreq(); break;
                 case Kind.Dial: w = new HDial(); break;
                 case Kind.Led: w = new HLed(); break;
-                case Kind.Gauge: if (c.Id == "bigmeter") w = new HBigMeter(); else w = new HGauge(); break;
+                case Kind.Gauge: if (c.Id == "bigmeter" || c.Id == "bigmeter2") w = new HBigMeter(); else w = new HGauge(); break;
                 case Kind.Chain: w = new HChain(); break;
                 case Kind.Dsp: w = new HDsp(); break;
                 case Kind.Scope: w = new HScope(); break;

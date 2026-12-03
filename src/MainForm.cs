@@ -50,7 +50,7 @@ namespace HamRadioLink
 
     public class MainForm : Form
     {
-        public const string Version = "1.47";
+        public const string Version = "1.48";
         const int DesignW = 1860, DesignH = 944; const double Ratio = DesignW / (double)DesignH;
         readonly List<RadioDef> radios = Radios.All(); RadioDef cur; Rig rig = new Rig();      // cur / rig / widgets = poste ACTIF (plusieurs postes peuvent être connectés en même temps)
         readonly Panel stage = new Panel(); readonly ToolTip tip = new ToolTip();
@@ -97,7 +97,7 @@ namespace HamRadioLink
             tip.InitialDelay = 500; tip.ReshowDelay = 200; tip.AutoPopDelay = 12000;
             Resize += delegate { Relayout(); };
             timer.Interval = 30; timer.Tick += OnTick; timer.Start();
-            Load += delegate { Restore(); try { MicRoute.Update(); } catch { } try { BtLink.Start(); } catch { } try { RxAudio.StartAll(); } catch { } try { Journal.WsjtListener.Start(); } catch { } Journal.Skin.FrameFix(this); RosGuard.Start(delegate { List<Rig> rl = new List<Rig>(); foreach (Sess z in sess) rl.Add(z.Rig); return rl; }); PmaxGuard.Start(delegate { List<Rig> rl = new List<Rig>(); foreach (Sess z in sess) rl.Add(z.Rig); return rl; }); BeginInvoke((Action)delegate { try { InitLog(); Journal.Hub.Prepare(); } catch { } try { Updater.CheckAtStart(this); } catch { } }); }; FormClosed += delegate { RosGuard.Stop(false); if (dde != null) { try { dde.Dispose(); } catch { } } TuneMic.Stop(null); MicRoute.Stop(); BtLink.Stop(); if (cmdSrv != null) { try { cmdSrv.Dispose(); } catch { } } if (cmdSrv2 != null) { try { cmdSrv2.Dispose(); } catch { } } }; FormClosing += OnClosing; loading = false;
+            Load += delegate { Restore(); try { AcomHub.ConnectAtStart(this, ManageAmp); } catch { } try { MicRoute.Update(); } catch { } try { BtLink.Start(); } catch { } try { RxAudio.StartAll(); } catch { } try { Journal.WsjtListener.Start(); } catch { } Journal.Skin.FrameFix(this); RosGuard.Start(delegate { List<Rig> rl = new List<Rig>(); foreach (Sess z in sess) rl.Add(z.Rig); return rl; }); PmaxGuard.Start(delegate { List<Rig> rl = new List<Rig>(); foreach (Sess z in sess) rl.Add(z.Rig); return rl; }); BeginInvoke((Action)delegate { try { InitLog(); Journal.Hub.Prepare(); } catch { } try { Updater.CheckAtStart(this); } catch { } }); }; FormClosed += delegate { RosGuard.Stop(false); if (dde != null) { try { dde.Dispose(); } catch { } } TuneMic.Stop(null); MicRoute.Stop(); BtLink.Stop(); if (cmdSrv != null) { try { cmdSrv.Dispose(); } catch { } } if (cmdSrv2 != null) { try { cmdSrv2.Dispose(); } catch { } } }; FormClosing += OnClosing; loading = false;
         }
 
         // ============================================================ en-tête
@@ -139,6 +139,9 @@ namespace HamRadioLink
             btnLog = Bt("LOG", 1672, 50, 110, 30, ShowLog); btnLog.Accent = T.Cyan;
             btnLock = Bt("Lock", 1790, 14, 60, 30, ToggleAppLock); btnLock.LockStyle = true;
             btnShare = Bt("Partage", 1552, 14, 110, 30, ShowShare); btnShare.Accent = T.Cyan;
+            btnAmp = Bt("Ampli", 1552, 50, 110, 30, delegate { AcomHub.ShowPanel(this, ManageAmp); }); btnAmp.Accent = T.Cyan; btnAmp.RightClick += delegate { ManageAmp(); };
+            tip.SetToolTip(btnAmp, "Amplificateur : clic gauche = panneau de l'ampli (ACOM 500S), clic droit = gestion des amplis (choix de l'ampli, port série, options).");
+            AcomHub.Changed = delegate { try { if (IsHandleCreated && !IsDisposed) BeginInvoke((Action)delegate { bool c = AcomHub.Connected; if (btnAmp.Checked != c) { btnAmp.Checked = c; btnAmp.Invalidate(); } }); } catch { } };
             cbPort = Cmb(1110, 50, 138); cbBaud = Cmb(1256, 50, 100, "4800", "9600", "19200", "38400", "57600", "115200"); cbStop = Cmb(1364, 50, 56, "1", "2"); cbStop.SelectedIndex = 0;
             chkRts = Chk("RTS", 1430, 50, 62); chkDtr = Chk("DTR", 1494, 50, 62); chkRts.Checked = true;
             tbHost = Tb(1110, 50, 250); tbPort = Tb(1372, 50, 90); tbHost.Text = "127.0.0.1"; tbPort.Text = "4532";
@@ -164,7 +167,15 @@ namespace HamRadioLink
         }
         void RefreshPorts() { string p = cbPort.Text; cbPort.Items.Clear(); try { foreach (string s in SerialPort.GetPortNames()) cbPort.Items.Add(s); } catch { } if (p.Length > 0) cbPort.Text = p; else if (cbPort.Items.Count > 0) cbPort.SelectedIndex = 0; }
         void FixIface() { int i = cbIface.SelectedIndex; if (cur != null && cur.Tci && (i == 0 || i == 1)) cbIface.SelectedIndex = 3; else if (cur != null && !cur.Tci && i == 3) cbIface.SelectedIndex = 0; }
-        void UpdateCiv() { if (cur == null || tbCiv == null) return; bool v = !HW.Edit && cur.Civ >= 0 && cbIface.SelectedIndex >= 0 && cbIface.SelectedIndex <= 1; lbCiv.Visible = tbCiv.Visible = v; if (cur.Civ >= 0) tbCiv.Text = Cfg.Get("civ." + cur.Key, cur.Civ.ToString("X2")); }
+        // la touche « Ampli » occupe la place sous « Partage » : quand le champ CI-V est affiché, la rangée port / vitesse se resserre pour lui laisser sa place
+        void FitCivRow(bool civ)
+        {
+            if (hdr == null || !hdr.ContainsKey(cbPort)) return;
+            if (civ) { hdr[cbPort] = new Rectangle(1110, 50, 112, 26); hdr[cbBaud] = new Rectangle(1226, 50, 84, 26); hdr[cbStop] = new Rectangle(1314, 50, 46, 26); hdr[chkRts] = new Rectangle(1364, 50, 56, 24); hdr[chkDtr] = new Rectangle(1422, 50, 56, 24); hdr[lbCiv] = new Rectangle(1480, 52, 36, 22); hdr[tbCiv] = new Rectangle(1516, 50, 32, 24); lbCiv.Text = "CI-V"; }
+            else { hdr[cbPort] = new Rectangle(1110, 50, 138, 26); hdr[cbBaud] = new Rectangle(1256, 50, 100, 26); hdr[cbStop] = new Rectangle(1364, 50, 56, 26); hdr[chkRts] = new Rectangle(1430, 50, 62, 24); hdr[chkDtr] = new Rectangle(1494, 50, 62, 24); hdr[lbCiv] = new Rectangle(1560, 52, 62, 22); hdr[tbCiv] = new Rectangle(1624, 50, 44, 24); lbCiv.Text = "CI-V hex"; }
+            Relayout();
+        }
+        void UpdateCiv() { if (cur == null || tbCiv == null) return; bool v = !HW.Edit && cur.Civ >= 0 && cbIface.SelectedIndex >= 0 && cbIface.SelectedIndex <= 1; lbCiv.Visible = tbCiv.Visible = v; FitCivRow(v); if (cur.Civ >= 0) tbCiv.Text = Cfg.Get("civ." + cur.Key, cur.Civ.ToString("X2")); }
         void UpdateIface()
         {
             int i = cbIface.SelectedIndex; bool hide = HW.Edit; bool com = i == 0 && !hide, net = (i == 1 || i == 3) && !hide; lbLink.Visible = cbIface.Visible = !hide;   // en vue config, tout le bloc LIAISON est masqué pour gagner de la place
@@ -315,11 +326,12 @@ namespace HamRadioLink
         // grand S-mètre à aiguille : quand il est affiché, il remplace les vumètres à barres qu'il recouvre (même chose en vue config)
         void ApplyBigMeter()
         {
-            HW big = null; foreach (HW w in widgets) if (w.Def.Id == "bigmeter") big = w; bool on = big != null && BigMeterCfg.On(cur);   // même état en vue config qu'en vue normale : l'un ou l'autre, jamais les deux
+            List<HW> bigs = new List<HW>(); foreach (HW w in widgets) if (w.Def.Id == "bigmeter" || w.Def.Id == "bigmeter2") bigs.Add(w); bool on = bigs.Count > 0 && BigMeterCfg.On(cur);   // même état en vue config qu'en vue normale : l'un ou l'autre, jamais les deux
             foreach (HW w in widgets)
             {
-                if (w == big) { w.Visible = on; continue; }
-                if (big != null && w.Def.K == Kind.Meter) { int cx = w.Def.X + w.Def.W / 2, cy = w.Def.Y + w.Def.H / 2; if (cx >= big.Def.X && cx <= big.Def.X + big.Def.W && cy >= big.Def.Y && cy <= big.Def.Y + big.Def.H) w.Visible = !on; }   // remplace les vumètres qu'il recouvre (ceux de gauche) ; les autres restent en barres
+                if (bigs.Contains(w)) { w.Visible = on; continue; }
+                if (w.Def.K != Kind.Meter) continue;
+                foreach (HW big in bigs) { int cx = w.Def.X + w.Def.W / 2, cy = w.Def.Y + w.Def.H / 2; if (cx >= big.Def.X && cx <= big.Def.X + big.Def.W && cy >= big.Def.Y && cy <= big.Def.Y + big.Def.H) { w.Visible = !on; break; } }   // remplace les vumètres qu'il recouvre ; les autres restent en barres
             }
         }
         // « S-mètre » (vue config) : ajoute le grand S-mètre à aiguille au poste actif
@@ -485,7 +497,21 @@ namespace HamRadioLink
             Cfg.SetInt("iface", i); Cfg.Set("port", cbPort.Text); Cfg.Set("baud." + cur.Key, cbBaud.Text); Cfg.Set("host", tbHost.Text); Cfg.Set("tcpport." + i, tbPort.Text); Cfg.SetInt("stop." + cur.Key, cbStop.SelectedIndex); Cfg.SetBool("rts", chkRts.Checked); Cfg.SetBool("dtr", chkDtr.Checked);
             string lk = "link." + cur.Key + "."; Cfg.SetInt(lk + "iface", i); Cfg.Set(lk + "port", cbPort.Text); Cfg.Set(lk + "host", tbHost.Text); Cfg.Set(lk + "tcpport", tbPort.Text); Cfg.SetBool(lk + "rts", chkRts.Checked); Cfg.SetBool(lk + "dtr", chkDtr.Checked); Cfg.Save();
         }
-        Btn btnShare;
+        Btn btnShare, btnAmp;
+        AcomManagerForm ampMgr;
+        void ManageAmp()
+        {   // fenetre independante (non modale) : le reste du programme et le panneau de l'ampli restent utilisables
+            if (ampMgr != null && !ampMgr.IsDisposed) { ampMgr.Activate(); ampMgr.BringToFront(); return; }
+            ampMgr = new AcomManagerForm(); AcomManagerForm mg = ampMgr;
+            mg.Applied += delegate
+            {
+                if (AcomHub.Panel != null && !AcomHub.Panel.IsDisposed) { AcomHub.Panel.TopMost = AcomCfg.KeepOnTop; AcomHub.Panel.ApplyMode(); }
+                if (AcomHub.Link != null && AcomHub.Link.PortName != AcomCfg.Com && !AcomHub.Link.Connected && !AcomHub.Link.Connecting) AcomHub.Link = null;
+                btnAmp.Invalidate();
+            };
+            mg.FormClosed += delegate { if (ampMgr == mg) ampMgr = null; };
+            mg.Show();
+        }
         void ShowShare()
         {
             List<string> rp = new List<string>(); foreach (Sess z in sess) if (z.Port != null) rp.Add(z.Port); if (cbIface.SelectedIndex == 0 && cbPort.Text.Length > 0) rp.Add(cbPort.Text);
@@ -807,6 +833,7 @@ namespace HamRadioLink
             try { Rectangle wb = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds; if (wb.Width >= 400 && wb.Height >= 300) { Cfg.SetInt("win.x", wb.X); Cfg.SetInt("win.y", wb.Y); Cfg.SetInt("win.w", wb.Width); Cfg.SetInt("win.h", wb.Height); } Cfg.SetBool("win.max", WindowState == FormWindowState.Maximized); try { Cfg.Set("win.screen", Screen.FromControl(this).DeviceName); } catch { } Cfg.Save(); } catch { }
             if (!(!quitting && e.CloseReason == CloseReason.UserClosing && Journal.Hub.IsOpen)) { try { if (remote != null) { remote.Dispose(); remote = null; } } catch { } }
             if (!(!quitting && e.CloseReason == CloseReason.UserClosing && Journal.Hub.IsOpen)) { try { List<Rig> rl0 = new List<Rig>(); foreach (Sess x in sess) rl0.Add(x.Rig); RxAudio.Shutdown(rl0); } catch { } }   // arrêt réel : volume du poste rétabli, écoutes arrêtées
+            if (!(!quitting && e.CloseReason == CloseReason.UserClosing && Journal.Hub.IsOpen)) { try { AcomHub.Shutdown(); } catch { } }
             // Journal ouvert : fermer la télécommande la masque seulement ; le programme s'arrête à la fermeture du journal.
             if (!quitting && e.CloseReason == CloseReason.UserClosing && Journal.Hub.IsOpen)
             {
@@ -884,6 +911,71 @@ namespace HamRadioLink
             {
                 switch (a)
                 {
+                    case "g90dial":
+                        {   // essai de la molette du G90 : VFO A actif puis VFO B actif, la molette doit faire bouger le VFO actif seulement
+                            string lg = System.IO.Path.Combine(Cfg.Dir ?? ".", "g90dial.txt"); HDial dw = null; foreach (HW w in widgets) if (w is HDial) dw = (HDial)w; Ctl sw = cur.Find("swap"); if (dw == null || sw == null) { System.IO.File.WriteAllText(lg, "pas de molette ou de touche A/B"); break; }
+                            int step = 0; System.Windows.Forms.Timer q = new System.Windows.Forms.Timer(); q.Interval = 1200;
+                            q.Tick += delegate
+                            {
+                                string st = "etape " + step + " B=" + rig.G90B + " fa(selectionne)=" + rig.Get("fa") + " fb(autre)=" + rig.Get("fb") + "\r\n";
+                                if (step == 1 || step == 4) dw.TestBump(10); if (step == 2) rig.Set(sw, "");
+                                System.IO.File.AppendAllText(lg, st); step++; if (step > 6) q.Stop();
+                            }; q.Start();
+                        }
+                        break;
+                    case "amp0": case "amp1": case "amp2": case "amp0tx": case "amp1tx": case "amp2tx":
+                        {   // essai du panneau de l'ampli avec l'ampli simule : capture du panneau seul dans amp_<n>.png
+                            int pm = a[3] - '0'; bool tx = a.EndsWith("tx"); AcomCfg.Type = "ACOM500S"; AcomCfg.Com = AcomLink.SimName; AcomCfg.Panel = pm; AcomCfg.KeepOnTop = false;
+                            AcomHub.ShowPanel(this, ManageAmp); AcomForm pf = AcomHub.Panel; if (pf == null) break;
+                            pf.Location = new Point(40, 40);
+                            System.Windows.Forms.Timer q = new System.Windows.Forms.Timer(); q.Interval = 1800; int st = 0;
+                            q.Tick += delegate
+                            {
+                                st++;
+                                if (st == 1 && AcomHub.Link != null) { AcomLink lk = AcomHub.Link; lk.Operate(); AcomSimPort sp = lk.Port as AcomSimPort; if (sp != null) { sp.AutoTx = false; sp.ForceTx = tx; } }
+                                if (st == 3) { q.Stop(); try { using (Bitmap bm = new Bitmap(pf.Width, pf.Height)) { pf.DrawToBitmap(bm, new Rectangle(0, 0, bm.Width, bm.Height)); bm.Save(System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "amp_" + a.Substring(3) + ".png"), System.Drawing.Imaging.ImageFormat.Png); } } catch (Exception ex) { System.IO.File.WriteAllText(System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "amp_err.txt"), ex.ToString()); } }
+                            }; q.Start();
+                        }
+                        break;
+                    case "comview": cbIface.SelectedIndex = 0; UpdateIface(); break;
+                    case "ampoff": case "ampinfo": case "ampmgr":
+                        {   // essai des fenetres non bloquantes de l'ampli : captures amp_off.png, amp_info.png, amp_mgr.png
+                            AcomCfg.Type = "ACOM500S"; AcomCfg.Com = AcomLink.SimName; AcomCfg.Panel = 1; AcomCfg.KeepOnTop = false;
+                            AcomHub.ShowPanel(this, ManageAmp); AcomForm pf = AcomHub.Panel; if (pf == null) break; pf.Location = new Point(40, 40); string an = a;
+                            System.Windows.Forms.Timer q = new System.Windows.Forms.Timer(); q.Interval = 1500; int st = 0;
+                            q.Tick += delegate
+                            {
+                                st++;
+                                if (st == 1) { if (AcomHub.Link != null) AcomHub.Link.Operate(); }
+                                if (st == 2) { if (an == "ampoff") { pf.Press("off"); } else if (an == "ampinfo") pf.Press("info"); else ManageAmp(); }
+                                if (st == 3) { pf.Press("noop"); this.Text += " [ok:fenetre principale encore active=" + this.Enabled + "]"; }
+                                if (st == 4)
+                                {
+                                    q.Stop(); Form tgt = pf; if (an == "ampinfo") foreach (Form f in Application.OpenForms) if (f is AcomInfoForm) tgt = f; if (an == "ampmgr") foreach (Form f in Application.OpenForms) if (f is AcomManagerForm) tgt = f;
+                                    try { using (Bitmap bm = new Bitmap(tgt.Width, tgt.Height)) { tgt.DrawToBitmap(bm, new Rectangle(0, 0, bm.Width, bm.Height)); bm.Save(System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "amp_" + an.Substring(3) + ".png"), System.Drawing.Imaging.ImageFormat.Png); } System.IO.File.WriteAllText(System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "amp_" + an.Substring(3) + ".txt"), "principale.Enabled=" + this.Enabled + " panneau.Enabled=" + pf.Enabled + " modal=" + (Form.ActiveForm != null)); } catch { }
+                                }
+                            }; q.Start();
+                        }
+                        break;
+                    case "optcol": case "ampcol":
+                        {   // couleurs de l'ampli : page des parametres (haut puis bas) ou panneau avec des couleurs changees
+                            string an = a; AcomCfg.Type = "ACOM500S"; AcomCfg.Com = AcomLink.SimName; AcomCfg.Panel = 2; AcomCfg.KeepOnTop = false;
+                            if (an == "ampcol") { AcomColors.Set(7, Color.FromArgb(60, 200, 255)); AcomColors.Set(2, Color.FromArgb(150, 200, 150)); AcomColors.Set(0, Color.FromArgb(10, 10, 40)); AcomColors.Set(12, Color.FromArgb(120, 40, 120)); AcomHub.ShowPanel(this, ManageAmp); if (AcomHub.Panel != null) AcomHub.Panel.Location = new Point(40, 40); }
+                            else { ShowOptions(); optDlg.Location = new Point(40, 40); }
+                            System.Windows.Forms.Timer q = new System.Windows.Forms.Timer(); q.Interval = 1600; int st = 0;
+                            q.Tick += delegate
+                            {
+                                st++;
+                                if (st == 1 && an == "ampcol" && AcomHub.Link != null) { AcomHub.Link.Operate(); AcomSimPort sp = AcomHub.Link.Port as AcomSimPort; if (sp != null) { sp.AutoTx = false; sp.ForceTx = true; } }
+                                if (st == 2 || st == 3)
+                                {
+                                    Form tgt = an == "ampcol" ? (Form)AcomHub.Panel : optDlg; if (tgt == null) return; if (an == "optcol" && st == 3) optDlg.TestScroll(520);
+                                    try { using (Bitmap bm = new Bitmap(tgt.Width, tgt.Height)) { tgt.DrawToBitmap(bm, new Rectangle(0, 0, bm.Width, bm.Height)); bm.Save(System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "col_" + an.Substring(0, 3) + st + ".png"), System.Drawing.Imaging.ImageFormat.Png); } } catch { }
+                                    if (st == 3) q.Stop();
+                                }
+                            }; q.Start();
+                        }
+                        break;
                     case "icopt": if (ic != null) ic.Test("optshot"); break;
                     case "ros": RosGuard.Test(rig); break;
                     case "rostx": RosTxTest(); break;

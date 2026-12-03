@@ -34,17 +34,18 @@ namespace HamRadioLink
                 outsideTot += outside; if (outside > 0) out0.Add(d.Key + " : " + string.Join(" ", ids.ToArray()));
                 if (d.Key == "ftdx10" || d.Key == "ft2000") Check(outside == 0, d.Key + " : éléments hors de leur zone (cadre) : " + string.Join(" ", ids.ToArray()));
                 // grand S-mètre : présent par défaut sur le FTdx10 et le FT-2000 seulement (les autres postes l'ajoutent par la vue config) ; recouvre au moins un vumètre à barres ; toutes les fonctions de METER ont leur image
-                Ctl bm = d.Find("bigmeter"); bool want = d.Key == "ftdx10" || d.Key == "ft2000" || d.Key == "ftdx5000" || Radios.BigOk(d); if (want || bm != null) { big += bm != null ? 1 : 0; Check(want == (bm != null), d.Key + " : grand S-mètre " + (bm != null ? "présent" : "absent") + " (attendu : " + (want ? "oui" : "non") + ")"); }
+                Ctl bm = d.Find("bigmeter"); bool want = d.Key == "ftdx10" || d.Key == "ft2000" || Radios.BigForce(d.Key) || d.Key == "ic78" || d.Key == "k2" || d.Key == "ftdx5000" || Radios.BigOk(d); if (want || bm != null) { big += bm != null ? 1 : 0; Check(want == (bm != null), d.Key + " : grand S-mètre " + (bm != null ? "présent" : "absent") + " (attendu : " + (want ? "oui" : "non") + ")"); }
                 if (bm != null)
                 {
                     int under = 0; foreach (Ctl m in d.C) if (m.K == Kind.Meter && m.X + m.W / 2 >= bm.X && m.X + m.W / 2 <= bm.X + bm.W && m.Y + m.H / 2 >= bm.Y && m.Y + m.H / 2 <= bm.Y + bm.H) under++;
-                    Check(under >= 2 || d.Key == "ftdx5000", d.Key + " : le grand S-mètre recouvre " + under + " vumètre(s) à barres (au moins 3 attendus)");
+                    bool forced = Radios.BigForce(d.Key) && !Radios.BigOk(d);   // S-mètre à aiguille imposé à tous les postes : un seul vumètre (S) ou aucun s'il n'a pas de lecture du S-mètre
+                    Check(under >= 2 || d.Key == "ftdx5000" || forced || d.Key == "ic78" || d.Key == "k2" || d.Key == "g90", d.Key + " : le grand S-mètre recouvre " + under + " vumètre(s) à barres (au moins 3 attendus)");
                     Ctl mc = d.Find("meter"); if (mc != null) foreach (Item it in mc.ItemList) Check(HBigMeter.HasImage(it.Label), d.Key + " : METER « " + it.Label + " » n'a pas d'image de S-mètre");
                 }
                 // touche MENU : propre au FTdx10, ou menu EX du poste ; jamais deux
                 Ctl mn = d.Find("menu"); if (mn != null) menus++; Check(mn == null || mn.Local, d.Key + " : touche MENU non locale");
                 // chaque vumètre à barres a sa commande de lecture, chaque Choice sa commande METER cohérente
-                foreach (Ctl c in d.C) if (c.K == Kind.Meter && c.Id != "bigmeter") Check(c.Read.Length > 0 && c.Parse.Length > 0 && c.Max > 0, d.Key + " : vumètre " + c.Id + " sans lecture ou sans maximum");
+                foreach (Ctl c in d.C) if (c.K == Kind.Meter && c.Id != "bigmeter" && c.Id != "bigmeter2") Check(c.Read.Length > 0 && c.Parse.Length > 0 && c.Max > 0, d.Key + " : vumètre " + c.Id + " sans lecture ou sans maximum");
                 // les touches à bascule ont une valeur « marche » et une valeur « arrêt » différentes et leur gabarit contient {v}
                 foreach (Ctl c in d.C) if (c.K == Kind.Toggle && !c.Local && c.Set.Length > 0) Check(c.OnSend != c.OffSend, d.Key + " : " + c.Id + " marche = arrêt");
             }
@@ -61,6 +62,7 @@ namespace HamRadioLink
             {
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "share") { ShareTest(); ShareCfgTest(); throw new OperationCanceledException(); }   // essai rapide du partage seul
                 YLegLink.NoDelay = true; CatLog.On = false;
+                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "acom") { AcomTest.Run(Check); throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "ptt") { PttTimeoutTest(); throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "journal") { Journal.JournalTest.Run(Check, Info, tmp); throw new OperationCanceledException(); }   // journal (MariaDB intégré isolé)
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "menu") { MenuBackup(); MenuYa1Checks(); throw new OperationCanceledException(); }
@@ -73,7 +75,7 @@ namespace HamRadioLink
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "pickdead") { RadioDef q = Radios.ByKey("ftdx10"); PickChecks(q); DeadReads(); throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "pick") { foreach (RadioDef d in Radios.All()) PickChecks(d); throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "tci") { RadioDef t = Radios.ByKey("tci"); Definitions(t); Roundtrip(t); TciChecks(t); Persistence(t); throw new OperationCanceledException(); }
-                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "y5") { Y5Codec(); Y5BTest.Run(Check, Info); foreach (RadioDef d in Radios.All()) if (d.Bin) { foreach (string nt in d.Notes) sb.AppendLine("NOTE " + d.Key + " : " + nt); Definitions(d); Roundtrip(d); Y5Checks(d); Persistence(d); LockChecks(d); } throw new OperationCanceledException(); }   // Yaesu 5 octets seuls
+                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "y5") { Ftx1ModeTest.Run(Check); Y5Codec(); Y5BTest.Run(Check, Info); foreach (RadioDef d in Radios.All()) if (d.Bin) { foreach (string nt in d.Notes) sb.AppendLine("NOTE " + d.Key + " : " + nt); Definitions(d); Roundtrip(d); Y5Checks(d); Persistence(d); LockChecks(d); } throw new OperationCanceledException(); }   // Yaesu 5 octets seuls
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "leg") { foreach (RadioDef d in Radios.All()) if (d.Leg != null) { foreach (string nt in d.Notes) sb.AppendLine("NOTE " + d.Key + " : " + nt); Definitions(d); Roundtrip(d); LegChecks(d); Persistence(d); LockChecks(d); } throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "kw") { foreach (RadioDef d in Radios.All()) if (d.Catalog != null && (d.Catalog.StartsWith("ts") || d.Key.StartsWith("k"))) { foreach (string nt in d.Notes) sb.AppendLine("NOTE " + d.Key + " : " + nt); Definitions(d); Roundtrip(d); StateMapping(d); EndToEnd(d); Persistence(d); LockChecks(d); } KwMenuChecks(); throw new OperationCanceledException(); }   // Kenwood / Elecraft seuls
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "civ") { Templates(); CivCodec(); int nc = 0; foreach (RadioDef d in Radios.All()) if (d.Civ >= 0) { if (Environment.GetEnvironmentVariable("HRL_PROGRESS") != null) File.AppendAllText(Environment.GetEnvironmentVariable("HRL_PROGRESS"), DateTime.Now.ToString("HH:mm:ss ") + d.Key + Environment.NewLine); Definitions(d); Roundtrip(d); CivChecks(d, ++nc); CivExtra(d); } IcomTest.Run(new Action<bool, string>(Check)); throw new OperationCanceledException(); }   // CI-V seul (Icom, Xiegu) : essai rapide des faces et du poste simulé
@@ -156,7 +158,7 @@ namespace HamRadioLink
             for (int i = 0; i < top.Count; i++) for (int j = i + 1; j < top.Count; j++)
                 {
                     Ctl a = top[i], b = top[j]; bool ov = a.X < b.X + b.W && b.X < a.X + a.W && a.Y < b.Y + b.H && b.Y < a.Y + a.H;
-                    Check(!ov || a.Id == "bigmeter" || b.Id == "bigmeter" || (a.Id == "sm1" && a.Hidden) || (b.Id == "sm1" && b.Hidden) || ((a.Id == "ft8" || b.Id == "ft8") && (a.Id == "md0" || b.Id == "md0")) || (d.Key == "ft2000" && Ft2000UserOverlap(a.Id, b.Id)) || (d.Key == "ft991a-df5dp" && Df5dpOverlap(a.Id, b.Id)), d.Key + " : " + a.Id + " et " + b.Id + " se chevauchent");
+                    Check(!ov || a.Id == "bigmeter" || b.Id == "bigmeter" || a.Id == "bigmeter2" || b.Id == "bigmeter2" || (a.Id == "sm1" && a.Hidden) || (b.Id == "sm1" && b.Hidden) || ((a.Id == "ft8" || b.Id == "ft8") && (a.Id == "md0" || b.Id == "md0")) || (d.Key == "ft2000" && Ft2000UserOverlap(a.Id, b.Id)) || (d.Key == "ft991a-df5dp" && Df5dpOverlap(a.Id, b.Id)), d.Key + " : " + a.Id + " et " + b.Id + " se chevauchent");
                 }
             Info(d.Name + " : " + d.C.Count + " éléments, " + nCat + " avec commande CAT");
         }
@@ -310,7 +312,7 @@ namespace HamRadioLink
         // ---- faces CI-V (Icom, Xiegu) : chaque élément entièrement dans un cadre, aucun chevauchement (hors grand S-mètre, TUNE posé librement)
         static void CivExtra(RadioDef d)
         {
-            List<Ctl> fr = d.C.FindAll(delegate(Ctl c) { return c.K == Kind.Frame; }); List<Ctl> el = d.C.FindAll(delegate(Ctl c) { return c.K != Kind.Frame && !c.Hidden && c.Id != "bigmeter" && c.Id != "tunemic" && c.Id != "rosmeas"; });
+            List<Ctl> fr = d.C.FindAll(delegate(Ctl c) { return c.K == Kind.Frame; }); List<Ctl> el = d.C.FindAll(delegate(Ctl c) { return c.K != Kind.Frame && !c.Hidden && c.Id != "bigmeter" && c.Id != "bigmeter2" && c.Id != "tunemic" && c.Id != "rosmeas"; });
             foreach (Ctl c in el) { bool ok = false; foreach (Ctl f in fr) if (c.X >= f.X && c.Y >= f.Y && c.X + c.W <= f.X + f.W && c.Y + c.H <= f.Y + f.H) ok = true; Check(ok, d.Key + " : " + c.Id + " pas entièrement dans un cadre"); }
             for (int i = 0; i < el.Count; i++) for (int j = i + 1; j < el.Count; j++) { Ctl a = el[i], b = el[j]; Check(!(a.X < b.X + b.W && a.X + a.W > b.X && a.Y < b.Y + b.H && a.Y + a.H > b.Y), d.Key + " : " + a.Id + " chevauche " + b.Id); }
         }

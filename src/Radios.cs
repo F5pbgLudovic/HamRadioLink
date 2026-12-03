@@ -113,13 +113,32 @@ namespace HamRadioLink
                 c.X = c.DX = int.Parse(p[1]); c.Y = c.DY = int.Parse(p[2]); c.W = c.DW = int.Parse(p[3]); c.H = c.DH = int.Parse(p[4]);
             }
         }
-        public static void Harmonize(RadioDef r) { AddPttFrame(r); Harmonize0(r); AddTune(r); UserDefaults(r); AddMenuBtn(r); UserDefaults(r); AddFt8(r); AddBig(r); Df5dpExtras(r); AddRosMeasure(r); AddIcScope(r); FaceTidy(r); Ftx1Fix(r); AddMemKey(r); G90Fix(r); }
+        public static void Harmonize(RadioDef r) { AddPttFrame(r); Harmonize0(r); AddTune(r); UserDefaults(r); AddMenuBtn(r); UserDefaults(r); AddFt8(r); AddBig(r); AddBigForce(r); Df5dpExtras(r); AddRosMeasure(r); AddIcScope(r); FaceTidy(r); Ftx1Fix(r); AddMemKey(r); G90Fix(r); Ftdx9000Fix(r); Ts10Fix(r); Ic706Fix(r); }
         // S-mètre à aiguille pour tous les postes qui ont un S-mètre et au moins deux mesures d'émission (Po, SWR, ALC, COMP, Id, Vdd) : posé sur le S-mètre et les vumètres du même quadrant (comme sur le FTdx10)
         public static bool BigOk(RadioDef r)
         {
             Ctl s = r.Find("sm"); if (s == null || s.K != Kind.Meter || s.Hidden) return false; int n = 0;
             foreach (string id in new[] { "po", "swr", "alc", "comp", "idd", "vdd" }) { Ctl m = r.Find(id); if (m != null && m.K == Kind.Meter) n++; }
             return n >= 2;
+        }
+        // Demande de l'utilisateur (2026-12-03) : S-mètre à aiguille du FT-2000 sur TOUS les postes qui ont un S-mètre à barres (les barres restent derrière, clic droit pour y revenir).
+        // Sont exclus les postes déjà réglés par l'utilisateur et qui servent de référence : FT-2000, FTdx10, FTX-1, Xiegu G90 (et le FT-991A DF5DP). Un cadre « S-MÈTRE » est ajouté sous la face si la place manque.
+        internal static bool BigForce(string key) { return " ft2000 ftdx10 ftx1 g90 ft991a-df5dp ".IndexOf(" " + key + " ") < 0; }
+        static void AddBigForce(RadioDef r)
+        {
+            if (!BigForce(r.Key)) return;
+            if (r.Find("bigmeter") != null) return;
+            Ctl s = r.Find("sm"); bool hasS = s != null && s.K == Kind.Meter && !s.Hidden;
+            // JAMAIS tout en bas de la face : l'aiguille prend la droite de l'afficheur de fréquence (dans le même cadre, à sa hauteur) ; l'afficheur est raccourci d'autant
+            Ctl fa = null; foreach (Ctl c in r.C) if (c.K == Kind.Freq && !c.Hidden && (fa == null || c.W > fa.W)) fa = c;
+            if (fa == null) return;
+            int h = fa.H, w = (int)Math.Min(h * 3.2, fa.W * 0.42); if (w < 150) return; h = Math.Min(h, (int)(w / 3.2) + 20);
+            int x = fa.X + fa.W - w, y = fa.Y + (fa.H - h) / 2; fa.W -= w + 8; fa.DW = fa.W;
+            if (hasS) { s.X = s.DX = x; s.Y = s.DY = y + h / 2 - 10; s.W = s.DW = w; s.H = s.DH = 20; }   // barres derrière l'aiguille (clic droit)
+            Ctl t = new Ctl(); t.K = Kind.Gauge; t.Id = "bigmeter"; t.Label = t.DLabel = "S-MÈTRE"; t.Local = true; t.X = t.DX = x; t.Y = t.DY = y; t.W = t.DW = w; t.H = t.DH = h;
+            t.DSet = t.DRead = t.DParse = t.DItems = ""; t.DOnVal = "1"; t.DOffVal = "0";
+            t.Hint = hasS ? "Grand S-mètre à aiguille (clic droit dessus pour revenir aux barres ; clic gauche = fonction suivante)." : "Grand S-mètre à aiguille : ce poste n'a pas de commande CAT de lecture du S-mètre dans ses manuels, l'aiguille reste à zéro.";
+            r.C.Add(t);
         }
         static void AddBig(RadioDef r)
         {
