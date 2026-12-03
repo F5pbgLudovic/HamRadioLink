@@ -9,33 +9,57 @@ namespace HamRadioLink
     // Gestion des amplificateurs : choix de l'ampli telecommande, de son port serie et des options (clic droit sur la touche « Ampli »).
     public class AcomManagerForm : Form
     {
-        public static string Hint; public event Action Applied;
-        DarkCombo cbType, cbCom, cbPanel; CheckBox chShow, chConn, chPower, chPeak, chTop; Label lbInfo;
+        public static string Hint; public event Action Applied; public readonly string Prof = AcomCfg.Prof, ProfName = AcomCfg.ProfName;
+        DarkCombo cbType, cbCom, cbPanel; CheckBox chFollow, chShow, chConn, chPower, chPeak, chTop, chGuard, chAlarm; NumericUpDown nPm, nPm8, nSoft, nHard, nF1, nF2, nSec; Label lbWarn; Label lbInfo;
         static Label L(Form f, string t, int x, int y, int w, int h, Color c) { Label l = new Label(); l.Text = t; l.SetBounds(x, y, w, h); l.ForeColor = c; l.BackColor = Color.Transparent; f.Controls.Add(l); return l; }
         CheckBox C(string t, int x, int y, int w) { CheckBox c = new CheckBox(); c.Text = t; c.SetBounds(x, y, w, 24); c.ForeColor = T.Text; c.BackColor = Color.Transparent; Controls.Add(c); return c; }
 
         public AcomManagerForm()
         {
-            Text = "Gestion des amplificateurs"; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = MinimizeBox = false; StartPosition = FormStartPosition.CenterScreen; BackColor = T.Panel; ClientSize = new Size(560, 466); ShowInTaskbar = false; TopMost = AcomCfg.KeepOnTop;
+            Text = "Gestion des amplificateurs" + (ProfName.Length > 0 ? " - " + ProfName : ""); FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = MinimizeBox = false; StartPosition = FormStartPosition.CenterScreen; BackColor = T.Panel; ClientSize = new Size(560, 730); ShowInTaskbar = false; TopMost = AcomCfg.KeepOnTop;
             try { if (Application.OpenForms.Count > 0) Icon = Application.OpenForms[0].Icon; } catch { }
-            L(this, "L'amplificateur choisi ici est télécommandé par la touche « Ampli » : clic gauche = panneau de l'ampli, clic droit = cette fenêtre. Il a son propre port série, indépendant de celui du poste.", 14, 10, 532, 44, T.Dim);
+            L(this, "Ampli du poste « " + ProfName + " » (un ampli par poste, réglages propres à ce poste). Touche « Ampli » : clic gauche = panneau de l'ampli, clic droit = cette fenêtre. Port série indépendant de celui du poste.", 14, 10, 532, 44, T.Dim);
             L(this, "Amplificateur", 14, 66, 120, 24, T.Amber); cbType = new DarkCombo(); cbType.SetBounds(140, 64, 260, 26); Controls.Add(cbType);
-            cbType.Items.Add("ACOM 500S"); cbType.Items.Add("Aucun (touche inactive)"); cbType.SelectedIndex = AcomCfg.Type == "none" ? 1 : 0;
+            foreach (AcomModel am in AcomModel.All) cbType.Items.Add(am.Name); cbType.Items.Add("Aucun (touche inactive)"); cbType.SelectedIndex = AcomCfg.Type == "none" ? AcomModel.All.Length : Array.IndexOf(AcomModel.All, AcomModel.ByKey(AcomCfg.Type));
             L(this, "Port série", 14, 100, 120, 24, T.Amber); cbCom = new DarkCombo(); cbCom.SetBounds(140, 98, 200, 26); Controls.Add(cbCom);
             Btn refresh = new Btn(); refresh.Text = "Actualiser"; refresh.SetBounds(350, 96, 100, 30); refresh.Click += delegate { Ports(); }; Controls.Add(refresh);
             Ports();
             lbInfo = L(this, "", 140, 128, 400, 38, T.Dim);
             L(this, "Présentation", 14, 172, 120, 24, T.Amber); cbPanel = new DarkCombo(); cbPanel.SetBounds(140, 170, 260, 26); Controls.Add(cbPanel); foreach (string s in AcomCfg.PanelNames) cbPanel.Items.Add(s); cbPanel.SelectedIndex = AcomCfg.Panel;
             chShow = C("Afficher le panneau au démarrage de HamRadioLink", 14, 212, 520); chShow.Checked = AcomCfg.ShowAtStart;
-            chConn = C("Se connecter à l'ampli au démarrage", 14, 240, 520); chConn.Checked = AcomCfg.ConnectAtStart;
+            chConn = C("Se connecter à l'ampli au démarrage", 14, 240, 270); chConn.Checked = AcomCfg.ConnectAtStart;
+            chFollow = C("Suivre la bande du poste", 290, 240, 256); chFollow.Checked = AcomCfg.FollowBand; new ToolTip().SetToolTip(chFollow, "Quand la fréquence du poste change de bande, HamRadioLink envoie la bande à l'ampli (jamais pendant l'émission).");
             chPower = C("Autoriser la mise sous tension à distance (DTR + RTS à l'état haut pendant 3 s)", 14, 268, 540); chPower.Checked = AcomCfg.RemotePowerOn;
             chPeak = C("Crête des vumètres (maintien du maximum)", 14, 296, 520); chPeak.Checked = AcomCfg.PeakHold;
             chTop = C("Panneau toujours au premier plan", 14, 324, 520); chTop.Checked = AcomCfg.KeepOnTop;
-            L(this, "Pour essayer sans ampli, choisissez le port « " + AcomLink.SimName + " » : un ampli ACOM 500S simulé répond comme le vrai.", 14, 350, 532, 38, T.Dim);
-            Btn ok = new Btn(); ok.Text = "OK"; ok.Accent = T.Green; ok.SetBounds(340, 424, 100, 30); ok.Click += delegate { Save(); Action h = Applied; Close(); if (h != null) h(); }; Controls.Add(ok);
-            Btn ca = new Btn(); ca.Text = "Annuler"; ca.SetBounds(450, 424, 96, 30); ca.Click += delegate { Close(); }; Controls.Add(ca);
-            cbCom.TextChanged += delegate { Info(); }; cbType.SelectedIndexChanged += delegate { Info(); }; Info();
-            if (!string.IsNullOrEmpty(Hint)) { Label hl = L(this, Hint, 14, 392, 532, 20, T.Amber); Hint = null; hl.BringToFront(); }
+            L(this, "Pour essayer sans ampli, choisissez le port « " + AcomLink.SimName + " » : un ampli ACOM simulé (du modèle choisi) répond comme le vrai.", 14, 350, 532, 38, T.Dim);
+            chGuard = C("Sécurité de puissance (désactivée par défaut : à régler par l'opérateur)", 14, 392, 540); chGuard.Checked = AcomCfg.GuardOn;
+            nPm = N(this, "Puissance max (W)", 30, 420, AcomCfg.PMax, 1, 5000); nPm8 = N(this, "Puissance max en FT8/FT4 (W), touche FT8/FT4 active", 30, 448, AcomCfg.PMaxFt8, 1, 5000);
+            nSoft = N(this, "Baisser le RF power de l'émetteur de 1 unité (1 W si réglé en watts) à la fois au-delà de Pmax + (W)", 30, 476, AcomCfg.Soft, 1, 500); nHard = N(this, "Ramener l'émetteur à la moitié à Pmax + (W)", 30, 504, AcomCfg.Hard, 2, 1000);
+            chAlarm = C("Alarme sonore à la coupure à la moitié", 30, 534, 300); chAlarm.Checked = AcomCfg.GuardAlarm;
+            L(this, "Durée (s, 15 mini)", 340, 536, 120, 22, T.Text); nSec = Num(15, 300, AcomCfg.AlarmSec, 465, 534, 70);
+            L(this, "Tonalité 1 (Hz)", 30, 570, 110, 22, T.Text); nF1 = Num(200, 8000, AcomCfg.Tone1, 142, 568, 80);
+            L(this, "Tonalité 2 (Hz)", 236, 570, 110, 22, T.Text); nF2 = Num(200, 8000, AcomCfg.Tone2, 348, 568, 80);
+            Btn tst = new Btn(); tst.Text = "Test alarme"; tst.SetBounds(440, 565, 106, 30); tst.Click += delegate { AmpGuard.Test((int)nF1.Value, (int)nF2.Value); };
+            Controls.Add(tst);
+            L(this, "Au-delà de Pmax + 10 W : alerte (onglet /!\\, sans son). À Pmax + 50 W : moitié de puissance + alarme. L'émetteur reste réduit après coup.", 14, 598, 532, 24, T.Dim);
+            lbWarn = L(this, "", 14, 654, 532, 30, T.Amber);
+            Btn ok = new Btn(); ok.Text = "OK"; ok.Accent = T.Green; ok.SetBounds(340, 686, 100, 30); ok.Click += delegate { Save(); Action h = Applied; Close(); if (h != null) h(); }; Controls.Add(ok);
+            Btn ca = new Btn(); ca.Text = "Annuler"; ca.SetBounds(450, 686, 96, 30); ca.Click += delegate { Close(); }; Controls.Add(ca);
+            cbCom.TextChanged += delegate { Info(); Warn(); }; Warn(); prevType = cbType.SelectedIndex; cbType.SelectedIndexChanged += delegate { TypeChanged(); Info(); Warn(); }; Info();
+            if (!string.IsNullOrEmpty(Hint)) { Label hl = L(this, Hint, 14, 626, 532, 20, T.Amber); Hint = null; hl.BringToFront(); }
+        }
+        NumericUpDown Num(int mn, int mx, int v, int x, int y, int w)
+        {
+            NumericUpDown n = new NumericUpDown(); n.Minimum = mn; n.Maximum = mx; n.Value = Math.Max(mn, Math.Min(mx, v)); n.SetBounds(x, y, w, 24); n.BackColor = T.Bg; n.ForeColor = T.Text; Controls.Add(n); return n;
+        }
+        NumericUpDown N(Form f, string t, int x, int y, int v, int mn, int mx) { L(f, t, x, y + 2, 400, 22, T.Text); return Num(mn, mx, v, 440, y, 100); }
+        int prevType;
+        void TypeChanged()
+        {
+            int i = cbType.SelectedIndex, n = AcomModel.All.Length; if (i >= n || prevType >= n) { prevType = i; return; }
+            AcomModel o = AcomModel.All[prevType], m = AcomModel.All[i];
+            if (nPm.Value == o.PMax) nPm.Value = Math.Min(nPm.Maximum, m.PMax); if (nPm8.Value == o.PMaxFt8) nPm8.Value = Math.Min(nPm8.Maximum, m.PMaxFt8); prevType = i;
         }
         void Ports()
         {
@@ -43,54 +67,115 @@ namespace HamRadioLink
             try { foreach (string s in SerialPort.GetPortNames()) cbCom.Items.Add(s); } catch { }
             if (cur.Length > 0) cbCom.Text = cur; else if (cbCom.Items.Count > 1) cbCom.SelectedIndex = 1; else cbCom.SelectedIndex = 0;
         }
+        void Warn()
+        {
+            string p = cbCom.Text, o = cbType.SelectedIndex == AcomModel.All.Length ? null : AcomHub.ConfiguredElsewhere(Prof, p);
+            lbWarn.Text = o == null ? "" : "Ce port (" + p + ") est aussi réglé pour : " + o + ". Un seul poste peut utiliser cet ampli : en validant, il sera désactivé sur ce poste-là (alerte).";
+        }
         void Info()
         {
-            bool none = cbType.SelectedIndex == 1; string p = cbCom.Text;
-            lbInfo.Text = none ? "Aucun amplificateur n'est télécommandé." : (p == AcomLink.SimName ? "Ampli simulé : aucune liaison réelle, aucun risque pour le matériel." : "ACOM 500S sur " + p + " : 9600 bauds, 8 bits, sans parité, sans contrôle de flux (câble RS-232 de l'ampli).");
+            bool none = cbType.SelectedIndex == AcomModel.All.Length; string p = cbCom.Text;
+            lbInfo.Text = none ? "Aucun amplificateur n'est télécommandé." : (p == AcomLink.SimName ? "Ampli simulé : aucune liaison réelle, aucun risque pour le matériel." : cbType.Text + " sur " + p + " : 9600 bauds, 8 bits, sans parité, sans contrôle de flux (câble RS-232 de l'ampli).");
         }
-        void Save()
+        void Save() { AcomCfg.Scope(Prof, ProfName, SaveIn); }
+        void SaveIn()
         {
-            AcomCfg.Type = cbType.SelectedIndex == 1 ? "none" : "ACOM500S"; AcomCfg.Com = cbCom.Text.Trim(); AcomCfg.Panel = Math.Max(0, cbPanel.SelectedIndex);
-            AcomCfg.ShowAtStart = chShow.Checked; AcomCfg.ConnectAtStart = chConn.Checked; AcomCfg.RemotePowerOn = chPower.Checked; AcomCfg.PeakHold = chPeak.Checked; AcomCfg.KeepOnTop = chTop.Checked; Cfg.Save();
+            AcomCfg.Type = cbType.SelectedIndex >= AcomModel.All.Length ? "none" : AcomModel.All[cbType.SelectedIndex].Key; AcomCfg.Com = cbCom.Text.Trim(); AcomCfg.Panel = Math.Max(0, cbPanel.SelectedIndex);
+            AcomCfg.ShowAtStart = chShow.Checked; AcomCfg.ConnectAtStart = chConn.Checked; AcomCfg.RemotePowerOn = chPower.Checked; AcomCfg.PeakHold = chPeak.Checked; AcomCfg.KeepOnTop = chTop.Checked;
+            if (AcomCfg.Enabled) AcomHub.TakeOver(Prof, AcomCfg.Com);
+            AcomCfg.FollowBand = chFollow.Checked; AcomCfg.GuardOn = chGuard.Checked; AcomCfg.PMax = (int)nPm.Value; AcomCfg.PMaxFt8 = (int)nPm8.Value; AcomCfg.Soft = (int)nSoft.Value; AcomCfg.Hard = (int)nHard.Value; AcomCfg.GuardAlarm = chAlarm.Checked; AcomCfg.Tone1 = (int)nF1.Value; AcomCfg.Tone2 = (int)nF2.Value; AcomCfg.AlarmSec = (int)nSec.Value; Cfg.Save();
         }
     }
 
-    // Controle de l'ampli pour la fenetre principale : une seule liaison et un seul panneau.
+    // Controle des amplis pour la fenetre principale : un ampli (une liaison, un panneau) par poste ; le « poste courant » est AcomCfg.Prof.
     public static class AcomHub
     {
-        public static AcomLink Link; public static AcomForm Panel; public static Action Changed;
+        static readonly Dictionary<string, AcomLink> links = new Dictionary<string, AcomLink>();
+        static readonly Dictionary<string, AcomForm> panels = new Dictionary<string, AcomForm>();
+        public static Action Changed;
+        public static List<string[]> Rigs = new List<string[]>();     // (cle, nom) des postes ouverts, tenu a jour par la fenetre principale
+        static AcomHub() { AcomLink.Busy = delegate(AcomLink me) { return me.PortName == AcomLink.SimName ? null : UsedElsewhere(me.Profile, me.PortName); }; }
+        // le meme port est-il deja ouvert pour l'ampli d'un autre poste ? message pour l'operateur, sinon null
+        public static string UsedElsewhere(string prof, string com)
+        {
+            if (string.IsNullOrEmpty(com) || com == AcomLink.SimName) return null;
+            foreach (KeyValuePair<string, AcomLink> kv in links)
+                if (kv.Key != prof && kv.Value != null && kv.Value.PortName == com && (kv.Value.Connected || kv.Value.Connecting))
+                    return "Le même ampli (" + com + ") est déjà actif sur le poste « " + (kv.Value.ProfName ?? kv.Key) + " » : désactivez-le sur ce poste-là (clic droit sur Ampli > « Aucun »), puis réessayez ici.";
+            return null;
+        }
+        // l'ampli (meme port) vient d'etre choisi pour le poste prof : il est desactive (« Aucun ») sur les autres postes, liaison et panneau fermes, operateur prevenu (onglet /!\ + message)
+        public static List<string> TakeOver(string prof, string com)
+        {
+            List<string> names = new List<string>(); if (string.IsNullOrEmpty(com) || com == AcomLink.SimName) return names;
+            foreach (string[] g in new List<string[]>(Rigs))
+            {
+                if (g[0] == prof) continue; string k = g[0], nm = g[1];
+                if (!AcomCfg.Scope(k, nm, delegate { return AcomCfg.Enabled && AcomCfg.Com == com; })) continue;
+                AcomCfg.Scope(k, nm, delegate { AcomCfg.Type = "none"; });
+                AcomLink l = LinkOf(k); if (l != null) { try { l.Disconnect(); } catch { } links.Remove(k); }
+                AcomForm f; if (panels.TryGetValue(k, out f) && f != null && !f.IsDisposed) { try { f.Close(); } catch { } }
+                names.Add(nm);
+                string msg = "Ampli : le même ampli (" + com + ") vient d'être sélectionné sur un autre poste ; il est désactivé sur « " + nm + " » (réglé sur « Aucun (touche inactive) »).";
+                AlertLog.Add(nm, msg); CatLog.Event("ampli", msg); RosGuard.Notice = msg;
+            }
+            if (names.Count > 0) { Cfg.Save(); Fire(); }
+            return names;
+        }
+        // postes (autres que prof) dont l'ampli est reglé sur le meme port
+        public static string ConfiguredElsewhere(string prof, string com)
+        {
+            if (string.IsNullOrEmpty(com) || com == AcomLink.SimName) return null; string r = null;
+            foreach (string[] g in Rigs) { if (g[0] == prof) continue; string k = g[0]; if (AcomCfg.Scope(k, g[1], delegate { return AcomCfg.Enabled && AcomCfg.Com == com; })) r = (r == null ? "" : r + ", ") + g[1]; }
+            return r;
+        }
 
         static void Fire() { Action h = Changed; if (h != null) { try { h(); } catch { } } }
-        public static bool Connected { get { return Link != null && Link.Connected; } }
+        public static AcomLink LinkOf(string prof) { AcomLink l; return links.TryGetValue(prof ?? "", out l) ? l : null; }
+        public static AcomLink Link { get { return LinkOf(AcomCfg.Prof); } set { if (value == null) links.Remove(AcomCfg.Prof); else links[AcomCfg.Prof] = value; } }
+        public static AcomForm Panel { get { AcomForm f; return panels.TryGetValue(AcomCfg.Prof, out f) ? f : null; } }
+        public static void EachPanel(Action<AcomForm> a) { foreach (AcomForm f in new List<AcomForm>(panels.Values)) if (f != null && !f.IsDisposed) a(f); }
+        public static bool Connected { get { AcomLink l = Link; return l != null && l.Connected; } }
 
         public static AcomLink EnsureLink(out string error)
         {
-            error = null; string com = AcomCfg.Com;
-            if (!AcomCfg.Enabled) { error = "Aucun amplificateur choisi : clic droit sur la touche Ampli."; return null; }
-            if (com.Length == 0) { error = "Choisissez le port série de l'ampli : clic droit sur la touche Ampli."; return null; }
-            if (Link != null && Link.PortName != com) { try { Link.Disconnect(); } catch { } Link = null; }
-            if (Link == null) { Link = AcomLink.Create(com); Link.Changed += delegate { Fire(); }; }
-            return Link;
+            error = null; string com = AcomCfg.Com, prof = AcomCfg.Prof;
+            if (!AcomCfg.Enabled) { error = "Aucun amplificateur pour ce poste : clic droit sur la touche Ampli."; return null; }
+            if (com.Length == 0) { error = "Choisissez le port série de l'ampli de ce poste : clic droit sur la touche Ampli."; return null; }
+            AcomLink l = Link;
+            if (l != null && (l.PortName != com || l.TypeKey != AcomCfg.Type)) { try { l.Disconnect(); } catch { } Link = null; l = null; }
+            if (l == null) { l = AcomLink.Create(com); l.TypeKey = AcomCfg.Type; l.Profile = prof; l.ProfName = AcomCfg.ProfName; l.Changed += delegate { Fire(); }; Link = l; }
+            return l;
         }
 
         public static void ShowPanel(Form owner, Action manage)
         {
             string err; AcomLink l = EnsureLink(out err);
             if (l == null) { AcomManagerForm.Hint = err; manage(); return; }
-            if (Panel != null && !Panel.IsDisposed) { if (Panel.WindowState == FormWindowState.Minimized) Panel.WindowState = FormWindowState.Normal; Panel.Activate(); Panel.BringToFront(); return; }
-            Panel = new AcomForm(l); Panel.ManageRequested = manage; Panel.Notice = delegate(string m) { };
-            Panel.FormClosed += delegate { Panel = null; };
-            Panel.Show(); try { Journal.Skin.FrameFix(Panel); } catch { }
+            AcomForm old = Panel;
+            if (old != null && !old.IsDisposed) { if (old.WindowState == FormWindowState.Minimized) old.WindowState = FormWindowState.Normal; old.Activate(); old.BringToFront(); return; }
+            string prof = AcomCfg.Prof, pname = AcomCfg.ProfName; AcomForm f = new AcomForm(l); f.ManageRequested = delegate { AcomCfg.Scope(prof, pname, manage); }; f.Notice = delegate(string m) { };
+            panels[prof] = f; f.FormClosed += delegate { if (panels.ContainsKey(prof) && panels[prof] == f) panels.Remove(prof); };
+            f.Show(); try { Journal.Skin.FrameFix(f); } catch { }
             if (!l.Connected && !l.Connecting) l.Connect();
         }
 
-        public static void ConnectAtStart(Form owner, Action manage)
+        // au demarrage : chaque poste dont l'ampli le demande (panneau et / ou connexion) ; rigs = (cle, nom) des postes ouverts
+        public static void ConnectAtStart(Form owner, Action manage, IEnumerable<string[]> rigs)
         {
-            if (!AcomCfg.Enabled || AcomCfg.Com.Length == 0) return;
-            string err; AcomLink l = EnsureLink(out err); if (l == null) return;
-            if (AcomCfg.ShowAtStart) ShowPanel(owner, manage); else if (AcomCfg.ConnectAtStart && !l.Connected && !l.Connecting) l.Connect();
+            foreach (string[] r in rigs)
+                AcomCfg.Scope(r[0], r[1], delegate
+                {
+                    if (!AcomCfg.Enabled || AcomCfg.Com.Length == 0) return;
+                    string err; AcomLink l = EnsureLink(out err); if (l == null) return;
+                    if (AcomCfg.ShowAtStart) ShowPanel(owner, manage); else if (AcomCfg.ConnectAtStart && !l.Connected && !l.Connecting) l.Connect();
+                });
         }
 
-        public static void Shutdown() { try { if (Panel != null && !Panel.IsDisposed) Panel.Close(); } catch { } try { if (Link != null) Link.Disconnect(); } catch { } }
+        public static void Shutdown()
+        {
+            foreach (AcomForm f in new List<AcomForm>(panels.Values)) { try { if (!f.IsDisposed) f.Close(); } catch { } }
+            foreach (AcomLink l in new List<AcomLink>(links.Values)) { try { l.Disconnect(); } catch { } }
+        }
     }
 }

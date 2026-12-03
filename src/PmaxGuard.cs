@@ -23,7 +23,7 @@ namespace HamRadioLink
         public static int PmFor(string key, bool ft8) { return ft8 ? Ft8Max(key) : MeterCal.PMax(key); }
         public const int AdjustMs = 120000;      // après l'activation de FT8/FT4 : pendant 2 minutes, la puissance est ajustée pour approcher la puissance max sans la dépasser
         static bool Ft8Key(Rig r) { return r.Link != null && Ft8On(r); }
-        static bool Ft8On(Rig r) { Ctl c = r.Def.Find("ft8") ?? r.Def.Find("ft8w"); return c != null && c.K == Kind.Toggle && r.IsOn(c); }
+        public static bool Ft8On(Rig r) { Ctl c = r.Def.Find("ft8") ?? r.Def.Find("ft8w"); return c != null && c.K == Kind.Toggle && r.IsOn(c); }
         // montée vers la puissance max : visée à 98 % de Pmax, au plus +15 % par pas
         // jamais au-dessus de la position de RF Power relevée à l'activation de FT8/FT4 (cap)
         public static int RaiseTo(int cur, int max, double watts, int pmax)

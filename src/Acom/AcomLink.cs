@@ -125,11 +125,11 @@ namespace HamRadioLink
         public const string SimName = "SIMULATEUR";
         IAcomPort port; readonly AcomProto.Parser parser = new AcomProto.Parser(); readonly object lk = new object(); Timer watch;
         public AcomState State; public AcomBand Band; public AcomHw Hw; public int Version; public string Status = "Déconnecté"; public bool Connected, Connecting, ShuttingDown;
-        DateTime tConnect, tState, tAnyMsg, tPoll; public string PortName; public string LastError;
+        public string TypeKey, Profile; DateTime tConnect, tState, tAnyMsg, tPoll; public string PortName; public string LastError;
         public event Action Changed;
 
         public AcomLink(IAcomPort p) { port = p; port.Received += OnData; }
-        public static AcomLink Create(string name) { IAcomPort p = (name == SimName) ? (IAcomPort)new AcomSimPort() : new AcomSerialPort(); AcomLink l = new AcomLink(p); l.PortName = name; return l; }
+        public static AcomLink Create(string name) { IAcomPort p = (name == SimName) ? (IAcomPort)new AcomSimPort { Model = AcomModel.ByKey(AcomCfg.Type).Id } : new AcomSerialPort(); AcomLink l = new AcomLink(p); l.PortName = name; return l; }
         public IAcomPort Port { get { return port; } }
 
         void Bump(string status) { lock (lk) { if (status != null) Status = status; Version++; } Action h = Changed; if (h != null) { try { h(); } catch { } } }
@@ -137,9 +137,11 @@ namespace HamRadioLink
         // Rien de ce qui touche au port serie ne s'execute dans le fil de l'interface : ouverture, fermeture et ecritures passent par des fils d'arriere-plan.
         readonly Queue<byte[]> txq = new Queue<byte[]>(); readonly AutoResetEvent txEv = new AutoResetEvent(false); readonly object portLk = new object(); Thread txThread; volatile bool txRun; int gen;
 
+        public static Func<AcomLink, string> Busy;   // renvoie un message si le meme ampli (meme port) est deja actif sur un autre poste
+        public string ProfName;
         public bool Connect()
         {
-            int g;
+            int g; { string busy = Busy != null ? Busy(this) : null; if (busy != null) { LastError = busy; Bump(busy); return false; } }
             lock (lk) { if (Connected || Connecting) return true; Connecting = true; ShuttingDown = false; State = null; Band = null; Hw = null; tConnect = tAnyMsg = tState = tPoll = DateTime.UtcNow; g = ++gen; }
             parser.Clear(); Bump("Connexion en cours..."); StartWriter();
             ThreadPool.QueueUserWorkItem(delegate
@@ -224,6 +226,7 @@ namespace HamRadioLink
         public void Operate() { if (Ready) Send(AcomProto.CmdOperate()); }
         public void Standby() { if (Ready) Send(AcomProto.CmdStandby()); }
         public void ToggleMode() { AcomState s = State; if (s == null || !Ready) return; if (s.Operate) Standby(); else Operate(); }
+        public void SetBand(byte id) { if (Ready) Send(AcomProto.CmdSetBand(id)); }
         public void BandUp() { if (Ready) Send(AcomProto.CmdNextBand()); }
         public void BandDown() { if (Ready) Send(AcomProto.CmdPrevBand()); }
         public void SetBand(int id) { if (Ready) Send(AcomProto.CmdSetBand((byte)id)); }

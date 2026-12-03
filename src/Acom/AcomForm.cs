@@ -11,15 +11,40 @@ namespace HamRadioLink
     // Reglages de l'amplificateur (touche « Ampli » de la fenetre principale).
     public static class AcomCfg
     {
-        public static string Type { get { return Cfg.Get("amp.type", "ACOM500S"); } set { Cfg.Set("amp.type", value); } }
-        public static string Com { get { return Cfg.Get("amp.com", ""); } set { Cfg.Set("amp.com", value); } }
-        public static bool ShowAtStart { get { return Cfg.GetBool("amp.showAtStart", false); } set { Cfg.SetBool("amp.showAtStart", value); } }
-        public static bool ConnectAtStart { get { return Cfg.GetBool("amp.connectAtStart", false); } set { Cfg.SetBool("amp.connectAtStart", value); } }
-        public static bool RemotePowerOn { get { return Cfg.GetBool("amp.remotePowerOn", false); } set { Cfg.SetBool("amp.remotePowerOn", value); } }
+        // Un ampli par poste : les reglages de l ampli (type, port, securite de puissance) sont rangés par poste (cle du poste), l aspect (presentation, couleurs, crete, premier plan) est commun.
+        public static string Prof = "", ProfName = "";
+        static string K(string n) { return Prof.Length == 0 ? "amp." + n : "amp." + Prof + "." + n; }
+        public static void Scope(string prof, string name, Action a) { string p = Prof, n = ProfName; Prof = prof ?? ""; ProfName = name ?? ""; try { a(); } finally { Prof = p; ProfName = n; } }
+        public static T Scope<T>(string prof, string name, Func<T> f) { string p = Prof, n = ProfName; Prof = prof ?? ""; ProfName = name ?? ""; try { return f(); } finally { Prof = p; ProfName = n; } }
+        // reprise de l ancien reglage unique (1.48 et 1.49 d essai) pour le poste indique, une seule fois
+        public static void Migrate(string prof)
+        {
+            if (Cfg.Get("amp.migrated", "") == "1") return; Cfg.Set("amp.migrated", "1");
+            if (Cfg.Get("amp.com", "") == "" && Cfg.Get("amp.type", "") == "") { Cfg.Save(); return; }
+            foreach (string n in new string[] { "type", "com", "showAtStart", "connectAtStart", "remotePowerOn", "guard", "pmax", "pmaxft8", "guard.soft", "guard.hard", "guard.alarm", "guard.f1", "guard.f2", "guard.sec" })
+            { string v = Cfg.Get("amp." + n, ""); if (v.Length > 0) Cfg.Set("amp." + prof + "." + n, v); }
+            Cfg.Save();
+        }
+        public static string Type { get { return Cfg.Get(K("type"), Prof.Length == 0 ? "ACOM500S" : "none"); } set { Cfg.Set(K("type"), value); } }
+        public static string Com { get { return Cfg.Get(K("com"), ""); } set { Cfg.Set(K("com"), value); } }
+        public static bool ShowAtStart { get { return Cfg.GetBool(K("showAtStart"), false); } set { Cfg.SetBool(K("showAtStart"), value); } }
+        public static bool ConnectAtStart { get { return Cfg.GetBool(K("connectAtStart"), false); } set { Cfg.SetBool(K("connectAtStart"), value); } }
+        public static bool RemotePowerOn { get { return Cfg.GetBool(K("remotePowerOn"), false); } set { Cfg.SetBool(K("remotePowerOn"), value); } }
         public static bool PeakHold { get { return Cfg.GetBool("amp.peak", true); } set { Cfg.SetBool("amp.peak", value); } }
         public static bool KeepOnTop { get { return Cfg.GetBool("amp.top", true); } set { Cfg.SetBool("amp.top", value); } }
         public static int Panel { get { int v = Cfg.GetInt("amp.panel", 0); return v < 0 || v > 2 ? 0 : v; } set { Cfg.SetInt("amp.panel", value); } }
         public static bool Enabled { get { return Type != "none"; } }
+        // Securite de puissance (desactivee par defaut) ; ACOM 500S : Pmax 500 W, FT8/FT4 100 W
+        public static bool FollowBand { get { return Cfg.GetBool(K("follow"), false); } set { Cfg.SetBool(K("follow"), value); } }   // l'ampli suit la bande du poste (commande de bande envoyee par HamRadioLink)
+        public static bool GuardOn { get { return Cfg.GetBool(K("guard"), false); } set { Cfg.SetBool(K("guard"), value); } }
+        public static int PMax { get { return Math.Max(1, Math.Min(5000, Cfg.GetInt(K("pmax"), AcomModel.ByKey(Type).PMax))); } set { Cfg.SetInt(K("pmax"), value); } }
+        public static int PMaxFt8 { get { return Math.Max(1, Math.Min(5000, Cfg.GetInt(K("pmaxft8"), AcomModel.ByKey(Type).PMaxFt8))); } set { Cfg.SetInt(K("pmaxft8"), value); } }
+        public static int Soft { get { return Math.Max(1, Math.Min(500, Cfg.GetInt(K("guard.soft"), 10))); } set { Cfg.SetInt(K("guard.soft"), value); } }
+        public static int Hard { get { return Math.Max(Soft + 1, Math.Min(1000, Cfg.GetInt(K("guard.hard"), 50))); } set { Cfg.SetInt(K("guard.hard"), value); } }
+        public static bool GuardAlarm { get { return Cfg.GetBool(K("guard.alarm"), true); } set { Cfg.SetBool(K("guard.alarm"), value); } }
+        public static int Tone1 { get { return Math.Max(200, Math.Min(8000, Cfg.GetInt(K("guard.f1"), 1000))); } set { Cfg.SetInt(K("guard.f1"), value); } }
+        public static int Tone2 { get { return Math.Max(200, Math.Min(8000, Cfg.GetInt(K("guard.f2"), 2000))); } set { Cfg.SetInt(K("guard.f2"), value); } }
+        public static int AlarmSec { get { return Math.Max(15, Math.Min(300, Cfg.GetInt(K("guard.sec"), 15))); } set { Cfg.SetInt(K("guard.sec"), value); } }
         public static readonly string[] PanelNames = new string[] { "Complet (avec mesures)", "Intermédiaire", "Compact" };
     }
 
@@ -42,7 +67,7 @@ namespace HamRadioLink
         public static void Reset() { Load(); for (int i = 0; i < def.Length; i++) { cur[i] = def[i]; Cfg.Set("amp.col." + i, ""); } Cfg.Save(); Refresh(); }
         public static Color Dim(Color c, double f) { return Color.FromArgb(255, (int)(c.R * f), (int)(c.G * f), (int)(c.B * f)); }
         public static Color Lift(Color c, int d) { return Color.FromArgb(255, Math.Min(255, c.R + d), Math.Min(255, c.G + d), Math.Min(255, c.B + d)); }
-        static void Refresh() { try { AcomForm f = AcomHub.Panel; if (f != null && !f.IsDisposed) f.ApplyColors(); } catch { } }
+        static void Refresh() { try { AcomHub.EachPanel(delegate(AcomForm f) { f.ApplyColors(); }); } catch { } }
     }
 
     // Panneau de l'amplificateur ACOM 500S : trois tailles (complet, intermediaire, compact).
@@ -71,7 +96,7 @@ namespace HamRadioLink
 
         public AcomForm(AcomLink l)
         {
-            link = l; Text = "Ampli ACOM 500S"; DoubleBuffered = true; BackColor = Back; StartPosition = FormStartPosition.Manual; KeyPreview = false;
+            link = l; prof = AcomCfg.Prof; profName = AcomCfg.ProfName; Text = Title(); DoubleBuffered = true; BackColor = Back; StartPosition = FormStartPosition.Manual; KeyPreview = false;
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
             TopMost = AcomCfg.KeepOnTop; MaximizeBox = false; FormBorderStyle = FormBorderStyle.Sizable; ShowInTaskbar = true;
             try { if (Application.OpenForms.Count > 0) Icon = Application.OpenForms[0].Icon; } catch { }
@@ -89,7 +114,7 @@ namespace HamRadioLink
         protected override void Dispose(bool d) { if (d) { try { if (info != null && !info.IsDisposed) info.Close(); } catch { } try { link.Changed -= OnLinkChanged; } catch { } tmr.Dispose(); foreach (Font f in fonts.Values) f.Dispose(); } base.Dispose(d); }
 
         // ---- taille de conception de chaque presentation
-        static Size Design(int mode) { return mode == 2 ? new Size(760, 278) : (mode == 1 ? new Size(800, 452) : new Size(800, 712)); }
+        Size Design(int mode) { int dy = Mod.Rcu ? 40 : 0; return mode == 2 ? new Size(760, 278) : (mode == 1 ? new Size(800, 452 + dy) : new Size(800, 712 + dy)); }
         public void ApplyMode()
         {
             Size d = Design(AcomCfg.Panel); float k = DeviceDpi / 96f; if (k < 1f) k = 1f;
@@ -98,8 +123,11 @@ namespace HamRadioLink
         }
         Font F(float px, bool bold) { string k = px.ToString("0.0", CultureInfo.InvariantCulture) + (bold ? "b" : "r"); Font f; if (!fonts.TryGetValue(k, out f)) { f = new Font("Segoe UI", px, bold ? FontStyle.Bold : FontStyle.Regular, GraphicsUnit.Pixel); fonts[k] = f; } return f; }
 
+        string lastModelKey, prof, profName; AcomModel Mod { get { return AcomModel.For(link, link.TypeKey); } }
+        string Title() { return "Ampli " + Mod.Name + (profName.Length > 0 ? " - " + profName : ""); }
         void Tick()
         {
+            { string mk = Mod.Key; if (lastModelKey == null) lastModelKey = mk; else if (mk != lastModelKey) { lastModelKey = mk; Text = Title(); ApplyMode(); } }
             AcomState s = link.State; bool decay = false; DateTime now = DateTime.UtcNow;
             for (int i = 0; i < 3; i++) if (peak[i] > 0 && (now - peakT[i]).TotalSeconds > 1.5) decay = true;
             bool msg = flash != null; if (msg && DateTime.UtcNow >= flashUntil) { flash = null; decay = true; } if (offArm != DateTime.MinValue && DateTime.UtcNow >= offArm) { offArm = DateTime.MinValue; decay = true; }
@@ -121,6 +149,7 @@ namespace HamRadioLink
             {
                 case "opr": link.ToggleMode(); break;
                 case "dn": link.BandDown(); break;
+                default: if (h.StartsWith("bk")) { int v; if (int.TryParse(h.Substring(2).TrimEnd((char)115), out v)) link.SetBand((byte)v); } break;
                 case "up": link.BandUp(); break;
                 case "info": ShowInfo(); break;
                 case "off": AskPowerOff(); break;
@@ -134,8 +163,8 @@ namespace HamRadioLink
         void Flash(string m) { flash = m; flashUntil = DateTime.UtcNow.AddSeconds(6); Invalidate(); }
         void PowerOn()
         {
-            if (!AcomCfg.RemotePowerOn) { Flash("MISE SOUS TENSION A DISTANCE DESACTIVEE (gestion des amplis)"); return; }
-            AcomLink.PowerOn(AcomCfg.Com, delegate(string m) { try { BeginInvoke((Action)delegate { Flash(m); if (!link.Connected && !link.Connecting && !link.Port.IsOpen) { Timer t = new Timer(); t.Interval = 6000; t.Tick += delegate { t.Stop(); t.Dispose(); if (!IsDisposed) link.Connect(); }; t.Start(); } }); } catch { } });
+            if (!AcomCfg.Scope(prof, profName, () => AcomCfg.RemotePowerOn)) { Flash("MISE SOUS TENSION A DISTANCE DESACTIVEE (gestion des amplis)"); return; }
+            AcomLink.PowerOn(AcomCfg.Scope(prof, profName, () => AcomCfg.Com), delegate(string m) { try { BeginInvoke((Action)delegate { Flash(m); if (!link.Connected && !link.Connecting && !link.Port.IsOpen) { Timer t = new Timer(); t.Interval = 6000; t.Tick += delegate { t.Stop(); t.Dispose(); if (!IsDisposed) link.Connect(); }; t.Start(); } }); } catch { } });
         }
         void AskPowerOff()
         {
@@ -155,7 +184,7 @@ namespace HamRadioLink
         void ShowInfo()
         {
             if (info != null && !info.IsDisposed) { info.Activate(); return; }
-            info = new AcomInfoForm(InfoText); info.TopMost = TopMost; info.Location = new Point(Left + 40, Top + 60); info.FormClosed += delegate { info = null; }; info.Show();
+            info = new AcomInfoForm(InfoText, Title() + " - informations"); info.TopMost = TopMost; info.Location = new Point(Left + 40, Top + 60); info.FormClosed += delegate { info = null; }; info.Show();
         }
 
         void Menu(Point p)
@@ -187,32 +216,33 @@ namespace HamRadioLink
             double fwd = s != null ? s.ForwardPowerW : 0, rfl = s != null ? s.ReflectedPowerW : 0, temp = s != null ? s.Pam1TempC : 0;
             if (!conn) { fwd = rfl = 0; }
             UpdatePeak(0, fwd); UpdatePeak(1, temp); UpdatePeak(2, rfl);
-            bool full = mode != 2;
+            AcomModel am = Mod; bool full = mode != 2; int dy = am.Rcu ? 40 : 0;
             if (full)
             {
-                Meter(g, new Rectangle(0, 0, 800, 104), "FORWARD POWER", N(Math.Round(fwd), "0") + "W", ValGreen, 600, fwd, new int[] { 0, 300, 500, 600 }, 500, peak[0], 60);
+                Meter(g, new Rectangle(0, 0, 800, 104), "FORWARD POWER", N(Math.Round(fwd), "0") + "W", ValGreen, am.FwdMax, fwd, am.FwdTicks, am.FwdRed, peak[0], 60);
                 Meter(g, new Rectangle(0, 108, 398, 100), "PA TEMPERATURE", N(Math.Round(temp), "0") + "°C", ValOrange, 100, temp, new int[] { 0, 50, 75, 100 }, 76, peak[1], 30);
-                Meter(g, new Rectangle(402, 108, 398, 100), "REFLECTED POWER", N(Math.Round(rfl), "0") + "W", ValYellow, 100, rfl, new int[] { 0, 50, 75, 100 }, 76, peak[2], 30);
+                Meter(g, new Rectangle(402, 108, 398, 100), "REFLECTED POWER", N(Math.Round(rfl), "0") + "W", ValYellow, am.RflMax, rfl, am.RflTicks, am.RflRed, peak[2], 30);
                 Cell(g, new Rectangle(0, 212, 398, 34), "SWR:", s != null && s.Tx && s.Swr > 0 ? N(s.Swr, "0.00") : "0", Tan);
                 Cell(g, new Rectangle(402, 212, 398, 34), "INPUT POWER:", (s != null ? N(Math.Round(s.InputPowerW), "0") : "0") + " W", Tan);
-                Box(g, new Rectangle(0, 250, 800, 44), CellC, BandText(b, conn), White, 22, true);
-                Banner(g, new Rectangle(0, 298, 800, 36), s);
-                Indicator(g, new Rectangle(0, 338, 198, 34), s != null && conn ? (s.ShuttingDown ? "SHUTDOWN" : (s.Operate ? "OPERATE" : "STANDBY")) : "---", Tan);
-                Indicator(g, new Rectangle(202, 338, 198, 34), s != null && conn && s.Operate ? (s.Tx ? "TX" : "RX") : (s != null && conn ? "RX" : "---"), Tan);
-                Led(g, new Rectangle(0, 376, 198, 14), conn && s != null && !s.Operate ? AcomColors.Get(15) : AcomColors.Dim(AcomColors.Get(15), 0.27));
-                Led(g, new Rectangle(202, 376, 198, 14), conn && s != null && s.Operate && !s.Tx ? AcomColors.Get(16) : (conn && s != null && s.Tx ? AcomColors.Get(17) : AcomColors.Dim(AcomColors.Get(16), 0.27)));
+                Box(g, new Rectangle(0, 250, 800, 44), CellC, BandText(b, conn, am.Rcu), White, 22, true);
+                if (am.Rcu) BandKeys(g, am, b, conn, new Rectangle(0, 298, 800, 36));
+                Banner(g, new Rectangle(0, 298 + dy, 800, 36), s);
+                Indicator(g, new Rectangle(0, 338 + dy, 198, 34), s != null && conn ? (s.ShuttingDown ? "SHUTDOWN" : (s.Operate ? "OPERATE" : "STANDBY")) : "---", Tan);
+                Indicator(g, new Rectangle(202, 338 + dy, 198, 34), s != null && conn && s.Operate ? (s.Tx ? "TX" : "RX") : (s != null && conn ? "RX" : "---"), Tan);
+                Led(g, new Rectangle(0, 376 + dy, 198, 14), conn && s != null && !s.Operate ? AcomColors.Get(15) : AcomColors.Dim(AcomColors.Get(15), 0.27));
+                Led(g, new Rectangle(202, 376 + dy, 198, 14), conn && s != null && s.Operate && !s.Tx ? AcomColors.Get(16) : (conn && s != null && s.Tx ? AcomColors.Get(17) : AcomColors.Dim(AcomColors.Get(16), 0.27)));
                 bool rdy = link.Ready;
-                Button(g, "opr", new Rectangle(0, 396, 130, 52), "OPR/STB", rdy); Button(g, "dn", new Rectangle(134, 396, 130, 52), "BAND DN", rdy); Button(g, "up", new Rectangle(268, 396, 130, 52), "BAND UP", rdy);
-                Button(g, "info", new Rectangle(484, 396, 150, 52), "INFO", true);
-                if (conn) Button(g, "off", new Rectangle(638, 396, 162, 52), DateTime.UtcNow < offArm ? "CONFIRMER ?" : "POWER OFF", rdy, DateTime.UtcNow < offArm); else Button(g, "on", new Rectangle(638, 396, 162, 52), "POWER ON", true);
-                if (mode == 0) Table(g, s, 456);
+                Button(g, "opr", new Rectangle(0, 396 + dy, 130, 52), "OPR/STB", rdy); Button(g, "dn", new Rectangle(134, 396 + dy, 130, 52), "BAND DN", rdy); Button(g, "up", new Rectangle(268, 396 + dy, 130, 52), "BAND UP", rdy);
+                Button(g, "info", new Rectangle(484, 396 + dy, 150, 52), "INFO", true);
+                if (conn) Button(g, "off", new Rectangle(638, 396 + dy, 162, 52), DateTime.UtcNow < offArm ? "CONFIRMER ?" : "POWER OFF", rdy, DateTime.UtcNow < offArm); else Button(g, "on", new Rectangle(638, 396 + dy, 162, 52), "POWER ON", true);
+                if (mode == 0) Table(g, s, 456 + dy);
             }
             else
             {
-                Meter(g, new Rectangle(0, 0, 760, 96), "FORWARD POWER", N(Math.Round(fwd), "0") + "W", ValGreen, 600, fwd, new int[] { 0, 300, 500, 600 }, 500, peak[0], 60);
+                Meter(g, new Rectangle(0, 0, 760, 96), "FORWARD POWER", N(Math.Round(fwd), "0") + "W", ValGreen, am.FwdMax, fwd, am.FwdTicks, am.FwdRed, peak[0], 60);
                 Meter(g, new Rectangle(0, 100, 378, 92), "PA TEMPERATURE", N(Math.Round(temp), "0") + "°C", ValOrange, 100, temp, new int[] { 0, 50, 75, 100 }, 76, peak[1], 30);
-                Meter(g, new Rectangle(382, 100, 378, 92), "REFLECTED POWER", N(Math.Round(rfl), "0") + "W", ValYellow, 100, rfl, new int[] { 0, 50, 75, 100 }, 76, peak[2], 30);
-                Box(g, new Rectangle(0, 196, 398, 40), CellC, BandText(b, conn), White, 18, true);
+                Meter(g, new Rectangle(382, 100, 378, 92), "REFLECTED POWER", N(Math.Round(rfl), "0") + "W", ValYellow, am.RflMax, rfl, am.RflTicks, am.RflRed, peak[2], 30);
+                Box(g, new Rectangle(0, 196, 398, 40), CellC, BandText(b, conn, am.Rcu), White, 18, true);
                 bool rdy = link.Ready;
                 Button(g, "opr", new Rectangle(402, 196, 120, 40), "OPR/STB", rdy); Button(g, "dn", new Rectangle(526, 196, 116, 40), "BAND DN", rdy); Button(g, "up", new Rectangle(646, 196, 114, 40), "BAND UP", rdy);
                 Box(g, new Rectangle(0, 240, 98, 36), conn && s != null && !s.Operate ? AcomColors.Get(15) : AcomColors.Dim(AcomColors.Get(15), 0.3), conn && s != null && s.ShuttingDown ? "OFF" : "STB", Ink, 16, true);
@@ -228,7 +258,21 @@ namespace HamRadioLink
             DateTime now = DateTime.UtcNow; if (v >= peak[i]) { peak[i] = v; peakT[i] = now; return; }
             if ((now - peakT[i]).TotalSeconds > 1.5) { peak[i] = Math.Max(v, peak[i] * 0.9 - 0.01); if (peak[i] < 0.01) peak[i] = 0; }
         }
-        static string BandText(AcomBand b, bool conn) { if (b == null || !conn) return "-----"; return b.Low1 + " - " + b.High1 + " kHz"; }
+        static string BandText(AcomBand b, bool conn, bool mhz) { if (b == null || !conn) return "-----"; if (mhz) return (b.Low1 / 1000.0).ToString("0.000", CultureInfo.InvariantCulture) + " - " + (b.High1 / 1000.0).ToString("0.000", CultureInfo.InvariantCulture) + " MHz"; return b.Low1 + " - " + b.High1 + " kHz"; }
+        // ecran tactile (1400S, 2020S) : dix touches de bande ; la bande courante est en orange
+        static readonly int[][] bandKhz = { new[] { 1800, 2000 }, new[] { 3500, 4000 }, new[] { 5000, 5500 }, new[] { 7000, 7300 }, new[] { 10100, 10150 }, new[] { 14000, 14350 }, new[] { 18068, 18168 }, new[] { 21000, 21450 }, new[] { 24890, 24990 }, new[] { 28000, 29700 }, new[] { 50000, 54000 } };
+        static readonly string[] bandNames = { "160", "80", "60", "40", "30", "20", "17", "15", "12", "10", "6" }; static readonly int[] bandIds = { 1, 2, 3, 3, 4, 5, 6, 7, 8, 9, 10 };   // numero de bande de l ampli (60 m : meme numero que 40 m, non verifie)
+        void BandKeys(Graphics g, AcomModel am, AcomBand b, bool conn, Rectangle r)
+        {
+            int cur = -1; if (b != null && conn) for (int i = 0; i < bandKhz.Length; i++) if (b.Low1 >= bandKhz[i][0] - 50 && b.Low1 < bandKhz[i][1]) cur = i;
+            int n = am.Bands.Length; bool rdy = link.Ready;
+            for (int i = 0; i < n; i++)
+            {
+                int k = Array.IndexOf(bandNames, am.Bands[i]); Rectangle q = new Rectangle(r.X + i * r.Width / n, r.Y, r.Width / n - 4, r.Height); string id = "bk" + bandIds[k] + (am.Bands[i] == "60" ? "s" : "");
+                bool on = k == cur; hit[id] = q; Color bg = !rdy ? CellOff : (on ? SegOn : (hot == id ? CellHi : CellC));
+                Box(g, q, bg, am.Bands[i], !rdy ? Color.FromArgb(130, 130, 130) : (on ? Ink : White), 20, true);
+            }
+        }
 
         void Meter(Graphics g, Rectangle r, string title, string val, Color valCol, double max, double v, int[] ticks, int redFrom, double pk, int segs)
         {
@@ -311,9 +355,9 @@ namespace HamRadioLink
     public class AcomInfoForm : Form
     {
         readonly Func<string> text; readonly Label lb = new Label(); readonly Timer tmr = new Timer();
-        public AcomInfoForm(Func<string> t)
+        public AcomInfoForm(Func<string> t, string title)
         {
-            text = t; Text = "Ampli ACOM 500S - informations"; BackColor = Color.FromArgb(40, 40, 40); ForeColor = Color.White; StartPosition = FormStartPosition.Manual; FormBorderStyle = FormBorderStyle.SizableToolWindow; ShowInTaskbar = false;
+            text = t; Text = title; BackColor = Color.FromArgb(40, 40, 40); ForeColor = Color.White; StartPosition = FormStartPosition.Manual; FormBorderStyle = FormBorderStyle.SizableToolWindow; ShowInTaskbar = false;
             ClientSize = new Size(560, 250); lb.Dock = DockStyle.Fill; lb.Font = new Font("Segoe UI", 10f); lb.ForeColor = Color.White; lb.Padding = new Padding(12); Controls.Add(lb);
             tmr.Interval = 1000; tmr.Tick += delegate { Upd(); }; tmr.Start(); Upd();
         }

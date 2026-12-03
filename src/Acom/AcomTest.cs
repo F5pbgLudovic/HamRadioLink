@@ -12,6 +12,28 @@ namespace HamRadioLink
 
         public static void Run(Action<bool, string> check)
         {
+            check(AmpGuard.Level(509, 500, 10, 50) == 0 && AmpGuard.Level(511, 500, 10, 50) == 1 && AmpGuard.Level(549, 500, 10, 50) == 1 && AmpGuard.Level(550, 500, 10, 50) == 2 && AmpGuard.Level(100, 500, 10, 50) == 0, "ampli : securite, seuils Pmax+10 et Pmax+50");
+            check(AmpGuard.StepUnits("watt", 5, 100, 100) == 1 && AmpGuard.StepUnits("pct", 0, 255, 100) == 1 && AmpGuard.StepUnits("pct", 0, 255, 5000) == 1, "ampli : securite, pas de 1 unite");
+            check(AcomModel.All.Length == 6 && AcomModel.ByKey("ACOM500S").PMax == 500 && AcomModel.ByKey("ACOM500S").PMaxFt8 == 100 && AcomModel.ById(2).Key == "ACOM1200S" && AcomModel.ById(6).FwdMax == 1400 && AcomModel.ById(5).RflRed == 228, "ampli : tableau des 6 modeles");
+            AcomCfg.Scope("zz1", "Poste 1", delegate { AcomCfg.Type = "ACOM1200S"; AcomCfg.Com = "COM77"; AcomCfg.GuardOn = true; AcomCfg.PMax = 900; });
+            check(AcomCfg.Scope("zz1", "Poste 1", delegate { return AcomCfg.Type == "ACOM1200S" && AcomCfg.Com == "COM77" && AcomCfg.GuardOn && AcomCfg.PMax == 900; })
+               && AcomCfg.Scope("zz2", "Poste 2", delegate { return AcomCfg.Type == "none" && AcomCfg.Com == "" && !AcomCfg.GuardOn && !AcomCfg.Enabled; })
+               && AcomCfg.Prof == "", "ampli : un ampli par poste, reglages independants");
+            check(AcomCfg.Scope("zz1", "Poste 1", delegate { return AcomCfg.Type == "ACOM1200S" ? AcomModel.ByKey(AcomCfg.Type).PMax : 0; }) == 1000 && AcomHub.LinkOf("zz1") == null && AcomHub.LinkOf("zz2") == null, "ampli : modele et liaison par poste");
+            AcomCfg.Scope("zz1", "Poste 1", delegate { AcomCfg.Type = ""; AcomCfg.Com = ""; AcomCfg.GuardOn = false; AcomCfg.PMax = 500; });
+            AcomHub.Rigs = new List<string[]> { new string[] { "zz1", "Poste 1" }, new string[] { "zz2", "Poste 2" } };
+            AcomCfg.Scope("zz1", "Poste 1", delegate { AcomCfg.Type = "ACOM500S"; AcomCfg.Com = "COM88"; });
+            AcomCfg.Scope("zz2", "Poste 2", delegate { AcomCfg.Type = "ACOM500S"; AcomCfg.Com = "COM88"; });
+            check(AcomHub.ConfiguredElsewhere("zz2", "COM88") == "Poste 1" && AcomHub.ConfiguredElsewhere("zz1", "COM88") == "Poste 2" && AcomHub.ConfiguredElsewhere("zz2", "COM89") == null && AcomHub.ConfiguredElsewhere("zz2", AcomLink.SimName) == null, "ampli : meme ampli et meme port sur deux postes signale");
+            check(AcomHub.UsedElsewhere("zz2", "COM88") == null && AcomHub.UsedElsewhere("zz2", AcomLink.SimName) == null, "ampli : port libre, pas de conflit");
+            AcomHub.Rigs = new List<string[]> { new string[] { "zz1", "Poste 1" }, new string[] { "zz2", "Poste 2" } };
+            AcomCfg.Scope("zz1", "Poste 1", delegate { AcomCfg.Type = "ACOM500S"; AcomCfg.Com = "COM88"; }); AcomCfg.Scope("zz2", "Poste 2", delegate { AcomCfg.Type = "ACOM500S"; AcomCfg.Com = "COM88"; });
+            List<string> tk = AcomHub.TakeOver("zz2", "COM88");
+            check(tk.Count == 1 && tk[0] == "Poste 1" && AcomCfg.Scope("zz1", "Poste 1", delegate { return AcomCfg.Type == "none"; }) && AcomCfg.Scope("zz2", "Poste 2", delegate { return AcomCfg.Type == "ACOM500S"; }) && AcomHub.TakeOver("zz2", "COM88").Count == 0, "ampli : le meme ampli choisi sur un autre poste le desactive sur le precedent");
+            AcomCfg.Scope("zz1", "Poste 1", delegate { AcomCfg.Type = ""; AcomCfg.Com = ""; }); AcomCfg.Scope("zz2", "Poste 2", delegate { AcomCfg.Type = ""; AcomCfg.Com = ""; }); AcomHub.Rigs = new List<string[]>();
+            AcomCfg.Scope("zz1", "Poste 1", delegate { AcomCfg.Type = ""; AcomCfg.Com = ""; }); AcomCfg.Scope("zz2", "Poste 2", delegate { AcomCfg.Type = ""; AcomCfg.Com = ""; }); AcomHub.Rigs = new List<string[]>();
+            check(AmpGuard.BandId(14074000) == 5 && AmpGuard.BandId(7100000) == 3 && AmpGuard.BandId(5357000) == 3 && AmpGuard.BandId(1840000) == 1 && AmpGuard.BandId(28500000) == 9 && AmpGuard.BandId(50313000) == 10 && AmpGuard.BandId(12000000) == 0 && AmpGuard.BandId(29699000) == 9, "ampli : numero de bande d'apres la frequence du poste");
+            check(AmpGuard.Half(80, 5) == 40 && AmpGuard.Half(6, 5) == 5, "ampli : securite, moitie de la puissance");
             // --- trames et somme de controle
             byte[] r = AcomProto.CmdRequestMessage(AcomProto.MsgHw);
             check(Same(r, 0x55, 0x81, 0x08, 1, 0, 0x11, 0, 0x10), "ampli ACOM : trame de demande d'identification 55 81 08 01 00 11 00 10");

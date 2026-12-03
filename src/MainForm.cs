@@ -50,7 +50,7 @@ namespace HamRadioLink
 
     public class MainForm : Form
     {
-        public const string Version = "1.48";
+        public const string Version = "1.49";
         const int DesignW = 1860, DesignH = 944; const double Ratio = DesignW / (double)DesignH;
         readonly List<RadioDef> radios = Radios.All(); RadioDef cur; Rig rig = new Rig();      // cur / rig / widgets = poste ACTIF (plusieurs postes peuvent être connectés en même temps)
         readonly Panel stage = new Panel(); readonly ToolTip tip = new ToolTip();
@@ -97,7 +97,7 @@ namespace HamRadioLink
             tip.InitialDelay = 500; tip.ReshowDelay = 200; tip.AutoPopDelay = 12000;
             Resize += delegate { Relayout(); };
             timer.Interval = 30; timer.Tick += OnTick; timer.Start();
-            Load += delegate { Restore(); try { AcomHub.ConnectAtStart(this, ManageAmp); } catch { } try { MicRoute.Update(); } catch { } try { BtLink.Start(); } catch { } try { RxAudio.StartAll(); } catch { } try { Journal.WsjtListener.Start(); } catch { } Journal.Skin.FrameFix(this); RosGuard.Start(delegate { List<Rig> rl = new List<Rig>(); foreach (Sess z in sess) rl.Add(z.Rig); return rl; }); PmaxGuard.Start(delegate { List<Rig> rl = new List<Rig>(); foreach (Sess z in sess) rl.Add(z.Rig); return rl; }); BeginInvoke((Action)delegate { try { InitLog(); Journal.Hub.Prepare(); } catch { } try { Updater.CheckAtStart(this); } catch { } }); }; FormClosed += delegate { RosGuard.Stop(false); if (dde != null) { try { dde.Dispose(); } catch { } } TuneMic.Stop(null); MicRoute.Stop(); BtLink.Stop(); if (cmdSrv != null) { try { cmdSrv.Dispose(); } catch { } } if (cmdSrv2 != null) { try { cmdSrv2.Dispose(); } catch { } } }; FormClosing += OnClosing; loading = false;
+            Load += delegate { Restore(); try { { List<string[]> ar = new List<string[]>(); foreach (Sess z in sess) ar.Add(new string[] { z.Def.Key, z.Def.Name }); if (ar.Count > 0) AcomCfg.Migrate(act != null ? act.Def.Key : ar[0][0]); AcomCfg.Prof = act != null ? act.Def.Key : ar[0][0]; AcomCfg.ProfName = act != null ? act.Def.Name : ar[0][1]; AcomHub.ConnectAtStart(this, ManageAmp, ar); UpdateAmpBtn(); } } catch { } try { MicRoute.Update(); } catch { } try { BtLink.Start(); } catch { } try { RxAudio.StartAll(); } catch { } try { Journal.WsjtListener.Start(); } catch { } Journal.Skin.FrameFix(this); RosGuard.Start(delegate { List<Rig> rl = new List<Rig>(); foreach (Sess z in sess) rl.Add(z.Rig); return rl; }); PmaxGuard.Start(delegate { List<Rig> rl = new List<Rig>(); foreach (Sess z in sess) rl.Add(z.Rig); return rl; }); AmpGuard.Start(delegate { List<Rig> rl = new List<Rig>(); foreach (Sess z in sess) rl.Add(z.Rig); return rl; }); BeginInvoke((Action)delegate { try { InitLog(); Journal.Hub.Prepare(); } catch { } try { Updater.CheckAtStart(this); } catch { } }); }; FormClosed += delegate { RosGuard.Stop(false); if (dde != null) { try { dde.Dispose(); } catch { } } TuneMic.Stop(null); MicRoute.Stop(); BtLink.Stop(); if (cmdSrv != null) { try { cmdSrv.Dispose(); } catch { } } if (cmdSrv2 != null) { try { cmdSrv2.Dispose(); } catch { } } }; FormClosing += OnClosing; loading = false;
         }
 
         // ============================================================ en-tête
@@ -141,7 +141,7 @@ namespace HamRadioLink
             btnShare = Bt("Partage", 1552, 14, 110, 30, ShowShare); btnShare.Accent = T.Cyan;
             btnAmp = Bt("Ampli", 1552, 50, 110, 30, delegate { AcomHub.ShowPanel(this, ManageAmp); }); btnAmp.Accent = T.Cyan; btnAmp.RightClick += delegate { ManageAmp(); };
             tip.SetToolTip(btnAmp, "Amplificateur : clic gauche = panneau de l'ampli (ACOM 500S), clic droit = gestion des amplis (choix de l'ampli, port série, options).");
-            AcomHub.Changed = delegate { try { if (IsHandleCreated && !IsDisposed) BeginInvoke((Action)delegate { bool c = AcomHub.Connected; if (btnAmp.Checked != c) { btnAmp.Checked = c; btnAmp.Invalidate(); } }); } catch { } };
+            AcomHub.Changed = delegate { try { if (IsHandleCreated && !IsDisposed) BeginInvoke((Action)delegate { UpdateAmpBtn(); }); } catch { } };
             cbPort = Cmb(1110, 50, 138); cbBaud = Cmb(1256, 50, 100, "4800", "9600", "19200", "38400", "57600", "115200"); cbStop = Cmb(1364, 50, 56, "1", "2"); cbStop.SelectedIndex = 0;
             chkRts = Chk("RTS", 1430, 50, 62); chkDtr = Chk("DTR", 1494, 50, 62); chkRts.Checked = true;
             tbHost = Tb(1110, 50, 250); tbPort = Tb(1372, 50, 90); tbHost.Text = "127.0.0.1"; tbPort.Text = "4532";
@@ -207,7 +207,7 @@ namespace HamRadioLink
         void Activate(Sess s)
         {
             if (act != s) { if (monitor != null && !monitor.IsDisposed) monitor.Close(); if (optDlg != null && !optDlg.IsDisposed) optDlg.Close(); }
-            act = s; cur = s.Def; rig = s.Rig; widgets = s.W; Cfg.Set("radio", cur.Key); MicRoute.Key = cur.Key; try { MicRoute.Update(); } catch { }
+            act = s; cur = s.Def; rig = s.Rig; widgets = s.W; Cfg.Set("radio", cur.Key); AcomCfg.Prof = cur.Key; AcomCfg.ProfName = cur.Name; if (btnAmp != null) UpdateAmpBtn(); MicRoute.Key = cur.Key; try { MicRoute.Update(); } catch { }
             bool ol = loading; loading = true; cbRadio.SelectedIndex = radios.IndexOf(cur); loading = ol;
             if (s.Fresh) { s.Fresh = false; rig.V.Clear(); LocalDefaults(); BuildRadio(); }
             LoadLink(); UpdateSessUi(); UpdateIc(); Relayout(); lastVer = -1; UpdateConnColor();
@@ -499,15 +499,25 @@ namespace HamRadioLink
         }
         Btn btnShare, btnAmp;
         AcomManagerForm ampMgr;
+        void UpdateAmpBtn()
+        {   // la touche Ampli suit le poste actif : allumee quand l ampli de CE poste est connecte
+            { List<string[]> rl = new List<string[]>(); foreach (Sess z in sess) rl.Add(new string[] { z.Def.Key, z.Def.Name }); AcomHub.Rigs = rl; }
+            bool c = AcomHub.Connected; if (btnAmp.Checked != c) btnAmp.Checked = c; btnAmp.Invalidate();
+            tip.SetToolTip(btnAmp, "Amplificateur du poste " + (cur != null ? cur.Name : "") + " (un ampli par poste) : clic gauche = panneau de l'ampli, clic droit = gestion de l'ampli de ce poste (type, port série, sécurité de puissance).");
+        }
         void ManageAmp()
         {   // fenetre independante (non modale) : le reste du programme et le panneau de l'ampli restent utilisables
-            if (ampMgr != null && !ampMgr.IsDisposed) { ampMgr.Activate(); ampMgr.BringToFront(); return; }
+            if (ampMgr != null && !ampMgr.IsDisposed) { if (ampMgr.Prof == AcomCfg.Prof) { ampMgr.Activate(); ampMgr.BringToFront(); return; } ampMgr.Close(); }
             ampMgr = new AcomManagerForm(); AcomManagerForm mg = ampMgr;
             mg.Applied += delegate
             {
-                if (AcomHub.Panel != null && !AcomHub.Panel.IsDisposed) { AcomHub.Panel.TopMost = AcomCfg.KeepOnTop; AcomHub.Panel.ApplyMode(); }
-                if (AcomHub.Link != null && AcomHub.Link.PortName != AcomCfg.Com && !AcomHub.Link.Connected && !AcomHub.Link.Connecting) AcomHub.Link = null;
-                btnAmp.Invalidate();
+                AcomCfg.Scope(mg.Prof, mg.ProfName, delegate
+                {
+                    if (!AcomCfg.Enabled && AcomHub.Link != null) { try { AcomHub.Link.Disconnect(); } catch { } AcomHub.Link = null; }   // ampli desactive sur ce poste : la liaison est liberee (un autre poste peut la prendre)
+                    if (AcomHub.Link != null && AcomHub.Link.PortName != AcomCfg.Com && !AcomHub.Link.Connected && !AcomHub.Link.Connecting) AcomHub.Link = null;
+                });
+                AcomHub.EachPanel(delegate(AcomForm f) { f.TopMost = AcomCfg.KeepOnTop; f.ApplyMode(); });
+                UpdateAmpBtn();
             };
             mg.FormClosed += delegate { if (ampMgr == mg) ampMgr = null; };
             mg.Show();
@@ -925,7 +935,7 @@ namespace HamRadioLink
                         break;
                     case "amp0": case "amp1": case "amp2": case "amp0tx": case "amp1tx": case "amp2tx":
                         {   // essai du panneau de l'ampli avec l'ampli simule : capture du panneau seul dans amp_<n>.png
-                            int pm = a[3] - '0'; bool tx = a.EndsWith("tx"); AcomCfg.Type = "ACOM500S"; AcomCfg.Com = AcomLink.SimName; AcomCfg.Panel = pm; AcomCfg.KeepOnTop = false;
+                            int pm = a[3] - '0'; bool tx = a.EndsWith("tx"); AcomCfg.Type = Environment.GetEnvironmentVariable("HRL_AMP") ?? "ACOM500S"; AcomCfg.FollowBand = Environment.GetEnvironmentVariable("HRL_FOLLOW") == "1"; AcomCfg.GuardOn = false; AcomCfg.Com = AcomLink.SimName; AcomCfg.Panel = pm; AcomCfg.KeepOnTop = false;
                             AcomHub.ShowPanel(this, ManageAmp); AcomForm pf = AcomHub.Panel; if (pf == null) break;
                             pf.Location = new Point(40, 40);
                             System.Windows.Forms.Timer q = new System.Windows.Forms.Timer(); q.Interval = 1800; int st = 0;
@@ -941,13 +951,13 @@ namespace HamRadioLink
                     case "ampoff": case "ampinfo": case "ampmgr":
                         {   // essai des fenetres non bloquantes de l'ampli : captures amp_off.png, amp_info.png, amp_mgr.png
                             AcomCfg.Type = "ACOM500S"; AcomCfg.Com = AcomLink.SimName; AcomCfg.Panel = 1; AcomCfg.KeepOnTop = false;
-                            AcomHub.ShowPanel(this, ManageAmp); AcomForm pf = AcomHub.Panel; if (pf == null) break; pf.Location = new Point(40, 40); string an = a;
+                            AcomHub.ShowPanel(this, ManageAmp); AcomForm pf = AcomHub.Panel; if (pf == null) { System.IO.File.WriteAllText(System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "amp_err.txt"), "pf null prof=" + AcomCfg.Prof + " type=" + AcomCfg.Type + " com=" + AcomCfg.Com); break; } pf.Location = new Point(40, 40); string an = a;
                             System.Windows.Forms.Timer q = new System.Windows.Forms.Timer(); q.Interval = 1500; int st = 0;
                             q.Tick += delegate
                             {
                                 st++;
                                 if (st == 1) { if (AcomHub.Link != null) AcomHub.Link.Operate(); }
-                                if (st == 2) { if (an == "ampoff") { pf.Press("off"); } else if (an == "ampinfo") pf.Press("info"); else ManageAmp(); }
+                                if (st == 2) { if (an == "ampoff") { pf.Press("off"); } else if (an == "ampinfo") pf.Press("info"); else { try { ManageAmp(); } catch (Exception ex) { System.IO.File.WriteAllText(System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "amp_err.txt"), ex.ToString()); } } }
                                 if (st == 3) { pf.Press("noop"); this.Text += " [ok:fenetre principale encore active=" + this.Enabled + "]"; }
                                 if (st == 4)
                                 {
