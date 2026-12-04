@@ -368,7 +368,7 @@ namespace HamRadioLink
             b.Row("md0", "MODE", 24, 650, 802, 94, 2, MODES, "MD0{v};", "MD0;", @"^MD0(?<v>[0-9A-F]);$").Period = 1500;
 
             // ---- molette principale
-            b.Frame("f_dial", "ACCORD", 850, 564, 340, 406);
+            b.Frame("f_dial", "VFO", 850, 564, 340, 406);
             b.Dial("dial", "VFO-A", 870, 592, 300, 300, "fa", "step");
             c = b.Cho("step", "PAS", 870, 900, 300, 56, "1 Hz=1,10 Hz=10,100 Hz=100,500 Hz=500,1 kHz=1000,5 kHz=5000,10 kHz=10000", "", "", ""); c.Local = true;
             c.Items = "1 Hz=1,10 Hz=10,100 Hz=100,500 Hz=500,1 kHz=1000,5 kHz=5000,10 kHz=10000";
@@ -516,7 +516,7 @@ namespace HamRadioLink
             b.Row("md0", "MODE MAIN", 24, 650, 802, 44, 1, MODES, "MD0{v};", "MD0;", @"^MD0(?<v>[0-9A-F]);$").Period = 1500;
             b.Row("md1", "MODE SUB", 24, 700, 802, 44, 1, MODES, "MD1{v};", "MD1;", @"^MD1(?<v>[0-9A-F]);$");
 
-            b.Frame("f_dial", "ACCORD", 850, 564, 340, 406);
+            b.Frame("f_dial", "VFO", 850, 564, 340, 406);
             b.Dial("dial", "MAIN", 870, 592, 300, 300, "fa", "step");
             c = b.Cho("step", "PAS", 870, 900, 150, 56, "1 Hz=1,10 Hz=10,100 Hz=100,500 Hz=500,1 kHz=1000,5 kHz=5000,10 kHz=10000", "", "", ""); c.Local = true;
             { c = b.Tog("ft8w", "FT8/FT4 ...", 1030, 900, 140, 56, "", "", "", "1", "0"); c.Local = true; c.Accent = "red"; c.Hint = "Réglage pour les modes numériques : VFO principal en USB, TX BPF 50-4000 (ou le plus large accepté), WIDTH 4000, SHIFT 0, NOTCH, CONTOUR, CLAR RX, CLAR TX et EXT-GND PA coupés (chaque fonction se choisit dans Paramètres > Touche FT8/FT4). Un nouveau clic rétablit tout comme avant (mode, filtres, valeurs)."; }

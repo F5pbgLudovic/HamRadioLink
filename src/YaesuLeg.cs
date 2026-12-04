@@ -537,7 +537,7 @@ namespace HamRadioLink
             b.Frame("f_mode", "BANDE / MODE", 10, 464, 830, 190);
             c = b.Row("band", "BANDE", 24, 490, 802, 52, 1, m.Kind == 2 ? "50=050100000,144=144300000,220=222100000,430=433000000" : BandsFor(m.Max, 0), "FA{v};", "", ""); c.Hint = "Chaque touche envoie la fréquence type de la bande ; elle s'allume d'après la fréquence.";
             b.Row("md0", "MODE", 24, 550, 802, 90, 2, m.Modes, "MD{v};", "MD;", @"^MD(?<v>[0-9A-F]{2});$").Period = 1500;
-            b.Frame("f_dial", "ACCORD", 850, 464, 340, 406); b.Dial("dial", "VFO", 870, 492, 300, 300, "fa", "step");
+            b.Frame("f_dial", "VFO", 850, 464, 340, 406); b.Dial("dial", "VFO", 870, 492, 300, 300, "fa", "step");
             c = b.Cho("step", "PAS", 870, 800, 300, 56, "10 Hz=10,100 Hz=100,500 Hz=500,1 kHz=1000,5 kHz=5000,10 kHz=10000,100 kHz=100000", "", "", ""); c.Local = true;
             b.Fin();
             return r;

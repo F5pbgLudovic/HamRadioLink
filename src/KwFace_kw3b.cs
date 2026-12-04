@@ -63,7 +63,7 @@ namespace HamRadioLink
             Ctl fm = b.Frame("f_mode", "MODE", x, Y2, 250, H2);
             if (md != null) { md.Rows = 5; md.Row = true; KwPlace(md, x + 14, Y2 + 28, 222, 364); }
             x += 260;
-            b.Frame("f_dial", "ACCORD", x, Y2, 360, H2); KwPlace(r.Find("dial"), x + 30, Y2 + 28, 300, 300); KwPlace(r.Find("step"), x + 14, Y2 + 338, 332, 56); x += 370;
+            b.Frame("f_dial", "VFO", x, Y2, 360, H2); KwPlace(r.Find("dial"), x + 30, Y2 + 28, 300, 300); KwPlace(r.Find("step"), x + 14, Y2 + 338, 332, 56); x += 370;
             Ctl ff = b.Frame("f_fn", "FONCTIONS", x, Y2, 360, H2);
             KwSz(fn, 332, 48); KwSz(sp, 160, 48); KwSz(st, 160, 48); KwSz(lk, 160, 48); KwSz(mt, 160, 48); KwSz(alt, 160, 48); KwSz(up, 160, 56); KwSz(dn, 160, 56);
             KwFlow(ff, 8, fn, null, sp, st, null, lk, mt, null, alt, null, up, dn); x += 370;

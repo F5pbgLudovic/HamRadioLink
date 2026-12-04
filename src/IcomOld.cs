@@ -234,7 +234,7 @@ namespace HamRadioLink
             if (HasTok(o, "call")) OAct(b, "call", "CALL", rx + 268, 470, 90, "080102;", "Canal d'appel (08 0102, " + src + ")");
             if (m.Key == "ic910h") IcOld910(r, b, m);
             if (HasTok(o, "x78")) IcOld78(r, b, m);
-            b.Frame("f_dial", "ACCORD", 10, 524, 340, 406); b.Dial("dial", "VFO", 30, 552, 300, 300, "fa", "step");
+            b.Frame("f_dial", "VFO", 10, 524, 340, 406); b.Dial("dial", "VFO", 30, 552, 300, 300, "fa", "step");
             c = b.Cho("step", "PAS", 30, 860, 300, 56, "10 Hz=10,100 Hz=100,1 kHz=1000,5 kHz=5000,10 kHz=10000,25 kHz=25000,100 kHz=100000", "", "", ""); c.Local = true; c.Hint = "Pas de la molette de l'écran (réglage local : le poste n'a pas de commande de pas utilisable ici).";
             b.Fin();
             return r;

@@ -99,6 +99,10 @@ namespace HamRadioLink
             Y2Sub(r, cs, "contf", "contf2", "CONT", "CO", "CO11 : fréquence du CONTOUR du récepteur SUB (" + man + ", CO).");
             Y2Sub(r, cs, "apf", "apf2", "APF", "CO", "CO12 : APF du récepteur SUB (" + man + ", CO).");
             Y2Sub(r, cs, "apff", "apff2", "APF", "CO", "CO13 : fréquence de l'APF du récepteur SUB (" + man + ", CO).");
+            Y2Tog(r, cs, "vct", "VC-TUNE", "VT0{v}+0;", "VT0;", @"^VT0(?<v>[0-2])[0-9]{3}[0-2];$", "1|2", "0", "VT P1 = 0, P2 : 0 coupé, 1 actif, 2 réglage par défaut (VC-TUNE du récepteur MAIN, filtre d'entrée à variomètre ; " + man + ", VT). Réponse : VT P1 P2 P5P5P5 P6 ; l'écriture envoie un décalage +0.");
+            Y2Sub(r, cs, "vct", "vct2", "VC-TUNE", "VT", "VT P1 = 1 : VC-TUNE du récepteur SUB (" + man + ", VT).");
+            Y2Knob(r, cs, "vctf", "VC-TUNE", -9, 9, 1, "VT01{v:+1};", "", "", "raw", "VT P1 = 0, P2 = 1, P3 signe, P4 0 à 9 : décalage de réglage du VC-TUNE du récepteur MAIN, -9 à +9, zéro au milieu (" + man + ", VT). La lecture VT0; ne renvoie que l'état et la position 0 à 255 de la barre graphique (P5), pas ce décalage : la valeur affichée est celle envoyée ; l'envoyer met le VC-TUNE en marche.");
+            Y2Sub(r, cs, "vctf", "vctf2", "VC-TUNE", "VT", "VT P1 = 1 : décalage de réglage du VC-TUNE du récepteur SUB, -9 à +9 (" + man + ", VT).");
             Y2Sub(r, cs, "shift", "shift2", "SHIFT", "IS", "IS P1 = 1 : IF SHIFT du récepteur SUB (" + man + ", IS).");
             Y2Sub(r, cs, "width", "width2", "WIDTH", "SH", "SH P1 = 1 : largeur de bande IF du récepteur SUB (" + man + ", SH).");
         }
@@ -123,7 +127,7 @@ namespace HamRadioLink
             // ---- cadres
             K2Frames(r,
                 "f_pwr|ALIMENTATION|10|124|130|316", "f_scr|ÉCRAN TACTILE : MAIN / SUB / S-MÈTRE|150|124|750|316", "f_keys|TOUCHES SOUS L'ÉCRAN|150|446|750|70",
-                "f_dial|MOLETTE PRINCIPALE (MAIN)|10|522|340|453", "f_tx|ÉMISSION / MICRO|356|522|544|200", "f_cw|CW / MESSAGES / BREAK-IN|356|728|544|247",
+                "f_dial|VFO|10|522|340|453", "f_tx|ÉMISSION / MICRO|356|522|544|200", "f_cw|CW / MESSAGES / BREAK-IN|356|728|544|247",
                 "f_band|BANDES (MAIN)|910|124|940|76", "f_mode|MODE (MAIN / SUB)|910|206|940|120", "f_vfo|MAIN / SUB / SPLIT / MÉMOIRES|910|332|290|528",
                 "f_main|RÉCEPTEUR MAIN|1206|332|324|528", "f_sub|RÉCEPTEUR SUB|1536|332|314|528", "f_tools|OUTILS / SCOPE|910|866|940|109");
             // ---- colonne de gauche : ON/OFF et touches d'accord
@@ -144,8 +148,8 @@ namespace HamRadioLink
             K2Line(r, 922, 690, 4, "bu:86:38,bd:86:38,qmb:86:38"); K2Line(r, 922, 732, 4, "qmbs:86:38,vm:86:38,m2v:86:38"); K2Line(r, 922, 774, 4, "v2m:86:38,mchu:86:38,mchd:86:38");
             K2Line(r, 922, 816, 4, "scanu:86:38,scand:86:38,scans:86:38");
             // ---- récepteurs MAIN (x 1216) et SUB (x 1546)
-            Y2RxCol(r, 1216, 78, 74, 360, "af,rf,sql,nbl", "att,ipo", "rfil,agc", "nb,dnr,dnf,narrow", "notch,cont,apf", "shift,width,notchf,contf", "apff,dnrl");
-            Y2RxCol(r, 1546, 76, 72, 360, "af2,rf2,sql2", "att2,ipo2", "rfil2,agc2", "nb2,dnr2,dnf2,narrow2", "notch2,cont2,apf2", "shift2,width2,notchf2,contf2", "apff2,dnrl2");
+            Y2RxCol(r, 1216, 78, 74, 360, "af,rf,sql,nbl", "att,ipo", "rfil,agc", "nb,dnr,dnf,narrow", "notch,cont,apf,vct", "shift,width,notchf,contf", "apff,vctf,dnrl");
+            Y2RxCol(r, 1546, 76, 72, 360, "af2,rf2,sql2", "att2,ipo2", "rfil2,agc2", "nb2,dnr2,dnf2,narrow2", "notch2,cont2,apf2,vct2", "shift2,width2,notchf2,contf2", "apff2,vctf2,dnrl2");
             // ---- dial
             K2Pos(r, "dial", 25, 552, 310, 310); K2Pos(r, "step", 25, 874, 310, 52);
             // ---- émission
@@ -155,6 +159,7 @@ namespace HamRadioLink
             K2Line(r, 368, 866, 6, "ky1:96:36,ky2:96:36,ky3:96:36,ky4:96:36,ky5:96:36"); K2Line(r, 368, 908, 6, "pb1:78:36,pb2:78:36,pb3:78:36,pb4:78:36,pb5:78:36,pb0:78:36");
             // ---- scope et mesures
             K2Line(r, 922, 894, 8, "scopel:56:66"); K2Pos(r, "scopem", 982, 892, 92, 34); Y2Scope(r, cs, ftx1 ? "manuel CAT FTX-1 2507-B" : "manuel CAT FTDX101 2205-J", ftx1, ftx1); K2Pos(r, "scopesp", 1078, 892, 74, 34); K2Pos(r, "scopemk", 1156, 892, 54, 34); K2Pos(r, "scopesd", 982, 930, 92, 34); K2Pos(r, "scopepk", 1078, 930, 74, 34);
+            if (!ftx1) foreach (string wid in new[] { "width", "width2" }) { Ctl wc = r.Find(wid); if (wc != null) wc.Mid = 15; }   // WIDTH à point milieu : 15 = 2400 Hz, défaut SSB
             Y2Check(r);
             r.Notes.Add((ftx1 ? "FTX-1 : face refaite sur le modèle de la tête FTX-1 (deux récepteurs MAIN / SUB, manuel d'utilisation « Field Head Controls & Switches ») : " : "FTdx101D/MP : face refaite comme la vraie face avant ") + "(photo Face-av.jpg du FTdx101, manuel EH068H214 p. 31-39) : écran tactile, touches sous l'écran, molette, bandes, MODE, SYNC / SPLIT / CLAR, QMB, MEMORY, deux colonnes MAIN et SUB (AF / RF / SQL, ATT, IPO, R.FIL, AGC, NB, DNR, DNF, NAR, NOTCH, CONT, APF, SHIFT / WIDTH) ; jamais essayée sur le poste.");
         }
@@ -182,7 +187,7 @@ namespace HamRadioLink
             Y2Label(r, "fa", "VFO-A (RX)"); Y2Label(r, "fb", "VFO-B"); Y2Label(r, "fine", "FAST"); Y2Label(r, "nb", "NB");
             K2Frames(r,
                 "f_pwr|ALIMENTATION|10|124|150|366", "f_rxk|RÉCEPTION|166|124|150|366", "f_scr|ÉCRAN : VFO-A / VFO-B / S-MÈTRE|322|124|708|366",
-                "f_dial|MOLETTE PRINCIPALE|10|496|330|479", "f_tx|ÉMISSION / MICRO / MOX|346|496|684|190", "f_msg|" + (is9000 ? "CW / MESSAGES / BREAK-IN" : "MESSAGES CW / VOIX") + "|346|692|684|283",
+                "f_dial|VFO|10|496|330|479", "f_tx|ÉMISSION / MICRO / MOX|346|496|684|190", "f_msg|" + (is9000 ? "CW / MESSAGES / BREAK-IN" : "MESSAGES CW / VOIX") + "|346|692|684|283",
                 "f_band|BANDES|1036|124|814|76", "f_mode|MODE|1036|206|814|120", "f_vfo|VFO / SPLIT / CLAR / MÉMOIRES|1036|332|286|528", "f_dsp|DSP / RÉCEPTION" + (is9000 ? " (MAIN)" : "") + "|1328|332|522|292", is9000 ? "f_sub|SOUS-RÉCEPTEUR (VFO-B)|1328|630|522|230" : "f_cw|CW / BREAK-IN|1328|630|522|230", "f_tools|OUTILS|1036|866|814|109");
             // ---- colonne de gauche
             K2Line(r, 22, 152, 4, "onoff:60:40,poff:60:40"); K2Line(r, 22, 200, 4, "tuner:126:44"); K2Line(r, 22, 250, 4, "tunego:126:40"); K2Line(r, 22, 296, 4, "lock:126:40"); K2Line(r, 22, 342, 4, "fine:126:40");

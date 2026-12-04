@@ -50,7 +50,7 @@ namespace HamRadioLink
 
     public class MainForm : Form
     {
-        public const string Version = "1.49";
+        public const string Version = "1.50";
         const int DesignW = 1860, DesignH = 944; const double Ratio = DesignW / (double)DesignH;
         readonly List<RadioDef> radios = Radios.All(); RadioDef cur; Rig rig = new Rig();      // cur / rig / widgets = poste ACTIF (plusieurs postes peuvent être connectés en même temps)
         readonly Panel stage = new Panel(); readonly ToolTip tip = new ToolTip();
@@ -921,6 +921,19 @@ namespace HamRadioLink
             {
                 switch (a)
                 {
+                    case "vfodial":
+                        {   // essai FTdx101 : molette sur MAIN, clic sur la case SUB (choix du VFO), molette ; la molette doit faire bouger le VFO sélectionné
+                            string lg = System.IO.Path.Combine(Cfg.Dir ?? ".", "vfodial.txt"); HDial dw = null; HFreq hb = null; foreach (HW w in widgets) { if (w is HDial) dw = (HDial)w; if (w is HFreq && w.Def.Id == "fb") hb = (HFreq)w; }
+                            if (dw == null || hb == null) { System.IO.File.WriteAllText(lg, "pas de molette ou de case SUB"); break; }
+                            int step = 0; System.Windows.Forms.Timer q = new System.Windows.Forms.Timer(); q.Interval = 1200;
+                            q.Tick += delegate
+                            {
+                                System.IO.File.AppendAllText(lg, "etape " + step + " vs=" + rig.Get("vs") + " txsel=" + rig.Get("txsel") + " fa=" + rig.Get("fa") + " fb=" + rig.Get("fb") + " vct=" + rig.Get("vct") + " vct2=" + rig.Get("vct2") + "\r\n");
+                                if (step == 1) dw.TestBump(10); if (step == 2) hb.TestClick(); if (step == 4) dw.TestBump(10); if (step == 3) { rig.Set(cur.Find("vct"), "1"); rig.Set(cur.Find("vct2"), "1"); }
+                                step++; if (step > 6) q.Stop();
+                            }; q.Start();
+                        }
+                        break;
                     case "g90dial":
                         {   // essai de la molette du G90 : VFO A actif puis VFO B actif, la molette doit faire bouger le VFO actif seulement
                             string lg = System.IO.Path.Combine(Cfg.Dir ?? ".", "g90dial.txt"); HDial dw = null; foreach (HW w in widgets) if (w is HDial) dw = (HDial)w; Ctl sw = cur.Find("swap"); if (dw == null || sw == null) { System.IO.File.WriteAllText(lg, "pas de molette ou de touche A/B"); break; }

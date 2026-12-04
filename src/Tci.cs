@@ -284,7 +284,7 @@ namespace HamRadioLink
             b.Frame("f_mode", "BANDE / MODE", 10, 464, 830, 190);
             c = b.Row("band", "BANDE", 24, 490, 802, 52, 1, BandsFor(60000000, 0), "vfo:0,0,{v};", "", ""); c.Hint = "Chaque touche envoie la fréquence type de la bande au VFO A ; elle s'allume d'après la fréquence.";
             b.Row("md0", "MODE", 24, 550, 802, 90, 2, Tci.Modes, "modulation:0,{v};", "modulation:0;", @"^modulation:0,(?<v>[a-z]+);$").Period = 1500;
-            b.Frame("f_dial", "ACCORD", 850, 464, 340, 406); b.Dial("dial", "VFO", 870, 492, 300, 300, "fa", "step");
+            b.Frame("f_dial", "VFO", 850, 464, 340, 406); b.Dial("dial", "VFO", 870, 492, 300, 300, "fa", "step");
             c = b.Cho("step", "PAS", 870, 800, 300, 56, "10 Hz=10,100 Hz=100,500 Hz=500,1 kHz=1000,5 kHz=5000,10 kHz=10000,100 kHz=100000", "", "", ""); c.Local = true;
             b.Frame("f_set", "RÉGLAGES", 1200, 464, 650, 506); const int sx = 1214, sp = 156;
             TciKnob(b, "tunedrv", "TUNE DRIVE", sx, 492, 0, 100, 1, "tune_drive:0,{v};", "tune_drive:0;", @"^tune_drive:0,(?<v>\d+);$", "pct", "Puissance de la porteuse de TUNE en % (tune_drive, p.19).");

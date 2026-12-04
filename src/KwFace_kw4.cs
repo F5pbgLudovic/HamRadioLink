@@ -181,7 +181,7 @@ namespace HamRadioLink
             // colonne A : alimentation / émission, molette, volumes
             int ay = 124;
             int b = KfBox(r, "f_pwr", "ALIMENTATION / ÉMISSION", 10, ay, 254, 112, 6, 38, "poff txtest", "lock lockb", "h60:ptt*2", "h46:tu*2", "at*2", "ant*2");
-            KfFrame(r, "f_dial", "ACCORD", 10, b + 8, 254, 296);
+            KfFrame(r, "f_dial", "VFO", 10, b + 8, 254, 296);
             KfAt(r, "dial", 37, b + 8 + 28, 200, 200); KfAt(r, "step", 24, b + 8 + 28 + 208, 226, 44);
             int vy = b + 8 + 296 + 8;
             KfBox(r, "f_vol", "VOLUME (AF GAIN MAIN / SUB)", 10, vy, 254, 112, 6, 110, "af afsub");
@@ -285,7 +285,7 @@ namespace HamRadioLink
             // ---------------------------------------------------------------------------------------------------- rangement
             int b = KfBox(r, "f_pwr", "ALIMENTATION / ÉMISSION", 10, 124, 254, 112, 6, 38, "poff lock", k3 ? "vox es" : "-", "h60:ptt*2", "txtune*2", k3 ? "ant*2" : "ant*2");
             if (!k3) { Ctl v = r.Find("vox"); }
-            KfFrame(r, "f_dial", "ACCORD", 10, b + 8, 254, 296);
+            KfFrame(r, "f_dial", "VFO", 10, b + 8, 254, 296);
             KfAt(r, "dial", 37, b + 8 + 28, 200, 200); KfAt(r, "step", 24, b + 8 + 28 + 208, 226, 44);
             int vy = b + 8 + 296 + 8;
             KfBox(r, "f_vol", k3 ? "VOLUME (AF GAIN MAIN / SUB)" : "VOLUME (AF GAIN)", 10, vy, 254, 112, 6, 110, k3 ? "af afsub" : "af");
@@ -333,7 +333,7 @@ namespace HamRadioLink
             KfLedRef(r, "l_rit", "RIT", "rit", "1", "amber"); KfLedRef(r, "l_xit", "XIT", "xit", "1", "amber"); KfLedRef(r, "l_split", "SPLIT", "split", "1", "blue"); KfLedRef(r, "l_lock", "LOCK", "lock", "1", "red");
             Ctl pt = r.Find("ptt"); if (pt != null) pt.Label = "ÉMISSION (XMIT)";
             int b = KfBox(r, "f_pwr", "ÉMISSION", 10, 124, 254, 112, 6, 38, "h60:ptt*2", "lock split", "ant*2");
-            KfFrame(r, "f_dial", "ACCORD", 10, b + 8, 254, 296);
+            KfFrame(r, "f_dial", "VFO", 10, b + 8, 254, 296);
             KfAt(r, "dial", 37, b + 8 + 28, 200, 200); KfAt(r, "step", 24, b + 8 + 28 + 208, 226, 44);
             KfFrame(r, "f_scr", "ÉCRAN", 272, 124, 770, 320);
             KfAt(r, "fa", 286, 152, 364, 120); KfAt(r, "fb", 662, 152, 364, 120); KfAt(r, "sm", 286, 282, 480, 34);

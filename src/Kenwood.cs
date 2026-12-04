@@ -85,7 +85,7 @@ namespace HamRadioLink
             if (t890) { Ctl m1 = b.Cho("md1", "MODE B", 0, 0, 10, 10, MODES890, "OM1{v};", "OM1;", @"^OM1(?<v>[1-9A-F]);$"); m1.Hidden = true; m1.X = 24; m1.Y = 746; m1.W = 40; m1.H = 20; }
 
             // ---- accord
-            b.Frame("f_dial", "ACCORD", 850, 564, 340, 406);
+            b.Frame("f_dial", "VFO", 850, 564, 340, 406);
             b.Dial("dial", "VFO-A", 870, 592, 300, 300, "fa", "step");
             c = b.Cho("step", "PAS", 870, 900, 300, 56, "1 Hz=1,10 Hz=10,100 Hz=100,500 Hz=500,1 kHz=1000,5 kHz=5000,10 kHz=10000", "", "", ""); c.Local = true;
 

@@ -92,7 +92,7 @@ namespace HamRadioLink
         public string Set = "", Read = "", Parse = ""; public string DSet = "", DRead = "", DParse = "";
         public string Items = "", DItems = "";         // choix : "LSB=1,USB=2,AUTO=4|5|6"
         public string OnVal = "1", OffVal = "0", DOnVal = "1", DOffVal = "0";   // bascule : OnVal peut contenir des alias "1|2"
-        public int Min, Max = 255, DMin, DMax = 255, Step = 1;   // curseur (Step : pas des valeurs envoyées)
+        public int Min, Max = 255, DMin, DMax = 255, Step = 1, Mid = int.MinValue;   // Mid : valeur du milieu d'un bouton à point milieu (WIDTH du FTdx101) ;   // curseur (Step : pas des valeurs envoyées)
         public string DFmt; public string Fmt = "raw";                     // affichage : raw, pct, sgn, hz, wpm, pitch10, pitch50, w
         public int Rows = 1;                           // choix en ligne : nombre de rangées
         public bool Row, Local, TxOnly, NoPoll, Hidden, Custom; public int Period = 2200;   // Local : réglage interne, aucune commande CAT

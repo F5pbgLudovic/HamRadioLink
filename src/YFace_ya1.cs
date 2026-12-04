@@ -43,7 +43,7 @@ namespace HamRadioLink
         static void Y1Std(RadioDef r, CatalogSim cs, string topTitle, string topSpec, string mem1, string mem2, string dspKnobs, string dspTog, string lvl, string rcv, string tx1, string tx2, string note, Action<RadioDef> more)
         {
             K2Frames(r,
-                "f_top|" + topTitle + "|10|124|1250|84", "f_scr|ÉCRAN (VFO A / VFO B / S-MÈTRE)|10|216|1000|322", "f_dial|MOLETTE|1010|216|250|322",
+                "f_top|" + topTitle + "|10|124|1250|84", "f_scr|ÉCRAN (VFO A / VFO B / S-MÈTRE)|10|216|1000|322", "f_dial|VFO|1010|216|250|322",
                 "f_lvl|POTENTIOMÈTRES : AF / RF / SQL ET RÉGLAGES MIC / PWR / PROC / MONI / VOX|10|548|810|140", "f_rcv|RÉCEPTION : ATT / IPO / AGC / NAR|830|548|430|140",
                 "f_tx|ÉMISSION|10|696|560|284", "f_nb|ANTIPARASITES (NB / DNR / DNF) ET FM (CTCSS / DCS)|580|696|680|284",
                 "f_mem|MÉMOIRES / SPLIT / BALAYAGE|1270|124|580|126", "f_mode|BANDE / MODE|1270|256|580|154", "f_dsp|DSP : SHIFT / WIDTH / CONTOUR / NOTCH / CLAR|1270|416|580|178",

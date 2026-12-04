@@ -136,7 +136,7 @@ namespace HamRadioLink
                 }
                 else if (blk == "dial")
                 {
-                    w = 360; b.Frame("f_dial", "ACCORD", x, Y2, w, H2);
+                    w = 360; b.Frame("f_dial", "VFO", x, Y2, w, H2);
                     KwPlace(r.Find("dial"), x + 30, Y2 + 28, 300, 300); KwPlace(r.Find("step"), x + 14, Y2 + 338, 332, 56);
                 }
                 else if (blk == "fn")

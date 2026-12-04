@@ -344,9 +344,9 @@ namespace HamRadioLink
             page.Controls.Clear(); Head("Réglage Width / CONT / RF PWR", "Les boutons WIDTH et CONT affichent des fréquences en Hz et le bouton RF PWR la puissance en W, au lieu de la valeur interne du poste. Vous réglez le poste sur chaque valeur et le programme relève la position correspondante.");
             if (rig == null || rig.Def == null || !MeterCal.KnobAny(rig.Def)) { Lbl("Ce poste n'a pas de bouton Width, CONT ou RF PWR à graduer.", 6, 100, 580); return; }
             string key = rig.Def.Key; int y = 100;
-            foreach (string kid in new string[] { "width", "contf", "rfpwr" })
+            foreach (string kid in new string[] { "width", "widthcw", "contf", "rfpwr" })
             {
-                if (!MeterCal.KnobActive(rig.Def, rig.Def.Find(kid == "rfpwr" ? "pwr" : kid))) continue;
+                if (!MeterCal.KnobActive(rig.Def, rig.Def.Find(kid == "rfpwr" ? "pwr" : kid == "widthcw" ? "width" : kid))) continue;
                 string id = kid; Lbl(KnobCalDlg.Title(id), 6, y + 3, 200); Label st = Lbl("", 210, y + 3, 150); Button b = Mk("Étalonner…", 366, y, 120), c = Mk("Effacer", 496, y, 90);
                 Action show = delegate { int n = MeterCal.Points(key, id).Count; st.Text = n == 0 ? "valeur brute du poste" : "étalonné (" + n + " point" + (n > 1 ? "s" : "") + ")"; c.Enabled = n > 0; };
                 b.Click += delegate
@@ -357,7 +357,7 @@ namespace HamRadioLink
                 };
                 c.Click += delegate { MeterCal.SavePoints(key, id, new List<double[]>()); show(); }; show(); y += 40;
             }
-            Label h = Lbl("Width d'origine : position 1 = 200 Hz, 16 = 2400 Hz, 31 = 4000 Hz (droites entre ces points, jamais au-delà de 4000 Hz). CONT d'origine : position 1 = 100 Hz, 20 = 2000 Hz, 40 = 4000 Hz (valeurs supposées, à étalonner). RF PWR : tant qu'il n'est pas étalonné, la valeur brute du poste est affichée en W ; une fois étalonné, la pleine échelle du bouton est la puissance max.", 6, y + 8, 584); h.Height = 100; h.ForeColor = T.Dim;
+            Label h = Lbl("Width SSB (USB, LSB, DATA-U, DATA-L) et Width CW (CW-U, CW-L) ont chacun leur étalonnage ; en AM et FM le WIDTH est inactif et sa valeur n'est pas affichée. Width CW d'origine : minimum du bouton = 25 Hz, milieu = 300 Hz, maximum = 2000 Hz (à étalonner). Width SSB d'origine : position 1 = 200 Hz, 16 = 2400 Hz, 31 = 4000 Hz (droites entre ces points, jamais au-delà de 4000 Hz). CONT d'origine : position 1 = 100 Hz, 20 = 2000 Hz, 40 = 4000 Hz (valeurs supposées, à étalonner). RF PWR : tant qu'il n'est pas étalonné, la valeur brute du poste est affichée en W ; une fois étalonné, la pleine échelle du bouton est la puissance max.", 6, y + 8, 584); h.Height = 140; h.ForeColor = T.Dim;
         }
         void RosPage()
         {

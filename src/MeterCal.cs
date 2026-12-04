@@ -53,15 +53,38 @@ namespace HamRadioLink
             lock (pmaxCache) pmaxCache[key] = v; return v;
         }
         // ---- boutons Width (position -> Hz) et RF PWR (valeur du poste -> watts) du FT-2000 : points « valeur du poste : valeur réelle » relevés à l'étalonnage
-        public static bool KnobActive(RadioDef d, Ctl c) { return d != null && c != null && c.K == Kind.Knob && (c.Id == "width" || c.Id == "pwr" || c.Id == "contf"); }
+        public static bool IsWidth(Ctl c) { return c != null && c.K == Kind.Knob && (c.Id == "width" || c.Id == "width2" || c.Id == "widthb"); }
+        public static bool IsShift(Ctl c) { return c != null && c.K == Kind.Knob && (c.Id == "shift" || c.Id == "shift2" || c.Id == "shiftb"); }
+        public static bool KnobActive(RadioDef d, Ctl c) { return d != null && c != null && c.K == Kind.Knob && (IsWidth(c) || c.Id == "pwr" || c.Id == "contf"); }
         // vrai si le poste a au moins un de ces boutons (Width, CONT, RF PWR)
         public static bool KnobAny(RadioDef d) { if (d == null) return false; foreach (string id in new string[] { "width", "contf", "pwr" }) if (KnobActive(d, d.Find(id))) return true; return false; }
-        public static string KnobId(Ctl c) { return c.Id == "width" ? "width" : c.Id == "contf" ? "contf" : "rfpwr"; }
-        public static string KnobText(RadioDef d, Ctl c, int v)
+        public static string KnobId(Ctl c) { return IsWidth(c) ? "width" : c.Id == "contf" ? "contf" : "rfpwr"; }
+        // famille du mode courant du récepteur du bouton : "cw" (CW, CW-U, CW-L, CW-R), "am" (AM, FM, NFM, WFM, DATA-FM... : WIDTH inactif), sinon "ssb" (USB, LSB, DATA-U, DATA-L et les autres)
+        public static string ModeKind(RadioDef d, Ctl c, Rig rig)
         {
-            if (!KnobActive(d, c)) return null; List<double[]> pts = Points(d.Key, KnobId(c)); if (pts.Count == 0) return null;
-            double y = c.Id == "width" ? Math.Max(200, Math.Min(4000, InterpFree(pts, v))) : c.Id == "contf" ? Math.Max(100, Math.Min(4000, InterpFree(pts, v))) : Math.Max(0, Interp(pts, v, 0.0)); if (c.Id == "pwr") y = Math.Min(y, PFull(d.Key));   // au-delà de la pleine déviation choisie, le bouton reste au maximum
-            return c.Id == "width" || c.Id == "contf" ? (Math.Round(y / 10) * 10).ToString("0", Inv) + " Hz" : Math.Round(y).ToString("0", Inv) + " W";
+            if (rig == null || d == null || c == null) return "ssb"; Ctl m = d.Find(c.Id == "width" || c.Id == "shift" ? "md0" : "md1") ?? d.Find("md0"); if (m == null) return "ssb";
+            string v = rig.Get(m.Id); if (v == null) return "ssb"; string lab = null; foreach (Item it in m.ItemList) if (it.Match(v)) { lab = it.Label; break; } if (lab == null) return "ssb"; return KindOf(lab);
+        }
+        public static string KindOf(string lab)
+        {
+            lab = (lab ?? "").ToUpperInvariant();
+            if (lab.StartsWith("CW")) return "cw"; if (System.Text.RegularExpressions.Regex.IsMatch(lab, @"(^|[-\s])(N|W)?(AM|FM)([-\s]|$)")) return "am"; return "ssb";
+        }
+        public static string KnobText(RadioDef d, Ctl c, int v) { return KnobText(d, c, v, null); }
+        public static string KnobText(RadioDef d, Ctl c, int v, Rig rig)
+        {
+            if (!KnobActive(d, c)) return null; string kind = IsWidth(c) ? ModeKind(d, c, rig) : "";
+            if (kind == "am") return "";   // AM / FM : WIDTH inactif, la valeur n'est pas affichée (le bouton suit quand même le potentiomètre)
+            if (kind == "cw")
+            {   // étalonnage CW ; par défaut : minimum du bouton = 25 Hz, milieu = 300 Hz, maximum = 2000 Hz (à étalonner)
+                List<double[]> cp = Points(d.Key, "widthcw");
+                if (cp.Count == 0) { double lo = c.Min, hi = c.Max, mid = c.Mid != int.MinValue ? c.Mid : (lo + hi) / 2; cp.Add(new double[] { lo, 25 }); if (mid > lo && mid < hi) cp.Add(new double[] { mid, 300 }); cp.Add(new double[] { hi, 2000 }); }
+                double yc = Math.Max(1, InterpFree(cp, v));   // les bornes 25 / 2000 Hz ne valent que sans étalonnage : un étalonnage CW fixe lui-même ses minimum et maximum
+                return (Math.Round(yc / 5) * 5).ToString("0", Inv) + " Hz";
+            }
+            List<double[]> pts = Points(d.Key, KnobId(c)); if (pts.Count == 0) return null;
+            double y = IsWidth(c) ? Math.Max(200, Math.Min(4000, InterpFree(pts, v))) : c.Id == "contf" ? Math.Max(100, Math.Min(4000, InterpFree(pts, v))) : Math.Max(0, Interp(pts, v, 0.0)); if (c.Id == "pwr") y = Math.Min(y, PFull(d.Key));   // au-delà de la pleine déviation choisie, le bouton reste au maximum
+            return IsWidth(c) || c.Id == "contf" ? (Math.Round(y / 10) * 10).ToString("0", Inv) + " Hz" : Math.Round(y).ToString("0", Inv) + " W";
         }
         // pleine échelle du bouton RF PWR : valeur du poste qui correspond à la pleine déviation de l'échelle Po (par défaut la puissance max) (si étalonné), sinon celle du catalogue
         public static int KnobMax(RadioDef d, Ctl c)
@@ -399,13 +422,13 @@ namespace HamRadioLink
     {
         Rig rig; RadioDef r0 { get { return rig.Def; } } string key, id, unit; Ctl ctl; List<double> steps = new List<double>(); int idx; List<double[]> got = new List<double[]>();
         Label lbl, live, pts; Button ok, skip, done, cancel; System.Windows.Forms.Timer tm;
-        public static string Title(string id) { return id == "width" ? "Width (largeur de filtre)" : id == "contf" ? "CONT (fréquence du contour)" : "RF PWR (puissance HF)"; }
-        bool IsHz { get { return id == "width" || id == "contf"; } }
+        public static string Title(string id) { return id == "width" ? "Width (Largeur de filtre) SSB" : id == "widthcw" ? "Width (Largeur de filtre) CW" : id == "contf" ? "CONT (fréquence du contour)" : "RF PWR (puissance HF)"; }
+        bool IsHz { get { return id == "width" || id == "widthcw" || id == "contf"; } }
         public KnobCalDlg(Rig r, string knob)
         {
-            rig = r; key = r.Def.Key; id = knob; unit = IsHz ? "Hz" : "W"; ctl = r.Def.Find(knob == "width" ? "width" : knob == "contf" ? "contf" : "pwr");
+            rig = r; key = r.Def.Key; id = knob; unit = IsHz ? "Hz" : "W"; ctl = r.Def.Find(knob == "width" || knob == "widthcw" ? "width" : knob == "contf" ? "contf" : "pwr");
             // WIDTH : un point tous les 100 Hz de 200 à 4000 Hz (« Passer » saute ceux qu'on ne veut pas relever)
-            if (id == "width") { for (int hz = 200; hz <= 4000; hz += 100) steps.Add(hz); } else if (id == "contf") { steps.Add(100); steps.Add(2000); steps.Add(4000); } else foreach (int w in MeterCal.Steps(MeterCal.PMax(key))) steps.Add(w);
+            if (id == "width") { for (int hz = 200; hz <= 4000; hz += 100) steps.Add(hz); } else if (id == "widthcw") { foreach (int hz in new int[] { 25, 50, 100, 150, 200, 250, 300, 400, 500, 600, 800, 1000, 1200, 1500, 1800, 2000 }) steps.Add(hz); } else if (id == "contf") { steps.Add(100); steps.Add(2000); steps.Add(4000); } else foreach (int w in MeterCal.Steps(MeterCal.PMax(key))) steps.Add(w);
             Text = "Étalonnage " + Title(id) + " — " + CmdServer.ModelName(r.Def); FormBorderStyle = FormBorderStyle.FixedDialog; StartPosition = FormStartPosition.CenterParent; MaximizeBox = false; MinimizeBox = false; ShowInTaskbar = false;
             BackColor = T.Panel; ForeColor = T.Text; ClientSize = new Size(600, 330); Font = new Font("Segoe UI", 10f);
             lbl = new Label(); lbl.SetBounds(14, 10, 572, 100); lbl.Font = new Font("Segoe UI", 11f, FontStyle.Bold); Controls.Add(lbl);
@@ -422,7 +445,7 @@ namespace HamRadioLink
         void Show2()
         {
             double t = steps[idx];
-            lbl.Text = "Étape " + (idx + 1) + " / " + steps.Count + "\n" + (id == "width"
+            lbl.Text = "Étape " + (idx + 1) + " / " + steps.Count + "\n" + (id == "widthcw" ? "Passez le poste en CW (CW-U ou CW-L). Réglez le bouton WIDTH du poste pour que l'afficheur indique " + steps[idx] + " Hz, puis cliquez OK, ou « Passer » si le poste n'a pas cette valeur. Les valeurs intermédiaires sont interpolées." : id == "width"
                 ? "Réglez le bouton WIDTH du poste pour que l'afficheur indique " + t + " Hz" + (t == 200 && r0.Key == "ftdx10" ? " (un FTdx10 ne descend pas sous 300 Hz : passez cette étape)" : "") + ". Puis cliquez OK, ou « Passer » si le poste n'a pas cette valeur. Les valeurs intermédiaires sont interpolées, la largeur ne dépasse jamais 4000 Hz."
                 : "Réglez le bouton RF PWR du poste sur " + t + " W (lecture sur l'afficheur du poste), puis cliquez OK. Pas d'émission nécessaire.");
             Refresh2(); List2();

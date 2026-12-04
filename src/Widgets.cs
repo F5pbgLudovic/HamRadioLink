@@ -200,7 +200,8 @@ namespace HamRadioLink
         protected string St(string id) { return Rig != null ? Rig.Get(id) : null; }
         public static string FmtVal(Ctl c, int v, Rig rig)
         {
-            string kt = rig != null ? MeterCal.KnobText(rig.Def, c, v) : null; if (kt != null) return kt;   // Width en Hz, RF PWR en watts (étalonnage)
+            if (rig != null && MeterCal.IsShift(c) && MeterCal.ModeKind(rig.Def, c, rig) == "am") return "";   // AM / FM : SHIFT inactif, sa valeur n'est pas affichée
+            string kt = rig != null ? MeterCal.KnobText(rig.Def, c, v, rig) : null; if (kt != null) return kt;   // Width en Hz, RF PWR en watts (étalonnage)
             switch (c.Fmt)
             {
                 case "pct": return (c.Max > 0 ? (int)Math.Round(v * 100.0 / c.Max) : v) + "%";
@@ -213,7 +214,7 @@ namespace HamRadioLink
                 case "pitch50": return (300 + 50 * v) + " Hz";
                 case "x10hz": return (v * 10) + " Hz";
                 case "apf": return ((v - 25) * 10 > 0 ? "+" : "") + ((v - 25) * 10) + " Hz";
-                case "w": return WidthText(v);
+                case "w": return rig != null && rig.Def != null && rig.Def.Key == "ftdx101" ? Width101(v) : WidthText(v);
                 case "wd": return Dsp.WidthText(rig != null ? rig.Get(c.Id.EndsWith("b") ? "md1" : "md0") : "", v);
                 case "x100hz": return (v * 100) + " Hz";
                 case "xgw": { string m = rig != null ? rig.Get("md0") : ""; int w = m == "02" || m == "05" ? (v + 1) * 200 : (v <= 9 ? (v + 1) * 50 : 600 + (v - 10) * 100); return w >= 1000 ? (w / 1000.0).ToString("0.#") + " kHz" : w + " Hz"; }   // largeur du filtre FI du X6200 (tableau 5 du manuel CI-V)
@@ -222,6 +223,9 @@ namespace HamRadioLink
         }
         // largeur de filtre FTdx10 (tableau 3 du manuel CAT, colonne SSB)
         static readonly string[] SsbW = { "déf.", "déf.", "300", "400", "600", "850", "1100", "1200", "1500", "1650", "1800", "1950", "2100", "2250", "2400", "2450", "2500", "2600", "2700", "2800", "2900", "3000", "3200", "3500" };
+        // largeur de filtre FTdx101 (tableau 3 du manuel CAT 2205-J, colonne SSB) : 0 et 1 = défaut, 15 (2400 Hz) = milieu du bouton
+        static readonly string[] W101 = { "déf.", "déf.", "300", "400", "600", "850", "1100", "1200", "1500", "1650", "1800", "1950", "2100", "2200", "2300", "2400", "2500", "2600", "2700", "2800", "2900", "3000" };
+        public static string Width101(int v) { return v >= 0 && v < W101.Length ? (v < 2 ? W101[v] : W101[v] + " Hz") : "n°" + v; }
         public static string WidthText(int v) { return v >= 0 && v < SsbW.Length ? (v < 2 ? SsbW[v] : SsbW[v] + " Hz") : "n°" + v; }
     }
 
@@ -496,7 +500,8 @@ namespace HamRadioLink
     {
         int val, dragY, dragV; bool dragging;
         int calVer = -1;
-        public override void Sync() { if (calVer != MeterCal.Ver) { calVer = MeterCal.Ver; Invalidate(); } if (dragging || !Ready) return; if (Ftdx10Clar) { int cv = Def.Id == "clartxk" ? Rig.ClarTx : Rig.ClarRx; if (cv != val) { val = cv; Invalidate(); } return; } string s = St(Def.Id); int v; if (s != null && int.TryParse(s, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out v)) { v = ClarShown(v); if (v != val) { val = v; Invalidate(); } } }
+        string mk = "";
+        public override void Sync() { string mkNow = Ready && (MeterCal.IsWidth(Def) || MeterCal.IsShift(Def)) ? MeterCal.ModeKind(Rig.Def, Def, Rig) : ""; if (mkNow != mk) { mk = mkNow; Invalidate(); } if (calVer != MeterCal.Ver) { calVer = MeterCal.Ver; Invalidate(); } if (dragging || !Ready) return; if (Ftdx10Clar) { int cv = Def.Id == "clartxk" ? Rig.ClarTx : Rig.ClarRx; if (cv != val) { val = cv; Invalidate(); } return; } string s = St(Def.Id); int v; if (s != null && int.TryParse(s, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out v)) { v = ClarShown(v); if (Def.Mid != int.MinValue && v < 2) v = Def.Mid; if (v != val) { val = v; Invalidate(); } } }
         int Mx { get { return Rig != null && Rig.Def != null ? MeterCal.KnobMax(Rig.Def, Def) : Def.Max; } }   // pleine échelle du bouton (étalonnage RF PWR : valeur du poste correspondant à la puissance max)
         int Clamp(int v) { int mx = Mx; if (v < Def.Min) v = Def.Min; if (v > mx) v = mx; int st = Math.Max(1, Def.Step); if (st > 1) v = (int)Math.Round(v / (double)st) * st; if (v < Def.Min) v = Def.Min; if (v > mx) v = mx; return v; }
         // FTdx10 : un seul décalage de clarifier dans le poste, commun à RX et TX. CLAR RX et CLAR TX ne bougent pas ensemble : chaque bouton n'affiche le décalage que si son clarifier est actif,
@@ -518,7 +523,7 @@ namespace HamRadioLink
             User(dragV + (int)((dragY - e.Y) * sens * (Mx - Def.Min) / (150.0 * T.Scale)));
         }
         protected override void Up(MouseEventArgs e) { bool click = dragging && e.Button == MouseButtons.Left && val == dragV && Math.Abs(e.Y - dragY) < 3 * T.Scale; dragging = false; Capture = false; if (click && Ready && AfMute.IsVolume(Def.Id)) AfMute.Toggle(Rig, Def.Id); }
-        protected override void DblClick(MouseEventArgs e) { if (Def.Min < 0 && Def.Max > 0) User(0); }
+        protected override void DblClick(MouseEventArgs e) { if (Def.Mid != int.MinValue) User(Def.Mid); else if (Def.Min < 0 && Def.Max > 0) User(0); }
         int lastWh, fastWh;   // molette rapide sur CLAR : le pas passe à 100 Hz, il revient à 10 Hz dès que la molette ralentit
         protected override void Wheel(MouseEventArgs e) { if (Fine) { int now = Environment.TickCount; fastWh = now - lastWh < 150 ? fastWh + 1 : 0; lastWh = now; int st = fastWh >= 2 ? Math.Max(100, Def.Step) : Math.Max(1, Def.Step); User(val + (e.Delta > 0 ? 1 : -1) * st); return; } int s = Math.Max(Math.Max(1, Def.Step), (int)Math.Round((Mx - Def.Min) * WheelPct / 100.0)); if ((Control.ModifierKeys & Keys.Shift) != 0) s = Math.Max(Math.Max(1, Def.Step), s / 4); User(val + (e.Delta > 0 ? s : -s)); }
         protected override void Draw(Graphics g)
@@ -529,7 +534,7 @@ namespace HamRadioLink
             using (Brush b = new SolidBrush(Color.FromArgb(18, 22, 30))) g.FillEllipse(b, r.X + 3 * k, r.Y + 3 * k, d - 6 * k, d - 6 * k);
             RectangleF ar = new RectangleF(r.X + 1.5f * k, r.Y + 1.5f * k, d - 3 * k, d - 3 * k);
             using (Pen p = new Pen(Color.FromArgb(52, 62, 78), 4f * k)) { p.StartCap = LineCap.Round; p.EndCap = LineCap.Round; g.DrawArc(p, ar, 135, 270); }
-            int mxd = Mx; double t = mxd > Def.Min ? Math.Max(0, Math.Min(1, (val - Def.Min) / (double)(mxd - Def.Min))) : 0; bool center = Def.Min < 0 && Def.Max > 0;
+            int mxd = Mx; bool hasMid = Def.Mid != int.MinValue && Def.Mid > Def.Min && Def.Mid < mxd; double t = hasMid ? (val <= Def.Mid ? 0.5 * Math.Max(0, val - Def.Min) / (double)(Def.Mid - Def.Min) : 0.5 + 0.5 * Math.Min(val - Def.Mid, mxd - Def.Mid) / (double)(mxd - Def.Mid)) : mxd > Def.Min ? Math.Max(0, Math.Min(1, (val - Def.Min) / (double)(mxd - Def.Min))) : 0; bool center = hasMid || (Def.Min < 0 && Def.Max > 0);
             using (Pen p = new Pen(acc, 4f * k))
             {
                 p.StartCap = LineCap.Round; p.EndCap = LineCap.Round;
@@ -670,7 +675,7 @@ namespace HamRadioLink
         }
         protected override void Draw(Graphics g)
         {
-            g.Clear(Parent != null ? Parent.BackColor : T.Panel); Calc(); string lab = Def.Label; if (Rig != null && Rig.Def != null && Rig.Def.Key == "g90" && (Def.Id == "fa" || Def.Id == "fb")) lab = Def.Id == "fa" ? "VFO A" : "VFO B"; Color acc = Accent(T.Amber); float k = T.Scale; if (sel && Rig != null && Rig.Def != null && Rig.Def.Key == "g90" && (Def.Id == "fa" || Def.Id == "fb")) acc = T.Amber;   // G90 : le VFO sélectionné, A ou B, est toujours cerclé de jaune
+            g.Clear(Parent != null ? Parent.BackColor : T.Panel); Calc(); string lab = Def.Label; if (Rig != null && Rig.Def != null && Rig.Def.Key == "g90" && (Def.Id == "fa" || Def.Id == "fb")) lab = Def.Id == "fa" ? "VFO A" : "VFO B"; Color acc = Accent(T.Amber); float k = T.Scale; if (sel && Rig != null && Rig.Def != null && (Rig.Def.Key == "g90" || Rig.Def.Key == "ftdx101" || Rig.Def.Key == "ftx1") && (Def.Id == "fa" || Def.Id == "fb")) acc = T.Amber;   // G90 : le VFO sélectionné, A ou B, est toujours cerclé de jaune
             RectangleF r = new RectangleF(0.5f, 0.5f, Width - 2, Height - 2); Color border = tx ? T.Red : (sel ? acc : T.Edge); bool oled = Def.Fmt == "oled"; if (oled) border = tx ? T.Red : Color.FromArgb(sel ? 200 : 120, 90, 30);
             using (GraphicsPath p = T.Round(r, 8 * k))
             {
@@ -707,10 +712,11 @@ namespace HamRadioLink
         protected override void Down(MouseEventArgs e)
         {
             if (!Ready) return; if (Rig.Def.Key == "g90" && e.Button == MouseButtons.Left && (Def.Id == "fa" || Def.Id == "fb")) { int bi2 = Def.Id == "fa" ? 0 : 1; if (bi2 != (Rig.G90B ? 1 : 0)) { Rig.Raw(bi2 == 0 ? "0700;" : "0701;"); Rig.G90B = bi2 == 1; Rig.G90SwapTick = Environment.TickCount; Invalidate(); return; } }   // G90 : un clic dans la case du VFO l'active
-            Ctl vs = Rig.Def.Find("vs"); if (vs != null && St("vs") != (Def.Id == "fa" ? "0" : "1")) Rig.Set(vs, Def.Id == "fa" ? "0" : "1");
+            Ctl vs = Rig.Def.Find("vs"); if (vs != null && St("vs") != (Def.Id == "fa" ? "0" : "1")) { Rig.Set(vs, Def.Id == "fa" ? "0" : "1"); if (e.Button == MouseButtons.Left) return; }   // un clic qui change de VFO ne fait que changer de VFO (sinon le chiffre cliqué était aussi incrémenté : saut de fréquence)
             int h = Hit(e.Location); if (h >= 0 && e.Button == MouseButtons.Left) Bump(h, e.Y < cell[h].Top + cell[h].Height / 2 ? 1 : -1);
         }
         protected override void Wheel(MouseEventArgs e) { int h = Hit(e.Location); if (h < 0) h = 4; Bump(h, e.Delta > 0 ? 1 : -1); }
+        internal void TestClick() { Down(new MouseEventArgs(MouseButtons.Left, 1, cell[0].X + 2, cell[0].Y + 2, 0)); }
         void Bump(int i, int dir) { if (!Ready) return; long nf = freq + dir * PlaceAt(i); Setf(nf); }
         void Setf(long nf)
         {
@@ -769,8 +775,8 @@ namespace HamRadioLink
         internal void TestBump(int n) { Bump(n); }
         void Bump(int n)
         {
-            if (!Ready) return; string rid = Def.Ref; if (Rig.Def.Key == "g90" && Rig.G90B && rid == "fa") rid = "fb";   // G90 : la molette règle le VFO actif ; "fa" = VFO sélectionné à la lecture, mais à l'écriture la case B (fb) vise le VFO sélectionné quand B est actif
-            Ctl fc = Rig.Def.Find(rid); if (fc == null) return; long f = Rig.GetL(Def.Ref); if (f <= 0) return;
+            if (!Ready) return; string rid = Def.Ref; bool sub2 = (Rig.Def.Key == "ftdx101" || Rig.Def.Key == "ftx1") && rid == "fa" && Rig.Get("vs") == "1"; if (sub2) rid = "fb"; if (Rig.Def.Key == "g90" && Rig.G90B && rid == "fa") rid = "fb";   // FTdx101 / FTX-1 : la molette règle le VFO sélectionné (MAIN ou SUB)   // G90 : la molette règle le VFO actif ; "fa" = VFO sélectionné à la lecture, mais à l'écriture la case B (fb) vise le VFO sélectionné quand B est actif
+            Ctl fc = Rig.Def.Find(rid); if (fc == null) return; long f = Rig.GetL(sub2 ? "fb" : Def.Ref); if (f <= 0) return;
             long nf = f + n * StepHz(); if (nf < 30000) nf = 30000; if (nf > Rig.Def.MaxFreq) nf = Rig.Def.MaxFreq; Rig.Set(fc, nf.ToString());
         }
         protected override void Draw(Graphics g)

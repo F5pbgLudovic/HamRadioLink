@@ -103,7 +103,7 @@ namespace HamRadioLink
 
             // ---- cadres
             K2Frames(r,
-                "f_pwr|ALIMENTATION / ÉMISSION|10|124|206|356", "f_scr|ÉCRAN PRINCIPAL (VFO A) / SOUS-ÉCRAN (VFO B)|226|124|840|356", "f_dial|ACCORD (MOLETTE PRINCIPALE)|1076|124|290|356",
+                "f_pwr|ALIMENTATION / ÉMISSION|10|124|206|356", "f_scr|ÉCRAN PRINCIPAL (VFO A) / SOUS-ÉCRAN (VFO B)|226|124|840|356", "f_dial|VFO|1076|124|290|356",
                 "f_vfo|RIT / XIT / SPLIT / BANDES|1376|124|474|356", "f_mode|BANDE / MODE|10|486|630|216", "f_tx|ÉMISSION / MICRO (potentiomètres du bas)|10|712|630|263",
                 "f_main|RÉCEPTEUR PRINCIPAL (M) : NB / NR / NOTCH / AGC / FILTRE|650|486|600|386", "f_sub|SOUS-RÉCEPTEUR (S) : NB / NR / NOTCH / AGC / FILTRE|1260|486|590|386", "f_tools|OUTILS|650|880|1200|95");
             // ---- colonne gauche
@@ -142,7 +142,7 @@ namespace HamRadioLink
             K2Cho(r, "ctrl", "CTRL / TX", "MAIN=00,SUB=11", "DC{v};", "DC;", @"^DC(?<v>[01][01]);$", "DC P1 P2 : bande d'émission et bande de commande, 00 = MAIN, 11 = SUB (touches MAIN / SUB, CTRL) (" + man + "DC).");
             K2Act(r, "qmin", "Q-M.IN", "QI;", "QI; : écrit le réglage dans la mémoire rapide (touche M.IN de QUICK MEMO) (" + man + "QI).");
             K2Frames(r,
-                "f_pwr|ALIMENTATION / ÉMISSION|10|124|206|356", "f_scr|ÉCRAN (MAIN : VFO A / SUB : VFO B)|226|124|840|356", "f_dial|ACCORD (MOLETTE)|1076|124|290|356",
+                "f_pwr|ALIMENTATION / ÉMISSION|10|124|206|356", "f_scr|ÉCRAN (MAIN : VFO A / SUB : VFO B)|226|124|840|356", "f_dial|VFO|1076|124|290|356",
                 "f_vfo|RIT / XIT / VFO / SUB|1376|124|474|356", "f_mode|BANDE / MODE|10|486|630|216", "f_tx|ÉMISSION / MICRO|10|712|630|263",
                 "f_rx|RÉCEPTION (AF / RF / SQL) ET FM|650|486|600|386", "f_dsp|DSP : NR / NB / NOTCH / BC / FILTRES|1260|486|590|386", "f_tools|OUTILS|650|880|1200|95");
             K2Line(r, 24, 152, 6, "onoff:92:40,poff:84:40"); K2Line(r, 24, 198, 6, "tuner:182:40"); K2Line(r, 24, 244, 6, "ant:182:40"); K2Line(r, 24, 290, 6, "ptt:182:90");
@@ -164,7 +164,7 @@ namespace HamRadioLink
         static void KwFace_ts870(RadioDef r)
         {
             K2Frames(r,
-                "f_pwr|ALIMENTATION / ÉMISSION|10|124|206|356", "f_scr|ÉCRAN|226|124|840|356", "f_dial|ACCORD (MOLETTE)|1076|124|290|356",
+                "f_pwr|ALIMENTATION / ÉMISSION|10|124|206|356", "f_scr|ÉCRAN|226|124|840|356", "f_dial|VFO|1076|124|290|356",
                 "f_vfo|VFO / RIT / XIT|1376|124|474|356", "f_mode|BANDE / MODE|10|486|630|216", "f_tx|ÉMISSION / MICRO|10|712|630|263",
                 "f_rx|RÉCEPTION|650|486|600|300", "f_dsp|DSP : AUTO NOTCH / BEAT CANCEL / NR / EQ|1260|486|590|300", "f_tools|OUTILS|650|880|1200|95");
             K2Line(r, 24, 152, 6, "onoff:92:40,poff:84:40"); K2Line(r, 24, 198, 6, "vox:88:40,lock:88:40"); K2Line(r, 24, 244, 6, "ptt:182:110"); K2Line(r, 24, 362, 6, "fine:88:40");
@@ -181,7 +181,7 @@ namespace HamRadioLink
         static void KwFace_ts570(RadioDef r)
         {
             K2Frames(r,
-                "f_pwr|ALIMENTATION / ÉMISSION|10|124|206|356", "f_scr|ÉCRAN|226|124|840|356", "f_dial|ACCORD (MOLETTE)|1076|124|290|356",
+                "f_pwr|ALIMENTATION / ÉMISSION|10|124|206|356", "f_scr|ÉCRAN|226|124|840|356", "f_dial|VFO|1076|124|290|356",
                 "f_vfo|VFO / RIT / XIT|1376|124|474|356", "f_mode|BANDE / MODE|10|486|630|216", "f_tx|ÉMISSION / MICRO|10|712|630|263",
                 "f_rx|RÉCEPTION|650|486|600|300", "f_dsp|DSP : NR / BEAT CANCEL / NB|1260|486|590|300", "f_tools|OUTILS|650|880|1200|95");
             K2Line(r, 24, 152, 6, "onoff:92:40,poff:84:40"); K2Line(r, 24, 198, 6, "ptt:182:110"); K2Line(r, 24, 316, 6, "fine:88:40");

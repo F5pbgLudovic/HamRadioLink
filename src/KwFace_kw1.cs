@@ -94,7 +94,7 @@ namespace HamRadioLink
             KfF(r, "f_vfo", "G  RIT / XIT / AGC / TONALITÉ", 1250, 124, 600, 342);
             KfF(r, "f_mic", "B  MICRO / PUISSANCE / MANIPULATEUR", 10, 474, 324, 500);
             KfF(r, "f_mode", "C D  BANDES / MODES", 344, 474, 300, 500);
-            KfF(r, "f_dial", "E  ACCORD", 654, 474, 340, 500);
+            KfF(r, "f_dial", "VFO", 654, 474, 340, 500);
             KfF(r, "f_ext", "F  VFO / DSP / MÉMOIRES", 1004, 474, 596, 500);
             KfF(r, "f_rx", "H  RÉCEPTION", 1610, 474, 240, 500);
             // -- A : alimentation / émission
@@ -171,7 +171,7 @@ namespace HamRadioLink
             KfF(r, "f_vfo", "RIT / XIT / AGC / BANDE", 1250, 124, 600, 342);
             KfF(r, "f_mic", "MICRO / PUISSANCE / MANIPULATEUR", 10, 474, 324, 500);
             KfF(r, "f_mode", "BANDES / MODES", 344, 474, 300, 500);
-            KfF(r, "f_dial", "ACCORD", 654, 474, 340, 500);
+            KfF(r, "f_dial", "VFO", 654, 474, 340, 500);
             KfF(r, "f_ext", "VFO / DSP / MÉMOIRES", 1004, 474, 596, 500);
             KfF(r, "f_rx", "RÉCEPTION", 1610, 474, 240, 500);
             KfRow(r, 24, 152, 42, 8, "onoff:118", "poff:56");
@@ -261,7 +261,7 @@ namespace HamRadioLink
             KfF(r, "f_vfo", "TOUCHES F / RIT / XIT", 1250, 124, 600, 342);
             KfF(r, "f_mic", "MICRO / PUISSANCE / MANIPULATEUR", 10, 474, 324, 500);
             KfF(r, "f_mode", "BANDES / MODES / TONALITÉ", 344, 474, 300, 500);
-            KfF(r, "f_dial", "ACCORD", 654, 474, 340, 500);
+            KfF(r, "f_dial", "VFO", 654, 474, 340, 500);
             KfF(r, "f_ext", "VFO / MÉMOIRES / DSP", 1004, 474, 596, 500);
             KfF(r, "f_rx", "RÉCEPTION", 1610, 474, 240, 500);
             // -- colonne de gauche : [power] [VOX] [SEND] [AT]

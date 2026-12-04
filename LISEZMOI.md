@@ -1,9 +1,11 @@
-# HamRadioLink 1.49 — télécommande de postes radio
+# HamRadioLink 1.50 — télécommande de postes radio
 
 Programme Windows portable (un seul .exe, rien à installer) qui reproduit la face avant d'un poste radio et le pilote par CAT, comme si on était devant.
 Projet indépendant : il ne dépend d aucun autre logiciel de pilotage de poste.
 Télécommande à distance (Serveur > Télécommande Android) : application Android [PhoneHamRadioLink](https://github.com/F5pbgLudovic/PhoneHamRadioLink) et programme Windows [WebHamRadioLink](https://github.com/F5pbgLudovic/WebHamRadioLink), en réseau local ou par Internet chiffré (TLS).
 Même philosophie et même aspect que IC7760Link. Postes disponibles : **Yaesu** FT-2000, FTdx5000 (face avant complète), FTdx10, FT-450D, FT-710, FT-891, FT-950, FT-991A, FTdx101D/MP, FTdx3000 et **Kenwood** TS-480HX/SAT, TS-890S. Voir plus bas pour les Icom, Xiegu, Kenwood, Elecraft et les anciens Yaesu. Un **journal de trafic** est intégré (bouton LOG, voir `AIDE.md`).
+
+Nouveauté 1.50 : FTdx101 (VC-TUNE par récepteur, clic dans la fréquence = choix du VFO MAIN / SUB, la molette et l'émission suivent le VFO choisi) ; cadre « VFO » sur tous les postes ; Width SSB et Width CW étalonnables (CW par défaut 25 / 300 / 2000 Hz) ; valeurs Width et Shift masquées en AM / FM. Détail : CHANGELOG.md et AIDE.md.
 
 Nouveauté 1.49 : un ampli par poste (réglages et sécurité propres à chaque poste de l'onglet ; le même ampli choisi sur un autre poste est désactivé sur le précédent, avec alerte ; option « Suivre la bande du poste ») ; sécurité de puissance de l'ampli (clic droit sur Ampli : Pmax, Pmax FT8/FT4, baisse de l'émetteur de 1 à la fois puis moitié de puissance avec alarme 1000 / 2000 Hz réglable, désactivée par défaut) ; six modèles ACOM (500S, 600S, 700S, 1200S, 1400S, 2020S) avec leurs échelles, panneau à 10 touches de bande pour le 1400S et le 2020S ; jamais essayés sur un vrai ampli autre que le 500S.
 Nouveauté 1.48 : S-mètre à aiguille du FT-2000 sur tous les postes (barres derrière, clic droit pour basculer), boutons acier brossé par défaut, amplificateur ACOM 500S (touche Ampli sous Partage : clic gauche = panneau en 3 présentations, clic droit = gestion des amplis ; jamais essayé sur un vrai ampli), faces corrigées d'après les manuels (K2, IC-78, FTdx9000, TS-790, IC-706, IC-756, IC-910H, IC-970), molette du G90 sur le VFO actif, zone Mode du FTX-1 en touches identiques. Détail : CHANGELOG.md et AIDE.md.

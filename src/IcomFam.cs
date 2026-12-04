@@ -209,7 +209,7 @@ namespace HamRadioLink
             b.Row("md0", "MODE", 24, 650, 802, 90, 2, modes, "06{v};", "04;", @"^0[14](?<v>[0-9A-F]{2})").Period = 1500;
 
             // ---- accord
-            b.Frame("f_dial", "ACCORD", 850, 564, 340, 406); b.Dial("dial", "VFO", 870, 592, 300, 300, "fa", "step");
+            b.Frame("f_dial", "VFO", 850, 564, 340, 406); b.Dial("dial", "VFO", 870, 592, 300, 300, "fa", "step");
             c = b.Cho("step", "PAS", 870, 900, 300, 56, "1 Hz=1,10 Hz=10,100 Hz=100,500 Hz=500,1 kHz=1000,5 kHz=5000,10 kHz=10000", "", "", ""); c.Local = true;
 
             // ---- réception / émission

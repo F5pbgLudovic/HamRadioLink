@@ -110,6 +110,7 @@ namespace HamRadioLink
             if (e.Cmd == "MD" && r.Length > 3) r = r.Substring(0, r.Length - 1) + "2";
             if ((e.Cmd == "AG" || e.Cmd == "RG") && r.Length >= 5) r = r.Substring(0, r.Length - 3) + (e.Cmd == "AG" ? "064" : (Kw ? "100" : "255"));
             if (e.Cmd == "PC" && r.Length == 5) r = "PC100"; if (e.Cmd == "MG" && r.Length == 5) r = "MG050"; if (e.Cmd == "KS" && r.Length == 5) r = "KS020";
+            if (!Kw && e.Cmd == "RF" && r.Length == 4) r = r.Substring(0, 3) + "1";   // roofing filter du poste simulé : jamais 0 (les faces n'acceptent que 1 à 9 / A en réponse)
             return r + ";";
         }
         string Compose()
@@ -167,6 +168,7 @@ namespace HamRadioLink
             if (c2 == "SM" && cmd.Length == 3) return "SM" + cmd[2] + Wob(90, 40).ToString("000") + ";";
             if (c2 == "RM" && cmd.Length == 3) { int n = cmd[2] - '0'; int v = n == 1 ? Wob(90, 40) : (Tx ? Wob(120, 30) : 0); return "RM" + cmd[2] + v.ToString("000") + "000;"; }
             if (c2 == "BY" && cmd.Length == 2) return "BY00;";
+            if (c2 == "VT" && !Kw) { if (cmd.Length == 3) { string vs; return "VT" + cmd[2] + (st.TryGetValue("VTS" + cmd[2], out vs) ? vs : "0") + "1281;"; } if (cmd.Length == 6) { st["VTS" + cmd[2]] = cmd[3].ToString(); return ""; } }   // FTdx101 : VT P1 P2 P5P5P5 P6 (état, position 0 à 255, plage)
             // ---- lecture
             if (e.ReadRx != null && cmd.Length == e.Read.Count && e.ReadRx.IsMatch(cmd))
             {

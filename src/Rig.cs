@@ -127,7 +127,7 @@ namespace HamRadioLink
             if (loaded || !Connected || Def == null) return;
             int tot = 0, ok = 0; lock (got) { foreach (Ctl c in Def.C) { if (string.IsNullOrEmpty(c.Read) || c.NoPoll || c.TxOnly || dead.Contains(c)) continue; tot++; if (got.Contains(c)) ok++; } }
             loadTotal = tot; loadDone = ok;
-            if (ok >= tot || now - startT > 15000) { loaded = true; Status = "Connecté"; Version++; CatLog.Event(Def.Key, "paramètres du poste lus (" + ok + "/" + tot + ") : commandes autorisées"); SaveState(); }
+            if (ok >= tot || now - startT > 15000) { loaded = true; Status = "Connecté"; Version++; string miss = ""; if (ok < tot) lock (got) { foreach (Ctl c in Def.C) { if (string.IsNullOrEmpty(c.Read) || c.NoPoll || c.TxOnly || dead.Contains(c) || got.Contains(c)) continue; miss += " " + c.Id; } } CatLog.Event(Def.Key, "paramètres du poste lus (" + ok + "/" + tot + ") : commandes autorisées" + (miss.Length > 0 ? " ; sans réponse :" + miss : "")); SaveState(); }
             else if (now - lastLoadMsg > 400) { lastLoadMsg = now; Status = "Lecture des paramètres du poste… " + ok + "/" + tot + " — commandes bloquées jusqu'à la fin"; Version++; }
         }
         void Fire(string s, bool tx) { Action<string, bool> l = Log; if (l != null) l(s, tx); }
@@ -163,6 +163,7 @@ namespace HamRadioLink
             if (c != null && Def != null && Def.Key == "g90" && c.Id == "swap") { G90B = !G90B; G90SwapTick = Environment.TickCount; }
             if (c != null && (c.Id == "ft8" || c.Id == "ft8w") && !ft8Quiet && clock.ElapsedMilliseconds < ft8Until) return;   // FT8/FT4 : pas de nouveau clic tant que les commandes précédentes ne sont pas toutes passées
             Set0(c, v);
+            if (c != null && v != null && c.Id == "vs" && Def != null && !Loading) { Ctl tx = Def.Find("txsel"); if (tx != null) Set0(tx, v == "1" ? "3" : "2"); }   // poste à deux récepteurs (FTdx101 : FT P1 = 2 MAIN / 3 SUB) : l'émission se fait sur le VFO sélectionné
         }
         void Set0(Ctl c, string v)
         {

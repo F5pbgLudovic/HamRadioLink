@@ -145,7 +145,7 @@ namespace HamRadioLink
             Ctl big = r.Find("bigmeter"); if (big != null) { big.X = 240; big.Y = 310; }
             IFPos(r, "dial", 1096, 152, 250, 250); IFPos(r, "step", 1096, 410, 250, 40);
             Ctl f1 = new Ctl(); f1.K = Kind.Frame; f1.Id = "f_scr"; f1.Label = dual ? "ÉCRAN (MAIN / SUB)" : "ÉCRAN"; f1.Local = true; f1.X = 226; f1.Y = top; f1.W = 840; f1.H = topH; fr.Add(f1);
-            Ctl f2 = new Ctl(); f2.K = Kind.Frame; f2.Id = "f_dial"; f2.Label = "ACCORD (MOLETTE)"; f2.Local = true; f2.X = 1076; f2.Y = top; f2.W = 290; f2.H = topH; fr.Add(f2);
+            Ctl f2 = new Ctl(); f2.K = Kind.Frame; f2.Id = "f_dial"; f2.Label = "VFO"; f2.Local = true; f2.X = 1076; f2.Y = top; f2.W = 290; f2.H = topH; fr.Add(f2);
             // ---- haut gauche et haut droite
             IFBox(r, fr, "f_pwr", IFSpec(over, "t_pwr", "ALIMENTATION / ÉMISSION"), 10, top, 206, topH, IFSpec(over, "pwr", "onoff:86:36,poff:86:36/ptt:178:60/tuner:86:36,tune:86:36/vox:86:36,lock:86:36/comp:86:36,mon:86:36/bk:178:52"));
             IFBox(r, fr, "f_vfo", IFSpec(over, "t_vfo", "VFO / RIT / XIT / SPLIT"), 1376, top, 474, topH, IFSpec(over, "vfo", "split,swap,a2b,dw/rit,xit,ritclr,xfc/vsel:224:36,data:108:36/vab:224:36,vfom,memm/ritv"));

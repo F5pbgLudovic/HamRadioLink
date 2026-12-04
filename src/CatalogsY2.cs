@@ -32,6 +32,7 @@ namespace HamRadioLink
                     Put(d, k, "CF000|CLAR RX / TX ON-OFF|CF000P4P5P6P7P8;|CF000;");        // CF P1=0 P2=0 P3=0 : P4 RX CLAR, P5 TX CLAR, P6 à P8 = 000
                     Put(d, k, "CF001|CLAR FREQUENCY|CF001-/+P5P6P7P8;|CF001;");            // CF P1=0 P2=0 P3=1 : signe et 4 chiffres (0000 à 9999 Hz)
                 }
+                Put(d, "ftdx101", "VT|VCT (VC TUNE)|VTP1P2-/+P4;|VTP1;");   // manuel CAT FTDX101 : P1 0 MAIN / 1 SUB, P2 0 OFF / 1 ON / 2 défaut, P3 signe, P4 0 à 9
                 // --- FTdx1200
                 string t3; if (d.TryGetValue("ftdx3000", out t3))
                 {
