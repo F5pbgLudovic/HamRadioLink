@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 1.52 — 2026-12-04
+- VC-TUNE (suite) : course mesurée par l'utilisateur sur le poste : 8 (tout à gauche), 84 (milieu), 169 (tout à droite) ; le potentiomètre affiche −81 / 0 / +81 (échelle linéaire de chaque côté du milieu : Rig.VctShow / VctReal), la vraie valeur du poste reste 8-169.
+- FTdx101, bouton PROC : la face reprenait les valeurs du FTdx10 (allumé = PR01, éteint = PR00) ; le manuel CAT du FTdx101 dit PR P1 = 0, P2 : 1 = OFF, 2 = ON → allumé PR02;, éteint PR01; (YFace_ftdx101). Non confirmé sur le poste.
+- Ampli ACOM, suivi de bande, tous modèles : la correction pas à pas se base sur la plage renvoyée par l'ampli (indépendante de la numérotation du modèle) ; si la fréquence du poste n'est dans aucune bande de l'ampli (ex. 60 m sur un modèle sans cette bande), le sens de correction s'inverse et la correction s'arrête (journal « ampli »). Les plages propres à chaque modèle (600S, 700S, 1200S, 1400S, 2020S) n'ont pas été vérifiées une à une ; seul le 500S est confirmé.
+- Essais : 12 séries vertes (mêmes totaux que la 1.51) ; FTdx101 : seuls les 2 échecs anciens « scopem ».
+
 ## 1.51 — 2026-12-04
 - Ampli ACOM, suivi de bande : le 500S a 12 bandes (160 80 60 40 30 20 17 15 12 10 6 4, manuel §8.1) ; la table à 10 bandes décalait le numéro au-dessus de 60 m. Maintenant : 1er essai par numéro (table à 12), puis correction pas à pas (bande suivante/précédente) d'après la plage Low1-High1 renvoyée par l'ampli, journal « ampli ». Fichier src\Acom\AmpGuard.cs (Follow). Non confirmé sur le vrai ampli.
 - FTdx101 VC-TUNE : le potentiomètre (vctf / vctf2) affiche maintenant la position 0-255 lue sur le poste (VT P5, relue toutes les 6 s) ; le déplacer envoie des pas relatifs VT P1 1 signe n (n 0-9) et relit la position jusqu'à la cible (±1, 40 envois max, taille réelle d'un pas mesurée) : Rig.VctGo / VctStep. NON CONFIRMÉ sur le vrai poste (sens de P3/P4 supposé relatif ; journal CAT « VC-TUNE : position … pour la cible … »).

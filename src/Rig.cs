@@ -206,7 +206,10 @@ namespace HamRadioLink
         }
         // VC-TUNE (FTdx101, VT P1 P2 P3 P4 / lecture P5 0-255) : ecriture = pas relatifs (signe, 0 a 9), la taille reelle d'un pas est mesuree puis la position relue jusqu'a la cible
         readonly Dictionary<string, int[]> vct = new Dictionary<string, int[]>();   // id -> { cible, derniere position, pas envoyes, unite x100, essais }
-        void VctGo(Ctl c, string v) { int t; if (!int.TryParse(v, out t)) return; lock (vct) vct[c.Id] = new int[] { Math.Max(0, Math.Min(255, t)), -1, 0, 100, 0 }; Raw("VT" + (c.Id == "vctf2" ? "1" : "0") + ";"); }
+        const int VctOff = 84;   // position du poste 8 (tout a gauche) a 169 (tout a droite), milieu 84 : le potentiometre affiche la position - 84
+        static int VctShow(int r) { return (int)Math.Round((r - VctOff) * 81.0 / (r < VctOff ? 76 : 85)); }   // position poste 8 / 84 / 169 -> affichage -81 / 0 / +81
+        static int VctReal(int d) { return VctOff + (int)Math.Round(d * (d < 0 ? 76 : 85) / 81.0); }
+        void VctGo(Ctl c, string v) { int t; if (!int.TryParse(v, out t)) return; t = VctReal(t); lock (vct) vct[c.Id] = new int[] { Math.Max(8, Math.Min(169, t)), -1, 0, 100, 0 }; Raw("VT" + (c.Id == "vctf2" ? "1" : "0") + ";"); }
         void VctStep(Ctl c, int cur)
         {
             int[] s; lock (vct) { if (!vct.TryGetValue(c.Id, out s)) return; }
@@ -530,7 +533,7 @@ namespace HamRadioLink
                     if (char.IsDigit(gn[0])) continue; string key = gn == "v" ? c.Id : gn; Group g = mt.Groups[gn]; if (!g.Success) continue;
                     long h; if (hold.TryGetValue(key, out h) && now < h) continue;
                     if (key == "af" && RxAudio.Active(this)) continue;   // volume AF affiché = volume de l'écoute sur le PC (le poste, lui, est à 0)
-                    string val = g.Value; Ctl tgt = key == c.Id ? c : Def.Find(key);
+                    string val = g.Value; if (key.StartsWith("vctf")) { int vr; if (int.TryParse(val, out vr)) val = VctShow(vr).ToString(); } Ctl tgt = key == c.Id ? c : Def.Find(key);
                     if (tgt != null && tgt.K == Kind.Choice) { foreach (Item it in tgt.ItemList) if (it.Match(val)) { val = it.Code; break; } }
                     string old; if (!V.TryGetValue(key, out old) || old != val) { V[key] = val; any = true; }
                     if (key == "procl") { Ctl pc = Def.Find("proc"); if (pc != null && pc.IsOn(Get("proc"))) KeepPl(val); }   // dernier niveau de PROC lu PROC allumé

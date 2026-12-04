@@ -101,7 +101,7 @@ namespace HamRadioLink
             Y2Sub(r, cs, "apff", "apff2", "APF", "CO", "CO13 : fréquence de l'APF du récepteur SUB (" + man + ", CO).");
             Y2Tog(r, cs, "vct", "VC-TUNE", "VT0{v}+0;", "VT0;", @"^VT0(?<v>[0-2])[0-9]{3}[0-2];$", "1|2", "0", "VT P1 = 0, P2 : 0 coupé, 1 actif, 2 réglage par défaut (VC-TUNE du récepteur MAIN, filtre d'entrée à variomètre ; " + man + ", VT). Réponse : VT P1 P2 P5P5P5 P6 ; l'écriture envoie un décalage +0.");
             Y2Sub(r, cs, "vct", "vct2", "VC-TUNE", "VT", "VT P1 = 1 : VC-TUNE du récepteur SUB (" + man + ", VT).");
-            Y2Knob(r, cs, "vctf", "VC-TUNE", 0, 255, 1, "VT01{v:+1};", "VT0;", @"^VT0[0-2](?<v>[0-9]{3})[0-2];$", "raw", "Position 0 à 255 du VC-TUNE du récepteur MAIN (VT P5, la barre graphique du poste), recopiée du poste. Déplacer le potentiomètre envoie des pas relatifs (VT P1 P2 P3 P4 : signe, 0 à 9) et relit la position jusqu'à l'atteindre (" + man + ", VT).");
+            Y2Knob(r, cs, "vctf", "VC-TUNE", -81, 81, 1, "VT01{v:+1};", "VT0;", @"^VT0[0-2](?<v>[0-9]{3})[0-2];$", "raw", "Position du VC-TUNE du récepteur MAIN (VT P5, la barre graphique du poste : 8 tout à gauche, 84 au milieu, 169 tout à droite), recopiée du poste ; le potentiomètre affiche -81 (tout à gauche), 0 (milieu), +81 (tout à droite). Déplacer le potentiomètre envoie des pas relatifs (VT P1 P2 P3 P4 : signe, 0 à 9) et relit la position jusqu'à l'atteindre (" + man + ", VT).");
             Y2Sub(r, cs, "vctf", "vctf2", "VC-TUNE", "VT", "VT P1 = 1 : position du VC-TUNE du récepteur SUB, même fonctionnement (" + man + ", VT).");
             Y2Sub(r, cs, "shift", "shift2", "SHIFT", "IS", "IS P1 = 1 : IF SHIFT du récepteur SUB (" + man + ", IS).");
             Y2Sub(r, cs, "width", "width2", "WIDTH", "SH", "SH P1 = 1 : largeur de bande IF du récepteur SUB (" + man + ", SH).");
@@ -117,6 +117,7 @@ namespace HamRadioLink
             string man = ftx1 ? "manuel CAT FTX-1 (2508-C, dépôt Hamlib)" : "manuel CAT FTDX101 (2205-J)";
             // ---- éléments ajoutés
             Y2SubRx(r, cs, man);
+            if (!ftx1) { Ctl pr = r.Find("proc"); if (pr != null) { pr.OnVal = "2"; pr.OffVal = "1|0"; pr.Hint = "PR P1 = 0 (processeur de parole), P2 : 1 = OFF, 2 = ON (" + man + ", PR) : allumé envoie PR02;, éteint PR01;. Le FTdx10, lui, répond à PR01 = marche et PR00 = arrêt (essai sur un vrai poste)."; } }   // FTdx101 : valeurs du manuel (la face de base reprenait celles du FTdx10)
             Y2Tog(r, cs, "sy", "SYNC", "SY{v};", "SY;", @"^SY(?<v>[0-2]);$", "1|2", "0", "SY P1 : 0 SYNC coupé, 1 SYNC (la fréquence SUB suit la MAIN), 2 SYNC + copie fréquence et mode (touche SYNC ; " + man + ", SY).");
             Ctl f1 = Y2Tog(r, cs, "fast", "FAST MAIN", "FS{v};", "FS;", @"^FS(?<v>[0-7]);$", "1|5|7", "0|4|6", "FS P1 : 0 / 1 = touche FAST du MAIN coupée / active (les réponses 4 à 7 donnent l'état MAIN + SUB) (touche FAST ; " + man + ", FS).");
             Ctl f2 = Y2Tog(r, cs, "fast2", "FAST SUB", "FS{v};", "FS;", @"^FS(?<v>[0-7]);$", "3|6|7", "2|4|5", "FS P1 : 2 / 3 = touche FAST du SUB coupée / active (touche FAST du sous-récepteur ; " + man + ", FS).");

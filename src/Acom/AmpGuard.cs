@@ -17,7 +17,7 @@ namespace HamRadioLink
         public static int StepUnits(string fmt, int min, int max, int pmaxW) { return 1; }
 public static int Half(int cur, int min) { return Math.Max(min, cur / 2); }
 
-        class St { public int fid, fT, fLast, tries; public int over, lastAct, orig = -1, cur = -1; public bool half, soft; public double peak; }
+        class St { public int fid, fT, fLast, tries, dir; public int over, lastAct, orig = -1, cur = -1; public bool half, soft; public double peak; }
         static readonly Dictionary<Rig, St> st = new Dictionary<Rig, St>();
         static System.Windows.Forms.Timer tm; static Func<List<Rig>> rigs;
         static volatile int alarmUntil;           // instant (ms) de fin de l'alarme, 0 = arretee
@@ -35,12 +35,12 @@ public static int Half(int cur, int min) { return Math.Max(min, cur / 2); }
             AcomState a = l.State; if (a == null || a.Tx || a.Mode == 7) { s.fid = 0; return; }
             int id = BandId(r.GetL(r.G90B ? "fb" : "fa")); if (id == 0) { s.fid = 0; return; }
             long hz = r.GetL(r.G90B ? "fb" : "fa"); int k = (int)(hz / 1000); AcomBand b = l.Band; if (b == null) return;
-            if (k >= b.Low1 && k <= b.High1) { s.fid = 0; s.tries = 0; return; }      // la plage de l'ampli contient deja la frequence du poste
-            if (s.fid != id) { s.fid = id; s.tries = 0; s.fT = now == 0 ? 1 : now; return; }
+            if (k >= b.Low1 && k <= b.High1) { s.fid = 0; s.tries = 0; s.dir = 0; return; }      // la plage de l'ampli contient deja la frequence du poste
+            if (s.fid != id) { s.fid = id; s.tries = 0; s.dir = 0; s.fT = now == 0 ? 1 : now; return; }
             if (unchecked(now - s.fT) < 800 || unchecked(now - s.fLast) < 1500 || s.tries >= 14) return;
             s.fLast = now;
             // 1er essai : numero d'apres la table a 12 bandes du 500S (160 80 60 40 30 20 17 15 12 10 6 4) ; ensuite correction pas a pas d'apres la plage renvoyee par l'ampli (numerotation propre a chaque modele)
-            if (s.tries == 0) l.SetBand((byte)GuessNum(k)); else if (k > b.High1) l.BandUp(); else l.BandDown();
+            if (s.tries == 0) l.SetBand((byte)GuessNum(k)); else { int dr = k > b.High1 ? 1 : -1; if (s.dir != 0 && dr != s.dir) { s.tries = 99; CatLog.Event("ampli", "bande de l'ampli (" + r.Def.Name + ") : " + k + " kHz n'est dans aucune bande de cet ampli, correction arrêtée"); return; } s.dir = dr; if (dr > 0) l.BandUp(); else l.BandDown(); }
             s.tries++; CatLog.Event("ampli", "bande de l'ampli (" + r.Def.Name + ") : " + (s.tries == 1 ? "numéro " + GuessNum(k) : (k > b.High1 ? "bande suivante" : "bande précédente")) + " envoyé(e) pour " + k + " kHz (l'ampli était sur " + b.Low1 + "-" + b.High1 + " kHz)");
         }
         static readonly int[] numKhz = { 1800, 3500, 5250, 7000, 10100, 14000, 18068, 21000, 24890, 28000, 50000, 70000 };
