@@ -1,5 +1,8 @@
 # Historique des versions
 
+## 1.55 — 2026-12-04
+- Avertissement « Serveur de commande impossible » encore vu chez un utilisateur (1.53 → 1.54, PC récent) malgré les 15 s de nouvelles tentatives : la cause n'est donc pas seulement l'ancienne instance. Le message indique maintenant QUI occupe le port (netstat -ano → PID → nom du programme ; « une autre instance de HamRadioLink est encore ouverte » le cas échéant) : MainForm.PortOwners. Hypothèses restantes : deux instances ouvertes, serveur 1 et serveur 2 réglés sur le même port, autre logiciel sur 7809 / 7810. Non reproduit.
+
 ## 1.54 — 2026-12-04
 - Clic droit sur la liste du port COM (en-tête principal et fenêtre de gestion de l'ampli) : menu « Actualiser la liste des ports COM » (MainForm.RefreshPorts, AcomManagerForm.Ports). Non vu à l'écran.
 

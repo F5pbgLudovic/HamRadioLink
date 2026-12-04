@@ -237,8 +237,9 @@ La suppression est définitive : faites d'abord une sauvegarde ADIF (Configurati
 
 **Journal : colonne Commentaire sur plusieurs lignes.** Un commentaire long passe à la ligne à la largeur de la colonne, entre deux mots (jamais au milieu d'un mot) ; la ligne du contact s'agrandit. Réduisez la colonne : le texte revient à la ligne. Le bouton **↔** limite cette colonne à environ 70 caractères. Les autres colonnes sont inchangées.
 
-## 6 duovicies. Nouveautés de la 1.20 à 1.54
+## 6 duovicies. Nouveautés de la 1.20 à 1.55
 
+- **1.55 (serveur de commande)** : si le port du serveur de commande reste occupé après les 15 s de nouvelles tentatives, l'avertissement dit maintenant QUI l'occupe (programme et PID, ou « une autre instance de HamRadioLink est encore ouverte, fermez-la »).
 - **1.54 (port COM)** : clic droit sur la liste du port COM (en-tête principal et fenêtre de gestion de l'ampli) : menu « Actualiser la liste des ports COM » (relit les ports présents, garde le port choisi s'il existe encore).
 - **1.53 (mise à jour automatique)** : l'avertissement « Serveur de commande impossible : une seule utilisation de chaque adresse de socket… » qui apparaissait chez certains utilisateurs au redémarrage après une mise à jour est supprimé : le démarrage du serveur de commande est retenté chaque seconde pendant 15 s (l'ancienne instance libère encore le port) ; l'avertissement n'apparaît que si le port reste réellement occupé.
 - **1.52 (FTdx101 : PROC et VC-TUNE)** : (1) **Bouton PROC du FTdx101** : il envoie maintenant les valeurs du manuel CAT (allumé PR02, éteint PR01) ; la face reprenait celles du FTdx10. (2) **Potentiomètre VC-TUNE** : affiche −81 (tout à gauche), 0 (milieu), +81 (tout à droite) ; le poste est lu de 8 à 169 (milieu 84), la conversion est faite à la lecture et à l'écriture. Non confirmé sur le vrai poste.

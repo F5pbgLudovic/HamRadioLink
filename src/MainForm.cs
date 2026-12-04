@@ -50,7 +50,7 @@ namespace HamRadioLink
 
     public class MainForm : Form
     {
-        public const string Version = "1.54";
+        public const string Version = "1.55";
         const int DesignW = 1860, DesignH = 944; const double Ratio = DesignW / (double)DesignH;
         readonly List<RadioDef> radios = Radios.All(); RadioDef cur; Rig rig = new Rig();      // cur / rig / widgets = poste ACTIF (plusieurs postes peuvent être connectés en même temps)
         readonly Panel stage = new Panel(); readonly ToolTip tip = new ToolTip();
@@ -815,8 +815,28 @@ namespace HamRadioLink
             {
                 if (cmdSrv != null) { try { cmdSrv.Dispose(); } catch { } cmdSrv = null; } if (cmdSrv2 != null) { try { cmdSrv2.Dispose(); } catch { } cmdSrv2 = null; }
                 if (attempt < 15 && !IsDisposed) { System.Windows.Forms.Timer rt = new System.Windows.Forms.Timer(); rt.Interval = 1000; rt.Tick += delegate { rt.Stop(); rt.Dispose(); if (!IsDisposed) CmdServersUp(attempt + 1); }; rt.Start(); return; }
-                MessageBox.Show(this, "Serveur de commande impossible : " + ex.Message + "\n\n(un autre programme occupe-t-il déjà ce port ?)", "Serveur de commande", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                string who = PortOwners(); MessageBox.Show(this, "Serveur de commande impossible : " + ex.Message + (who.Length > 0 ? "\nN" + who : "") + "\nN(un autre programme occupe-t-il déjà ce port ?)", "Serveur de commande", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
+        }
+        // qui occupe les ports des serveurs de commande ? (netstat -ano : port en écoute -> PID -> nom du programme) ; texte vide si inconnu
+        string PortOwners()
+        {
+            try
+            {
+                List<int> ports = new List<int>(); if (Cfg.GetBool("srv.on", false)) ports.Add(Cfg.GetInt("srv.port", 7809)); if (Cfg.GetBool("srv2.on", false)) ports.Add(Cfg.GetInt("srv2.port", 7810));
+                System.Diagnostics.ProcessStartInfo psi = new System.Diagnostics.ProcessStartInfo("netstat.exe", "-ano -p TCP"); psi.CreateNoWindow = true; psi.UseShellExecute = false; psi.RedirectStandardOutput = true;
+                string o; using (System.Diagnostics.Process pr = System.Diagnostics.Process.Start(psi)) { o = pr.StandardOutput.ReadToEnd(); pr.WaitForExit(4000); }
+                StringBuilder sb = new StringBuilder(); int me = System.Diagnostics.Process.GetCurrentProcess().Id;
+                foreach (string ln in o.Split('\n'))
+                {
+                    string[] f = ln.Split(new[] { ' ', '\t', '\r' }, StringSplitOptions.RemoveEmptyEntries); int pid, pt;
+                    if (f.Length < 5 || f[3] != "LISTENING" || !int.TryParse(f[4], out pid) || f[1].LastIndexOf(':') < 0 || !int.TryParse(f[1].Substring(f[1].LastIndexOf(':') + 1), out pt) || !ports.Contains(pt) || pid == me) continue;
+                    string nm = "?"; try { nm = System.Diagnostics.Process.GetProcessById(pid).ProcessName; } catch { }
+                    sb.Append("Le port ").Append(pt).Append(" est occupé par « ").Append(nm).Append(" » (PID ").Append(pid).Append(nm.StartsWith("HamRadioLink", StringComparison.OrdinalIgnoreCase) ? ") : une autre instance de HamRadioLink est encore ouverte, fermez-la.\n" : ").\n");
+                }
+                return sb.ToString().Trim();
+            }
+            catch { return ""; }
         }
         void ShowServer()
         {
