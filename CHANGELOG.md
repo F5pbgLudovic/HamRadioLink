@@ -1,5 +1,8 @@
 # Historique des versions
 
+## 1.53 — 2026-12-04
+- Mise à jour automatique : « Serveur de commande impossible : une seule utilisation de chaque adresse de socket… » apparaissait chez certains utilisateurs au redémarrage (l'ancienne instance libère encore le port). MainForm.CmdServersUp : nouvelle tentative chaque seconde pendant 15 s, l'avertissement n'apparaît qu'après. Non reproduit : correction par raisonnement. Essais : 12 séries vertes.
+
 ## 1.52 — 2026-12-04
 - VC-TUNE (suite) : course mesurée par l'utilisateur sur le poste : 8 (tout à gauche), 84 (milieu), 169 (tout à droite) ; le potentiomètre affiche −81 / 0 / +81 (échelle linéaire de chaque côté du milieu : Rig.VctShow / VctReal), la vraie valeur du poste reste 8-169.
 - FTdx101, bouton PROC : la face reprenait les valeurs du FTdx10 (allumé = PR01, éteint = PR00) ; le manuel CAT du FTdx101 dit PR P1 = 0, P2 : 1 = OFF, 2 = ON → allumé PR02;, éteint PR01; (YFace_ftdx101). Non confirmé sur le poste.

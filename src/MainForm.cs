@@ -50,7 +50,7 @@ namespace HamRadioLink
 
     public class MainForm : Form
     {
-        public const string Version = "1.52";
+        public const string Version = "1.53";
         const int DesignW = 1860, DesignH = 944; const double Ratio = DesignW / (double)DesignH;
         readonly List<RadioDef> radios = Radios.All(); RadioDef cur; Rig rig = new Rig();      // cur / rig / widgets = poste ACTIF (plusieurs postes peuvent être connectés en même temps)
         readonly Panel stage = new Panel(); readonly ToolTip tip = new ToolTip();
@@ -797,14 +797,25 @@ namespace HamRadioLink
             if (Cfg.GetBool("dde.on", false)) { try { dde = new DdeHrdServer(delegate { string k1 = Cfg.Get("srv.radio", ""); Sess x = sess.Find(delegate(Sess y) { return y.Def.Key == k1; }); if (x == null && sess.Count > 0) x = sess[0]; return x != null ? x.Rig : null; }); } catch (Exception ex) { MessageBox.Show(this, "Serveur DDE HRD impossible : " + ex.Message, "Serveur de commande"); } }
             if (Cfg.GetBool("srv.on", false) && Cfg.Get("srv.radio", "").Length == 0 && sess.Count > 0) { Cfg.Set("srv.radio", sess[0].Def.Key); Cfg.Save(); }      // le premier serveur est lié à UN poste, mémorisé
             if (btnSrv != null) { btnSrv.Checked = false; btnSrv.Invalidate(); }
+            CmdServersUp(0);
+        }
+        // démarre les serveurs de commande ; port encore occupé (typiquement l'ancienne instance qui se ferme pendant une mise à jour) : nouvelle tentative chaque seconde pendant 15 s avant d'avertir
+        void CmdServersUp(int attempt)
+        {
             try
             {
+                if (cmdSrv != null) { cmdSrv.Dispose(); cmdSrv = null; } if (cmdSrv2 != null) { cmdSrv2.Dispose(); cmdSrv2 = null; }
                 // le premier serveur reste sur le PREMIER poste ouvert ; le second serveur (autre port) pilote le poste choisi dans la fenêtre Serveur
                 if (Cfg.GetBool("srv.on", false)) cmdSrv = new CmdServer(delegate { string k1 = Cfg.Get("srv.radio", ""); Sess x = sess.Find(delegate(Sess y) { return y.Def.Key == k1; }); return x != null ? x.Rig : null; }, Cfg.GetInt("srv.port", 7809), Cfg.GetBool("srv.net", false));
                 if (Cfg.GetBool("srv2.on", false)) { string key = Cfg.Get("srv2.radio", ""); cmdSrv2 = new CmdServer(delegate { Sess x = sess.Find(delegate(Sess y) { return y.Def.Key == key; }); return x != null ? x.Rig : null; }, Cfg.GetInt("srv2.port", 7810), Cfg.GetBool("srv.net", false)); }
                 if (btnSrv != null) { btnSrv.Checked = cmdSrv != null || cmdSrv2 != null; btnSrv.Invalidate(); }
             }
-            catch (Exception ex) { MessageBox.Show(this, "Serveur de commande impossible : " + ex.Message + "\n\n(un autre programme occupe-t-il déjà ce port ?)", "Serveur de commande", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+            catch (Exception ex)
+            {
+                if (cmdSrv != null) { try { cmdSrv.Dispose(); } catch { } cmdSrv = null; } if (cmdSrv2 != null) { try { cmdSrv2.Dispose(); } catch { } cmdSrv2 = null; }
+                if (attempt < 15 && !IsDisposed) { System.Windows.Forms.Timer rt = new System.Windows.Forms.Timer(); rt.Interval = 1000; rt.Tick += delegate { rt.Stop(); rt.Dispose(); if (!IsDisposed) CmdServersUp(attempt + 1); }; rt.Start(); return; }
+                MessageBox.Show(this, "Serveur de commande impossible : " + ex.Message + "\n\n(un autre programme occupe-t-il déjà ce port ?)", "Serveur de commande", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
         }
         void ShowServer()
         {
