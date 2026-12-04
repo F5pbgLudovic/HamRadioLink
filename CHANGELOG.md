@@ -1,5 +1,10 @@
 # Historique des versions
 
+## 1.51 — 2026-12-04
+- Ampli ACOM, suivi de bande : le 500S a 12 bandes (160 80 60 40 30 20 17 15 12 10 6 4, manuel §8.1) ; la table à 10 bandes décalait le numéro au-dessus de 60 m. Maintenant : 1er essai par numéro (table à 12), puis correction pas à pas (bande suivante/précédente) d'après la plage Low1-High1 renvoyée par l'ampli, journal « ampli ». Fichier src\Acom\AmpGuard.cs (Follow). Non confirmé sur le vrai ampli.
+- FTdx101 VC-TUNE : le potentiomètre (vctf / vctf2) affiche maintenant la position 0-255 lue sur le poste (VT P5, relue toutes les 6 s) ; le déplacer envoie des pas relatifs VT P1 1 signe n (n 0-9) et relit la position jusqu'à la cible (±1, 40 envois max, taille réelle d'un pas mesurée) : Rig.VctGo / VctStep. NON CONFIRMÉ sur le vrai poste (sens de P3/P4 supposé relatif ; journal CAT « VC-TUNE : position … pour la cible … »).
+- Ampli ACOM, PTT : le protocole série ACOM ne comporte AUCUNE commande d'émission ; l'ampli passe en TX par l'entrée KEY IN (câble TX GND du poste, voir « ACOM CAT cables … » p. 18-26, FTX-1 = câble du FTDX10, broche 13 KEY-IN / 2 TX GND). Rien à coder.
+
 ## 1.50 — 2026-12-04
 
 - **FTdx101, VC-TUNE** (`YFace_ya2.cs`, `CatalogsY2.cs`) : touche `vct` / `vct2` (VT P1 P2 +0 ; lecture `VT0;` → `VT P1 P2 P5P5P5 P6`, P6 = 0 / 1 / 2) et potentiomètre `vctf` / `vctf2` (−9 à +9, écriture `VT01{v:+1};`, aucune lecture : le décalage n'est pas renvoyé ; P5 = position 0 à 255 de la barre graphique, non reprise). Rangés dans `Y2RxCol` à droite d'APF. Catalogue : `VT|VCT (VC TUNE)|VTP1P2-/+P4;|VTP1;`.

@@ -101,8 +101,8 @@ namespace HamRadioLink
             Y2Sub(r, cs, "apff", "apff2", "APF", "CO", "CO13 : fréquence de l'APF du récepteur SUB (" + man + ", CO).");
             Y2Tog(r, cs, "vct", "VC-TUNE", "VT0{v}+0;", "VT0;", @"^VT0(?<v>[0-2])[0-9]{3}[0-2];$", "1|2", "0", "VT P1 = 0, P2 : 0 coupé, 1 actif, 2 réglage par défaut (VC-TUNE du récepteur MAIN, filtre d'entrée à variomètre ; " + man + ", VT). Réponse : VT P1 P2 P5P5P5 P6 ; l'écriture envoie un décalage +0.");
             Y2Sub(r, cs, "vct", "vct2", "VC-TUNE", "VT", "VT P1 = 1 : VC-TUNE du récepteur SUB (" + man + ", VT).");
-            Y2Knob(r, cs, "vctf", "VC-TUNE", -9, 9, 1, "VT01{v:+1};", "", "", "raw", "VT P1 = 0, P2 = 1, P3 signe, P4 0 à 9 : décalage de réglage du VC-TUNE du récepteur MAIN, -9 à +9, zéro au milieu (" + man + ", VT). La lecture VT0; ne renvoie que l'état et la position 0 à 255 de la barre graphique (P5), pas ce décalage : la valeur affichée est celle envoyée ; l'envoyer met le VC-TUNE en marche.");
-            Y2Sub(r, cs, "vctf", "vctf2", "VC-TUNE", "VT", "VT P1 = 1 : décalage de réglage du VC-TUNE du récepteur SUB, -9 à +9 (" + man + ", VT).");
+            Y2Knob(r, cs, "vctf", "VC-TUNE", 0, 255, 1, "VT01{v:+1};", "VT0;", @"^VT0[0-2](?<v>[0-9]{3})[0-2];$", "raw", "Position 0 à 255 du VC-TUNE du récepteur MAIN (VT P5, la barre graphique du poste), recopiée du poste. Déplacer le potentiomètre envoie des pas relatifs (VT P1 P2 P3 P4 : signe, 0 à 9) et relit la position jusqu'à l'atteindre (" + man + ", VT).");
+            Y2Sub(r, cs, "vctf", "vctf2", "VC-TUNE", "VT", "VT P1 = 1 : position du VC-TUNE du récepteur SUB, même fonctionnement (" + man + ", VT).");
             Y2Sub(r, cs, "shift", "shift2", "SHIFT", "IS", "IS P1 = 1 : IF SHIFT du récepteur SUB (" + man + ", IS).");
             Y2Sub(r, cs, "width", "width2", "WIDTH", "SH", "SH P1 = 1 : largeur de bande IF du récepteur SUB (" + man + ", SH).");
         }

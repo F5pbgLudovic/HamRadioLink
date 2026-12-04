@@ -168,7 +168,7 @@ namespace HamRadioLink
             if (c2 == "SM" && cmd.Length == 3) return "SM" + cmd[2] + Wob(90, 40).ToString("000") + ";";
             if (c2 == "RM" && cmd.Length == 3) { int n = cmd[2] - '0'; int v = n == 1 ? Wob(90, 40) : (Tx ? Wob(120, 30) : 0); return "RM" + cmd[2] + v.ToString("000") + "000;"; }
             if (c2 == "BY" && cmd.Length == 2) return "BY00;";
-            if (c2 == "VT" && !Kw) { if (cmd.Length == 3) { string vs; return "VT" + cmd[2] + (st.TryGetValue("VTS" + cmd[2], out vs) ? vs : "0") + "1281;"; } if (cmd.Length == 6) { st["VTS" + cmd[2]] = cmd[3].ToString(); return ""; } }   // FTdx101 : VT P1 P2 P5P5P5 P6 (état, position 0 à 255, plage)
+            if (c2 == "VT" && !Kw) { if (cmd.Length == 3) { string vs, vp; return "VT" + cmd[2] + (st.TryGetValue("VTS" + cmd[2], out vs) ? vs : "0") + (st.TryGetValue("VTP" + cmd[2], out vp) ? vp : "128") + "1;"; } if (cmd.Length == 6) { st["VTS" + cmd[2]] = cmd[3].ToString(); string vq; int pos = st.TryGetValue("VTP" + cmd[2], out vq) ? int.Parse(vq) : 128; pos = Math.Max(0, Math.Min(255, pos + (cmd[4] == '-' ? -3 : 3) * (cmd[5] - '0'))); st["VTP" + cmd[2]] = pos.ToString("000"); return ""; } }   // FTdx101 : VT P1 P2 P5P5P5 P6 (état, position 0 à 255, plage)
             // ---- lecture
             if (e.ReadRx != null && cmd.Length == e.Read.Count && e.ReadRx.IsMatch(cmd))
             {

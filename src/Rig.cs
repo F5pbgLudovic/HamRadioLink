@@ -194,6 +194,7 @@ namespace HamRadioLink
             hold[c.Id] = clock.ElapsedMilliseconds + 900;
             if (c.Id == "band" && v == "13" && Def.Key == "ftdx10") { Raw("FA070000000;"); return; }   // touche 70 : début de la bande 70 MHz (Europe : 70,000 à 70,500 MHz), pas de code BS pour cette bande
             if (string.IsNullOrEmpty(c.Set)) return;
+            if (v != null && c.Id.StartsWith("vctf")) { VctGo(c, v); return; }   // VC-TUNE FTdx101 : position 0-255 lue, pas relatifs envoyes puis relecture
             if (c.K == Kind.Knob || c.K == Kind.Freq) { lock (sync) coal[c.Id] = v; return; }
             Raw(Tpl.Fill(c.Set, v));
             if (v != null && c.K != Kind.Action && c.Id != "ptt" && !c.TxOnly && !string.IsNullOrEmpty(c.Read) && c.Rx != null && !dead.Contains(c))
@@ -202,6 +203,18 @@ namespace HamRadioLink
                 lock (want) want[c.Id] = v;
                 System.Threading.ThreadPool.QueueUserWorkItem(delegate { try { Verify(one, 1, txNow); } catch { } });
             }
+        }
+        // VC-TUNE (FTdx101, VT P1 P2 P3 P4 / lecture P5 0-255) : ecriture = pas relatifs (signe, 0 a 9), la taille reelle d'un pas est mesuree puis la position relue jusqu'a la cible
+        readonly Dictionary<string, int[]> vct = new Dictionary<string, int[]>();   // id -> { cible, derniere position, pas envoyes, unite x100, essais }
+        void VctGo(Ctl c, string v) { int t; if (!int.TryParse(v, out t)) return; lock (vct) vct[c.Id] = new int[] { Math.Max(0, Math.Min(255, t)), -1, 0, 100, 0 }; Raw("VT" + (c.Id == "vctf2" ? "1" : "0") + ";"); }
+        void VctStep(Ctl c, int cur)
+        {
+            int[] s; lock (vct) { if (!vct.TryGetValue(c.Id, out s)) return; }
+            int d = s[0] - cur; string p1 = c.Id == "vctf2" ? "1" : "0";
+            if (s[1] >= 0 && s[2] > 0 && cur != s[1]) s[3] = Math.Max(20, Math.Abs(cur - s[1]) * 100 / s[2]);   // unite mesuree (position par pas)
+            if (Math.Abs(d) <= 1 || ++s[4] > 40) { lock (vct) vct.Remove(c.Id); CatLog.Event(Def.Key, "VC-TUNE " + p1 + " : position " + cur + " pour la cible " + s[0] + " (" + s[4] + " envois)"); return; }
+            int n = Math.Max(1, Math.Min(9, Math.Abs(d) * 100 / s[3])); s[1] = cur; s[2] = n;
+            Raw("VT" + p1 + "1" + (d > 0 ? "+" : "-") + n + ";"); Raw("VT" + p1 + ";");
         }
         readonly Dictionary<string, string> want = new Dictionary<string, string>();
         // Enchaînements propres au poste : PROC retrouve son niveau ; « FT8 / FT4 » met en USB et coupe PROC / MIC EQ, puis les remet
@@ -510,7 +523,8 @@ namespace HamRadioLink
             foreach (Ctl c in Def.C)
             {
                 Regex re = c.Rx; if (re == null) continue;
-                Match mt = re.Match(m); if (!mt.Success) continue; fails.Remove(c); if (!loaded) lock (got) got.Add(c);
+                Match mt = re.Match(m); if (!mt.Success) continue; fails.Remove(c);
+                if (c.Id.StartsWith("vctf") && mt.Groups["v"].Success) VctStep(c, int.Parse(mt.Groups["v"].Value)); if (!loaded) lock (got) got.Add(c);
                 foreach (string gn in re.GetGroupNames())
                 {
                     if (char.IsDigit(gn[0])) continue; string key = gn == "v" ? c.Id : gn; Group g = mt.Groups[gn]; if (!g.Success) continue;

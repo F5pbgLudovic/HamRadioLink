@@ -182,6 +182,7 @@ namespace HamRadioLink
                 foreach (string v in vals)
                 {
                     if (c.Set.Length == 0) break;
+                    if (c.Id.StartsWith("vctf")) { if (v == c.Min.ToString()) { sim.Bad.Clear(); string p1 = c.Id == "vctf2" ? "1" : "0"; string rr = SendSteps(sim, "VT" + p1 + "1+5;"); string ans = PickFrame(c, sim.Input(c.Read)); Check(rr == "" && sim.Bad.Count == 0 && c.Rx.Match(ans).Success && c.Rx.Match(ans).Groups["v"].Value == "143", d.Key + " : VC-TUNE " + c.Id + " : pas relatif +5 puis lecture de la position (" + ans + ")"); tested++; } continue; }   // VC-TUNE : écriture = pas relatifs (signe, 0 à 9), lecture = position 0-255 : pas de relecture de la valeur envoyée
                     if (d.Key == "g90" && c.Id == "md0" && (v == "D1" || v == "D0")) continue;   // DATA-U / DATA-L : commande 26 envoyée par Rig.SetRadio
                     if (d.Key == "ftdx10" && c.Id == "band" && v == "13") continue;   // touche 70 : le programme envoie FA070000000; (voir Rig.SetRadio), pas de code BS
                     string cmd = Tpl.Fill(c.Set, v); sim.Bad.Clear(); string r = SendSteps(sim, cmd); if (d.Civ >= 0) r = r.Replace("FB;", ""); tested++;
