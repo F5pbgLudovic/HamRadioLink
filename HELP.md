@@ -222,8 +222,9 @@ Deletion is permanent: make an ADIF backup first (Configuration > Backup).
 
 **Logbook: multi-line Comment column.** A long comment wraps at the column width, between words (never inside a word); the contact's row grows. Shrink the column and the text wraps again. The **↔** button limits this column to about 70 characters. Other columns are unchanged.
 
-## 6 duovicies. What's new in 1.20 to 1.53
+## 6 duovicies. What's new in 1.20 to 1.54
 
+- **1.54 (COM port)**: right-click on the COM port list (main header and amplifier management window): "Actualiser la liste des ports COM" menu (re-reads the ports present, keeps the chosen port if it still exists).
 - **1.53 (automatic update)**: the "Command server impossible: only one use of each socket address…" warning that some users saw when restarting after an update is gone: the command server start is retried every second for 15 s (the old instance is still releasing the port); the warning only appears if the port really stays busy.
 - **1.52 (FTdx101: PROC and VC-TUNE)**: (1) **FTdx101 PROC key**: it now sends the CAT manual values (on PR02, off PR01); the face had used the FTdx10 ones. (2) **VC-TUNE knob**: shows −81 (far left), 0 (middle), +81 (far right); the radio is read from 8 to 169 (middle 84), converted on read and on write. Not confirmed on the real radio.
 - **1.51 (ACOM amplifier: band, FTdx101 VC-TUNE)**: (1) **Amplifier band follow**: the 500S has 12 bands (160 to 6 m and 4 m, 60 m included); HamRadioLink sends a first number, then corrects step by step (next / previous band) from the range the amplifier reports, until it contains the radio frequency ("ampli" log). (2) **FTdx101 VC-TUNE**: the knob shows the 0 to 255 position read from the radio; moving it sends relative steps then re-reads the position until the target. (3) **Amplifier PTT**: the ACOM serial protocol has no transmit command; the amplifier keys through its KEY IN input wired to the radio TX GND output (keying cable). Not confirmed on real hardware.

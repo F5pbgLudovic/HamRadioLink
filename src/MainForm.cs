@@ -50,7 +50,7 @@ namespace HamRadioLink
 
     public class MainForm : Form
     {
-        public const string Version = "1.53";
+        public const string Version = "1.54";
         const int DesignW = 1860, DesignH = 944; const double Ratio = DesignW / (double)DesignH;
         readonly List<RadioDef> radios = Radios.All(); RadioDef cur; Rig rig = new Rig();      // cur / rig / widgets = poste ACTIF (plusieurs postes peuvent être connectés en même temps)
         readonly Panel stage = new Panel(); readonly ToolTip tip = new ToolTip();
@@ -148,6 +148,7 @@ namespace HamRadioLink
             lbCiv = Lab("CI-V hex", 1560, 52, 62, 22, 9f, T.Dim, false); tbCiv = Tb(1624, 50, 44); lbCiv.Visible = tbCiv.Visible = false;
             lbStatus = Lab("", 784, 2, 316, 40, 8f, T.Dim, false); lbStatus.TextAlign = ContentAlignment.TopLeft; lbStatus.MouseUp += StatusMenu;
             lbRos = Lab("ALERTE ROS", 784, 44, 316, 26, 12f, T.Red, true); lbRos.TextAlign = ContentAlignment.MiddleCenter; lbRos.Visible = false; lbRos.Paint += delegate(object o, PaintEventArgs pe) { using (Pen p = new Pen(T.Red, 3)) pe.Graphics.DrawRectangle(p, 1, 1, lbRos.Width - 3, lbRos.Height - 3); };
+            { ContextMenuStrip pm = new ContextMenuStrip(); pm.BackColor = T.Panel2; pm.ForeColor = T.Text; ToolStripItem pa = pm.Items.Add("Actualiser la liste des ports COM"); pa.Click += delegate { RefreshPorts(); }; cbPort.ContextMenuStrip = pm; }   // clic droit sur le port COM : relit les ports présents
             RefreshPorts(); cbIface.SelectedIndex = 0; cbBaud.Text = "38400";
         }
         // clic droit sur le message d'état : ignorer un avertissement (identifiant du poste différent, « ?; reçus ») pour ce poste, ou les réafficher

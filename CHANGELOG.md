@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 1.54 — 2026-12-04
+- Clic droit sur la liste du port COM (en-tête principal et fenêtre de gestion de l'ampli) : menu « Actualiser la liste des ports COM » (MainForm.RefreshPorts, AcomManagerForm.Ports). Non vu à l'écran.
+
+- Info (aucun code) : « CAT ERROR » de l'ampli ACOM = défaut 112 (niveau 1) levé par l'ampli quand SA liaison CAT avec le poste ne répond pas (menu CAT/AUX SETTINGS de l'ampli : OFF si pas de câble CAT, sinon bon jeu de commandes + vitesse + RS-232/TTL). Le protocole série ACOM décodé n'a aucune commande pour l'effacer ni pour régler ce menu : impossible depuis HamRadioLink.
+- Essais : 12 séries vertes.
+
 ## 1.53 — 2026-12-04
 - Mise à jour automatique : « Serveur de commande impossible : une seule utilisation de chaque adresse de socket… » apparaissait chez certains utilisateurs au redémarrage (l'ancienne instance libère encore le port). MainForm.CmdServersUp : nouvelle tentative chaque seconde pendant 15 s, l'avertissement n'apparaît qu'après. Non reproduit : correction par raisonnement. Essais : 12 séries vertes.
 

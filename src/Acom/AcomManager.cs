@@ -23,6 +23,7 @@ namespace HamRadioLink
             foreach (AcomModel am in AcomModel.All) cbType.Items.Add(am.Name); cbType.Items.Add("Aucun (touche inactive)"); cbType.SelectedIndex = AcomCfg.Type == "none" ? AcomModel.All.Length : Array.IndexOf(AcomModel.All, AcomModel.ByKey(AcomCfg.Type));
             L(this, "Port série", 14, 100, 120, 24, T.Amber); cbCom = new DarkCombo(); cbCom.SetBounds(140, 98, 200, 26); Controls.Add(cbCom);
             Btn refresh = new Btn(); refresh.Text = "Actualiser"; refresh.SetBounds(350, 96, 100, 30); refresh.Click += delegate { Ports(); }; Controls.Add(refresh);
+            { ContextMenuStrip pm = new ContextMenuStrip(); pm.BackColor = T.Panel2; pm.ForeColor = T.Text; ToolStripItem pa = pm.Items.Add("Actualiser la liste des ports COM"); pa.Click += delegate { Ports(); }; cbCom.ContextMenuStrip = pm; }
             Ports();
             lbInfo = L(this, "", 140, 128, 400, 38, T.Dim);
             L(this, "Présentation", 14, 172, 120, 24, T.Amber); cbPanel = new DarkCombo(); cbPanel.SetBounds(140, 170, 260, 26); Controls.Add(cbPanel); foreach (string s in AcomCfg.PanelNames) cbPanel.Items.Add(s); cbPanel.SelectedIndex = AcomCfg.Panel;
