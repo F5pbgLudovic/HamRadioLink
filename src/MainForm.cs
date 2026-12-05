@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -50,14 +50,14 @@ namespace HamRadioLink
 
     public class MainForm : Form
     {
-        public const string Version = "1.56";
+        public const string Version = "1.57";
         const int DesignW = 1860, DesignH = 944; const double Ratio = DesignW / (double)DesignH;
         readonly List<RadioDef> radios = Radios.All(); RadioDef cur; Rig rig = new Rig();      // cur / rig / widgets = poste ACTIF (plusieurs postes peuvent être connectés en même temps)
         readonly Panel stage = new Panel(); readonly ToolTip tip = new ToolTip();
         List<HW> widgets = new List<HW>(); readonly Dictionary<Control, Rectangle> hdr = new Dictionary<Control, Rectangle>(); readonly Dictionary<Control, float> hdrPt = new Dictionary<Control, float>();
         readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
         DarkCombo cbRadio, cbView, cbIface, cbPort, cbBaud, cbStop; TextBox tbHost, tbPort, tbCiv; Label lbCiv; CheckBox chkRts, chkDtr;
-        Btn btnAlert, btnOpt, btnExp, btnConnect, btnMon, btnHelp, btnDefLayout, btnOk, btnUndo, btnReset, btnAdd, btnAlign, btnSMeter; List<string> undo = new List<string>(); string lastSnap = "", baseSnap = ""; Label lbRos, lbStatus, lbClock, lbHint, lbLink, lbRadio, lbView;
+        Btn btnAlert, btnOpt, btnExp, btnConnect, btnMon, btnHelp, btnDefLayout, btnOk, btnUndo, btnRedo, btnReset, btnAdd, btnAlign, btnSMeter; List<string> undo = new List<string>(); string lastSnap = "", baseSnap = ""; Label lbRos, lbStatus, lbClock, lbHint, lbLink, lbRadio, lbView;
         MonitorForm monitor; int lastVer = -1, lastFull; bool loading = true;
         IC7760.MainForm ic;
         // un poste ouvert = une session : son moteur (Rig), sa face avant (panneau) et ses éléments
@@ -126,8 +126,9 @@ namespace HamRadioLink
                 SetView(cbView.SelectedIndex == 1);
             };
             btnSplitV = Bt("", 508, 44, 36, 26, delegate { SetSplit(split == 1 ? 0 : 1); }); btnSplitH = Bt("", 550, 44, 36, 26, delegate { SetSplit(split == 2 ? 0 : 2); }); btnSplitV.Icon = 1; btnSplitH.Icon = 2; btnSplitV.Visible = btnSplitH.Visible = false;
-            btnAdd = Bt("Ajouter", 250, 44, 90, 26, AddElement); btnAdd.Visible = false; btnOk = Bt("Valider", 346, 44, 90, 26, ValidateView); btnOk.Accent = T.Green; btnUndo = Bt("Retour arrière", 442, 44, 130, 26, UndoMove); btnReset = Bt("Réinit", 578, 44, 80, 26, ResetAll); btnReset.Accent = T.Red; btnDefLayout = btnReset; btnAlign = Bt("Aligner", 664, 44, 80, 26, AlignAll); btnSMeter = Bt("S-mètre", 750, 44, 80, 26, AddBigMeter); btnOk.Visible = btnUndo.Visible = btnReset.Visible = btnAlign.Visible = btnSMeter.Visible = false;
-            lbHint = Lab("Glisser = déplacer · coin = taille · clic droit = commande CAT", 840, 44, 400, 26, 9f, T.Amber, false); lbHint.Visible = false;
+            btnAdd = Bt("Ajouter", 250, 44, 90, 26, AddElement); btnAdd.Visible = false; btnOk = Bt("Valider", 346, 44, 90, 26, ValidateView); btnOk.Accent = T.Green; btnUndo = Bt("Retour arrière", 442, 44, 130, 26, UndoMove); btnRedo = Bt("Retour avant", 0, 44, 120, 26, RedoMove); btnRedo.Visible = false; btnReset = Bt("Réinit", 578, 44, 80, 26, ResetAll); btnReset.Accent = T.Red; btnDefLayout = btnReset; btnAlign = Bt("Aligner", 664, 44, 80, 26, AlignAll); btnSMeter = Bt("S-mètre", 750, 44, 80, 26, AddBigMeter); btnOk.Visible = btnUndo.Visible = btnReset.Visible = btnAlign.Visible = btnSMeter.Visible = false;
+            HW.SelectedChanged = ShowSelInfo;
+            lbHint = Lab("Clic = choisir (Suppr) · glisser = déplacer · coin = taille · clic droit = CAT", 840, 44, 400, 26, 9f, T.Amber, false); lbHint.Visible = false;
             btnMon = Bt("Moniteur CAT", 384, 8, 130, 26, ShowMonitor); btnHelp = Bt("?", 522, 8, 34, 26, ShowHelp); btnAlert = Bt("", 562, 8, 26, 26, ShowAlerts); btnAlert.Icon = 3; btnAlert.Accent = T.Red; btnOpt = Bt("\u2699", 592, 8, 34, 26, ShowOptions); btnExp = Bt("\u21C5", 632, 8, 34, 26, ShowExport);
             lbClock = Lab("", 672, 8, 104, 26, 10f, T.Cyan, true);
             lbLink = Lab("LIAISON", 1110, 0, 120, 16, 8.5f, T.Amber, true);
@@ -194,7 +195,7 @@ namespace HamRadioLink
             if (want == cur) return true; if (!Settle()) return false; bool ed = HW.Edit; if (ed) cur.SaveCat(); SaveLink();
             Sess old = act; Sess ns = sess.Find(delegate(Sess x) { return x.Def == want; }); if (ns == null) ns = NewSess(want);
             Activate(ns); if (old != ns && old.Rig.Link == null && !ServerBound(old.Def.Key)) DropSess(old);
-            if (ed) { undo.Clear(); baseSnap = lastSnap = Snap(); ViewButtons(); }
+            if (ed) { undo.Clear(); redo.Clear(); baseSnap = lastSnap = Snap(); ViewButtons(); AutoSplitAll(); }
             return true;
         }
         Sess NewSess(RadioDef d) { CatLog.Event(d.Key, "poste ouvert"); Sess s = new Sess(); s.Def = d; s.Rig.Def = d; d.LoadUser(); s.Pane.BackColor = Color.Transparent; stage.Controls.Add(s.Pane); sess.Add(s); return s; }
@@ -235,7 +236,7 @@ namespace HamRadioLink
                 }
                 for (int i = 0; i < ticks.Count; i++)
                 {
-                    Btn b = ticks[i]; bool show = i < items.Count; b.Visible = show; if (!show) { b.Tag = null; continue; }
+                    Btn b = ticks[i]; bool show = i < items.Count && !HW.Edit; b.Visible = show; if (!show) { b.Tag = null; continue; }
                     RadioDef d = items[i]; Sess s = sess.Find(delegate(Sess q) { return q.Def == d; }); b.Tag = d;
                     b.Text = (s != null && s == act ? "\u2611  " : "\u2610  ") + CmdServer.ModelName(d); b.Checked = s != null && s == act; b.Accent = T.Amber;
                     b.Fill = s == null || s.Rig.Link == null ? Color.Empty
@@ -245,10 +246,10 @@ namespace HamRadioLink
                     int w; using (Graphics g = CreateGraphics()) w = (int)(g.MeasureString(b.Text, Font).Width * 96f / T.Dpi) + 34; w = Math.Max(110, w);
                     hdr[b] = new Rectangle(x, 44, w, 26); x += w + 6; b.Invalidate();
                 }
-                bool multi = sess.Count >= 2; btnSplitV.Visible = btnSplitH.Visible = multi;
+                bool multi = sess.Count >= 2 && !HW.Edit; btnSplitV.Visible = btnSplitH.Visible = multi;
                 if (multi) { hdr[btnSplitV] = new Rectangle(x + 4, 44, 36, 26); hdr[btnSplitH] = new Rectangle(x + 46, 44, 36, 26); x += 90; btnSplitV.Checked = split == 1; btnSplitH.Checked = split == 2; btnSplitV.Invalidate(); btnSplitH.Invalidate(); }
-                int ex = x + 10; hdr[btnAdd] = new Rectangle(ex, 44, 90, 26); ex += 96; hdr[btnOk] = new Rectangle(ex, 44, 90, 26); ex += 96; hdr[btnUndo] = new Rectangle(ex, 44, 130, 26); ex += 136; hdr[btnReset] = new Rectangle(ex, 44, 80, 26); ex += 86; hdr[btnAlign] = new Rectangle(ex, 44, 80, 26); ex += 86; hdr[btnSMeter] = new Rectangle(ex, 44, 80, 26); ex += 86;
-                hdr[lbHint] = new Rectangle(ex, 44, Math.Max(160, 1236 - ex), 26);
+                int ex = x; hdr[btnAdd] = new Rectangle(ex, 44, 90, 26); ex += 96; hdr[btnOk] = new Rectangle(ex, 44, 90, 26); ex += 96; hdr[btnUndo] = new Rectangle(ex, 44, 130, 26); ex += 136; hdr[btnRedo] = new Rectangle(ex, 44, 120, 26); ex += 126; hdr[btnReset] = new Rectangle(ex, 44, 80, 26); ex += 86; hdr[btnAlign] = new Rectangle(ex, 44, 80, 26); ex += 86; hdr[btnSMeter] = new Rectangle(ex, 44, 80, 26); ex += 86;
+                hdr[lbHint] = new Rectangle(ex, 44, Math.Max(160, 1540 - ex), 26);
                 Relayout();
             }
             finally { updSess = false; }
@@ -257,7 +258,7 @@ namespace HamRadioLink
         void GoSess(Sess s)
         {
             if (s == act || !sess.Contains(s)) return; if (!Settle()) return; bool ed = HW.Edit; if (ed) cur.SaveCat(); SaveLink();
-            Activate(s); if (ed) { undo.Clear(); baseSnap = lastSnap = Snap(); ViewButtons(); }
+            Activate(s); if (ed) { undo.Clear(); redo.Clear(); baseSnap = lastSnap = Snap(); ViewButtons(); AutoSplitAll(); }
         }
         // réglages de liaison propres à chaque poste (anciennes clés globales en repli)
         void LoadLink()
@@ -318,10 +319,10 @@ namespace HamRadioLink
         {
             foreach (HW w in widgets) { tip.SetToolTip(w, null); act.Pane.Controls.Remove(w); w.Dispose(); }
             widgets.Clear(); act.Pane.SuspendLayout();
-            foreach (Ctl c in cur.C) if (c.K == Kind.Frame) AddWidget(c);
-            foreach (Ctl c in cur.C) if (c.K != Kind.Frame) AddWidget(c);
+            foreach (Ctl c in cur.C) if (c.K == Kind.Frame && !c.Removed) AddWidget(c);
+            foreach (Ctl c in cur.C) if (c.K != Kind.Frame && !c.Removed) AddWidget(c);
             BigMeterCfg.Changed -= ApplyBigMeter; BigMeterCfg.Changed += ApplyBigMeter; ApplyBigMeter();
-            foreach (HW w in widgets) if (w.Def.K == Kind.Frame) w.SendToBack(); foreach (HW w in widgets) if (w.Def.Id == "ft8") w.BringToFront();   // « FT8/FT4... » occupe la case libre de la grille des modes
+            foreach (HW w in widgets) if (w.Def.K == Kind.Frame) w.SendToBack(); foreach (HW w in widgets) if (w.Def.Id == "ft8") w.BringToFront(); ApplyZ();   // « FT8/FT4... » occupe la case libre de la grille des modes
             act.Pane.ResumeLayout(false); UpdateTips(); Text = "HamRadioLink " + Version + " @F5PBG 2026 - " + cur.Name;
         }
         // grand S-mètre à aiguille : quand il est affiché, il remplace les vumètres à barres qu'il recouvre (même chose en vue config)
@@ -344,9 +345,27 @@ namespace HamRadioLink
             cur.AddCtl(c); AddWidget(c); Staged(); Cfg.SetBool("bigmeter." + cur.Key, true); foreach (HW w in widgets) if (w.Def == c) { w.BringToFront(); break; } ApplyBigMeter();
             lbStatus.Text = "S-mètre à aiguille ajouté : déplacez-le et dimensionnez-le sur les vumètres à remplacer, puis « Valider ».";
         }
+        // « Ajouter » > S-mètre à aiguille du FT-2000 : le crée s'il n'existe pas (puis se pose à la souris), sinon le réaffiche et le sélectionne
+        void AddBigMeterPlaced(string fns)
+        {
+            bool existed = cur.Find("bigmeter") != null; if (existed) cur.Find("bigmeter").Fns = fns;
+            if (existed)
+            {
+                if (!BigMeterCfg.On(cur)) BigMeterCfg.Toggle(cur); Ctl b = cur.Find("bigmeter"); HW.Selected = b; foreach (HW x in widgets) x.Invalidate();
+                lbStatus.Text = "Le S-mètre à aiguille est déjà sur la face (il remplace maintenant les vu-mètres à barres qu'il recouvre) : il est sélectionné, déplacez-le ou redimensionnez-le à la souris."; return;
+            }
+            AddBigMeter(); HW bw = widgets.Find(delegate(HW q) { return q.Def.Id == "bigmeter"; }); if (bw != null) { bw.Def.Fns = fns; StartPlace(bw); }
+        }
+        // double du grand S-mètre à aiguille : indépendant, suit le récepteur principal ou le second (SUB)
+        void AddBigCopy(bool sub, string fns)
+        {
+            Ctl c = new Ctl(); c.Fns = sub ? "" : fns; c.K = Kind.Gauge; c.Custom = true; c.Id = cur.NewId(); c.Fn = sub ? "sub" : "big"; c.Label = sub ? "S-MÈTRE SUB" : "S-MÈTRE 2"; c.W = 480; c.H = 148; c.X = 30; c.Y = HW.HeaderH + 10;
+            c.DSet = c.Set; c.DRead = c.Read; c.DParse = c.Parse; c.DItems = c.Items; c.DOnVal = c.OnVal; c.DOffVal = c.OffVal; c.DMin = c.Min; c.DMax = c.Max; c.DLabel = c.Label; c.DX = c.X; c.DY = c.Y; c.DW = c.W; c.DH = c.H;
+            cur.AddCtl(c); AddWidget(c); HW nw = widgets.Find(delegate(HW q) { return q.Def == c; }); if (nw == null) { Staged(); return; } nw.BringToFront(); StartPlace(nw);
+        }
         void AddWidget(Ctl c)
         {
-            Sess owner = act; HW w = Make.For(c); w.Enabled = !AppLocked; w.Rig = rig; w.Scale = owner.Scale; w.LoadLock(); w.RequestEdit += EditCmd; w.Changed += delegate(HW x) { Staged(); };
+            Sess owner = act; HW w = Make.For(c); w.Enabled = !AppLocked; w.Rig = rig; w.Scale = owner.Scale; w.LoadLock(); w.RequestEdit += EditCmd; w.RowDown = RowTouched; w.FrameStart = FrameGrab; w.FrameDelta = FrameMove; w.Changed += delegate(HW x) { if (Snap() != lastSnap) Staged(); ShowSelInfo(); };
             w.Touched += delegate { if (act != owner) GoSess(owner); };      // toucher l'élément d'un poste visible le rend actif
             owner.Pane.Controls.Add(w); widgets.Add(w); w.ApplyBounds(); if (c.Hidden) w.Visible = HW.Edit;
         }
@@ -364,77 +383,491 @@ namespace HamRadioLink
             using (CmdEditor ed = new CmdEditor(w.Def, rig, cur))
             {
                 ed.ShowDialog(this);
-                if (ed.Deleted) { cur.RemoveCtl(w.Def); tip.SetToolTip(w, null); act.Pane.Controls.Remove(w); widgets.Remove(w); w.Dispose(); Staged(); rig.Version++; return; }
+                if (ed.Deleted) { DeleteCtl(w); return; }
+                if (ed.Split) { SplitRow(w); return; }
                 if (ed.KindChanged) { cur.SaveCat(); BuildRadio(); rig.V.Clear(); LocalDefaults(); rig.Version++; Staged(); return; }
                 if (ed.Resized) { w.ApplyBounds(); w.Invalidate(); Staged(); }
-                if (ed.Changed) { cur.SaveCat(); w.Invalidate(); UpdateTips(); rig.V.Clear(); LocalDefaults(); rig.Version++; }
+                if (ed.Changed) { cur.SaveCat(); w.Invalidate(); UpdateTips(); rig.V.Clear(); LocalDefaults(); rig.Version++; if (Snap() != lastSnap) Staged(); }
             }
         }
-        // ---- vue config : déplacements en attente (Valider / Retour arrière / Réinit)
+        // Vue config : toutes les rangées de cases (bandes, modes…) sont éclatées d'office, chaque case étant un élément à part (même place, même dessin). Valider l'enregistre ; sortir sans rien changer le défait.
+        string autoPre, autoPost;
+        void AutoSplitAll()
+        {
+            autoPre = autoPost = null; string pre = Snap(); int n = 0;
+            foreach (HW w in new List<HW>(widgets))
+            {
+                HRow hr = w as HRow; if (hr == null || w.Def.Removed || w.Def.Share.Length > 0 || !RowSplit.Can(w.Def)) continue;
+                List<Ctl> cs = RowSplit.Build(cur, hr, hr.Scale > 0 ? hr.Scale : 1f); if (cs.Count == 0) continue;
+                foreach (Ctl c in cs)
+                {
+                    c.Id = cur.NewId(); c.DSet = c.Set; c.DRead = c.Read; c.DParse = c.Parse; c.DItems = c.Items; c.DOnVal = c.OnVal; c.DOffVal = c.OffVal; c.DMin = c.Min; c.DMax = c.Max; c.DLabel = c.Label; c.DX = c.X; c.DY = c.Y; c.DW = c.W; c.DH = c.H; cur.AddCtl(c);
+                }
+                if (w.Def.Custom) cur.RemoveCtl(w.Def); else w.Def.Removed = true; n++;
+            }
+            if (n == 0) return;
+            BuildRadio(); rig.Version++; autoPre = pre; autoPost = Snap(); baseSnap = pre; lastSnap = autoPost; ViewButtons();
+        }
+        // une zone déplacée à la souris emporte tous les éléments qu'elle contient (leur centre est dans la zone) ; Alt enfoncé = la zone seule
+        List<Ctl> fmIn = new List<Ctl>(); Dictionary<Ctl, int[]> fmOrig = new Dictionary<Ctl, int[]>();
+        void FrameGrab(HW fw)
+        {
+            fmIn.Clear(); fmOrig.Clear(); Ctl f = fw.Def;
+            foreach (Ctl c in cur.C) { if (c == f || c.Removed) continue; int cx = c.X + c.W / 2, cy = c.Y + c.H / 2; if (cx >= f.X && cx < f.X + f.W && cy >= f.Y && cy < f.Y + f.H && !(c.K == Kind.Frame && c.W * c.H >= f.W * f.H)) { fmIn.Add(c); fmOrig[c] = new int[] { c.X, c.Y }; } }
+        }
+        void FrameMove(HW fw, int dx, int dy)
+        {
+            if (fmIn.Count == 0) return; foreach (Ctl c in fmIn) { int[] o = fmOrig[c]; c.X = o[0] + dx; c.Y = o[1] + dy; }
+            foreach (HW w in widgets) if (w != fw && fmOrig.ContainsKey(w.Def)) w.ApplyBounds();
+        }
+        // ---- vue config : touche Suppr = supprime l'élément sélectionné (avec avertissement) ; un élément d'origine est seulement retiré de la face (Réinit ou Retour arrière le rend)
+        void DeleteSelected()
+        {
+            if ((gMode == 4 || gMode == 2) && gSel.Count > 0) { GroupDelete(); return; }
+            HW sel = null; foreach (HW w in widgets) if (w.Def == HW.Selected) { sel = w; break; }
+            if (sel == null) return;
+            string kind = sel.Def.K == Kind.Frame ? "la zone" : "l'élément";
+            if (MessageBox.Show(this, "Supprimer " + kind + " « " + sel.Def.Label + " » ?\n\n« Retour arrière » peut l'annuler tant que vous n'avez pas cliqué sur « Valider ».", "Supprimer", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+            DeleteCtl(sel);
+        }
+        void DeleteCtl(HW w)
+        {
+            if (w.Def.Custom) cur.RemoveCtl(w.Def); else w.Def.Removed = true;
+            if (HW.Selected == w.Def) HW.Selected = null;
+            tip.SetToolTip(w, null); act.Pane.Controls.Remove(w); widgets.Remove(w); w.Dispose(); Staged(); rig.Version++;
+        }
+        // « Éclater » : une rangée de cases (bandes, modes…) devient autant de cases indépendantes, chacune avec sa position, sa taille et sa commande
+        Ctl SplitRow(HW w, int pick)
+        {
+            HRow hr = w as HRow; Ctl r = w.Def;
+            if (hr == null || !RowSplit.Can(r)) { MessageBox.Show(this, "Cette zone ne peut pas être éclatée en cases séparées.", "Éclater"); return null; }
+            List<Ctl> cs = RowSplit.Build(cur, hr, hr.Scale > 0 ? hr.Scale : (act.Scale > 0 ? act.Scale : 1f));
+            if (cs.Count == 0) { MessageBox.Show(this, "Cette zone ne peut pas être éclatée en cases séparées.", "Éclater"); return null; }
+            foreach (Ctl c in cs)
+            {
+                c.Id = cur.NewId();
+                c.DSet = c.Set; c.DRead = c.Read; c.DParse = c.Parse; c.DItems = c.Items; c.DOnVal = c.OnVal; c.DOffVal = c.OffVal; c.DMin = c.Min; c.DMax = c.Max; c.DLabel = c.Label; c.DX = c.X; c.DY = c.Y; c.DW = c.W; c.DH = c.H;
+                cur.AddCtl(c);
+            }
+            DeleteCtl(w); BuildRadio(); rig.V.Clear(); LocalDefaults(); rig.Version++;
+            lbStatus.Text = "Zone éclatée en " + cs.Count + " cases indépendantes : chacune se sélectionne, se déplace, se supprime (Suppr) et se règle (clic droit). « Retour arrière » annule.";
+            return pick >= 0 && pick < cs.Count ? cs[pick] : null;
+        }
+        void SplitRow(HW w) { SplitRow(w, -1); }
+        // clic sur une rangée de cases en vue config : elle s'éclate (même dessin, même place) et la case touchée est sélectionnée, prête à être déplacée
+        bool RowTouched(HW w, Point p)
+        {
+            HRow hr = w as HRow; if (hr == null || !RowSplit.Can(w.Def) || placing != null || alStage != 0) return false;
+            Ctl nc = SplitRow(w, hr.CellIndexAt(p)); if (nc == null) return true;
+            HW.Selected = nc; foreach (HW x in widgets) { if (x.Def == nc) x.StartDrag(); x.Invalidate(); }
+            return true;
+        }        // ---- vue config : sélection d'un groupe en « tirant » à la souris (bouton gauche maintenu, dans le vide ou à l'intérieur d'une zone), puis menu : déplacer, copier, supprimer, aligner
+        int gMode; Point gP0; Rectangle gFrame, gZone; GroupFilter gFilter; List<Ctl> gSel = new List<Ctl>(); Dictionary<Ctl, int[]> gOrig = new Dictionary<Ctl, int[]>(); bool gCopies; ContextMenuStrip gMenu;
+        class GroupFilter : IMessageFilter
+        {
+            readonly MainForm f; public GroupFilter(MainForm form) { f = form; }
+            public bool PreFilterMessage(ref Message m)
+            {
+                if (!HW.Edit || Form.ActiveForm != f) return false;
+                if (f.gMode == 4)      // groupe sélectionné : le tirer par l'un de ses éléments le déplace en entier ; clic droit = menu ; clic ailleurs = désélection
+                {
+                    if (f.alStage != 0 || f.placing != null) return false;
+                    if (m.Msg == 0x100 && (int)m.WParam == 27) { f.GroupCancel(); return true; }
+                    if (m.Msg == 0x201 || m.Msg == 0x204)
+                    {
+                        HW hw = Control.FromHandle(m.HWnd) as HW;
+                        if (hw != null && f.gSel.Contains(hw.Def)) { if (m.Msg == 0x201) f.GroupGrab(); else f.GroupMenu(); return true; }
+                        if (m.Msg == 0x201) f.GroupClear(); else return false;
+                    }
+                    else return false;
+                }
+                if (f.gMode == 0)
+                {
+                    if (m.Msg != 0x201 || f.alStage != 0 || f.placing != null) return false;
+                    Control c = Control.FromHandle(m.HWnd); if (!f.GroupStartOk(c)) return false;
+                    f.GroupDown(); return true;
+                }
+                switch (m.Msg)
+                {
+                    case 0x200: if (f.gMode == 1) f.GroupFrame(true); else if (f.gMode == 3 || f.gMode == 5) f.GroupMove(); return false;
+                    case 0x201: if (f.gMode == 3) { f.GroupDrop(true); return true; } return f.gMode == 1;
+                    case 0x202: if (f.gMode == 5) { f.GroupRelease(); return true; } if (f.gMode == 1) { f.GroupUp(); } return f.gMode != 0 && f.gMode != 2 && f.gMode != 4;
+                    case 0x204: if (f.gMode == 1 || f.gMode == 3 || f.gMode == 5) { f.GroupCancel(); return true; } return false;
+                    case 0x100: if ((int)m.WParam == 27 && (f.gMode == 1 || f.gMode == 3 || f.gMode == 5)) { f.GroupCancel(); return true; } return false;
+                }
+                return false;
+            }
+        }
+        // le vide du plan, ou l'intérieur d'une zone (la zone se déplace en la saisissant par son titre ou son bord)
+        bool GroupStartOk(Control c)
+        {
+            if (c == null) return false; if (c == act.Pane) return true;
+            HFrame fr = c as HFrame; if (fr == null || fr.Parent != act.Pane) return false;
+            Point p = fr.PointToClient(Control.MousePosition); float s = fr.Scale > 0 ? fr.Scale : 1f;
+            return p.X > 10 * s && p.X < fr.Width - 10 * s && p.Y > 26 * s && p.Y < fr.Height - 16 * s;
+        }
+        void GroupInstall(bool on)
+        {
+            if (on && gFilter == null) { gFilter = new GroupFilter(this); Application.AddMessageFilter(gFilter); }
+            if (!on) { if (gMode != 0) GroupCancel(); if (gFilter != null) { Application.RemoveMessageFilter(gFilter); gFilter = null; } }
+        }
+        void GroupFrame(bool show) { if (!gFrame.IsEmpty) ControlPaint.DrawReversibleFrame(gFrame, Color.White, FrameStyle.Dashed); gFrame = Rectangle.Empty; if (show) { gFrame = ScreenRect(gP0, Control.MousePosition); ControlPaint.DrawReversibleFrame(gFrame, Color.White, FrameStyle.Dashed); } }
+        void GroupDown() { gP0 = Control.MousePosition; gMode = 1; HW.Selected = null; foreach (HW w in widgets) w.Invalidate(); Cursor = Cursors.Cross; }
+        void GroupUp()
+        {
+            Point p1 = Control.MousePosition; GroupFrame(false); Cursor = Cursors.Default; gMode = 0;
+            if (Math.Abs(p1.X - gP0.X) < 5 && Math.Abs(p1.Y - gP0.Y) < 5) return;      // simple clic : rien n'est sélectionné
+            Point a = ToDesign(gP0), b = ToDesign(p1); gZone = new Rectangle(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y), Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y));
+            gSel = new List<Ctl>(); foreach (Ctl c in cur.C) if (!c.Removed && !c.Hidden && c.TailOf == null && (c.K == Kind.Frame ? gZone.Contains(new Rectangle(c.X, c.Y, c.W, c.H)) : gZone.Contains(c.X + c.W / 2, c.Y + c.H / 2))) gSel.Add(c);
+            if (gSel.Count == 0) { lbStatus.Text = "Aucun élément dans la zone tracée."; return; }
+            HW.AlignSet = new HashSet<Ctl>(gSel); foreach (HW w in widgets) w.Invalidate(); GroupMenu();
+        }
+        void GroupGrab() { gOrig.Clear(); foreach (Ctl c in gSel) gOrig[c] = new int[] { c.X, c.Y }; gP0 = Control.MousePosition; gMode = 5; }
+        void GroupRelease() { gMode = 4; Staged(); lbStatus.Text = gSel.Count + " élément(s) déplacés avec le groupe. « Retour arrière » pour annuler. Le groupe reste sélectionné : tirez-le encore, clic droit = menu, Échap = désélectionner."; }
+        void GroupClear() { gMode = 0; gSel = new List<Ctl>(); gCopies = false; GroupClearUi(); if (gMenu != null) { try { gMenu.Dispose(); } catch { } gMenu = null; } }
+        void GroupMenu()
+        {
+            gMode = 2; if (gMenu != null) { try { gMenu.Dispose(); } catch { } }
+            gMenu = new ContextMenuStrip(); gMenu.ShowImageMargin = false;
+            ToolStripLabel hd = new ToolStripLabel(gSel.Count + " élément(s) sélectionné(s) :"); hd.ForeColor = Color.DimGray; gMenu.Items.Add(hd);
+            gMenu.Items.Add("Déplacer le groupe", null, delegate { GroupBeginMove(false); });
+            gMenu.Items.Add("Copier le groupe (puis le poser)", null, delegate { GroupBeginMove(true); });
+            gMenu.Items.Add("Mettre au premier plan", null, delegate { ZOrder(new List<Ctl>(gSel), true); });
+            gMenu.Items.Add("Mettre à l'arrière-plan", null, delegate { ZOrder(new List<Ctl>(gSel), false); });
+            gMenu.Items.Add("Supprimer le groupe", null, delegate { GroupDelete(); });
+            gMenu.Items.Add("Aligner sur un élément de référence…", null, delegate { GroupAlign(); });
+            gMenu.Items.Add(new ToolStripSeparator()); gMenu.Items.Add("Annuler", null, delegate { GroupCancel(); });
+            gMenu.Closed += delegate { BeginInvoke(new Action(delegate { if (gMode == 2) { gMode = 4; lbStatus.Text = gSel.Count + " élément(s) sélectionné(s) : tirez l'un d'eux pour déplacer tout le groupe, clic droit = menu, Échap = désélectionner."; } })); };
+            gMenu.Show(Control.MousePosition);
+            lbStatus.Text = gSel.Count + " élément(s) sélectionné(s) (entourés en bleu) : choisissez une action dans le menu.";
+        }
+        void GroupClearUi() { GroupFrame(false); HW.AlignSet = null; Cursor = Cursors.Default; foreach (HW w in widgets) w.Invalidate(); }
+        void GroupCancel()
+        {
+            if (gMode == 3 || gMode == 5) { if (gCopies) { foreach (Ctl c in gSel) { HW w = widgets.Find(delegate(HW q) { return q.Def == c; }); cur.RemoveCtl(c); if (w != null) { tip.SetToolTip(w, null); act.Pane.Controls.Remove(w); widgets.Remove(w); w.Dispose(); } } } else { foreach (Ctl c in gSel) { int[] o; if (gOrig.TryGetValue(c, out o)) { c.X = o[0]; c.Y = o[1]; } } foreach (HW w in widgets) w.ApplyBounds(); } }
+            gMode = 0; gSel = new List<Ctl>(); gCopies = false; GroupClearUi(); if (gMenu != null) { try { gMenu.Dispose(); } catch { } gMenu = null; }
+            lbStatus.Text = "Sélection de groupe annulée.";
+        }
+        void GroupDelete()
+        {
+            int n = gSel.Count; List<Ctl> l = new List<Ctl>(gSel); gMode = 0; GroupClearUi();
+            if (MessageBox.Show(this, "Supprimer ces " + n + " éléments ?\n\n« Retour arrière » peut l'annuler tant que vous n'avez pas cliqué sur « Valider ».", "Supprimer le groupe", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) { gSel = new List<Ctl>(); return; }
+            foreach (Ctl c in l) { HW w = widgets.Find(delegate(HW q) { return q.Def == c; }); if (c.Custom) cur.RemoveCtl(c); else c.Removed = true; if (w != null) { tip.SetToolTip(w, null); act.Pane.Controls.Remove(w); widgets.Remove(w); w.Dispose(); } }
+            HW.Selected = null; gSel = new List<Ctl>(); Staged(); rig.Version++; lbStatus.Text = n + " éléments supprimés. « Retour arrière » pour annuler, « Valider » pour enregistrer.";
+        }
+        void GroupAlign()
+        {
+            gMode = 0; List<Ctl> l = Align.InZone(cur, gZone); gSel = new List<Ctl>(); GroupClearUi();
+            if (l.Count < 2) { lbStatus.Text = "Aligner : il faut au moins deux éléments dans la zone."; return; }
+            alZone = gZone; HW.AlignSet = new HashSet<Ctl>(l); foreach (HW w in widgets) w.Invalidate(); alStage = 2; alFilter = new AlignFilter(this); Application.AddMessageFilter(alFilter);
+            lbStatus.Text = "Aligner : " + l.Count + " éléments (entourés en bleu). Cliquez sur celui qui est bien placé : il ne bougera pas, les autres s'alignent sur lui. Échap pour annuler.";
+        }
+        // ---- vue config : Ctrl+Z retour arrière, Ctrl+Y retour avant, Ctrl+C copier, Ctrl+X couper, Ctrl+V coller (la copie suit la souris, un clic la pose)
+        // plans : premier plan / arrière-plan d'un élément ou d'un groupe (Ctrl+PageHaut / Ctrl+PageBas) ; les zones restent derrière les éléments
+        // information sur la sélection, flèches, tout sélectionner
+        void ShowSelInfo()
+        {
+            if (!HW.Edit || HW.Selected == null || gMode == 2 || gMode == 4) return; Ctl c = HW.Selected;
+            lbStatus.Text = "Sélection : « " + c.Label + " » — x " + c.X + ", y " + c.Y + ", " + c.W + " × " + c.H + ". Flèches = déplacer d'une unité (Maj = 10), Suppr, Ctrl+C / X / V, double clic ou clic droit = régler.";
+        }
+        long nudgeTick; 
+        bool Nudge(int dx, int dy)
+        {
+            List<Ctl> sel = ZSel(); if (sel.Count == 0) return false;
+            int minX = int.MaxValue, minY = int.MaxValue, maxR = int.MinValue, maxB = int.MinValue; foreach (Ctl c in sel) { minX = Math.Min(minX, c.X); minY = Math.Min(minY, c.Y); maxR = Math.Max(maxR, c.X + c.W); maxB = Math.Max(maxB, c.Y + c.H); }
+            dx = Math.Max(-minX, Math.Min(1860 - maxR, dx)); dy = Math.Max(HW.HeaderH - minY, Math.Min(980 - maxB, dy)); if (dx == 0 && dy == 0) return true;
+            foreach (Ctl c in sel) { c.X += dx; c.Y += dy; } foreach (HW w in widgets) if (sel.Contains(w.Def)) w.ApplyBounds();
+            long now = Environment.TickCount; if (undo.Count > 0 && now - nudgeTick < 1200) { lastSnap = Snap(); redo.Clear(); ViewButtons(); } else Staged(); nudgeTick = now;      // une rafale de flèches = un seul pas d'historique
+            if (sel.Count == 1) ShowSelInfo(); return true;
+        }
+        void SelectAllEls()
+        {
+            if (gMode != 0) GroupClear(); List<Ctl> l = new List<Ctl>(); foreach (Ctl c in cur.C) if (c.K != Kind.Frame && !c.Hidden && !c.Removed && c.TailOf == null) l.Add(c);
+            if (l.Count == 0) return; gSel = l; HW.AlignSet = new HashSet<Ctl>(l); foreach (HW w in widgets) w.Invalidate(); gMode = 4; lbStatus.Text = l.Count + " éléments sélectionnés : tirez-en un pour tout déplacer, Suppr, Ctrl+C / X, clic droit = menu, Échap = désélectionner.";
+        }
+        List<Ctl> ZSel() { return gMode == 4 || gMode == 2 ? new List<Ctl>(gSel) : (HW.Selected != null ? new List<Ctl> { HW.Selected } : new List<Ctl>()); }
+        void ZOrder(List<Ctl> sel, bool front)
+        {
+            if (sel.Count == 0) { lbStatus.Text = "Rien de sélectionné : cliquez sur un élément ou tracez une zone."; return; }
+            foreach (bool frames in new bool[] { false, true })
+            {
+                List<Ctl> g = sel.FindAll(delegate(Ctl c) { return (c.K == Kind.Frame) == frames; }); if (g.Count == 0) continue;
+                int mx = int.MinValue, mn = int.MaxValue; foreach (Ctl c in cur.C) if ((c.K == Kind.Frame) == frames) { mx = Math.Max(mx, c.Z); mn = Math.Min(mn, c.Z); }
+                List<Ctl> srt = new List<Ctl>(g); srt.Sort(delegate(Ctl a, Ctl b) { int r = a.Z.CompareTo(b.Z); return r != 0 ? r : cur.C.IndexOf(b).CompareTo(cur.C.IndexOf(a)); });
+                int b0 = front ? Math.Max(0, mx) + 1 : Math.Min(0, mn) - srt.Count; for (int i = 0; i < srt.Count; i++) srt[i].Z = b0 + i;
+            }
+            ApplyZ(); Staged(); lbStatus.Text = sel.Count + " élément(s) mis " + (front ? "au premier plan" : "à l'arrière-plan") + ". « Retour arrière » pour annuler.";
+        }
+        // ordre d'empilement complet quand au moins un élément a un plan réglé (sinon l'ordre d'origine est conservé)
+        void ApplyZ()
+        {
+            bool any = false; foreach (HW w in widgets) if (w.Def.Z != 0) { any = true; break; } if (!any) return;
+            List<HW> el = new List<HW>(), fr = new List<HW>(); for (int i = 0; i < widgets.Count; i++) (widgets[i].Def.K == Kind.Frame ? fr : el).Add(widgets[i]);
+            Comparison<HW> cmp = delegate(HW a, HW b) { int r = a.Def.Z.CompareTo(b.Def.Z); return r != 0 ? r : widgets.IndexOf(b).CompareTo(widgets.IndexOf(a)); };
+            el.Sort(cmp); foreach (HW w in el) w.BringToFront();
+            fr.Sort(delegate(HW a, HW b) { int r = b.Def.Z.CompareTo(a.Def.Z); return r != 0 ? r : widgets.IndexOf(a).CompareTo(widgets.IndexOf(b)); }); foreach (HW w in fr) w.SendToBack();
+            foreach (HW w in widgets) { HRow hr = w as HRow; if (hr != null && hr.Def.Tail != null) hr.PlaceTails(); if (w.Def.Id == "ft8") w.BringToFront(); }
+        }
+        List<Ctl> clip = new List<Ctl>();
+        Ctl CloneCtl(Ctl o)
+        {
+            bool ok = Array.IndexOf(copyKinds, o.K) >= 0 && (o.K == Kind.Frame || o.K == Kind.Text || !o.Local) && o.Tail == null && o.Spans == null && o.TailOf == null && !o.Removed; if (!ok) return null;
+            Ctl c = new Ctl(); c.K = o.K; c.Custom = true; c.Label = o.Label; c.Set = o.Set; c.Read = o.Read; c.Parse = o.Parse; c.Items = o.Items; c.OnVal = o.OnVal; c.OffVal = o.OffVal; c.Min = o.Min; c.Max = o.Max; c.Fmt = o.Fmt; c.Step = o.Step; c.Accent = o.Accent; c.TxOnly = o.TxOnly; c.Hint = o.Hint; c.Period = o.Period; c.Row = o.Row; c.Rows = o.Rows; c.FontPct = o.FontPct; c.ColOn = o.ColOn; c.ColOff = o.ColOff; c.Fn = o.Fn; c.Fns = o.Fns; c.Look = o.Look; c.Ref = o.Ref; if (o.K == Kind.Gauge && (o.Id == "bigmeter" || o.Id == "bigmeter2")) c.Fn = o.Id == "bigmeter2" ? "sub" : "big"; if (o.K == Kind.Freq) { c.Share = o.Share.Length > 0 ? o.Share : o.Id; c.Read = ""; c.Parse = ""; } c.Cond = o.Cond; c.Thr = o.Thr; c.Blink = o.Blink; if (c.Share.Length == 0) c.Share = o.Share; c.X = o.X; c.Y = o.Y; c.W = o.W; c.H = o.H;
+            return c;
+        }
+        void ClipCopy(bool cut)
+        {
+            List<Ctl> src = gMode == 4 || gMode == 2 ? new List<Ctl>(gSel) : (HW.Selected != null ? new List<Ctl> { HW.Selected } : new List<Ctl>());
+            List<Ctl> cl = new List<Ctl>(); int skipped = 0; foreach (Ctl o in src) { Ctl c = CloneCtl(o); if (c == null) skipped++; else cl.Add(c); }
+            if (cl.Count == 0) { lbStatus.Text = src.Count == 0 ? "Rien de sélectionné : cliquez sur un élément ou tracez une zone." : "Ces éléments (VFO, S-mètre, éléments internes…) ne se copient pas."; return; }
+            clip = cl; lbStatus.Text = cl.Count + " élément(s) " + (cut ? "coupés" : "copiés") + (skipped > 0 ? " (" + skipped + " non copiable(s) ignoré(s))" : "") + " : Ctrl+V pour coller.";
+            if (!cut) return;
+            foreach (Ctl o in src) { if (CloneCtl(o) == null) continue; HW w = widgets.Find(delegate(HW q) { return q.Def == o; }); if (o.Custom) cur.RemoveCtl(o); else o.Removed = true; if (w != null) { tip.SetToolTip(w, null); act.Pane.Controls.Remove(w); widgets.Remove(w); w.Dispose(); } }
+            if (gMode != 0) GroupClear(); HW.Selected = null; Staged(); rig.Version++;
+        }
+        void ClipPaste()
+        {
+            if (clip.Count == 0) { lbStatus.Text = "Presse-papiers vide : Ctrl+C ou Ctrl+X d'abord."; return; }
+            if (gMode != 0) GroupClear();
+            List<Ctl> cp = new List<Ctl>();
+            foreach (Ctl o in clip)
+            {
+                Ctl c = CloneCtl(o); if (c == null) continue; c.Removed = false; c.Id = cur.NewId();
+                c.DSet = c.Set; c.DRead = c.Read; c.DParse = c.Parse; c.DItems = c.Items; c.DOnVal = c.OnVal; c.DOffVal = c.OffVal; c.DMin = c.Min; c.DMax = c.Max; c.DLabel = c.Label; c.DX = c.X; c.DY = c.Y; c.DW = c.W; c.DH = c.H;
+                cur.AddCtl(c); AddWidget(c); cp.Add(c);
+            }
+            if (cp.Count == 0) return;
+            foreach (HW w in widgets) if (cp.Contains(w.Def)) { if (w.Def.K == Kind.Frame) w.SendToBack(); else w.BringToFront(); }
+            gSel = cp; gCopies = true; gOrig.Clear(); foreach (Ctl c in gSel) gOrig[c] = new int[] { c.X, c.Y }; HW.AlignSet = new HashSet<Ctl>(gSel); foreach (HW w in widgets) w.Invalidate();
+            gP0 = Control.MousePosition; gMode = 3; lbStatus.Text = "Collage : bougez la souris, cliquez pour poser (Échap ou clic droit pour annuler).";
+        }
+        static readonly Kind[] copyKinds = { Kind.Toggle, Kind.Action, Kind.Choice, Kind.Knob, Kind.Meter, Kind.Led, Kind.Frame, Kind.Text, Kind.Freq, Kind.Gauge };
+        void GroupBeginMove(bool copy)
+        {
+            List<Ctl> l = new List<Ctl>(gSel); gCopies = copy;
+            if (copy)
+            {
+                List<Ctl> cp = new List<Ctl>(); int skipped = 0;
+                foreach (Ctl o in l)
+                {
+                    bool ok = Array.IndexOf(copyKinds, o.K) >= 0 && (o.K == Kind.Frame || o.K == Kind.Text || !o.Local) && o.Tail == null && o.Spans == null;
+                    if (!ok) { skipped++; continue; }
+                    Ctl c = new Ctl(); c.K = o.K; c.Custom = true; c.Id = cur.NewId(); c.Label = o.Label; c.Set = o.Set; c.Read = o.Read; c.Parse = o.Parse; c.Items = o.Items; c.OnVal = o.OnVal; c.OffVal = o.OffVal; c.Min = o.Min; c.Max = o.Max; c.Fmt = o.Fmt; c.Step = o.Step; c.Accent = o.Accent; c.TxOnly = o.TxOnly; c.Hint = o.Hint; c.Period = o.Period; c.Row = o.Row; c.Rows = o.Rows; c.FontPct = o.FontPct; c.ColOn = o.ColOn; c.ColOff = o.ColOff; c.X = o.X; c.Y = o.Y; c.W = o.W; c.H = o.H;
+                    c.DSet = c.Set; c.DRead = c.Read; c.DParse = c.Parse; c.DItems = c.Items; c.DOnVal = c.OnVal; c.DOffVal = c.OffVal; c.DMin = c.Min; c.DMax = c.Max; c.DLabel = c.Label; c.DX = c.X; c.DY = c.Y; c.DW = c.W; c.DH = c.H;
+                    cur.AddCtl(c); AddWidget(c); cp.Add(c);
+                }
+                if (cp.Count == 0) { gMode = 0; gCopies = false; GroupClearUi(); gSel = new List<Ctl>(); lbStatus.Text = "Copie impossible : ces éléments (VFO, S-mètre, éléments internes…) ne se copient pas."; return; }
+                foreach (HW w in widgets) if (cp.Contains(w.Def)) { if (w.Def.K == Kind.Frame) { w.SendToBack(); } else w.BringToFront(); }
+                gSel = cp; if (skipped > 0) lbStatus.Text = skipped + " élément(s) non copiable(s) ignoré(s). ";
+            }
+            gOrig.Clear(); foreach (Ctl c in gSel) gOrig[c] = new int[] { c.X, c.Y }; HW.AlignSet = new HashSet<Ctl>(gSel); foreach (HW w in widgets) w.Invalidate();
+            gP0 = Control.MousePosition; gMode = 3;
+            lbStatus.Text += (copy ? "Copie : " : "Déplacement : ") + "bougez la souris, cliquez pour poser le groupe, Échap ou clic droit pour annuler.";
+        }
+        void GroupMove()
+        {
+            float s = act.Scale > 0 ? act.Scale : 1f; Point m = Control.MousePosition; int dx = (int)Math.Round((m.X - gP0.X) / s), dy = (int)Math.Round((m.Y - gP0.Y) / s);
+            int minX = int.MaxValue, minY = int.MaxValue, maxR = int.MinValue, maxB = int.MinValue;
+            foreach (Ctl c in gSel) { int[] o = gOrig[c]; minX = Math.Min(minX, o[0]); minY = Math.Min(minY, o[1]); maxR = Math.Max(maxR, o[0] + c.W); maxB = Math.Max(maxB, o[1] + c.H); }
+            dx = Math.Max(-minX, Math.Min(1860 - maxR, dx)); dy = Math.Max(HW.HeaderH - minY, Math.Min(980 - maxB, dy));
+            foreach (Ctl c in gSel) { int[] o = gOrig[c]; c.X = o[0] + dx; c.Y = o[1] + dy; }
+            foreach (HW w in widgets) if (gSel.Contains(w.Def)) w.ApplyBounds();
+        }
+        void GroupDrop(bool ok)
+        {
+            int n = gSel.Count; bool cp = gCopies; gMode = 0; gSel = new List<Ctl>(); gCopies = false; GroupClearUi(); if (gMenu != null) { try { gMenu.Dispose(); } catch { } gMenu = null; }
+            Staged(); if (cp) rig.Version++; lbStatus.Text = n + " élément(s) " + (cp ? "copiés" : "déplacés") + ". « Retour arrière » pour annuler, « Valider » pour enregistrer.";
+        }        // ---- vue config : déplacements en attente (Valider / Retour arrière / Réinit)
         string Snap()
         {
-            StringBuilder sb = new StringBuilder(); foreach (Ctl c in cur.C) sb.Append(c.Id).Append(':').Append(c.X).Append(',').Append(c.Y).Append(',').Append(c.W).Append(',').Append(c.H).Append(';');
-            sb.Append('\u0002').Append(string.Join("\u0003", cur.CustomLines())); return sb.ToString();
+            StringBuilder sb = new StringBuilder(); foreach (Ctl c in cur.C) sb.Append(c.Id).Append(':').Append(c.X).Append(',').Append(c.Y).Append(',').Append(c.W).Append(',').Append(c.H).Append(',').Append(c.Removed ? 1 : 0).Append(',').Append(c.Z).Append(';');
+            sb.Append('\u0002').Append(string.Join("\u0003", cur.CustomLines())).Append('\u0004').Append(CatPart()); return sb.ToString();
+        }
+        // réglages des éléments d'origine modifiés (commande, nom, taille du texte, couleurs…) : pris dans l'historique Retour arrière / Retour avant
+        string CatPart()
+        {
+            StringBuilder sb = new StringBuilder();
+            foreach (Ctl c in cur.C)
+            {
+                if (c.Custom) continue;
+                if (!(c.Dirty || !string.IsNullOrEmpty(c.Fns) || c.Label != c.DLabel || (c.DFmt != null && c.Fmt != c.DFmt) || c.FontPct != 100 || !string.IsNullOrEmpty(c.ColOn) || !string.IsNullOrEmpty(c.ColOff) || c.OrigK.HasValue)) continue;
+                if (sb.Length > 0) sb.Append('\u0003');
+                sb.Append(c.Id).Append('\u0005').Append(c.Set).Append('\u0005').Append(c.Read).Append('\u0005').Append(c.Parse).Append('\u0005').Append(c.Items).Append('\u0005').Append(c.OnVal).Append('\u0005').Append(c.OffVal).Append('\u0005').Append(c.Min).Append('\u0005').Append(c.Max).Append('\u0005').Append(c.Label).Append('\u0005').Append(c.Fmt).Append('\u0005').Append(c.FontPct).Append('\u0005').Append(c.ColOn ?? "").Append('\u0005').Append(c.ColOff ?? "").Append('\u0005').Append(c.K).Append('\u0005').Append(c.OrigK.HasValue ? c.OrigK.Value.ToString() : "").Append('\u0005').Append(c.Fns ?? "");
+            }
+            return sb.ToString();
+        }
+        void ApplyCat(string cat)
+        {
+            Dictionary<string, string[]> rec = new Dictionary<string, string[]>(); if (cat.Length > 0) foreach (string r in cat.Split('\u0003')) { string[] f = r.Split('\u0005'); if (f.Length >= 17) rec[f[0]] = f; }
+            foreach (Ctl c in cur.C)
+            {
+                if (c.Custom) continue; string[] f;
+                if (rec.TryGetValue(c.Id, out f))
+                {
+                    c.Set = f[1]; c.Read = f[2]; c.Parse = f[3]; c.Items = f[4]; c.OnVal = f[5]; c.OffVal = f[6]; int mn, mx, fp; if (int.TryParse(f[7], out mn)) c.Min = mn; if (int.TryParse(f[8], out mx)) c.Max = mx; c.Label = f[9];
+                    if (c.DFmt == null) c.DFmt = c.Fmt; c.Fmt = f[10]; if (int.TryParse(f[11], out fp)) c.FontPct = fp; c.ColOn = f[12]; c.ColOff = f[13];
+                    Kind k; if (Enum.TryParse<Kind>(f[14], out k)) c.K = k; Kind ok; c.OrigK = f[15].Length > 0 && Enum.TryParse<Kind>(f[15], out ok) ? (Kind?)ok : null; c.Fns = f[16];
+                }
+                else { c.ResetCat(); if (c.OrigK.HasValue) { c.K = c.OrigK.Value; c.OrigK = null; } }
+            }
         }
         string CustIds() { StringBuilder sb = new StringBuilder(); foreach (Ctl c in cur.C) if (c.Custom) sb.Append(c.Id).Append(';'); return sb.ToString(); }
         void Restore(string s)
         {
-            string[] parts = s.Split('\u0002'); string[] lines = parts.Length > 1 && parts[1].Length > 0 ? parts[1].Split('\u0003') : new string[0];
+            string[] parts = s.Split('\u0002'); string[] p2 = parts.Length > 1 ? parts[1].Split('\u0004') : new string[] { "" }; string catNew = p2.Length > 1 ? p2[1] : ""; string[] lines = p2[0].Length > 0 ? p2[0].Split('\u0003') : new string[0];
+            bool catDiff = catNew != CatPart(); if (catDiff) ApplyCat(catNew);
             StringBuilder ids = new StringBuilder(); foreach (string ln in lines) ids.Append(ln.Split('\t')[0]).Append(';');
             bool rebuild = ids.ToString() != CustIds(); if (rebuild) cur.SetCustomLines(lines);
             foreach (string it in parts[0].Split(';'))
             {
                 int k = it.IndexOf(':'); if (k < 0) continue; Ctl c = cur.Find(it.Substring(0, k)); if (c == null) continue; string[] p = it.Substring(k + 1).Split(',');
-                int x, y, w, h; if (p.Length == 4 && int.TryParse(p[0], out x) && int.TryParse(p[1], out y) && int.TryParse(p[2], out w) && int.TryParse(p[3], out h)) { c.X = x; c.Y = y; c.W = w; c.H = h; }
+                int x, y, w, h; if (p.Length >= 4 && int.TryParse(p[0], out x) && int.TryParse(p[1], out y) && int.TryParse(p[2], out w) && int.TryParse(p[3], out h)) { c.X = x; c.Y = y; c.W = w; c.H = h; if (p.Length > 4 && c.Removed != (p[4] == "1")) { c.Removed = p[4] == "1"; rebuild = true; } int zi; if (p.Length > 5 && int.TryParse(p[5], out zi) && c.Z != zi) { c.Z = zi; rebuild = true; } }
             }
-            if (rebuild) { BuildRadio(); rig.Version++; } else foreach (HW w in widgets) w.ApplyBounds();
+            if (rebuild || catDiff) { BuildRadio(); if (catDiff) { cur.SaveCat(); rig.V.Clear(); LocalDefaults(); UpdateTips(); } rig.Version++; } else foreach (HW w in widgets) w.ApplyBounds();
         }
         void AddElement()
         {
-            using (AddDialog d = new AddDialog(cur))
+            if (placing != null) PlaceEnd(false);
+            Ctl c; string special, bigFns = "";
+            using (AddDialog d = new AddDialog(cur)) { if (d.ShowDialog(this) != DialogResult.OK) return; special = d.Special; bigFns = d.BigFns; if (special.Length == 0 && d.Result == null) return; c = d.Result; }
+            if (special == "bigmeter") { AddBigMeterPlaced(bigFns); return; }
+            if (special == "bigmeter-copy" || special == "bigmeter-sub") { AddBigCopy(special == "bigmeter-sub", bigFns); return; }
+            c.Id = cur.NewId(); c.X = 30; c.Y = HW.HeaderH + 10;
+            c.DSet = c.Set; c.DRead = c.Read; c.DParse = c.Parse; c.DItems = c.Items; c.DOnVal = c.OnVal; c.DOffVal = c.OffVal; c.DMin = c.Min; c.DMax = c.Max; c.DLabel = c.Label; c.DX = c.X; c.DY = c.Y; c.DW = c.W; c.DH = c.H;
+            cur.AddCtl(c); AddWidget(c); HW nw = null; foreach (HW w in widgets) if (w.Def == c) nw = w;
+            if (nw == null) { Staged(); return; }
+            nw.BringToFront(); StartPlace(nw);
+        }
+        // ---- pose d'un élément ajouté : il suit la souris, un clic le dépose, Échap / clic droit annule ; la section qui l'accueille est entourée
+        HW placing; PlaceFilter placeFilter;
+        class PlaceFilter : IMessageFilter
+        {
+            readonly MainForm f; public PlaceFilter(MainForm form) { f = form; }
+            public bool PreFilterMessage(ref Message m)
             {
-                if (d.ShowDialog(this) != DialogResult.OK || d.Result == null) return;
-                Ctl c = d.Result; c.Id = cur.NewId(); c.X = 30; c.Y = HW.HeaderH + 10;
-                c.DSet = c.Set; c.DRead = c.Read; c.DParse = c.Parse; c.DItems = c.Items; c.DOnVal = c.OnVal; c.DOffVal = c.OffVal; c.DMin = c.Min; c.DMax = c.Max; c.DLabel = c.Label; c.DX = c.X; c.DY = c.Y; c.DW = c.W; c.DH = c.H;
-                cur.AddCtl(c); AddWidget(c); Staged(); foreach (HW w in widgets) if (w.Def == c) { w.BringToFront(); EditCmd(w); break; }
+                if (f.placing == null || Form.ActiveForm != f) return false;
+                switch (m.Msg)
+                {
+                    case 0x200: f.PlaceMove(); return false;                         // WM_MOUSEMOVE
+                    case 0x201: f.PlaceEnd(true); return true;                       // WM_LBUTTONDOWN : poser
+                    case 0x202: case 0x205: return true;                             // boutons relâchés : ignorés
+                    case 0x204: f.PlaceEnd(false); return true;                      // WM_RBUTTONDOWN : annuler
+                    case 0x100: if ((int)m.WParam == 27) { f.PlaceEnd(false); return true; } return false;      // Échap
+                }
+                return false;
             }
         }
-        // « Aligner » : boutons et potentiomètres de même nature et de taille proche, dans une même section, prennent la même taille ; « Retour arrière » annule
+        void StartPlace(HW w)
+        {
+            placing = w; HW.PlaceNew = w.Def; placeFilter = new PlaceFilter(this); Application.AddMessageFilter(placeFilter);
+            lbStatus.Text = "Déplacez la souris sur la face : l'élément la suit. Cliquez pour le poser (section entourée en bleu) — Échap ou clic droit pour annuler.";
+            PlaceMove();
+        }
+        void PlaceMove()
+        {
+            if (placing == null) return; Ctl c = placing.Def; float s = act.Scale > 0 ? act.Scale : 1f; Point p = act.Pane.PointToClient(Control.MousePosition);
+            c.X = HW.SnapV(Math.Max(0, Math.Min(1860 - c.W, (int)Math.Round(p.X / s) - c.W / 2))); c.Y = HW.SnapV(Math.Max(HW.HeaderH, Math.Min(980 - c.H, (int)Math.Round(p.Y / s) + HW.HeaderH - c.H / 2)));
+            placing.ApplyBounds(); placing.BringToFront();
+            Ctl best = null; int cx = c.X + c.W / 2, cy = c.Y + c.H / 2;
+            foreach (Ctl f in cur.C) if (f.K == Kind.Frame && cx >= f.X && cx < f.X + f.W && cy >= f.Y && cy < f.Y + f.H && (best == null || (long)f.W * f.H < (long)best.W * best.H)) best = f;
+            if (best != HW.PlaceFrame) { HW.PlaceFrame = best; foreach (HW w in widgets) if (w.Def.K == Kind.Frame) w.Invalidate(); }
+            placing.Invalidate();
+            lbStatus.Text = "Cliquez pour poser « " + c.Label + " »" + (best != null && best.Label.Length > 0 ? " dans la section « " + best.Label + " »" : (best != null ? " dans la section entourée" : " (hors de toute section)")) + " — Échap ou clic droit pour annuler.";
+        }
+        void PlaceEnd(bool ok)
+        {
+            HW w = placing; if (w == null) return; placing = null; Application.RemoveMessageFilter(placeFilter); placeFilter = null; HW.PlaceNew = null; HW.PlaceFrame = null;
+            foreach (HW x in widgets) if (x.Def.K == Kind.Frame) x.Invalidate();
+            if (ok) { w.Def.DX = w.Def.X; w.Def.DY = w.Def.Y; Staged(); w.Invalidate(); lbStatus.Text = "Élément « " + w.Def.Label + " » posé. Déplacez-le si besoin, clic droit pour régler sa commande, puis « Valider »."; }
+            else { Ctl c = w.Def; cur.RemoveCtl(c); act.Pane.Controls.Remove(w); widgets.Remove(w); w.Dispose(); rig.Version++; lbStatus.Text = "Ajout annulé."; }
+        }
+        // « Aligner » : 1. tracer à la souris (bouton maintenu) la zone à aligner ; 2. cliquer sur l'élément de référence (il ne bouge pas) : les autres de la zone prennent sa taille,
+        // se mettent à sa hauteur et aux mêmes écarts, à l'unité près. Échap ou clic droit annule. « Retour arrière » annule le résultat.
+        int alStage; Point alP0; Rectangle alFrame, alZone; bool alDrag; AlignFilter alFilter;
+        class AlignFilter : IMessageFilter
+        {
+            readonly MainForm f; public AlignFilter(MainForm form) { f = form; }
+            public bool PreFilterMessage(ref Message m)
+            {
+                if (f.alStage == 0 || Form.ActiveForm != f) return false;
+                switch (m.Msg)
+                {
+                    case 0x201: f.AlignDown(); return true;
+                    case 0x200: f.AlignMove(); return false;
+                    case 0x202: f.AlignUp(); return true;
+                    case 0x204: case 0x205: f.AlignEnd(); return true;
+                    case 0x100: if ((int)m.WParam == 27) { f.AlignEnd(); return true; } return false;
+                }
+                return false;
+            }
+        }
         void AlignAll()
         {
-            int n = Align.Run(cur);
-            if (n == 0) { lbStatus.Text = "Aligner : rien à modifier, les tailles sont déjà homogènes."; return; }
-            foreach (HW w in widgets) { w.ApplyBounds(); w.Invalidate(); }
-            Staged(); lbStatus.Text = "Aligner : " + n + " élément(s) remis à la taille de leurs voisins. « Retour arrière » pour annuler, « Valider » pour enregistrer.";
+            if (alStage != 0) { AlignEnd(); return; }
+            if (placing != null) PlaceEnd(false);
+            alStage = 1; alDrag = false; alFilter = new AlignFilter(this); Application.AddMessageFilter(alFilter); Cursor = Cursors.Cross;
+            lbStatus.Text = "Aligner : maintenez le bouton de la souris et tracez la zone à aligner. Échap ou clic droit pour annuler.";
         }
-        void Staged() { undo.Add(lastSnap); lastSnap = Snap(); ViewButtons(); }
-        void ViewButtons() { btnUndo.Enabled = undo.Count > 0; btnOk.Enabled = lastSnap != baseSnap; btnUndo.Text = undo.Count > 0 ? "Retour arrière (" + undo.Count + ")" : "Retour arrière"; btnUndo.Invalidate(); btnOk.Invalidate(); }
-        void UndoMove() { if (undo.Count == 0) return; string s = undo[undo.Count - 1]; undo.RemoveAt(undo.Count - 1); Restore(s); lastSnap = s; ViewButtons(); }
-        void ValidateView() { cur.SaveCustom(); cur.SaveLayout(); cur.SaveCat(); undo.Clear(); baseSnap = lastSnap = Snap(); ViewButtons(); }
+        Point ToDesign(Point screen) { float s = act.Scale > 0 ? act.Scale : 1f; Point p = act.Pane.PointToClient(screen); return new Point((int)Math.Round(p.X / s), (int)Math.Round(p.Y / s) + HW.HeaderH); }
+        Rectangle ScreenRect(Point a, Point b) { return new Rectangle(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y), Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y)); }
+        void AlignFrame(bool show) { if (!alFrame.IsEmpty) ControlPaint.DrawReversibleFrame(alFrame, Color.White, FrameStyle.Dashed); alFrame = Rectangle.Empty; if (show) { alFrame = ScreenRect(alP0, Control.MousePosition); ControlPaint.DrawReversibleFrame(alFrame, Color.White, FrameStyle.Dashed); } }
+        void AlignDown()
+        {
+            if (alStage == 1) { alP0 = Control.MousePosition; alDrag = true; return; }
+            Point d = ToDesign(Control.MousePosition); Ctl hit = null;
+            foreach (Ctl c in Align.InZone(cur, alZone)) if (d.X >= c.X && d.X < c.X + c.W && d.Y >= c.Y && d.Y < c.Y + c.H && (hit == null || (long)c.W * c.H < (long)hit.W * hit.H)) hit = c;
+            if (hit == null) { lbStatus.Text = "Aligner : cliquez sur l'un des éléments entourés en bleu (la référence), ou Échap pour annuler."; return; }
+            int n = Align.Run(cur, alZone, hit); string nm = hit.Label; AlignEnd();
+            if (n == 0) { lbStatus.Text = "Aligner : rien à modifier, la zone est déjà alignée sur « " + nm + " »."; return; }
+            foreach (HW w in widgets) { w.ApplyBounds(); w.Invalidate(); }
+            Staged(); lbStatus.Text = "Aligner : " + n + " élément(s) alignés sur « " + nm + " ». « Retour arrière » pour annuler, « Valider » pour enregistrer.";
+        }
+        void AlignMove() { if (alStage == 1 && alDrag) AlignFrame(true); }
+        void AlignUp()
+        {
+            if (alStage != 1 || !alDrag) return; Point p1 = Control.MousePosition; AlignFrame(false); alDrag = false;
+            Point a = ToDesign(alP0), b = ToDesign(p1); alZone = new Rectangle(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y), Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y));
+            List<Ctl> l = Align.InZone(cur, alZone);
+            if (l.Count < 2) { lbStatus.Text = "Aligner : la zone doit contenir au moins deux éléments (le centre de l'élément doit être dans la zone). Tracez-la de nouveau."; return; }
+            HW.AlignSet = new HashSet<Ctl>(l); foreach (HW w in widgets) w.Invalidate(); alStage = 2;
+            lbStatus.Text = "Aligner : " + l.Count + " éléments dans la zone (entourés en bleu). Cliquez sur celui qui est bien placé : il ne bougera pas, les autres s'alignent sur lui. Échap pour annuler.";
+        }
+        void AlignEnd()
+        {
+            AlignFrame(false); if (alFilter != null) Application.RemoveMessageFilter(alFilter); alFilter = null; alStage = 0; alDrag = false; HW.AlignSet = null; Cursor = Cursors.Default;
+            foreach (HW w in widgets) w.Invalidate(); if (lbStatus.Text.StartsWith("Aligner :") && !lbStatus.Text.Contains("alignés") && !lbStatus.Text.Contains("rien")) lbStatus.Text = "Aligner annulé.";
+        }        List<string> redo = new List<string>();
+        void Staged() { undo.Add(lastSnap); redo.Clear(); lastSnap = Snap(); ViewButtons(); }
+        void ViewButtons() { btnRedo.Enabled = redo.Count > 0; btnRedo.Text = redo.Count > 0 ? "Retour avant (" + redo.Count + ")" : "Retour avant"; btnRedo.Invalidate(); btnUndo.Enabled = undo.Count > 0; btnOk.Enabled = lastSnap != baseSnap; btnUndo.Text = undo.Count > 0 ? "Retour arrière (" + undo.Count + ")" : "Retour arrière"; btnUndo.Invalidate(); btnOk.Invalidate(); }
+        void UndoMove() { if (undo.Count == 0) return; string s = undo[undo.Count - 1]; undo.RemoveAt(undo.Count - 1); redo.Add(lastSnap); Restore(s); lastSnap = s; ViewButtons(); }
+        void RedoMove() { if (redo.Count == 0) return; string s = redo[redo.Count - 1]; redo.RemoveAt(redo.Count - 1); undo.Add(lastSnap); Restore(s); lastSnap = s; ViewButtons(); }
+        void ValidateView() { cur.SaveCustom(); cur.SaveLayout(); cur.SaveCat(); undo.Clear(); redo.Clear(); autoPre = autoPost = null; baseSnap = lastSnap = Snap(); ViewButtons(); }
         // false = l'utilisateur annule l'action en cours
         bool Settle()
         {
+            if (placing != null) PlaceEnd(false); if (alStage != 0) AlignEnd(); if (gMode != 0) GroupCancel();
+            if (HW.Edit && autoPre != null && lastSnap == autoPost) { string pre0 = autoPre; autoPre = autoPost = null; Restore(pre0); lastSnap = baseSnap = Snap(); return true; }      // seul l'éclatement automatique des rangées a eu lieu : on le défait sans rien demander
             if (!HW.Edit || lastSnap == baseSnap) return true;
             DialogResult r = MessageBox.Show(this, "Des modifications de la vue ne sont pas enregistrées.\n\nOui = enregistrer    Non = abandonner les modifications    Annuler = rester en vue config", "Vue config", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
             if (r == DialogResult.Cancel) return false;
-            if (r == DialogResult.Yes) ValidateView(); else { Restore(baseSnap); undo.Clear(); lastSnap = baseSnap; ViewButtons(); }
+            if (r == DialogResult.Yes) ValidateView(); else { Restore(baseSnap); undo.Clear(); redo.Clear(); lastSnap = baseSnap; ViewButtons(); }
             return true;
         }
         void SetView(bool edit)
         {
             if (HW.Edit && !edit && !Settle()) { loading = true; cbView.SelectedIndex = 1; loading = false; return; }
             if (HW.Edit && !edit) cur.SaveCat();
-            if (edit && split != 0) { split = 0; Relayout(); } HW.Edit = edit; btnAdd.Visible = btnOk.Visible = btnUndo.Visible = btnReset.Visible = btnAlign.Visible = btnSMeter.Visible = lbHint.Visible = edit; UpdateIface(); UpdateTips();
-            if (edit) { undo.Clear(); baseSnap = lastSnap = Snap(); ViewButtons(); }
+            if (edit && split != 0) { split = 0; Relayout(); } HW.Edit = edit; GroupInstall(edit); btnAdd.Visible = btnOk.Visible = btnUndo.Visible = btnReset.Visible = btnRedo.Visible = btnAlign.Visible = btnSMeter.Visible = lbHint.Visible = edit; UpdateIface(); UpdateSessUi(); UpdateTips();   // en vue config, les cases de postes à droite de « Vue » cèdent la place aux commandes de la vue config (Ajouter…) ; en sortant, tout revient
+            if (edit) { undo.Clear(); redo.Clear(); baseSnap = lastSnap = Snap(); ViewButtons(); AutoSplitAll(); }
             foreach (HW w in widgets) { if (w.Def.Hidden) w.Visible = edit; w.Invalidate(); } ApplyBigMeter(); Cursor = Cursors.Default;
         }
         void ResetAll()
         {
-            if (MessageBox.Show(this, "Tout remettre par défaut, comme à l'installation ?\n\n• toutes les positions et tailles\n• toutes les commandes CAT modifiées\n\nCette action est définitive pour " + cur.Name + ".", "Réinit", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
-            foreach (Ctl c in cur.C) { c.ResetPos(); c.ResetCat(); }
+            if (MessageBox.Show(this, "Tout remettre par défaut, comme à l'installation ?\n\n• toutes les positions et tailles\n• toutes les commandes CAT modifiées\n\nCette action peut être annulée par « Retour arrière » tant que vous ne quittez pas la vue config, pour " + cur.Name + ".", "Réinit", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+            foreach (Ctl c in cur.C) { c.ResetPos(); c.ResetCat(); c.Removed = false; }
             cur.RemoveCustoms(); cur.SaveCustom(); cur.SaveLayout(); cur.SaveCat();
             foreach (Ctl c in cur.C) if (c.Local) Cfg.Set("local." + c.Id, "");
-            undo.Clear(); BuildRadio(); rig.V.Clear(); LocalDefaults(); rig.Version++; baseSnap = lastSnap = Snap(); ViewButtons();
+            string preReset = lastSnap; redo.Clear(); BuildRadio(); rig.V.Clear(); LocalDefaults(); rig.Version++; baseSnap = lastSnap = Snap(); undo.Add(preReset); ViewButtons();      // Retour arrière rétablit l'état d'avant la réinitialisation (à valider pour l'enregistrer)
         }
         // ============================================================ connexion
         // IC-7760 : le bouton CONNECTER du bandeau commun pilote la liaison de sa fenêtre (port, débit et adresse repris du bandeau)
@@ -617,6 +1050,32 @@ namespace HamRadioLink
         protected override bool ProcessCmdKey(ref Message msg, Keys key)
         {
             if (AppLocked) return true;      // programme verrouillé : aucune touche du clavier n'agit
+            if (HW.Edit && placing == null && alStage == 0 && gMode != 1 && gMode != 3 && gMode != 5 && (key & Keys.Control) == 0 && (key & Keys.Alt) == 0 && !(ActiveControl is TextBox) && !(ActiveControl is ComboBox && ((ComboBox)ActiveControl).DroppedDown))
+            {
+                int st = (key & Keys.Shift) != 0 ? 10 : 1;      // flèches : déplace la sélection d'une unité (Maj = 10), au pixel près
+                switch (key & Keys.KeyCode)
+                {
+                    case Keys.Left: if (Nudge(-st, 0)) return true; break;
+                    case Keys.Right: if (Nudge(st, 0)) return true; break;
+                    case Keys.Up: if (Nudge(0, -st)) return true; break;
+                    case Keys.Down: if (Nudge(0, st)) return true; break;
+                }
+            }
+            if (HW.Edit && placing == null && alStage == 0 && gMode != 1 && gMode != 3 && gMode != 5 && (key & Keys.Control) != 0 && !(ActiveControl is TextBox) && !(ActiveControl is ComboBox && ((ComboBox)ActiveControl).DroppedDown))
+            {
+                switch (key & Keys.KeyCode)
+                {
+                    case Keys.A: SelectAllEls(); return true;
+                    case Keys.Z: UndoMove(); return true;
+                    case Keys.Y: RedoMove(); return true;
+                    case Keys.C: ClipCopy(false); return true;
+                    case Keys.X: ClipCopy(true); return true;
+                    case Keys.V: ClipPaste(); return true;
+                    case Keys.PageUp: ZOrder(ZSel(), true); return true;
+                    case Keys.PageDown: ZOrder(ZSel(), false); return true;
+                }
+            }
+            if (HW.Edit && key == Keys.Delete && placing == null && HW.Selected != null && !(ActiveControl is TextBox) && !(ActiveControl is ComboBox && ((ComboBox)ActiveControl).DroppedDown)) { DeleteSelected(); return true; }
             if (ActiveControl is TextBox || ActiveControl is ComboBox || HW.Edit) return base.ProcessCmdKey(ref msg, key);
             Ctl fa = cur.Find("fa"), fb = cur.Find("fb"); bool b = rig.Get("vs") == "1"; Ctl f = b ? fb : fa; long cf = rig.GetL(f.Id);
             long step = 100; string sv = rig.Get("step"); long sx; if (sv != null && long.TryParse(sv, out sx)) step = sx;
@@ -1065,6 +1524,12 @@ namespace HamRadioLink
                     case "tx": { Ctl p = cur.Find("ptt"); if (p != null) rig.Set(p, p.OnSend); } break;
                     case "small": ClientSize = new Size(900, 474); break;
                     case "editor": { Ctl c = cur.Find("agc") ?? cur.Find("af"); shotEd = new CmdEditor(c, rig); shotEd.StartPosition = FormStartPosition.Manual; shotEd.Location = new Point(Left + 100, Top + 60); shotEd.Show(this); } break;
+                    case "split": { HW rw = null; foreach (HW w in widgets) if (w is HRow && w.Def.Tail == null && w.Def.ItemList.Length >= 8) { rw = w; break; } if (rw != null) { SplitRow(rw); int n0 = cur.C.Count; HW.Selected = cur.C[cur.C.Count - 1]; DeleteCtl(widgets.Find(delegate(HW q) { return q.Def == HW.Selected; })); System.IO.File.WriteAllText("split.txt", "n0=" + n0 + " n1=" + cur.C.Count + " removed=" + cur.C.FindAll(delegate(Ctl q) { return q.Removed; }).Count); } } break;
+                    case "cellclick": { HW rw = null; foreach (HW w in widgets) if (w is HRow && w.Def.Tail == null && w.Def.ItemList.Length >= 8) { rw = w; break; } if (rw != null) { HRow hr = (HRow)rw; Point cc = hr.CellCenter(2); rw.SimClickAt(MouseButtons.Left, cc); System.IO.File.WriteAllText("cell.txt", "sel=" + (HW.Selected != null ? HW.Selected.Label + " " + HW.Selected.Id : "-") + " n=" + cur.C.Count + " removed=" + cur.C.FindAll(delegate(Ctl q) { return q.Removed; }).Count); if (HW.Selected != null) { HW dw = widgets.Find(delegate(HW q) { return q.Def == HW.Selected; }); if (dw != null) DeleteCtl(dw); } } } break;
+                    case "undocat": { Ctl ua = cur.Find("agc") ?? cur.Find("af"); string l0 = ua.Label; ua.FontPct = 150; ua.ColOn = "FF0000"; ua.Label = "ESSAI"; Staged(); UndoMove(); string r1 = ua.FontPct + "/" + ua.ColOn + "/" + ua.Label; RedoMove(); string r2 = ua.FontPct + "/" + ua.ColOn + "/" + ua.Label; System.IO.File.WriteAllText("undocat.txt", "orig=" + l0 + " apresUndo=" + r1 + " apresRedo=" + r2); } break;
+                    case "pad": FreqPad.Shot("pad.png"); break;
+                    case "bigcopy": AddBigCopy(false, "po,alc"); PlaceEnd(true); Cursor.Position = act.Pane.PointToScreen(new Point(100, 100)); AddBigCopy(true, ""); PlaceEnd(true); break;
+                    case "place": { Ctl c = new Ctl(); c.K = Kind.Knob; c.Custom = true; c.Id = cur.NewId(); c.Label = "VOLUME"; c.W = 90; c.H = 110; c.Set = "AG{v:3};"; c.Read = "AG;"; c.Parse = "^AG(?<v>\\d{3});$"; c.Min = 0; c.Max = 255; c.Step = 1; c.X = 30; c.Y = HW.HeaderH + 10; cur.AddCtl(c); AddWidget(c); foreach (HW w in widgets) if (w.Def == c) { Cursor.Position = act.Pane.PointToScreen(new Point((int)(520 * act.Scale), (int)(160 * act.Scale))); StartPlace(w); break; } } break;
                     case "add": { shotEd = new AddDialog(cur); shotEd.StartPosition = FormStartPosition.Manual; shotEd.Location = new Point(Left + 100, Top + 60); shotEd.Show(this); } break;
                 }
             }

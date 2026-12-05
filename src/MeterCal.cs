@@ -168,7 +168,7 @@ namespace HamRadioLink
         {
             if (!Active(d) || c == null || c.K != Kind.Meter || c.Fmt != "pct" || c.Max <= 0) return null;
             string key = d.Key; double mx = c.Max; int pmax = PMax(key); Sc s = new Sc();
-            switch (c.Id)
+            switch (c.Fn.Length > 0 ? c.Fn : c.Id)      // Fn : fonction choisie pour un vu-mètre ajouté
             {
                 case "po":
                     {

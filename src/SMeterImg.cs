@@ -73,11 +73,12 @@ namespace HamRadioLink
             }
             for (int i = 0; i < AllNames.Length; i++) { Ctl mm = Rig.Def.Find(AllIds[i]); if (mm != null && mm.K == Kind.Meter) l.Add(new Fn { Name = AllNames[i], Id = AllIds[i], Code = null }); }
             if (l.Count == 0) l.Add(new Fn { Name = "PO", Id = "po", Code = null });
+            if (!string.IsNullOrEmpty(Def.Fns)) { HashSet<string> ok = new HashSet<string>(Def.Fns.Split(',')); List<Fn> keep = l.FindAll(delegate(Fn q) { return ok.Contains(q.Id); }); if (keep.Count > 0) l = keep; }      // seulement les fonctions choisies
             return l;
         }
         // puissance max réglée à 200 W ou plus : le Vdd nominal est 50 V (image « 50 » au lieu de « 13.8 », aiguille sur le repère à 50 V)
         bool Vdd200 { get { return Rig != null && Rig.Def != null && MeterCal.PMax(Rig.Def.Key) >= 200; } }
-        bool IsSub { get { return Def != null && Def.Id == "bigmeter2"; } }
+        bool IsSub { get { return Def != null && (Def.Id == "bigmeter2" || Def.Fn == "sub"); } }
         string SId { get { if (IsSub) return "sm1"; foreach (string s in new[] { "sm", "s" }) if (Rig.Def.Find(s) != null) return s; return "sm"; } }
         double Norm(string id, string s) { int v = 0; if (s != null) int.TryParse(s, out v); Ctl c = Rig.Def.Find(id); double mx = c != null && c.Max > 0 ? c.Max : 255; return Math.Max(0, Math.Min(1, v / mx)); }
         public override void Sync()

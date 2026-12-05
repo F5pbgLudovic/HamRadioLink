@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Text;
@@ -125,9 +125,9 @@ namespace HamRadioLink
         void CheckLoaded(long now)
         {
             if (loaded || !Connected || Def == null) return;
-            int tot = 0, ok = 0; lock (got) { foreach (Ctl c in Def.C) { if (string.IsNullOrEmpty(c.Read) || c.NoPoll || c.TxOnly || dead.Contains(c)) continue; tot++; if (got.Contains(c)) ok++; } }
+            int tot = 0, ok = 0; lock (got) { foreach (Ctl c in Def.C) { if (string.IsNullOrEmpty(c.Read) || c.NoPoll || c.Share.Length > 0 || c.TxOnly || dead.Contains(c)) continue; tot++; if (got.Contains(c)) ok++; } }
             loadTotal = tot; loadDone = ok;
-            if (ok >= tot || now - startT > 15000) { loaded = true; Status = "Connecté"; Version++; string miss = ""; if (ok < tot) lock (got) { foreach (Ctl c in Def.C) { if (string.IsNullOrEmpty(c.Read) || c.NoPoll || c.TxOnly || dead.Contains(c) || got.Contains(c)) continue; miss += " " + c.Id; } } CatLog.Event(Def.Key, "paramètres du poste lus (" + ok + "/" + tot + ") : commandes autorisées" + (miss.Length > 0 ? " ; sans réponse :" + miss : "")); SaveState(); }
+            if (ok >= tot || now - startT > 15000) { loaded = true; Status = "Connecté"; Version++; string miss = ""; if (ok < tot) lock (got) { foreach (Ctl c in Def.C) { if (string.IsNullOrEmpty(c.Read) || c.NoPoll || c.Share.Length > 0 || c.TxOnly || dead.Contains(c) || got.Contains(c)) continue; miss += " " + c.Id; } } CatLog.Event(Def.Key, "paramètres du poste lus (" + ok + "/" + tot + ") : commandes autorisées" + (miss.Length > 0 ? " ; sans réponse :" + miss : "")); SaveState(); }
             else if (now - lastLoadMsg > 400) { lastLoadMsg = now; Status = "Lecture des paramètres du poste… " + ok + "/" + tot + " — commandes bloquées jusqu'à la fin"; Version++; }
         }
         void Fire(string s, bool tx) { Action<string, bool> l = Log; if (l != null) l(s, tx); }
@@ -160,6 +160,7 @@ namespace HamRadioLink
         public bool G90B;   // G90 : VFO B sélectionné (suivi des touches A ⇄ B, le poste ne le dit pas)
         public void Set(Ctl c, string v)
         {
+            if (c != null && c.Share.Length > 0 && Def != null) { Ctl mc = Def.Find(c.Share); if (mc != null) c = mc; }      // case d'une rangée éclatée : la commande passe par la rangée d'origine (mêmes règles du poste)
             if (c != null && Def != null && Def.Key == "g90" && c.Id == "swap") { G90B = !G90B; G90SwapTick = Environment.TickCount; }
             if (c != null && (c.Id == "ft8" || c.Id == "ft8w") && !ft8Quiet && clock.ElapsedMilliseconds < ft8Until) return;   // FT8/FT4 : pas de nouveau clic tant que les commandes précédentes ne sont pas toutes passées
             Set0(c, v);
@@ -476,7 +477,7 @@ namespace HamRadioLink
             Ctl best = null; long bt = long.MaxValue; bool tx = Tx;
             foreach (Ctl c in Def.C)
             {
-                if (string.IsNullOrEmpty(c.Read) || c.NoPoll) continue;
+                if (string.IsNullOrEmpty(c.Read) || c.NoPoll || c.Share.Length > 0) continue;
                 if (dead.Contains(c)) { long da; if (deadAt.TryGetValue(c, out da) && now - da > 15000) { dead.Remove(c); fails[c] = 2; } else continue; }   // une lecture refusée 3 fois (poste occupé au démarrage) est retentée toutes les 15 s
                 if (c.TxOnly && !tx) continue;
                 long h; if (hold.TryGetValue(c.Id, out h) && now < h) continue;

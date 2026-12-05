@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Globalization;
@@ -12,7 +12,7 @@ namespace HamRadioLink
     {
         readonly Ctl c; readonly Rig rig;
         TextBox tbLabel, tbSet, tbRead, tbParse, tbItems, tbOn, tbOff, tbMin, tbMax, tbSample; Label lbPrev, lbRes, lbTest;
-        public bool Changed, Deleted;
+        public bool Changed, Deleted, Split;
 
         public CmdEditor(Ctl ctl, Rig r) : this(ctl, r, null) { }
         public CmdEditor(Ctl ctl, Rig r, RadioDef radio)
@@ -21,13 +21,13 @@ namespace HamRadioLink
             BackColor = T.Panel; ForeColor = T.Text; Font = new Font("Segoe UI", 9f); ClientSize = new Size(660, 560);
             int y = 12;
             Label h = L("Élément : " + c.Label + "   (identifiant interne : " + c.Id + ")", 12, y, 636, 20); h.ForeColor = T.Amber; h.Font = new Font("Segoe UI Semibold", 9.5f); y += 26;
-            if (!c.Local && def != null) NameCombo(ref y); else tbLabel = Box("Nom affiché", c.Label, ref y, false);
-            if (c.Local && c.K != Kind.Choice)
+            if (!c.Local && c.K != Kind.Gauge && def != null) NameCombo(ref y); else tbLabel = Box("Nom affiché", c.Label, ref y, false);
+            if ((c.Local || c.K == Kind.Gauge) && c.K != Kind.Choice)
             {
                 L(c.K == Kind.Frame || c.K == Kind.Text ? "Cadre décoratif : pas de commande CAT." : "Voyant ou réglage interne : aucune commande CAT n'est envoyée par cet élément (il reprend l'état d'un autre élément : « " + c.Ref + " »).", 12, y, 636, 40); y += 44;
             }
             else if (c.Local) { L("Réglage interne du programme (pas de commande CAT). Les valeurs du choix peuvent être modifiées :", 12, y, 636, 20); y += 24; }
-            if (!c.Local || c.K == Kind.Choice)
+            if ((!c.Local && c.K != Kind.Gauge) || c.K == Kind.Choice)
             {
                 if (!c.Local) { tbSet = Box(c.K == Kind.Action ? "Commande à envoyer" : "Commande d'envoi (SET)", c.Set, ref y, true); tbSet.TextChanged += delegate { Prev(); }; }
                 if (!c.Local && c.K != Kind.Action) tbRead = Box("Commande de lecture (READ)", c.Read, ref y, true);
@@ -45,13 +45,30 @@ namespace HamRadioLink
                 lbRes = L("", 12, y, 636, 20); y += 24;
             }
             lbTest = L("", 12, y, 636, 36); lbTest.ForeColor = T.Dim;
+            if (c.Custom && c.K == Kind.Meter) { L("Fonction du vu-mètre (échelle, graduation, clic droit barres / aiguille comme sur le FT-2000) :", 12, y + 40, 636, 20).ForeColor = T.Dim; cbFn2 = new ComboBox(); cbFn2.DropDownStyle = ComboBoxStyle.DropDownList; cbFn2.FlatStyle = FlatStyle.Flat; cbFn2.BackColor = T.Bg; cbFn2.ForeColor = T.Text; cbFn2.Items.AddRange(MeterFn.Names); cbFn2.SelectedIndex = MeterFn.Index(c.Fn); cbFn2.SetBounds(12, y + 62, 300, 24); Controls.Add(cbFn2); cbLook2 = new ComboBox(); cbLook2.DropDownStyle = ComboBoxStyle.DropDownList; cbLook2.FlatStyle = FlatStyle.Flat; cbLook2.BackColor = T.Bg; cbLook2.ForeColor = T.Text; cbLook2.Items.AddRange(new string[] { "Affichage selon le réglage général", "Affichage : barres (bargraphe)", "Affichage : aiguille" }); cbLook2.SelectedIndex = Math.Max(0, Math.Min(2, c.Look)); cbLook2.SetBounds(330, y + 62, 300, 24); Controls.Add(cbLook2); y += 90; }
+            if (c.K == Kind.Gauge && (c.Id == "bigmeter" || c.Fn == "big"))
+            {
+                L("Fonctions du clic gauche sur l'aiguille (décochez celles à ne pas proposer) :", 12, y + 40, 636, 20).ForeColor = T.Dim; cbBig = new CheckBox[MeterFn.BigIds.Length]; HashSet<string> on = string.IsNullOrEmpty(c.Fns) ? null : new HashSet<string>(c.Fns.Split(','));
+                for (int i = 0; i < cbBig.Length; i++) { CheckBox k = new CheckBox(); k.Text = MeterFn.BigNames[i]; k.ForeColor = T.Text; k.BackColor = Color.Transparent; k.FlatStyle = FlatStyle.Flat; k.Checked = on == null || on.Contains(MeterFn.BigIds[i]); k.SetBounds(12 + (i % 3) * 212, y + 64 + (i / 3) * 26, 206, 24); Controls.Add(k); cbBig[i] = k; }
+                y += 124;
+            }
+            if (c.Custom && c.K == Kind.Led)
+            {
+                L("Voyant — s'allume :", 12, y + 40, 200, 20).ForeColor = T.Dim; cbCond = new ComboBox(); cbCond.DropDownStyle = ComboBoxStyle.DropDownList; cbCond.FlatStyle = FlatStyle.Flat; cbCond.BackColor = T.Bg; cbCond.ForeColor = T.Text; cbCond.Items.AddRange(LedCond.Names()); cbCond.SelectedIndex = LedCond.Index(c.Cond); cbCond.SetBounds(12, y + 62, 400, 24); Controls.Add(cbCond);
+                nudThr = new NumericUpDown(); nudThr.DecimalPlaces = 1; nudThr.Minimum = 0; nudThr.Maximum = 100000; nudThr.Value = (decimal)Math.Max(0, Math.Min(100000, LedCond.Thr(c))); nudThr.SetBounds(420, y + 62, 70, 24); nudThr.BackColor = T.Bg; nudThr.ForeColor = T.Text; Controls.Add(nudThr);
+                lbThr = L("", 494, y + 66, 160, 20); lbThr.ForeColor = T.Dim;
+                cbBlink = new ComboBox(); cbBlink.DropDownStyle = ComboBoxStyle.DropDownList; cbBlink.FlatStyle = FlatStyle.Flat; cbBlink.BackColor = T.Bg; cbBlink.ForeColor = T.Text; cbBlink.Items.AddRange(LedCond.BlinkNames); cbBlink.SelectedIndex = Math.Max(0, Math.Min(2, c.Blink)); cbBlink.SetBounds(12, y + 92, 200, 24); Controls.Add(cbBlink);
+                Action upd = delegate { LedCond lc = cbCond.SelectedIndex > 0 ? LedCond.All[cbCond.SelectedIndex - 1] : null; nudThr.Visible = lbThr.Visible = lc != null && lc.HasThr; lbThr.Text = lc != null ? lc.Unit : ""; }; cbCond.SelectedIndexChanged += delegate { upd(); }; upd(); y += 124;
+            }
+            if (c.K == Kind.Action || c.K == Kind.Toggle || c.K == Kind.Choice || c.K == Kind.Led || c.K == Kind.Knob || c.K == Kind.Meter || c.K == Kind.Frame || c.K == Kind.Text) { StyleRow(y + 40, c.K == Kind.Action || c.K == Kind.Toggle || c.K == Kind.Choice || c.K == Kind.Led); y += 44; }      // taille du texte pour tous les éléments, couleurs pour les touches et voyants
             int by = ClientSize.Height - 44;
             Button bd = Btn("Défaut", 12, by, 100); bd.Click += delegate { Reset(); };
             Button bt = Btn(c.K == Kind.Action ? "Tester l'envoi" : "Tester la lecture", 120, by, 150); bt.Click += delegate { TestLive(); }; bt.Enabled = !c.Local && rig != null && rig.Connected;
             Button ok = Btn("OK", 480, by, 80); ok.DialogResult = DialogResult.None; ok.Click += delegate { if (Apply()) { DialogResult = DialogResult.OK; Close(); } };
             Button ca = Btn("Annuler", 568, by, 80); ca.DialogResult = DialogResult.Cancel; CancelButton = ca;
-            Button bx = null; if (c.Custom) { bx = Btn("Supprimer", 278, by, 100); bx.ForeColor = T.Red; bx.Click += delegate { if (MessageBox.Show(this, "Supprimer l'élément « " + c.Label + " » ?\n(Retour arrière peut l'annuler tant que vous n'avez pas validé.)", "Supprimer", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes) { Deleted = true; DialogResult = DialogResult.OK; Close(); } }; }
-            ClientSize = new Size(660, Math.Max(ClientSize.Height, y + 120)); bd.Top = bt.Top = ok.Top = ca.Top = ClientSize.Height - 44; if (bx != null) bx.Top = ClientSize.Height - 44;
+            Button bsp = null; if (RowSplit.Can(c)) { bsp = Btn("Éclater", 386, by, 90); bsp.Click += delegate { if (MessageBox.Show(this, "Éclater la zone « " + c.Label + " » en " + c.ItemList.Length + " cases indépendantes ?\n\nChaque case pourra être déplacée, redimensionnée, supprimée et réglée séparément.\n(Retour arrière peut l'annuler tant que vous n'avez pas validé.)", "Éclater", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes) { Split = true; DialogResult = DialogResult.OK; Close(); } }; }
+            Button bx = null; if (true) { bx = Btn("Supprimer", 278, by, 100); bx.ForeColor = T.Red; bx.Click += delegate { if (MessageBox.Show(this, "Supprimer l'élément « " + c.Label + " » ?\n(Retour arrière peut l'annuler tant que vous n'avez pas validé.)", "Supprimer", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes) { Deleted = true; DialogResult = DialogResult.OK; Close(); } }; }
+            ClientSize = new Size(660, Math.Max(ClientSize.Height, y + 120)); bd.Top = bt.Top = ok.Top = ca.Top = ClientSize.Height - 44; if (bsp != null) bsp.Top = ClientSize.Height - 44; if (bx != null) bx.Top = ClientSize.Height - 44;
             Prev(); Test();
         }
 
@@ -139,6 +156,28 @@ namespace HamRadioLink
             if (tbOn != null) tbOn.Text = c.DOnVal; if (tbOff != null) tbOff.Text = c.DOffVal; if (tbMin != null) tbMin.Text = c.DMin.ToString(); if (tbMax != null) tbMax.Text = c.DMax.ToString();
             Changed = true; Prev(); Test();
         }
+        // aspect des éléments ajoutés : taille du texte, couleur actif / non actif
+        CheckBox[] cbBig; ComboBox cbFn2, cbLook2, cbCond, cbBlink; NumericUpDown nudThr; Label lbThr;
+        NumericUpDown nudSize; Button bOn, bOff; string colOn = "", colOff = "";
+        void StyleRow(int sy, bool colors)
+        {
+            colOn = c.ColOn ?? ""; colOff = c.ColOff ?? "";
+            L("Taille des inscriptions (%)", 12, sy + 5, 190, 20).ForeColor = T.Dim;
+            nudSize = new NumericUpDown(); nudSize.Minimum = 50; nudSize.Maximum = 250; nudSize.Increment = 10; nudSize.Value = Math.Max(50, Math.Min(250, c.FontPct)); nudSize.SetBounds(206, sy + 2, 60, 24); nudSize.BackColor = T.Bg; nudSize.ForeColor = T.Text; Controls.Add(nudSize);
+            if (!colors) { Button bs0 = Btn("Standard", 280, sy, 90); bs0.Click += delegate { nudSize.Value = 100; }; return; }
+            bOn = Btn("Couleur actif", 280, sy, 130); bOff = Btn("Couleur non actif", 418, sy, 140); Button bs = Btn("Standard", 566, sy, 82);
+            bOn.Click += delegate { string h = PickCol(colOn); if (h != null) colOn = h; ShowCols(); };
+            bOff.Click += delegate { string h = PickCol(colOff); if (h != null) colOff = h; ShowCols(); };
+            bs.Click += delegate { colOn = colOff = ""; nudSize.Value = 100; ShowCols(); };
+            ShowCols();
+        }
+        string PickCol(string cur) { using (ColorDialog cd = new ColorDialog()) { cd.FullOpen = true; Color? k = T.Hex(cur); if (k.HasValue) cd.Color = k.Value; return cd.ShowDialog(this) == DialogResult.OK ? T.ToHex(cd.Color) : null; } }
+        void ShowCols()
+        {
+            Color? a = T.Hex(colOn), b = T.Hex(colOff);
+            bOn.BackColor = a ?? T.Panel2; bOn.ForeColor = a.HasValue ? (a.Value.GetBrightness() > 0.55f ? Color.Black : Color.White) : T.Text;
+            bOff.BackColor = b ?? T.Panel2; bOff.ForeColor = b.HasValue ? (b.Value.GetBrightness() > 0.55f ? Color.Black : Color.White) : T.Text;
+        }
         bool Apply()
         {
             string e1 = tbSet != null ? Tpl.Check(tbSet.Text) : null, e2 = tbRead != null ? Tpl.Check(tbRead.Text) : null;
@@ -148,13 +187,19 @@ namespace HamRadioLink
             if (tbMin != null && (!int.TryParse(tbMin.Text, out mn) || !int.TryParse(tbMax.Text, out mx) || mn >= mx)) { MessageBox.Show(this, "Minimum et maximum doivent être des nombres entiers (minimum < maximum).", "Commande", MessageBoxButtons.OK, MessageBoxIcon.Warning); return false; }
             if (tbItems != null && Item.ParseList(tbItems.Text).Length == 0) { MessageBox.Show(this, "Au moins une valeur « Libellé=code » est nécessaire.", "Commande", MessageBoxButtons.OK, MessageBoxIcon.Warning); return false; }
             if (tbOn != null && tbOn.Text.Length == 0) { MessageBox.Show(this, "La valeur « allumé » ne peut pas être vide.", "Commande", MessageBoxButtons.OK, MessageBoxIcon.Warning); return false; }
+            if (c.Share.Length > 0 && ((tbSet != null && tbSet.Text != c.Set) || (tbRead != null && tbRead.Text != c.Read) || (tbParse != null && tbParse.Text != c.Parse) || (tbItems != null && tbItems.Text != c.Items))) c.Share = "";      // commande modifiée : la case devient indépendante de sa rangée d'origine
             c.Label = Nm.Length > 0 ? Nm : c.DLabel;
             if (tbSet != null) c.Set = tbSet.Text; if (tbRead != null) c.Read = tbRead.Text; if (tbParse != null) c.Parse = tbParse.Text; if (tbItems != null) c.Items = tbItems.Text;
             if (tbOn != null) { c.OnVal = tbOn.Text; c.OffVal = tbOff.Text; } if (tbMin != null) { c.Min = mn; c.Max = mx; }
             if (pFmt != null && c.Fmt != pFmt) { if (c.DFmt == null) c.DFmt = c.Fmt; c.Fmt = pFmt; }
             if (pMax.HasValue && tbMax == null) c.Max = pMax.Value;
-            if (pKind == Kind.Meter) { c.K = Kind.Meter; c.Set = ""; c.Min = 0; c.Period = 300; c.Fmt = "s"; KindChanged = true; }
+            if (pKind == Kind.Meter) { if (!c.OrigK.HasValue) c.OrigK = c.K; c.K = Kind.Meter; c.Set = ""; c.Min = 0; c.Period = 300; c.Fmt = "s"; KindChanged = true; }
             if (pW.HasValue) { c.W = pW.Value; c.H = pH.Value; c.X = pX.Value; c.Y = pY.Value; Resized = true; }
+            if (cbBig != null) { bool[] on = new bool[cbBig.Length]; for (int i = 0; i < on.Length; i++) on[i] = cbBig[i].Checked; c.Fns = MeterFn.BigPack(on); Resized = true; }
+            if (cbCond != null) { c.Cond = cbCond.SelectedIndex > 0 ? LedCond.All[cbCond.SelectedIndex - 1].Id : ""; c.Thr = nudThr.Value.ToString(System.Globalization.CultureInfo.InvariantCulture); c.Blink = cbBlink.SelectedIndex; }
+            if (cbLook2 != null) { c.Look = cbLook2.SelectedIndex; Resized = true; }
+            if (cbFn2 != null) MeterFn.Apply(c, MeterFn.Ids[Math.Max(0, cbFn2.SelectedIndex)]);
+            if (nudSize != null) { c.FontPct = (int)nudSize.Value; c.ColOn = colOn; c.ColOff = colOff; }
             Changed = true; return true;
         }
     }

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Globalization;
@@ -95,7 +95,11 @@ namespace HamRadioLink
         public int Min, Max = 255, DMin, DMax = 255, Step = 1, Mid = int.MinValue;   // Mid : valeur du milieu d'un bouton à point milieu (WIDTH du FTdx101) ;   // curseur (Step : pas des valeurs envoyées)
         public string DFmt; public string Fmt = "raw";                     // affichage : raw, pct, sgn, hz, wpm, pitch10, pitch50, w
         public int Rows = 1;                           // choix en ligne : nombre de rangées
-        public bool Row, Local, TxOnly, NoPoll, Hidden, Custom; public int Period = 2200;   // Local : réglage interne, aucune commande CAT
+        public bool Row, Local, TxOnly, NoPoll, Hidden, Custom, Removed; public string Fns = ""; public int Z, Look; public Kind? OrigK;      // OrigK : genre d'origine d'un élément converti par l'éditeur (pour l'annuler)
+         public int FontPct = 100;      // Look : vu-mètre ajouté, 0 selon le réglage général, 1 barres, 2 aiguille
+              // Z : plan (0 = ordre d'origine ; plus grand = devant, plus petit = derrière)
+         public string ColOn = "", ColOff = "", Share = "", Fn = "", Cond = "", Thr = ""; public int Blink;      // voyant : condition de déclenchement, seuil, 0 fixe / 1 lent / 2 rapide   // Share : case issue d'une rangée éclatée = identifiant de la rangée d'origine (qui continue de lire le poste et d'appliquer ses règles)   // aspect des éléments ajoutés : taille du texte (%), couleur actif / non actif (RRGGBB)
+        public int Period = 2200;   // Local : réglage interne, aucune commande CAT
         public string Ref = "";                        // freq : id du mode ; dial : id de la fréquence ; meter : unité
         public string Hint = "";                       // texte d'aide affiché dans l'éditeur
         public string Accent = "";                     // "amber", "cyan", "red", "green", "blue"
@@ -113,8 +117,8 @@ namespace HamRadioLink
         }
         Item[] items; string itemsSrc;
         public Item[] ItemList { get { if (items == null || itemsSrc != Items) { items = Item.ParseList(Items); itemsSrc = Items; } return items; } }
-        public void ResetCat() { Set = DSet; Read = DRead; Parse = DParse; Items = DItems; OnVal = DOnVal; OffVal = DOffVal; Min = DMin; Max = DMax; Label = DLabel; if (DFmt != null) Fmt = DFmt; }
-        public void ResetPos() { X = DX; Y = DY; W = DW; H = DH; }
+        public void ResetCat() { if (!Custom) { FontPct = 100; ColOn = ""; ColOff = ""; Fns = ""; } Set = DSet; Read = DRead; Parse = DParse; Items = DItems; OnVal = DOnVal; OffVal = DOffVal; Min = DMin; Max = DMax; Label = DLabel; if (DFmt != null) Fmt = DFmt; }
+        public void ResetPos() { X = DX; Y = DY; W = DW; H = DH; Z = 0; }
         public bool IsOn(string v) { if (v == null) return false; foreach (string s in OnVal.Split('|')) if (s == v) return true; return false; }
         public string OnSend { get { return OnVal.Split('|')[0]; } }
         public string OffSend { get { return OffVal.Split('|')[0]; } }
@@ -189,7 +193,7 @@ namespace HamRadioLink
         {
             List<string> l = new List<string>();
             foreach (Ctl c in C) if (c.Custom)
-                l.Add(string.Join("\t", new string[] { c.Id, c.K.ToString(), Esc(c.Label), c.X.ToString(), c.Y.ToString(), c.W.ToString(), c.H.ToString(), Esc(c.Set), Esc(c.Read), Esc(c.Parse), Esc(c.Items), Esc(c.OnVal), Esc(c.OffVal), c.Min.ToString(), c.Max.ToString(), Esc(c.Fmt), Esc(c.Accent), c.Step.ToString(), c.Period.ToString(), c.Row ? "1" : "0", c.Rows.ToString(), c.TxOnly ? "1" : "0", Esc(c.Hint) }));
+                l.Add(string.Join("\t", new string[] { c.Id, c.K.ToString(), Esc(c.Label), c.X.ToString(), c.Y.ToString(), c.W.ToString(), c.H.ToString(), Esc(c.Set), Esc(c.Read), Esc(c.Parse), Esc(c.Items), Esc(c.OnVal), Esc(c.OffVal), c.Min.ToString(), c.Max.ToString(), Esc(c.Fmt), Esc(c.Accent), c.Step.ToString(), c.Period.ToString(), c.Row ? "1" : "0", c.Rows.ToString(), c.TxOnly ? "1" : "0", Esc(c.Hint), c.FontPct.ToString(), c.ColOn ?? "", c.ColOff ?? "", c.Share ?? "", c.Fn ?? "", c.Cond ?? "", c.Thr ?? "", c.Blink.ToString(), c.Look.ToString(), c.Ref ?? "", c.Fns ?? "" }));
             return l.ToArray();
         }
         public void SetCustomLines(string[] lines)
@@ -202,7 +206,7 @@ namespace HamRadioLink
                 {
                     c.Id = p[0]; c.K = (Kind)Enum.Parse(typeof(Kind), p[1]); c.Label = Unesc(p[2]); c.X = int.Parse(p[3]); c.Y = int.Parse(p[4]); c.W = int.Parse(p[5]); c.H = int.Parse(p[6]);
                     c.Set = Unesc(p[7]); c.Read = Unesc(p[8]); c.Parse = Unesc(p[9]); c.Items = Unesc(p[10]); c.OnVal = Unesc(p[11]); c.OffVal = Unesc(p[12]); c.Min = int.Parse(p[13]); c.Max = int.Parse(p[14]);
-                    c.Fmt = Unesc(p[15]); c.Accent = Unesc(p[16]); c.Step = int.Parse(p[17]); c.Period = int.Parse(p[18]); c.Row = p[19] == "1"; c.Rows = int.Parse(p[20]); c.TxOnly = p[21] == "1"; if (p.Length > 22) c.Hint = Unesc(p[22]);
+                    c.Fmt = Unesc(p[15]); c.Accent = Unesc(p[16]); c.Step = int.Parse(p[17]); c.Period = int.Parse(p[18]); c.Row = p[19] == "1"; c.Rows = int.Parse(p[20]); c.TxOnly = p[21] == "1"; if (p.Length > 22) c.Hint = Unesc(p[22]); if (p.Length > 25) { int fp; if (int.TryParse(p[23], out fp)) c.FontPct = Math.Max(40, Math.Min(300, fp)); c.ColOn = p[24]; c.ColOff = p[25]; if (p.Length > 26) c.Share = p[26]; if (p.Length > 27) c.Fn = p[27]; if (p.Length > 30) { c.Cond = p[28]; c.Thr = p[29]; int bl; int.TryParse(p[30], out bl); c.Blink = Math.Max(0, Math.Min(2, bl)); } if (p.Length > 31) { int lk; int.TryParse(p[31], out lk); c.Look = Math.Max(0, Math.Min(2, lk)); } if (p.Length > 32) c.Ref = p[32]; if (p.Length > 33) c.Fns = p[33]; }
                 }
                 catch { continue; }
                 c.DSet = c.Set; c.DRead = c.Read; c.DParse = c.Parse; c.DItems = c.Items; c.DOnVal = c.OnVal; c.DOffVal = c.OffVal; c.DMin = c.Min; c.DMax = c.Max; c.DLabel = c.Label; c.DX = c.X; c.DY = c.Y; c.DW = c.W; c.DH = c.H;
@@ -224,7 +228,7 @@ namespace HamRadioLink
         public void LoadUser()
         {
             try { SetCustomLines(File.Exists(F("custom")) ? File.ReadAllLines(F("custom"), Encoding.UTF8) : new string[0]); } catch { }
-            foreach (Ctl c in C) { c.ResetCat(); c.ResetPos(); }
+            foreach (Ctl c in C) { c.ResetCat(); c.ResetPos(); c.Removed = false; }
             try
             {
                 if (File.Exists(F("cat")))
@@ -235,14 +239,14 @@ namespace HamRadioLink
                         {
                             case "Set": c.Set = v; break; case "Read": c.Read = v; break; case "Parse": c.Parse = v; break; case "Items": c.Items = v; break;
                             case "Fmt": if (c.DFmt == null) c.DFmt = c.Fmt; c.Fmt = v; break; case "OnVal": c.OnVal = v; break; case "OffVal": c.OffVal = v; break; case "Label": c.Label = v; break;
-                            case "Min": int.TryParse(v, out c.Min); break; case "Max": int.TryParse(v, out c.Max); break;
+                            case "Removed": c.Removed = v == "1"; break; case "FontPct": int.TryParse(v, out c.FontPct); c.FontPct = Math.Max(40, Math.Min(300, c.FontPct)); break; case "Fns": c.Fns = v; break; case "ColOn": c.ColOn = v; break; case "ColOff": c.ColOff = v; break; case "Min": int.TryParse(v, out c.Min); break; case "Max": int.TryParse(v, out c.Max); break;
                         }
                     }
                 if (File.Exists(F("layout")))
                     foreach (string line in File.ReadAllLines(F("layout"), Encoding.UTF8))
                     {
                         string[] p = line.Split('\t'); if (p.Length < 5) continue; Ctl c = Find(p[0]); if (c == null) continue;
-                        int x, y, w, h; if (int.TryParse(p[1], out x) && int.TryParse(p[2], out y) && int.TryParse(p[3], out w) && int.TryParse(p[4], out h)) { c.X = x; c.Y = y; c.W = Math.Max(20, w); c.H = Math.Max(14, h); }
+                        int x, y, w, h; if (int.TryParse(p[1], out x) && int.TryParse(p[2], out y) && int.TryParse(p[3], out w) && int.TryParse(p[4], out h)) { c.X = x; c.Y = y; c.W = Math.Max(20, w); c.H = Math.Max(14, h); int zz; if (p.Length > 5 && int.TryParse(p[5], out zz)) c.Z = zz; }
                     }
             }
             catch { }
@@ -258,6 +262,8 @@ namespace HamRadioLink
                     if (c.Parse != c.DParse) sb.AppendLine(c.Id + "\tParse\t" + Esc(c.Parse)); if (c.Items != c.DItems) sb.AppendLine(c.Id + "\tItems\t" + Esc(c.Items));
                     if (c.OnVal != c.DOnVal) sb.AppendLine(c.Id + "\tOnVal\t" + Esc(c.OnVal)); if (c.OffVal != c.DOffVal) sb.AppendLine(c.Id + "\tOffVal\t" + Esc(c.OffVal));
                     if (c.Min != c.DMin) sb.AppendLine(c.Id + "\tMin\t" + c.Min); if (c.Max != c.DMax) sb.AppendLine(c.Id + "\tMax\t" + c.Max);
+                    if (c.Removed && !c.Custom) sb.AppendLine(c.Id + "\tRemoved\t1");
+                    if (!c.Custom && c.FontPct != 100) sb.AppendLine(c.Id + "\tFontPct\t" + c.FontPct); if (!c.Custom && !string.IsNullOrEmpty(c.Fns)) sb.AppendLine(c.Id + "\tFns\t" + c.Fns); if (!c.Custom && !string.IsNullOrEmpty(c.ColOn)) sb.AppendLine(c.Id + "\tColOn\t" + c.ColOn); if (!c.Custom && !string.IsNullOrEmpty(c.ColOff)) sb.AppendLine(c.Id + "\tColOff\t" + c.ColOff);
                     if (c.Label != c.DLabel) sb.AppendLine(c.Id + "\tLabel\t" + Esc(c.Label)); if (c.DFmt != null && c.Fmt != c.DFmt) sb.AppendLine(c.Id + "\tFmt\t" + Esc(c.Fmt));
                 }
                 if (sb.Length == 0) { if (File.Exists(F("cat"))) File.Delete(F("cat")); } else File.WriteAllText(F("cat"), sb.ToString(), Encoding.UTF8);
@@ -269,7 +275,7 @@ namespace HamRadioLink
             try
             {
                 StringBuilder sb = new StringBuilder();
-                foreach (Ctl c in C) if (c.X != c.DX || c.Y != c.DY || c.W != c.DW || c.H != c.DH) sb.AppendLine(c.Id + "\t" + c.X + "\t" + c.Y + "\t" + c.W + "\t" + c.H);
+                foreach (Ctl c in C) if (c.X != c.DX || c.Y != c.DY || c.W != c.DW || c.H != c.DH || c.Z != 0) sb.AppendLine(c.Id + "\t" + c.X + "\t" + c.Y + "\t" + c.W + "\t" + c.H + "\t" + c.Z);
                 if (sb.Length == 0) { if (File.Exists(F("layout"))) File.Delete(F("layout")); } else File.WriteAllText(F("layout"), sb.ToString(), Encoding.UTF8);
             }
             catch { }

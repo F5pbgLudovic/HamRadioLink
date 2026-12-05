@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Net;
@@ -745,7 +745,46 @@ namespace HamRadioLink
             int n = Align.Run(t); Ctl w = t.Find("width");
             Check(n > 0 && cl.W == w.W && cl.H == w.H && Math.Abs(cl.X + cl.W / 2 - cx) <= 1 && Math.Abs(cl.Y + cl.H / 2 - cy) <= 1, "Aligner : le potentiomètre CLAR plus petit reprend la taille de ses voisins, centre conservé");
             Check(Align.Run(t) == 0, "Aligner : deuxième passage sans effet (résultat stable)");
-            int bad = 0, rigs = 0;
+            {   // zone + référence : trois touches en rangée, dont une décalée et plus petite ; la référence ne bouge pas, les autres prennent sa taille, sa hauteur et son écart
+                RadioDef z = Radios.ByKey("ft2000"); Ctl a1 = new Ctl(), a2 = new Ctl(), a3 = new Ctl(); a1.K = a2.K = a3.K = Kind.Action; a1.Id = "za1"; a2.Id = "za2"; a3.Id = "za3";
+                a1.X = 100; a1.Y = 3000; a1.W = 80; a1.H = 40; a2.X = 200; a2.Y = 3007; a2.W = 70; a2.H = 30; a3.X = 300; a3.Y = 2995; a3.W = 90; a3.H = 44; z.AddCtl(a1); z.AddCtl(a2); z.AddCtl(a3);
+                try
+                {
+                    int nz = Align.Run(z, new System.Drawing.Rectangle(90, 2980, 320, 80), a1);
+                    Check(nz == 2 && a1.X == 100 && a1.Y == 3000 && a1.W == 80 && a1.H == 40 && a2.W == 80 && a2.H == 40 && a3.W == 80 && a3.H == 40 && a2.Y + a2.H / 2 == 3020 && a3.Y + a3.H / 2 == 3020 && a2.X > a1.X + a1.W && a2.X - (a1.X + a1.W) == a3.X - (a2.X + a2.W), "Aligner (zone + référence) : référence immobile, tailles, hauteur et écarts repris (" + a2.X + "," + a2.Y + "," + a2.W + " / " + a3.X + "," + a3.Y + ")");
+                    Check(Align.Run(z, new System.Drawing.Rectangle(90, 2980, 320, 80), a1) == 0, "Aligner (zone + référence) : deuxième passage sans effet");
+                }
+                finally { z.RemoveCtl(a1); z.RemoveCtl(a2); z.RemoveCtl(a3); }
+            }
+            {   // « Éclater » : toutes les rangées de cases (bandes, modes, choix en ligne) de tous les postes se séparent en cases à part, à la même place, sans chevauchement, de taille utilisable
+                int nrows = 0, nbad = 0; string first = "";
+                foreach (RadioDef d in Radios.All())
+                    foreach (Ctl r in d.C.ToArray())
+                    {
+                        if (!RowSplit.Can(r)) continue; nrows++;
+                        foreach (float sc in new float[] { 1f, 1.5f })
+                        {
+                            System.Windows.Forms.Panel pn = new System.Windows.Forms.Panel(); HW hw = Make.For(r); pn.Controls.Add(hw); hw.Scale = sc; hw.ApplyBounds();
+                            Ctl t1 = r.Tail != null ? d.Find(r.Tail) : null, t2 = r.Tail2 != null ? d.Find(r.Tail2) : null; int[] s1 = t1 != null ? new int[] { t1.X, t1.Y, t1.W, t1.H } : null, s2 = t2 != null ? new int[] { t2.X, t2.Y, t2.W, t2.H } : null;
+                            List<Ctl> cs = RowSplit.Build(d, (HRow)hw, sc);
+                            if (t1 != null) { t1.X = s1[0]; t1.Y = s1[1]; t1.W = s1[2]; t1.H = s1[3]; } if (t2 != null) { t2.X = s2[0]; t2.Y = s2[1]; t2.W = s2[2]; t2.H = s2[3]; }
+                            string why = null; Item[] its = r.ItemList;
+                            if (cs.Count != its.Length) why = "nombre de cases " + cs.Count + " / " + its.Length;
+                            else for (int i = 0; i < cs.Count && why == null; i++)
+                            {
+                                Ctl c = cs[i]; System.Drawing.Rectangle ri = new System.Drawing.Rectangle(c.X, c.Y, c.W, c.H);
+                                if (c.ItemList.Length != 1 || c.ItemList[0].Label != its[i].Label || c.ItemList[0].Code != its[i].Code || c.Set != r.Set || c.Read != r.Read) why = "case " + i + " : commande ou libellé différent";
+                                else if (c.W < 20 || c.H < 14) why = "case " + i + " trop petite " + c.W + "x" + c.H;
+                                else if (c.X < r.X - 3 || c.Y < r.Y - 3 || c.X + c.W > r.X + r.W + 4 || c.Y + c.H > r.Y + r.H + 4) why = "case " + i + " hors de la rangée";
+                                else for (int j = 0; j < i; j++) { System.Drawing.Rectangle ix = System.Drawing.Rectangle.Intersect(ri, new System.Drawing.Rectangle(cs[j].X, cs[j].Y, cs[j].W, cs[j].H)); if (ix.Width > 2 && ix.Height > 2) { why = "cases " + j + " et " + i + " se chevauchent"; break; } }
+                            }
+                            if (why != null) { nbad++; if (first.Length == 0) first = d.Key + "/" + r.Id + " (échelle " + sc + ") : " + why; }
+                            pn.Dispose();
+                        }
+                    }
+                { Rig lr = new Rig(); lr.Def = Radios.ByKey("ft2000"); Ctl l1 = new Ctl(), l2 = new Ctl(), l3 = new Ctl(), l4 = new Ctl(); l1.Cond = "noconn"; l2.Cond = "conn"; l3.Cond = "always"; l4.Cond = "tx"; bool okc = LedCond.Eval(lr, l1) && !LedCond.Eval(lr, l2) && LedCond.Eval(null, l3) && !LedCond.Eval(lr, l4); int nco = 0; foreach (LedCond lcx in LedCond.All) { Ctl lq = new Ctl(); lq.Cond = lcx.Id; try { LedCond.Eval(lr, lq); nco++; } catch { } } Check(okc && nco == LedCond.All.Length, "Voyants intelligents : conditions évaluables sans erreur (" + nco + ")"); }
+                Check(nrows > 20 && nbad == 0, "Éclater : " + nrows + " rangées de cases de tous les postes séparables, cases à leur place et sans chevauchement" + (first.Length > 0 ? " — " + nbad + " défaut(s), 1er : " + first : ""));
+            }            int bad = 0, rigs = 0;
             foreach (RadioDef d in Radios.All())
             {
                 int before = d.C.Count; Align.Run(d); bool same = Align.Run(d) == 0; bool ok = same && d.C.Count == before;
@@ -865,6 +904,7 @@ namespace HamRadioLink
                 List<AddDialog.Entry> en = AddDialog.Entries(d); bool anyCat = false; foreach (Ctl x in d.C) if (x.HasCat && !x.Local && !x.Hidden) { anyCat = true; break; }
                 if (!anyCat) return;
                 Check(en.Count > 0, "liste des commandes de l'éditeur vide : " + d.Key);
+                { int bad = 0; foreach (AddDialog.Entry q in en) { List<Kind> al = AddDialog.Allowed(q); if (al.Count == 0 || !al.Contains(AddDialog.Guess(q)) || (q.Read.Length == 0 && q.Cond.Length == 0 && q.Special.Length == 0 && !(q.FromCtl && q.Orig == Kind.Freq) && (al.Count != 1 || al[0] != Kind.Action))) bad++; } Check(bad == 0, "Ajouter : types proposés cohérents avec la commande (" + d.Key + ", " + bad + " incohérents)"); }
                 AddDialog.Entry plain = null, sm = null; foreach (AddDialog.Entry e in en) { if (plain == null && !e.Meter && e.Set.Length > 0 && !e.Set.Contains("{")) plain = e; if (sm == null && AddDialog.IsS(e)) sm = e; }
                 Ctl act = null, met = null, tg = null; foreach (Ctl x in d.C) { if (x.Local || !x.HasCat || x.Hidden) continue; if (act == null && x.K == Kind.Action) act = x; if (met == null && x.K == Kind.Meter && x.Fmt == "s") met = x; if (tg == null && x.K == Kind.Toggle && x.Set.Length > 0) tg = x; }
                 // 1. un bouton : choisir une commande remplit envoi et nom
@@ -896,7 +936,7 @@ namespace HamRadioLink
                     Ctl t = new Ctl(); t.K = Kind.Toggle; t.Custom = true; t.Id = "u99"; t.Label = t.DLabel = "essai"; t.Set = t.DSet = "ZZ{v};"; t.Read = t.DRead = "ZZ;"; t.Parse = t.DParse = "^ZZ(?<v>\\d)$"; t.OnVal = t.DOnVal = "1"; t.OffVal = t.DOffVal = "0"; t.Items = t.DItems = ""; t.X = 1800; t.Y = 900; t.W = 110; t.H = 40; t.Max = t.DMax = 1;
                     using (CmdEditor ed = new CmdEditor(t, null, d)) { ed.Pick(sm); Check(ed.Commit() && ed.KindChanged, "éditeur : élément ajouté converti en vu-mètre (" + d.Key + ")"); }
                     Check(t.K == Kind.Meter && t.Fmt == "s" && t.Set.Length == 0 && t.Read == sm.Read && t.W >= 240 && t.X + t.W <= 1860 && t.Y + t.H <= 980, "éditeur : vu-mètre S correct (lecture reprise, dans la fenêtre) (" + d.Key + ")");
-                    string[] cl = null; d.AddCtl(t); try { cl = d.CustomLines(); d.SetCustomLines(cl); Ctl b = d.Find("u99"); Check(b != null && b.K == Kind.Meter && b.Fmt == "s", "éditeur : vu-mètre S enregistré et relu (" + d.Key + ")"); } finally { d.RemoveCtl(d.Find("u99") ?? t); }
+                    string[] cl = null; t.FontPct = 150; t.ColOn = "FF0000"; t.ColOff = "00FF00"; t.Cond = "ros"; t.Thr = "2.5"; t.Blink = 2; d.AddCtl(t); try { cl = d.CustomLines(); d.SetCustomLines(cl); Ctl b = d.Find("u99"); Check(b != null && b.FontPct == 150 && b.ColOn == "FF0000" && b.ColOff == "00FF00" && b.Cond == "ros" && b.Thr == "2.5" && b.Blink == 2, "éditeur : taille du texte, couleurs et voyant intelligent enregistrées et relues (" + d.Key + ")"); Check(b != null && b.K == Kind.Meter && b.Fmt == "s", "éditeur : vu-mètre S enregistré et relu (" + d.Key + ")"); } finally { d.RemoveCtl(d.Find("u99") ?? t); }
                 }
                 // 5. le format d'affichage d'un élément d'origine est enregistré puis relu
                 if (met != null)
