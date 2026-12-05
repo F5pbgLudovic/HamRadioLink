@@ -209,13 +209,23 @@ namespace HamRadioLink
         const int VctOff = 84;   // position du poste 8 (tout a gauche) a 169 (tout a droite), milieu 84 : le potentiometre affiche la position - 84
         static int VctShow(int r) { return (int)Math.Round((r - VctOff) * 81.0 / (r < VctOff ? 76 : 85)); }   // position poste 8 / 84 / 169 -> affichage -81 / 0 / +81
         static int VctReal(int d) { return VctOff + (int)Math.Round(d * (d < 0 ? 76 : 85) / 81.0); }
-        void VctGo(Ctl c, string v) { int t; if (!int.TryParse(v, out t)) return; t = VctReal(t); lock (vct) vct[c.Id] = new int[] { Math.Max(8, Math.Min(169, t)), -1, 0, 100, 0 }; Raw("VT" + (c.Id == "vctf2" ? "1" : "0") + ";"); }
+        void VctGo(Ctl c, string v)
+        {
+            int t; if (!int.TryParse(v, out t)) return; t = Math.Max(8, Math.Min(169, VctReal(t))); string p1 = c.Id == "vctf2" ? "1" : "0"; long h;
+            lock (vct)
+            {
+                int[] o; if (vct.TryGetValue(c.Id, out o) && hold.TryGetValue(c.Id, out h) && clock.ElapsedMilliseconds < h) { o[0] = t; o[4] = 0; return; }   // reglage en cours : seule la cible change (une seule chaine d'envois, pas de depassement)
+                vct[c.Id] = new int[] { t, -1, 0, 100, 0 };
+            }
+            Raw("VT" + p1 + ";");
+        }
         void VctStep(Ctl c, int cur)
         {
             int[] s; lock (vct) { if (!vct.TryGetValue(c.Id, out s)) return; }
             int d = s[0] - cur; string p1 = c.Id == "vctf2" ? "1" : "0";
             if (s[1] >= 0 && s[2] > 0 && cur != s[1]) s[3] = Math.Max(20, Math.Abs(cur - s[1]) * 100 / s[2]);   // unite mesuree (position par pas)
-            if (Math.Abs(d) <= 1 || ++s[4] > 40) { lock (vct) vct.Remove(c.Id); CatLog.Event(Def.Key, "VC-TUNE " + p1 + " : position " + cur + " pour la cible " + s[0] + " (" + s[4] + " envois)"); return; }
+            if (Math.Abs(d) <= 1 || ++s[4] > 40) { lock (vct) vct.Remove(c.Id); hold[c.Id] = clock.ElapsedMilliseconds + 300; CatLog.Event(Def.Key, "VC-TUNE " + p1 + " : position " + cur + " pour la cible " + s[0] + " (" + s[4] + " envois)"); return; }
+            hold[c.Id] = clock.ElapsedMilliseconds + 900;   // pendant le reglage l'affichage garde la cible (pas de positions intermediaires)
             int n = Math.Max(1, Math.Min(9, Math.Abs(d) * 100 / s[3])); s[1] = cur; s[2] = n;
             Raw("VT" + p1 + "1" + (d > 0 ? "+" : "-") + n + ";"); Raw("VT" + p1 + ";");
         }

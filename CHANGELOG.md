@@ -1,5 +1,9 @@
 # Historique des versions
 
+## 1.56 — 2026-12-05
+- FTdx101, potentiomètre VC-TUNE (vctf / vctf2) : en le mettant au minimum il indiquait le maximum puis revenait au minimum, réactions parfois incohérentes. Cause : les positions intermédiaires lues pendant l'envoi des pas relatifs s'affichaient, et chaque mouvement relançait une nouvelle chaîne d'envois qui chevauchait la précédente. Corrigé dans Rig.cs (VctGo / VctStep) : l'affichage garde la cible pendant le réglage (hold 900 ms renouvelé à chaque pas, 300 ms après la fin), et un réglage en cours voit seulement sa cible changer (une seule chaîne). Non vu sur le vrai poste ; si le défaut persiste : lignes « VC-TUNE » / « VT » du journal CAT (le poste « boucle »-t-il en bout de course ?).
+- Essais : 12 séries vertes (acom : 3 échecs de chronométrage une fois sous charge, verts aux 2 relances).
+
 ## 1.55 — 2026-12-04
 - Avertissement « Serveur de commande impossible » encore vu chez un utilisateur (1.53 → 1.54, PC récent) malgré les 15 s de nouvelles tentatives : la cause n'est donc pas seulement l'ancienne instance. Le message indique maintenant QUI occupe le port (netstat -ano → PID → nom du programme ; « une autre instance de HamRadioLink est encore ouverte » le cas échéant) : MainForm.PortOwners. Hypothèses restantes : deux instances ouvertes, serveur 1 et serveur 2 réglés sur le même port, autre logiciel sur 7809 / 7810. Non reproduit.
 

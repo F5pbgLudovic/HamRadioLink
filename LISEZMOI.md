@@ -1,10 +1,11 @@
-# HamRadioLink 1.55 — télécommande de postes radio
+# HamRadioLink 1.56 — télécommande de postes radio
 
 Programme Windows portable (un seul .exe, rien à installer) qui reproduit la face avant d'un poste radio et le pilote par CAT, comme si on était devant.
 Projet indépendant : il ne dépend d aucun autre logiciel de pilotage de poste.
 Télécommande à distance (Serveur > Télécommande Android) : application Android [PhoneHamRadioLink](https://github.com/F5pbgLudovic/PhoneHamRadioLink) et programme Windows [WebHamRadioLink](https://github.com/F5pbgLudovic/WebHamRadioLink), en réseau local ou par Internet chiffré (TLS).
 Même philosophie et même aspect que IC7760Link. Postes disponibles : **Yaesu** FT-2000, FTdx5000 (face avant complète), FTdx10, FT-450D, FT-710, FT-891, FT-950, FT-991A, FTdx101D/MP, FTdx3000 et **Kenwood** TS-480HX/SAT, TS-890S. Voir plus bas pour les Icom, Xiegu, Kenwood, Elecraft et les anciens Yaesu. Un **journal de trafic** est intégré (bouton LOG, voir `AIDE.md`).
 
+Nouveauté 1.56 : le potentiomètre VC-TUNE du FTdx101 ne saute plus au maximum puis au minimum quand on le déplace.
 Nouveauté 1.55 : l'avertissement « Serveur de commande impossible » indique quel programme occupe le port.
 
 Nouveauté 1.53 : plus d'avertissement « Serveur de commande impossible » au redémarrage après une mise à jour (nouvelles tentatives pendant 15 s).

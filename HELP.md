@@ -222,8 +222,9 @@ Deletion is permanent: make an ADIF backup first (Configuration > Backup).
 
 **Logbook: multi-line Comment column.** A long comment wraps at the column width, between words (never inside a word); the contact's row grows. Shrink the column and the text wraps again. The **↔** button limits this column to about 70 characters. Other columns are unchanged.
 
-## 6 duovicies. What's new in 1.20 to 1.55
+## 6 duovicies. What's new in 1.20 to 1.56
 
+- **1.56 (VC-TUNE FTdx101)**: the VC-TUNE knob no longer jumps to the maximum then back to the minimum while being moved: during the adjustment it keeps the target value (no intermediate positions shown), and a new movement only changes the target instead of starting a new series of commands overlapping the previous one.
 - **1.55 (command server)**: if the command-server port is still busy after the 15 s of retries, the warning now says WHO holds it (program and PID, or "another HamRadioLink instance is still open, close it").
 - **1.54 (COM port)**: right-click on the COM port list (main header and amplifier management window): "Actualiser la liste des ports COM" menu (re-reads the ports present, keeps the chosen port if it still exists).
 - **1.53 (automatic update)**: the "Command server impossible: only one use of each socket address…" warning that some users saw when restarting after an update is gone: the command server start is retried every second for 15 s (the old instance is still releasing the port); the warning only appears if the port really stays busy.

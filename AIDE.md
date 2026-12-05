@@ -237,8 +237,9 @@ La suppression est définitive : faites d'abord une sauvegarde ADIF (Configurati
 
 **Journal : colonne Commentaire sur plusieurs lignes.** Un commentaire long passe à la ligne à la largeur de la colonne, entre deux mots (jamais au milieu d'un mot) ; la ligne du contact s'agrandit. Réduisez la colonne : le texte revient à la ligne. Le bouton **↔** limite cette colonne à environ 70 caractères. Les autres colonnes sont inchangées.
 
-## 6 duovicies. Nouveautés de la 1.20 à 1.55
+## 6 duovicies. Nouveautés de la 1.20 à 1.56
 
+- **1.56 (VC-TUNE FTdx101)** : le potentiomètre VC-TUNE ne saute plus au maximum puis au minimum quand on le déplace : pendant le réglage il garde la valeur visée (plus de positions intermédiaires affichées), et un nouveau mouvement change seulement la cible au lieu de relancer une série d'envois qui se chevauchait avec la précédente.
 - **1.55 (serveur de commande)** : si le port du serveur de commande reste occupé après les 15 s de nouvelles tentatives, l'avertissement dit maintenant QUI l'occupe (programme et PID, ou « une autre instance de HamRadioLink est encore ouverte, fermez-la »).
 - **1.54 (port COM)** : clic droit sur la liste du port COM (en-tête principal et fenêtre de gestion de l'ampli) : menu « Actualiser la liste des ports COM » (relit les ports présents, garde le port choisi s'il existe encore).
 - **1.53 (mise à jour automatique)** : l'avertissement « Serveur de commande impossible : une seule utilisation de chaque adresse de socket… » qui apparaissait chez certains utilisateurs au redémarrage après une mise à jour est supprimé : le démarrage du serveur de commande est retenté chaque seconde pendant 15 s (l'ancienne instance libère encore le port) ; l'avertissement n'apparaît que si le port reste réellement occupé.
