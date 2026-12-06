@@ -84,7 +84,7 @@ namespace HamRadioLink
         }
         // FTdx10 : source audio du VOX (menu EX030405 « VOX SELECT » : 0 = micro, 1 = data)
         // menu du poste qui choisit la source audio du VOX (0 micro, 1 data) : FT-2000 148, FTdx10 03-04-05, FT-991A 142 (manuel CAT), FTdx5000 174, FTdx3000 180
-        public static string VoxEx(string key) { switch (key) { case "ft2000": return "EX148"; case "ftdx10": return "EX030405"; case "ft991a": case "ft991a-df5dp": return "EX142"; case "ftx1": return "EX030510"; case "ftdx5000": return "EX174"; case "ftdx3000": return "EX180"; } return null; }
+        public static string VoxEx(string key) { switch (key) { case "ft2000": return "EX148"; case "ftdx10": return "EX030405"; case "ft991a": case "ft991a-df5dp": return "EX142"; case "ftx1": return "EX030510"; case "ftdx5000": case "ftdx5000-f9pk": return "EX174"; case "ftdx3000": return "EX180"; } return null; }
         void VoxMenu(Point p)
         {
             ContextMenuStrip mn = new ContextMenuStrip(); mn.BackColor = T.Panel2; mn.ForeColor = T.Text;
@@ -721,7 +721,7 @@ namespace HamRadioLink
         {
             float k = T.Scale; float fsz = Math.Max(14, Math.Min(Height * 0.60f, (Width - 24 * k) / (N == 9 ? 5.7f : 5.1f)));
             if (fd == null || Math.Abs(fd.Size - fsz) > 0.5f) { if (fd != null) fd.Dispose(); fd = new Font("Consolas", fsz, FontStyle.Bold, GraphicsUnit.Pixel); }
-            float dw = fsz * 0.56f, dotw = fsz * 0.30f, total = dw * N + dotw * 2, x = Width - total - 12 * k; if (x < 6) x = 6; float y = Height * 0.24f, h = Height * 0.70f;
+            float dw = fsz * 0.56f, dotw = fsz * 0.30f, total = dw * N + dotw * 2, x = Width - total - 12 * k; if (x < 6) x = 6; bool bare0 = Def.Fn == "bare"; float y = bare0 ? Height * 0.10f : Height * 0.24f, h = bare0 ? Height * 0.80f : Height * 0.70f;
             for (int i = 0; i < N; i++) { cell[i] = new Rectangle((int)x, (int)y, (int)dw, (int)h); x += dw; if (i < N - 1 && (N - 1 - i) % 3 == 0) x += dotw; }
         }
         protected override void Draw(Graphics g)
@@ -733,9 +733,9 @@ namespace HamRadioLink
                 if (oled) { using (Brush b = new SolidBrush(Color.FromArgb(3, 3, 4))) g.FillPath(b, p); } else using (LinearGradientBrush b = new LinearGradientBrush(r, Color.FromArgb(10, 13, 18), Color.FromArgb(20, 26, 36), 90f)) g.FillPath(b, p);
                 using (Pen pen = new Pen(border, sel || tx ? 2f : 1f)) g.DrawPath(pen, p);
             }
-            using (Brush b = new SolidBrush(sel ? acc : T.Dim)) g.DrawString(lab, T.Fn("Segoe UI Semibold", 10f), b, 10 * k, 6 * k);
-            if (subS.Length > 0) { float lw0 = g.MeasureString(lab, T.Fn("Segoe UI Semibold", 10f)).Width; using (Brush yb = new SolidBrush(T.SVal)) g.DrawString(subS, T.Fn("Segoe UI Semibold", 10f), yb, 10 * k + lw0 + 6 * k, 6 * k); }
-            if (subS.Length > 0)
+            bool bare = Def.Fn == "bare"; if (!bare) using (Brush b = new SolidBrush(sel ? acc : T.Dim)) g.DrawString(lab, T.Fn("Segoe UI Semibold", 10f), b, 10 * k, 6 * k);
+            if (!bare && subS.Length > 0) { float lw0 = g.MeasureString(lab, T.Fn("Segoe UI Semibold", 10f)).Width; using (Brush yb = new SolidBrush(T.SVal)) g.DrawString(subS, T.Fn("Segoe UI Semibold", 10f), yb, 10 * k + lw0 + 6 * k, 6 * k); }
+            if (!bare && subS.Length > 0)
             {
                 Font sf0 = T.Fn("Segoe UI Semibold", 10f); float x1 = 10 * k + g.MeasureString(Def.Label, sf0).Width + 6 * k + g.MeasureString("S9+60dB", sf0).Width + 22 * k, x2 = Width - 26 * k - 40 * k; float bh = Math.Max(6f, sf0.Height - 6 * k);
                 if (x2 - x1 > 20 * k)
@@ -745,9 +745,9 @@ namespace HamRadioLink
                     for (int q = 0; q < nn; q++) { double pp = (q + 0.5) / nn; Color cc = pp > 0.5 ? (pp > 0.84 ? T.Red : T.Amber) : T.Blue; if (q >= lit) cc = Color.FromArgb(34, cc); using (Brush bb = new SolidBrush(cc)) g.FillRectangle(bb, br.X + q * (seg + gp), br.Y + 1, seg, br.Height - 2); }
                 }
             }
-            using (Brush b = new SolidBrush(tx ? T.Red : T.Cyan)) g.DrawString(mode, T.Fn("Segoe UI Semibold", 11f), b, 10 * k, 28 * k);
+            if (!bare) using (Brush b = new SolidBrush(tx ? T.Red : T.Cyan)) g.DrawString(mode, T.Fn("Segoe UI Semibold", 11f), b, 10 * k, 28 * k);
             bool have = Ready && St(Fid) != null; string s = have ? freq.ToString().PadLeft(N) : new string(' ', N); bool lead = true;
-            Color on = tx ? Color.FromArgb(255, 110, 100) : (sel ? Color.FromArgb(255, 226, 150) : Color.FromArgb(190, 205, 220)); if (oled && !tx) on = sel ? Color.FromArgb(255, 200, 80) : Color.FromArgb(200, 150, 60);
+            Color on = tx ? Color.FromArgb(255, 110, 100) : (sel ? Color.FromArgb(255, 226, 150) : Color.FromArgb(190, 205, 220)); if (oled && !tx) on = sel ? Color.FromArgb(255, 200, 80) : Color.FromArgb(200, 150, 60); if (bare && !tx) on = Color.FromArgb(125, 225, 255);
             for (int i = 0; i < N; i++)
             {
                 char c = s[i]; if (c != ' ' && c != '0') lead = false; else if (c == '0' && i >= N - 6 && lead) lead = false; bool dim = c == ' ' || (c == '0' && lead);
@@ -755,7 +755,7 @@ namespace HamRadioLink
                 if (!dim) using (Brush b = new SolidBrush(on)) using (StringFormat sf = T.Center()) g.DrawString(c == ' ' ? "8" : c.ToString(), fd, b, new RectangleF(cell[i].X - 4, cell[i].Y, cell[i].Width + 8, cell[i].Height), sf);
                 if (i < N - 1 && (N - 1 - i) % 3 == 0) { int dx = cell[i].Right + (int)(fd.Size * 0.12f); using (Brush b = new SolidBrush(dim ? Color.FromArgb(50, 60, 74) : on)) g.FillRectangle(b, dx, cell[i].Bottom - (int)(fd.Size * 0.14f), Math.Max(3, (int)(fd.Size * 0.08f)), Math.Max(3, (int)(fd.Size * 0.08f))); }
             }
-            using (Brush b = new SolidBrush(T.Dim)) g.DrawString("Hz", T.Fn("Segoe UI Semibold", 9f), b, Width - 26 * k, 6 * k);
+            if (!bare) using (Brush b = new SolidBrush(T.Dim)) g.DrawString("Hz", T.Fn("Segoe UI Semibold", 9f), b, Width - 26 * k, 6 * k);
         }
         int Hit(Point p) { for (int i = 0; i < N; i++) { Rectangle c = cell[i]; c.Inflate(2, 0); if (c.Contains(p)) return i; } return -1; }
         protected override void Moving(MouseEventArgs e) { int h = Hit(e.Location); if (h != hover) { hover = h; Invalidate(); } Cursor = h >= 0 ? Cursors.SizeNS : Cursors.Default; }
@@ -825,7 +825,7 @@ namespace HamRadioLink
         internal void TestBump(int n) { Bump(n); }
         void Bump(int n)
         {
-            if (!Ready) return; string rid = Def.Ref; bool sub2 = (Rig.Def.Key == "ftdx101" || Rig.Def.Key == "ftx1") && rid == "fa" && Rig.Get("vs") == "1"; if (sub2) rid = "fb"; if (Rig.Def.Key == "g90" && Rig.G90B && rid == "fa") rid = "fb";   // FTdx101 / FTX-1 : la molette règle le VFO sélectionné (MAIN ou SUB)   // G90 : la molette règle le VFO actif ; "fa" = VFO sélectionné à la lecture, mais à l'écriture la case B (fb) vise le VFO sélectionné quand B est actif
+            if (!Ready) return; if (Def.Id == "dial2" && F9State.SubMode != 0) { string pre = F9State.SubMode == 1 ? (n > 0 ? "bu1" : "bd1") : (n > 0 ? "mchu" : "mchd"); for (int q = 0; q < Math.Abs(n); q++) F9U.Do(Rig, pre); return; } string rid = Def.Ref; bool sub2 = (Rig.Def.Key == "ftdx101" || Rig.Def.Key == "ftx1") && rid == "fa" && Rig.Get("vs") == "1"; if (sub2) rid = "fb"; if (Rig.Def.Key == "g90" && Rig.G90B && rid == "fa") rid = "fb";   // FTdx101 / FTX-1 : la molette règle le VFO sélectionné (MAIN ou SUB)   // G90 : la molette règle le VFO actif ; "fa" = VFO sélectionné à la lecture, mais à l'écriture la case B (fb) vise le VFO sélectionné quand B est actif
             Ctl fc = Rig.Def.Find(rid); if (fc == null) return; long f = Rig.GetL(sub2 ? "fb" : Def.Ref); if (f <= 0) return;
             long nf = f + n * StepHz(); if (nf < 30000) nf = 30000; if (nf > Rig.Def.MaxFreq) nf = Rig.Def.MaxFreq; Rig.Set(fc, nf.ToString());
         }
@@ -888,7 +888,7 @@ namespace HamRadioLink
             {
                 case Kind.Toggle: case Kind.Action: w = new HBtn(); break;
                 case Kind.Choice: w = c.Row ? (HW)new HRow() : new HBtn(); break;
-                case Kind.Knob: w = new HKnob(); break;
+                case Kind.Knob: w = c.Outer.Length > 0 ? (HW)new HKnob2() : new HKnob(); break;
                 case Kind.Meter: w = new HMeter(); break;
                 case Kind.Freq: w = new HFreq(); break;
                 case Kind.Dial: w = new HDial(); break;
@@ -897,6 +897,8 @@ namespace HamRadioLink
                 case Kind.Chain: w = new HChain(); break;
                 case Kind.Dsp: w = new HDsp(); break;
                 case Kind.Scope: w = new HScope(); break;
+                case Kind.Slide: w = new HSlide(); break;
+                case Kind.F9: switch (c.Fn) { case "meter": w = new F9Meter(); break; case "vfd": w = new F9Vfd(); break; case "keys": w = new F9Keys(); break; case "modes": w = new F9Modes(); break; case "sel": w = new F9Sel(); break; case "rot": w = new F9Rot(); break; case "fn": w = new F9Fn(); break; case "clar": w = new F9Clar(); break; case "panel": w = new F9Panel(); break; default: w = new F9Power(); break; } break;
                 default: w = new HFrame(); break;
             }
             w.Def = c; return w;

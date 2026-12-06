@@ -1,5 +1,9 @@
 ﻿# Historique des versions
 
+## 1.64 — 2026-12-06
+- NOUVEAU POSTE « Yaesu FTdx5000 F9PK » (Ftdx5000F9pk.cs, F9pkWidgets.cs) : mêmes commandes que le FTdx5000, face avant à l'ancienne (S-mètre et afficheur en haut, touches de bande / mode / NB / SPOT / KEYER / BK-IN / DOWN / UP à droite, boutons à deux commandes concentriques, mélangeur de 25 curseurs en bas ; réécrit point par point : afficheur VFD des deux récepteurs, clavier ENT de saisie de fréquence, touches de mode, RX CLAR / CLEAR / TX CLAR, VFO B / SPLIT / QSX, VRF / µ-T par la commande VF ; C.S et CLAR/GRP mémorisés localement sans commande CAT). Boutons à deux commandes (HKnob2) : centre = commande intérieure, anneau = commande extérieure (MON / PROC, SQL / NB A et B, MIC / RF PWR, SPEED / PITCH, VOX / DELAY, AF / RF A et B, SHIFT / WIDTH A et B). Curseurs (HSlide) = doubles des mêmes commandes. Dessin refait à neuf (pas de copie d'image). Afficheurs OLED II / III en version étroite. Le reste des commandes reste dans « Ajouter » (vue config).
+- FTdx5000 : fenêtre Menu avec les 176 noms et valeurs possibles du manuel CAT (MenuX5.cs, extraits du PDF en mode brut) ; afficheur I (VFO-B) relu par OI (suit le canal quand le VFO-B est en mémoire) ; afficheurs OLED II / III : réglages relus toutes les 0,9 s.
+
 ## 1.63 — 2026-12-06
 - Correctif 1.62 : vues en chiffres des afficheurs OLED II / III du FTdx5000 : les polices partagées étaient libérées (using), d'où une croix rouge sur ces afficheurs et sur d'autres éléments après un clic. Actions de capture dspa / dspb.
 

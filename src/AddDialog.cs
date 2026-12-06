@@ -129,7 +129,7 @@ namespace HamRadioLink
         {
             if (d.Catalog != null) return d.Catalog;
             string y5k = CatalogsY5.Key(d); if (y5k != null) return y5k;      // Yaesu à trames de 5 octets : catalogues des manuels (CatalogsY5.cs)
-            switch (d.Key) { case "ftdx10": return "ftdx101"; case "ft2000": return "ft950"; case "ftdx5000": return "ftdx3000"; }
+            switch (d.Key) { case "ftdx10": return "ftdx101"; case "ft2000": return "ft950"; case "ftdx5000": case "ftdx5000-f9pk": return "ftdx3000"; }
             return null;
         }
         // commande de mesure du signal reçu (S-mètre) : d'après son nom au manuel

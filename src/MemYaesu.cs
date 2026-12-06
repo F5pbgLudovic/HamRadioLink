@@ -21,7 +21,7 @@ namespace HamRadioLink
                 case "ft710": return new MProf { Chd = 3, Fd = 9, Tag = "flag", P7 = "1" };
                 case "ft891": return new MProf { Chd = 3, Fd = 9, Tag = "full", P7 = "0", FlagOn = "1" };
                 case "ft991a": case "ft991a-df5dp": case "ftdx10": case "ftdx101": return new MProf { Chd = 3, Fd = 9, Tag = "full", P7 = "0", FlagOn = "0" };
-                case "ft450": case "ft950": case "ft2000": case "ftdx1200": case "ftdx3000": case "ftdx5000": case "ftdx9000": return new MProf { Chd = 3, Fd = 8, Tag = "none", P7 = "0" };
+                case "ft450": case "ft950": case "ft2000": case "ftdx1200": case "ftdx3000": case "ftdx5000": case "ftdx5000-f9pk": case "ftdx9000": return new MProf { Chd = 3, Fd = 8, Tag = "none", P7 = "0" };
             }
             return null;
         }

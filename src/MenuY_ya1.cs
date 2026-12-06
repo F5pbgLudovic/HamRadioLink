@@ -12,8 +12,8 @@ namespace HamRadioLink
         // postes dont le préfixe EX n'est pas « EX » + numéro à 3 chiffres
         public static bool Has(string key) { return key == "ft891" || key == "ft710"; }
         // postes dont la table est fournie ici (FT-450D garde le préfixe EX + 3 chiffres)
-        public static bool HasTable(string key) { return Has(key) || key == "ft450"; }
-        public static string[] Table(string key) { return key == "ft891" ? T891 : (key == "ft710" ? T710 : (key == "ft450" ? T450 : null)); }
+        public static bool HasTable(string key) { return Has(key) || key == "ft450" || key == "ftdx5000" || key == "ftdx5000-f9pk"; }
+        public static string[] Table(string key) { return key == "ft891" ? T891 : (key == "ft710" ? T710 : (key == "ft450" ? T450 : ((key == "ftdx5000" || key == "ftdx5000-f9pk") ? Ftdx5000Menu.Table : null))); }
         public static string Pre(int n)
         {
             string[] c = RigMenu.Key == "ft891" ? C891 : C710;

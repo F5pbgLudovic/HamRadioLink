@@ -58,7 +58,7 @@ namespace HamRadioLink
             c = b.Meter("vdd", "Vdd", 1102, 400, 140, 26, 255, "RM8;", @"^RM8(?<v>\d{3});$", "pct", true); c.Hidden = true; c.Hint = hid;
 
             b.Frame("f_oled", "AFFICHEURS OLED (SUB DISPLAY I / II / III)", 1260, 124, 590, 310);
-            c = b.Freq("fb", "SUB DISPLAY-I  VFO-B", 1272, 150, 566, 70, "FB{v:8};", "FB;", @"^FB(?<v>\d{8});$", "md1", "blue"); c.Fmt = "oled";
+            c = b.Freq("fb", "SUB DISPLAY-I  VFO-B", 1272, 150, 566, 70, "FB{v:8};", "OI;", @"^OI\d{3}(?<v>\d{8})", "md1", "blue"); c.Fmt = "oled"; c.Hint = "Fréquence du VFO-B, relue par OI (informations de l'autre bande : donne aussi la fréquence du canal quand le VFO-B est en mémoire) ; l'écriture reste FB.";
             b.Dsp("dsp_a", "SUB DISPLAY-II", 1272, 226, 566, 96, "a");
             b.Dsp("dsp_b", "SUB DISPLAY-III", 1272, 328, 566, 96, "b");
 
@@ -171,6 +171,7 @@ namespace HamRadioLink
             c = b.Cho("voxsrc", "VOX SOURCE", 1706, 888, 134, 38, "MICRO=0,DATA=1", "EX174{v};", "EX174;", @"^EX174(?<v>\d);$"); c.Hint = "Menu 174 VOX SELECT du FTdx5000 (0 MIC, 1 DATA). Non essayé sur un vrai FTdx5000.";
             c = b.Cho("os", "DÉCALAGE FM", 1434, 930, 130, 36, "SIMPLEX=0,PLUS=1,MOINS=2", "OS0{v};", "OS0;", @"^OS0(?<v>[0-2]);$"); c.Hint = "OS P1 P2 : décalage relais (mode FM seulement).";
             c = b.Cho("ctcss", "CTCSS", 1570, 930, 130, 36, "ARRÊT=0,ENC/DEC=1,ENC=2", "CT0{v};", "CT0;", @"^CT0(?<v>[0-2]);$"); c.Hint = "CT P1 P2 : sous-porteuse CTCSS (mode FM seulement).";
+            foreach (string pid in new[] { "shift", "width", "notchf", "contf", "notch", "cont", "dnf", "shiftb", "widthb", "notchfb", "contfb", "notchb", "contb", "dnfb", "kp" }) { Ctl pc = r.Find(pid); if (pc != null && pc.Period > 900) pc.Period = 900; }      // les afficheurs OLED II / III suivent les réglages du poste sans longue attente
             b.Fin(); return r;
         }
     }

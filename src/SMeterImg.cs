@@ -14,8 +14,8 @@ namespace HamRadioLink
     {
         public static event Action Changed;
         public static bool Applies(RadioDef d) { return d != null && d.Find("bigmeter") != null; }
-        public static bool On(RadioDef d) { return Applies(d) && (d.Key == "ftdx5000" || Cfg.GetBool("bigmeter." + d.Key, d.Key != "ftdx10" && d.Key != "ft2000")); }   // FTdx5000 : toujours affiché (il remplace son galvanomètre) ; FTdx10 et FT-2000 : au choix de l utilisateur ; les autres postes Yaesu : affiché par défaut
-        public static void Toggle(RadioDef d) { if (d == null || d.Key == "ftdx5000") return; Cfg.SetBool("bigmeter." + d.Key, !On(d)); Cfg.Save(); Action a = Changed; if (a != null) a(); }
+        public static bool On(RadioDef d) { return Applies(d) && (d.Key == "ftdx5000" || d.Key == "ftdx5000-f9pk" || Cfg.GetBool("bigmeter." + d.Key, d.Key != "ftdx10" && d.Key != "ft2000")); }   // FTdx5000 : toujours affiché (il remplace son galvanomètre) ; FTdx10 et FT-2000 : au choix de l utilisateur ; les autres postes Yaesu : affiché par défaut
+        public static void Toggle(RadioDef d) { if (d == null || d.Key == "ftdx5000" || d.Key == "ftdx5000-f9pk") return; Cfg.SetBool("bigmeter." + d.Key, !On(d)); Cfg.Save(); Action a = Changed; if (a != null) a(); }
         // texte du S-mètre : S1..S9, au-delà S9+NNdB
         public static string SText(Rig r, string id)
         {

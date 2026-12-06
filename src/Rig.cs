@@ -197,7 +197,7 @@ namespace HamRadioLink
             if (c.K == Kind.Action && (c.Id == "mchu" || c.Id == "mchd" || c.Id == "vm" || c.Id == "m2v" || c.Id == "v2m")) reread = 1;
             if (c.Id == "band" && v == "13" && Def.Key == "ftdx10") { Raw("FA070000000;"); return; }   // touche 70 : début de la bande 70 MHz (Europe : 70,000 à 70,500 MHz), pas de code BS pour cette bande
             if (string.IsNullOrEmpty(c.Set)) return;
-            if (v != null && c.Id.StartsWith("vctf")) { VctGo(c, v); return; }   // VC-TUNE FTdx101 : position 0-255 lue, pas relatifs envoyes puis relecture
+            if (v != null && IsVct(c.Id)) { VctGo(c, v); return; }   // VC-TUNE FTdx101 : position 0-255 lue, pas relatifs envoyes puis relecture
             if (c.K == Kind.Knob || c.K == Kind.Freq) { lock (sync) coal[c.Id] = v; return; }
             Raw(Tpl.Fill(c.Set, v));
             if (v != null && c.K != Kind.Action && c.Id != "ptt" && !c.TxOnly && !string.IsNullOrEmpty(c.Read) && c.Rx != null && !dead.Contains(c))
@@ -210,27 +210,30 @@ namespace HamRadioLink
         // VC-TUNE (FTdx101, VT P1 P2 P3 P4 / lecture P5 0-255) : ecriture = pas relatifs (signe, 0 a 9), la taille reelle d'un pas est mesuree puis la position relue jusqu'a la cible
         readonly Dictionary<string, int[]> vct = new Dictionary<string, int[]>();   // id -> { cible, derniere position, pas envoyes, unite x100, essais }
         const int VctOff = 84;   // position du poste 8 (tout a gauche) a 169 (tout a droite), milieu 84 : le potentiometre affiche la position - 84
+        static bool IsVct(string id) { return id.StartsWith("vctf") || id.StartsWith("vrfpos"); }
+        static bool IsVf(Ctl c) { return c.Id.StartsWith("vrfpos"); }   // VRF du FTdx5000 (VF P1 P2 P3 P4, position 0-255 lue) : même réglage par pas relatifs que le VC-TUNE
+        static string VctP1(Ctl c) { return c.Id == "vctf2" || c.Id == "vrfposb" ? "1" : "0"; }
         static int VctShow(int r) { return (int)Math.Round((r - VctOff) * 81.0 / (r < VctOff ? 76 : 85)); }   // position poste 8 / 84 / 169 -> affichage -81 / 0 / +81
         static int VctReal(int d) { return VctOff + (int)Math.Round(d * (d < 0 ? 76 : 85) / 81.0); }
         void VctGo(Ctl c, string v)
         {
-            int t; if (!int.TryParse(v, out t)) return; t = Math.Max(8, Math.Min(169, VctReal(t))); string p1 = c.Id == "vctf2" ? "1" : "0"; long h;
+            int t; if (!int.TryParse(v, out t)) return; t = IsVf(c) ? Math.Max(0, Math.Min(255, t)) : Math.Max(8, Math.Min(169, VctReal(t))); string p1 = VctP1(c); string pre = IsVf(c) ? "VF" : "VT"; long h;
             lock (vct)
             {
                 int[] o; if (vct.TryGetValue(c.Id, out o) && hold.TryGetValue(c.Id, out h) && clock.ElapsedMilliseconds < h) { o[0] = t; o[4] = 0; return; }   // reglage en cours : seule la cible change (une seule chaine d'envois, pas de depassement)
                 vct[c.Id] = new int[] { t, -1, 0, 100, 0 };
             }
-            Raw("VT" + p1 + ";");
+            Raw(pre + p1 + ";");
         }
         void VctStep(Ctl c, int cur)
         {
             int[] s; lock (vct) { if (!vct.TryGetValue(c.Id, out s)) return; }
-            int d = s[0] - cur; string p1 = c.Id == "vctf2" ? "1" : "0";
+            int d = s[0] - cur; string p1 = VctP1(c); string pre = IsVf(c) ? "VF" : "VT";
             if (s[1] >= 0 && s[2] > 0 && cur != s[1]) s[3] = Math.Max(20, Math.Abs(cur - s[1]) * 100 / s[2]);   // unite mesuree (position par pas)
             if (Math.Abs(d) <= 1 || ++s[4] > 40) { lock (vct) vct.Remove(c.Id); hold[c.Id] = clock.ElapsedMilliseconds + 300; CatLog.Event(Def.Key, "VC-TUNE " + p1 + " : position " + cur + " pour la cible " + s[0] + " (" + s[4] + " envois)"); return; }
             hold[c.Id] = clock.ElapsedMilliseconds + 900;   // pendant le reglage l'affichage garde la cible (pas de positions intermediaires)
             int n = Math.Max(1, Math.Min(9, Math.Abs(d) * 100 / s[3])); s[1] = cur; s[2] = n;
-            Raw("VT" + p1 + "1" + (d > 0 ? "+" : "-") + n + ";"); Raw("VT" + p1 + ";");
+            Raw(pre + p1 + "1" + (d > 0 ? "+" : "-") + n + ";"); Raw(pre + p1 + ";");
         }
         readonly Dictionary<string, string> want = new Dictionary<string, string>();
         // Enchaînements propres au poste : PROC retrouve son niveau ; « FT8 / FT4 » met en USB et coupe PROC / MIC EQ, puis les remet
@@ -286,7 +289,7 @@ namespace HamRadioLink
             else if (c.Id == "md0" && v != "2" && v != "C") { Ctl f = Def.Find("ft8"); if (f != null && IsOn(f)) { ft8Quiet = true; try { Set(f, f.OffSend); } finally { ft8Quiet = false; } } }
         }
         public static string Ft8Key(string radio, string id) { return radio == "ft2000" ? "ft8w.opt." + id : "ft8w.opt." + radio + "." + id; }
-        public static bool Ft8Def(string radio, string id) { return !((radio == "ft2000" || radio == "ftdx5000") && id == "proc"); }   // config par défaut de chaque poste : tout coché, sauf PROC sur FT-2000 et FTdx5000
+        public static bool Ft8Def(string radio, string id) { return !((radio == "ft2000" || radio == "ftdx5000" || radio == "ftdx5000-f9pk") && id == "proc"); }   // config par défaut de chaque poste : tout coché, sauf PROC sur FT-2000 et FTdx5000
         bool Ft8Opt(string id) { return Cfg.GetBool(Ft8Key(Def.Key, id), Ft8Def(Def.Key, id)); }
         public static readonly string[] Ft8Ids = { "md0", "txbpf", "width", "shift", "notch", "cont", "clarrx", "clartx", "extgnd", "proc", "dnf", "dnr", "meq" };
         // Touche FT8/FT4 : USB, TX BPF le plus large, WIDTH au maximum, SHIFT 0, NOTCH / CONTOUR / CLAR RX / CLAR TX / DNF / DNR / EXT-GND PA / PROC / MIC EQ coupés (selon ce que le poste possède et les cases des paramètres) ;
@@ -542,7 +545,7 @@ namespace HamRadioLink
             {
                 Regex re = c.Rx; if (re == null) continue;
                 Match mt = re.Match(m); if (!mt.Success) continue; fails.Remove(c);
-                if (c.Id.StartsWith("vctf") && mt.Groups["v"].Success) VctStep(c, int.Parse(mt.Groups["v"].Value)); if (!loaded) lock (got) got.Add(c);
+                if (IsVct(c.Id) && mt.Groups["v"].Success) VctStep(c, int.Parse(mt.Groups["v"].Value)); if (!loaded) lock (got) got.Add(c);
                 foreach (string gn in re.GetGroupNames())
                 {
                     if (char.IsDigit(gn[0])) continue; string key = gn == "v" ? c.Id : gn; Group g = mt.Groups[gn]; if (!g.Success) continue;

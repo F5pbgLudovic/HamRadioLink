@@ -157,12 +157,12 @@ namespace HamRadioLink
             Color amber = Color.FromArgb(255, 196, 70), dim = Color.FromArgb(120, 90, 30), cy = Color.FromArgb(90, 220, 240), red = Color.FromArgb(255, 90, 70);
             using (GraphicsPath p = T.Round(r, 5 * k)) { using (Brush b = new SolidBrush(Color.FromArgb(3, 3, 4))) g.FillPath(b, p); using (Pen pen = new Pen(dim, 1.5f)) g.DrawPath(pen, p); }
             Ctl mc = Ready ? Rig.Def.Find(Def.Ref == "b" ? "md1" : "md0") : null; string mn = ""; if (mc != null) foreach (Item it in mc.ItemList) if (it.Match(mode)) mn = it.Label;
-            using (Brush b = new SolidBrush(amber)) g.DrawString((Def.Ref == "b" ? "SUB DISPLAY-III  VFO-B  " : "SUB DISPLAY-II  VFO-A  ") + mn, T.Fn("Segoe UI Semibold", 8.5f), b, 8 * k, 4 * k);
+            bool narrow = Width < 260 * k; if (!narrow) using (Brush b = new SolidBrush(amber)) g.DrawString((Def.Ref == "b" ? "SUB DISPLAY-III  VFO-B  " : "SUB DISPLAY-II  VFO-A  ") + mn, T.Fn("Segoe UI Semibold", 8.5f), b, 8 * k, 4 * k);
             if (page > 0) { DrawValues(g, k, amber, cy); return; }
             int cat = Dsp.Cat(mode); string wt = Dsp.WidthText(mode, wIdx);
-            string line = "WIDTH " + wt + "   SHIFT " + (shift > 0 ? "+" : "") + shift + " Hz";
-            using (StringFormat sf = new StringFormat()) { sf.Alignment = StringAlignment.Far; using (Brush b = new SolidBrush(amber)) g.DrawString(line, T.Fn("Consolas", 9f, FontStyle.Bold), b, new RectangleF(0, 4 * k, Width - 8 * k, 18 * k), sf); }
-            RectangleF gr = new RectangleF(10 * k, 26 * k, Width - 20 * k, Height - 26 * k - 16 * k); float baseY = gr.Bottom;
+            string line = narrow ? "W " + wt + "  S " + (shift > 0 ? "+" : "") + shift + " Hz  " + mn : "WIDTH " + wt + "   SHIFT " + (shift > 0 ? "+" : "") + shift + " Hz";
+            using (StringFormat sf = new StringFormat()) { sf.Alignment = narrow ? StringAlignment.Center : StringAlignment.Far; using (Brush b = new SolidBrush(amber)) g.DrawString(line, T.Fn("Consolas", narrow ? 7f : 9f, FontStyle.Bold), b, new RectangleF(0, 4 * k, Width - 8 * k, 18 * k), sf); }
+            float gy = narrow ? 18 * k : 26 * k; RectangleF gr = new RectangleF(10 * k, gy, Width - 20 * k, Height - gy - 16 * k); float baseY = gr.Bottom;
             const double Fmax = 4000.0; Func<double, float> X = delegate(double hz) { return (float)(gr.X + Math.Max(0, Math.Min(Fmax, hz)) / Fmax * gr.Width); };
             using (Pen pn = new Pen(Color.FromArgb(120, 90, 30))) g.DrawLine(pn, gr.X, baseY, gr.Right, baseY);
             for (int h = 0; h <= 4000; h += 500)

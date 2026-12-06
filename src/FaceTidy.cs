@@ -10,7 +10,7 @@ namespace HamRadioLink
         // puis le contenu de chaque cadre est étalé sur toute sa surface (positions proportionnelles ; les tailles ne grossissent que de 35 % au plus, les
         // potentiomètres ne grossissent pas, la molette et le grand S-mètre gardent leur proportion). Appliqué à tous les postes sauf ceux que
         // l'utilisateur a réglés lui-même (FT-2000, FTdx10, FT-991A DF5DP). HRL_NOTIDY=1 le désactive (essais).
-        static readonly string[] tidyKeep = { "ft2000", "ftdx10", "ft991a-df5dp" };
+        static readonly string[] tidyKeep = { "ft2000", "ftdx10", "ft991a-df5dp", "ftdx5000-f9pk" };
         const double TFixZoom = 0.8; const int TidyGap = 10, TGapMax = 10, TGapSoft = 18, TBottom = 972;
 
         static int TArea(int[] r) { return r[2] * r[3]; }

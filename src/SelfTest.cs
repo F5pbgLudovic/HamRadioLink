@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Net;
@@ -34,7 +34,7 @@ namespace HamRadioLink
                 outsideTot += outside; if (outside > 0) out0.Add(d.Key + " : " + string.Join(" ", ids.ToArray()));
                 if (d.Key == "ftdx10" || d.Key == "ft2000") Check(outside == 0, d.Key + " : éléments hors de leur zone (cadre) : " + string.Join(" ", ids.ToArray()));
                 // grand S-mètre : présent par défaut sur le FTdx10 et le FT-2000 seulement (les autres postes l'ajoutent par la vue config) ; recouvre au moins un vumètre à barres ; toutes les fonctions de METER ont leur image
-                Ctl bm = d.Find("bigmeter"); bool want = d.Key == "ftdx10" || d.Key == "ft2000" || Radios.BigForce(d.Key) || d.Key == "ic78" || d.Key == "k2" || d.Key == "ftdx5000" || Radios.BigOk(d); if (want || bm != null) { big += bm != null ? 1 : 0; Check(want == (bm != null), d.Key + " : grand S-mètre " + (bm != null ? "présent" : "absent") + " (attendu : " + (want ? "oui" : "non") + ")"); }
+                Ctl bm = d.Find("bigmeter"); bool want = d.Key == "ftdx10" || d.Key == "ft2000" || Radios.BigForce(d.Key) || d.Key == "ic78" || d.Key == "k2" || d.Key == "ftdx5000" || d.Key == "ftdx5000-f9pk" || Radios.BigOk(d); if (want || bm != null) { big += bm != null ? 1 : 0; Check(want == (bm != null), d.Key + " : grand S-mètre " + (bm != null ? "présent" : "absent") + " (attendu : " + (want ? "oui" : "non") + ")"); }
                 if (bm != null)
                 {
                     int under = 0; foreach (Ctl m in d.C) if (m.K == Kind.Meter && m.X + m.W / 2 >= bm.X && m.X + m.W / 2 <= bm.X + bm.W && m.Y + m.H / 2 >= bm.Y && m.Y + m.H / 2 <= bm.Y + bm.H) under++;
@@ -652,7 +652,7 @@ namespace HamRadioLink
             }
             MenuYa1Checks();
             RigMenu.Key = "ft950"; Check(RigMenu.Name(new Dictionary<string, string>(), 999) == "Menu 999" && RigMenu.Name(new Dictionary<string, string>(), 1).StartsWith("AGC FAST") && RigMenu.FileVals.EndsWith("menu-ft950.ini") && RigMenu.FileDefs.EndsWith("menu-ft950-defs.ini"), "Menu FT-950 : nom par défaut, fichiers propres au poste");
-            RigMenu.Key = "ftdx5000"; Check(!RigMenu.HasTable && RigMenu.Count == 199 && RigMenu.Name(new Dictionary<string, string>(), 5) == "Menu 005", "Menu FTdx5000 : pas de table, numéros seuls (199 menus, lecture jusqu'à 20 absences)");
+            RigMenu.Key = "ftdx5000"; Check(RigMenu.HasTable && RigMenu.Count == 176 && RigMenu.Name(new Dictionary<string, string>(), 5) == "MAIN-SLOW-DELAY" && RigMenu.ManualP2(32, false).Contains("38400"), "Menu FTdx5000 : table du manuel CAT (176 menus, noms et valeurs possibles)");
             RigMenu.Key = "ft991a"; bool crit = false; for (int n = 1; n <= RigMenu.Count; n++) if (RigMenu.Critical(n)) crit = true; Check(crit, "Menu FT-991A : des menus critiques (CAT, puissance…) sont signalés");
             RigMenu.Key = "ft2000"; Check(RigMenu.Count == 149 && RigMenu.Critical(28) && RigMenu.Name(RigMenu.LoadDefs(), 10) == "DISP BAR SEL" && RigMenu.Name(RigMenu.LoadDefs(), 17) == "DUS TX LEVEL", "Menu FT-2000 : 149 menus, noms d'origine relevés sur le poste (010, 012, 013, 016, 017)");
             int withBtn = 0, noBtn = 0, badBtn = 0; string ovl = "";
@@ -662,7 +662,7 @@ namespace HamRadioLink
                 if (has != (m != null)) badBtn++; else if (has) { withBtn++; if (!m.Local || m.K != Kind.Action || m.W < 60 || m.H < 30 || m.X < 0 || m.Y < 118 || m.X + m.W > 1860 || m.Y + m.H > 980) badBtn++; } else noBtn++;
                 foreach (Ctl o in d.C) if (has && m != null && o != m && o.K != Kind.Frame && m.X < o.X + o.W && o.X < m.X + m.W && m.Y < o.Y + o.H && o.Y < m.Y + m.H) { badBtn++; ovl += d.Key + ":" + o.Id + " "; }
             }
-            Check(withBtn == 25 && badBtn == 0, "Bouton MENU : sur les " + withBtn + " postes à menu (FTdx10 avec son menu propre, FT-2000, FTdx5000, FT-450, FT-710, FT-891, FT-950, FT-991A, FT-991A DF5DP, FTdx3000, TS-590, TS-480, TS-890, K3, K4, FTX-1 et autres menus ajoutés), absent des " + noBtn + " autres, sans chevauchement (" + badBtn + " défaut " + ovl + ")");
+            Check(withBtn == 26 && badBtn == 0, "Bouton MENU : sur les " + withBtn + " postes à menu (FTdx10 avec son menu propre, FT-2000, FTdx5000, FTdx5000 F9PK, FT-450, FT-710, FT-891, FT-950, FT-991A, FT-991A DF5DP, FTdx3000, TS-590, TS-480, TS-890, K3, K4, FTX-1 et autres menus ajoutés), absent des " + noBtn + " autres, sans chevauchement (" + badBtn + " défaut " + ovl + ")");
             // étalonnage Width / CONT / RF PWR : disponible sur tous les postes qui ont ces boutons ; sans étalonnage l'affichage d'origine est conservé
             int kn = 0, knBad = 0;
             foreach (RadioDef d in Radios.All())

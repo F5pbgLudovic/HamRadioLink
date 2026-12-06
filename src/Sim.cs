@@ -30,7 +30,7 @@ namespace HamRadioLink
 
         public YaesuSim(RadioDef def)
         {
-            Def = def; X5 = def.Key == "ftdx5000"; F20 = def.Key == "ft2000" || X5;
+            Def = def; X5 = def.Key == "ftdx5000" || def.Key == "ftdx5000-f9pk"; F20 = def.Key == "ft2000" || X5;
             if (def.Civ >= 0) { cv = new CivSim(def, Bad, Seen, S); return; }
             if (def.Tci) { ts = new TciSim(false, Bad, Seen, S); return; }
             if (def.Bin || def.Leg != null) { y5 = new Y5Sim(def, Bad, Seen, S); return; }
@@ -173,6 +173,7 @@ namespace HamRadioLink
         string One(string cmd)
         {
             if (cmd == "ID") return Def.IdAnswer;
+            if (X5 && cmd == "OI") return "OI000" + S["fb"] + "+0000" + "00" + S["md1"] + "0" + "0" + "00" + "0;";
             if (X5 && cmd == "AN0") return "AN0" + S["anx"] + S["rxant"] + ";";
             if (X5 && cmd == "AN1") return "AN1" + S["anx1"] + S["rxantb"] + ";";
             // ---- lectures calculées

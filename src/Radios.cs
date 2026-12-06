@@ -70,7 +70,7 @@ namespace HamRadioLink
     {
         static List<RadioDef> Base()
         {
-            List<RadioDef> l = new List<RadioDef>(); l.Add(Ft2000()); l.Add(Ftdx5000()); l.Add(Ftdx10()); l.Add(Ft450()); l.Add(Ft710()); l.Add(Ft891()); l.Add(Ft950()); l.Add(Ft991a()); l.Add(Ft991aDf5dp()); l.Add(Ftdx101()); l.Add(Ftdx3000()); l.Add(Ftdx1200()); l.Add(Ftdx9000()); l.Add(Ftx1()); l.Add(Ts480()); l.Add(Ts890()); l.Add(Ts590()); l.Add(Ts990()); l.Add(Ts2000()); l.Add(Tsb2000()); l.Add(Ts870()); l.Add(Ts570()); l.Add(Ts850()); l.Add(Ts50()); l.Add(Ts60()); l.Add(Ts450()); l.Add(Ts690()); l.Add(Ts790()); l.Add(Ts930()); l.Add(Ts940()); l.Add(Ts950()); l.Add(Ts950sdx()); l.Add(Ts440()); l.Add(Ts140()); l.Add(Ts680()); l.Add(Ts711()); l.Add(Ts811()); l.Add(K4()); l.Add(K3()); l.Add(Kx3()); l.Add(Kx2()); l.Add(K2()); return l;
+            List<RadioDef> l = new List<RadioDef>(); l.Add(Ft2000()); l.Add(Ftdx5000()); l.Add(Ftdx5000F9pk()); l.Add(Ftdx10()); l.Add(Ft450()); l.Add(Ft710()); l.Add(Ft891()); l.Add(Ft950()); l.Add(Ft991a()); l.Add(Ft991aDf5dp()); l.Add(Ftdx101()); l.Add(Ftdx3000()); l.Add(Ftdx1200()); l.Add(Ftdx9000()); l.Add(Ftx1()); l.Add(Ts480()); l.Add(Ts890()); l.Add(Ts590()); l.Add(Ts990()); l.Add(Ts2000()); l.Add(Tsb2000()); l.Add(Ts870()); l.Add(Ts570()); l.Add(Ts850()); l.Add(Ts50()); l.Add(Ts60()); l.Add(Ts450()); l.Add(Ts690()); l.Add(Ts790()); l.Add(Ts930()); l.Add(Ts940()); l.Add(Ts950()); l.Add(Ts950sdx()); l.Add(Ts440()); l.Add(Ts140()); l.Add(Ts680()); l.Add(Ts711()); l.Add(Ts811()); l.Add(K4()); l.Add(K3()); l.Add(Kx3()); l.Add(Kx2()); l.Add(K2()); return l;
         }
                 // Section « alimentation / émission » : la touche ÉMISSION (PTT) gagne en HAUTEUR (pas en largeur) ; les touches situées sous elle descendent
         // d'autant, sans changer de forme, pour occuper l'espace libre en bas du cadre ; l'espace restant en bas égale la marge de gauche (disposition symétrique).
@@ -113,7 +113,7 @@ namespace HamRadioLink
                 c.X = c.DX = int.Parse(p[1]); c.Y = c.DY = int.Parse(p[2]); c.W = c.DW = int.Parse(p[3]); c.H = c.DH = int.Parse(p[4]);
             }
         }
-        public static void Harmonize(RadioDef r) { AddPttFrame(r); Harmonize0(r); AddTune(r); UserDefaults(r); AddMenuBtn(r); UserDefaults(r); AddFt8(r); AddBig(r); AddBigForce(r); Df5dpExtras(r); AddRosMeasure(r); AddIcScope(r); FaceTidy(r); Ftx1Fix(r); AddMemKey(r); G90Fix(r); Ftdx9000Fix(r); Ts10Fix(r); Ic706Fix(r); RocketFace(r); }
+        public static void Harmonize(RadioDef r) { AddPttFrame(r); Harmonize0(r); AddTune(r); UserDefaults(r); AddMenuBtn(r); UserDefaults(r); AddFt8(r); AddBig(r); AddBigForce(r); Df5dpExtras(r); AddRosMeasure(r); AddIcScope(r); FaceTidy(r); Ftx1Fix(r); AddMemKey(r); G90Fix(r); Ftdx9000Fix(r); Ts10Fix(r); Ic706Fix(r); RocketFace(r); F9pkFace(r); }
         // S-mètre à aiguille pour tous les postes qui ont un S-mètre et au moins deux mesures d'émission (Po, SWR, ALC, COMP, Id, Vdd) : posé sur le S-mètre et les vumètres du même quadrant (comme sur le FTdx10)
         public static bool BigOk(RadioDef r)
         {
@@ -123,7 +123,7 @@ namespace HamRadioLink
         }
         // Demande de l'utilisateur (2026-12-03) : S-mètre à aiguille du FT-2000 sur TOUS les postes qui ont un S-mètre à barres (les barres restent derrière, clic droit pour y revenir).
         // Sont exclus les postes déjà réglés par l'utilisateur et qui servent de référence : FT-2000, FTdx10, FTX-1, Xiegu G90 (et le FT-991A DF5DP). Un cadre « S-MÈTRE » est ajouté sous la face si la place manque.
-        internal static bool BigForce(string key) { return " ft2000 ftdx10 ftx1 g90 ft991a-df5dp ".IndexOf(" " + key + " ") < 0; }
+        internal static bool BigForce(string key) { return " ft2000 ftdx10 ftx1 g90 ft991a-df5dp ftdx5000-f9pk ".IndexOf(" " + key + " ") < 0; }
         static void AddBigForce(RadioDef r)
         {
             if (!BigForce(r.Key)) return;

@@ -460,7 +460,7 @@ namespace HamRadioLink
     {
         static readonly string[] noRadio = { "ptt", "tune", "tunemic", "rosmeas", "tuner", "poff", "pon", "power_on", "pwr_off" };
         // postes dont le menu interne se lit / s'écrit par EXnnn (3 chiffres), d'après les catalogues des manuels
-        static readonly string[] menuRadios = { "ft2000", "ftdx5000", "ft450", "ft950", "ft991a", "ft991a-df5dp", "ftdx3000" };
+        static readonly string[] menuRadios = { "ft2000", "ftdx5000", "ftdx5000-f9pk", "ft450", "ft950", "ft991a", "ft991a-df5dp", "ftdx3000" };
         public static int MenuFrom = 1, MenuTo = 199;   // plage des menus lus (le test la réduit)
         public static bool HasMenu(RadioDef r) { return r != null && (Array.IndexOf(menuRadios, r.Key) >= 0 || r.Key == "ftdx10"); }
 

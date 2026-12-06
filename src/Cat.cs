@@ -57,7 +57,7 @@ namespace HamRadioLink
         public static void SetBool(string k, bool v) { SetInt(k, v ? 1 : 0); }
     }
 
-    public enum Kind { Toggle, Knob, Choice, Action, Freq, Meter, Led, Dial, Frame, Text, Gauge, Chain, Dsp, Scope }
+    public enum Kind { Toggle, Knob, Choice, Action, Freq, Meter, Led, Dial, Frame, Text, Gauge, Chain, Dsp, Scope, Slide, F9 }
 
     // Un élément d'un choix : libellé affiché, code envoyé dans {v}, et codes équivalents reconnus à la lecture (alias)
     public class Item
@@ -84,6 +84,7 @@ namespace HamRadioLink
     {
         public string Id, Label, DLabel, Group, Tip; public Kind K;
         public int[] Spans;                            // HRow : largeur de chaque case en sixièmes de rangée (les cases passent à la ligne au sixième plein) ; null = grille régulière
+        public string Outer = "";                      // bouton à deux commandes (face FTdx5000 F9PK) : identifiant de la commande réglée par l'anneau extérieur
         public string Tail, Tail2, TailOf;             // HRow maitre : Tail = touche rangee dans la case libre (meme taille, meme ecart), Tail2 = grande case sur 2 colonnes x toutes les rangees a droite ; TailOf = touche placee par ce maitre
         public bool NoStretch;                         // HRow : la dernière rangée incomplète garde la largeur des autres cases (la case libre reçoit une autre touche, ex. FT8/FT4)
         public int X, Y, W, H;                         // position et taille actuelles (unités de conception)
