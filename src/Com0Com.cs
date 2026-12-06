@@ -91,12 +91,20 @@ namespace HamRadioLink
         // essai d'ouverture d'une extrémité d'une paire virtuelle (jamais le port du poste)
         static bool CanOpen(string port) { try { using (SerialPort s = new SerialPort(port)) { s.Open(); s.Close(); } return true; } catch { return false; } }
 
+        // numéros COM libres (ni dans Windows, ni dans une paire com0com), de 1 à 60 ; OmniRig ne se connecte que jusqu'à COM20
+        public static List<int> FreeList()
+        {
+            HashSet<int> used = new HashSet<int>(); foreach (string s in PortsNow()) { Match m = Regex.Match(s, @"^COM(\d+)$", RegexOptions.IgnoreCase); if (m.Success) used.Add(int.Parse(m.Groups[1].Value)); }
+            foreach (Pair p in Pairs()) foreach (string s in new string[] { p.A, p.B }) { Match m = Regex.Match(s, @"(\d+)$"); if (m.Success) used.Add(int.Parse(m.Groups[1].Value)); }
+            List<int> l = new List<int>(); for (int n = 1; n <= 60; n++) if (!used.Contains(n)) l.Add(n); return l;
+        }
         // deux numéros de port consécutifs libres (ni dans Windows, ni dans une paire com0com)
         public static int[] FreeNumbers()
         {
             HashSet<int> used = new HashSet<int>(); foreach (string s in PortsNow()) { Match m = Regex.Match(s, @"^COM(\d+)$", RegexOptions.IgnoreCase); if (m.Success) used.Add(int.Parse(m.Groups[1].Value)); }
             foreach (Pair p in Pairs()) foreach (string s in new string[] { p.A, p.B }) { Match m = Regex.Match(s, @"(\d+)$"); if (m.Success) used.Add(int.Parse(m.Groups[1].Value)); }
-            for (int n = 20; n < 250; n++) if (!used.Contains(n) && !used.Contains(n + 1)) return new int[] { n, n + 1 };
+            for (int n = 19; n >= 1; n--) if (!used.Contains(n) && !used.Contains(n + 1)) return new int[] { n, n + 1 };
+            for (int n = 21; n < 250; n++) if (!used.Contains(n) && !used.Contains(n + 1)) return new int[] { n, n + 1 };
             return new int[] { 100, 101 };
         }
 
@@ -131,7 +139,7 @@ namespace HamRadioLink
             CatLog.Event("com0com", "création demandée de la paire " + a + " <-> " + b);
             // la sortie de setupc est écrite dans un fichier pour savoir pourquoi Windows refuse (pilote bloqué, intégrité de la mémoire, etc.)
             string log = Path.Combine(Path.GetTempPath(), "HamRadioLink-com0com-sortie.txt"); try { File.Delete(log); } catch { }
-            string cmd = "/c \"\"" + sc + "\" --silent install PortName=" + a + ",EmuBR=yes PortName=" + b + ",EmuBR=yes > \"" + log + "\" 2>&1\"";
+            string cmd = "/c \"cd /d \"" + Path.GetDirectoryName(sc) + "\" && \"" + sc + "\" --silent install PortName=" + a + ",EmuBR=yes PortName=" + b + ",EmuBR=yes > \"" + log + "\" 2>&1\"";
             if (!RunAdmin("cmd.exe", cmd, Path.GetDirectoryName(sc), 60000, out err)) { CatLog.Event("com0com", "création refusée : " + err); return false; }
             string outp = ""; try { if (File.Exists(log)) outp = File.ReadAllText(log).Trim(); } catch { }
             if (outp.Length > 0) CatLog.Event("com0com", "sortie de setupc : " + outp.Replace("\r", " ").Replace("\n", " | "));
@@ -149,7 +157,7 @@ namespace HamRadioLink
         {
             err = null; string sc = SetupC(); if (sc == null) { err = "com0com n'est pas installé"; return false; }
             CatLog.Event("com0com", "suppression demandée de la paire " + p.A + " <-> " + p.B + " (n° " + p.N + ")");
-            if (!RunAdmin(sc, "--silent remove " + p.N, Path.GetDirectoryName(sc), 60000, out err)) { CatLog.Event("com0com", "suppression refusée : " + err); return false; }
+            if (!RunAdmin("cmd.exe", "/c \"cd /d \"" + Path.GetDirectoryName(sc) + "\" && \"" + sc + "\" --silent remove " + p.N + "\"", Path.GetDirectoryName(sc), 60000, out err)) { CatLog.Event("com0com", "suppression refusée : " + err); return false; }
             for (int i = 0; i < 50; i++)
             {
                 bool still = false; foreach (Pair q in Pairs()) if (q.N == p.N) still = true;

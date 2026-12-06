@@ -1142,7 +1142,7 @@ namespace HamRadioLink
         {
             Check(Com0Com.IsComName("COM20") && !Com0Com.IsComName("HUB14") && !Com0Com.IsComName("CNCA0") && !Com0Com.IsComName("COM"), "com0com : noms de ports reconnus");
             foreach (Com0Com.Pair p in Com0Com.Usable(null, false)) Check(Com0Com.IsComName(p.A) && Com0Com.IsComName(p.B) && !p.A.Equals(p.B, StringComparison.OrdinalIgnoreCase), "com0com : paire utilisable valide " + p);
-            int[] n = Com0Com.FreeNumbers(); Check(n[1] == n[0] + 1 && n[0] >= 20, "com0com : deux numéros libres consécutifs (COM" + n[0] + " / COM" + n[1] + ")");
+            int[] n = Com0Com.FreeNumbers(); Check(n[1] == n[0] + 1, "com0com : deux numéros libres consécutifs (COM" + n[0] + " / COM" + n[1] + ")");
             string used = null; foreach (string s in Com0Com.PortsNow()) { used = s; break; } if (used != null) foreach (Com0Com.Pair p in Com0Com.Usable(used, false)) Check(!p.A.Equals(used, StringComparison.OrdinalIgnoreCase) && !p.B.Equals(used, StringComparison.OrdinalIgnoreCase), "com0com : le port du poste (" + used + ") n'est jamais proposé");
             Info("com0com : détection, paires utilisables, numéros libres vérifiés (lecture seule : aucune installation ni ouverture de port)");
         }

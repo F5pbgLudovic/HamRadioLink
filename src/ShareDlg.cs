@@ -127,21 +127,27 @@ namespace HamRadioLink
     // choix des deux numéros de ports de la nouvelle paire
     public class PairDlg : Form
     {
-        TextBox ta, tb; public string A, B;
+        ComboBox ta, tb; public string A, B;
         public PairDlg(string a, string b)
         {
             Text = "Créer une paire de ports COM"; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = MinimizeBox = false; StartPosition = FormStartPosition.CenterParent; BackColor = T.Panel; ClientSize = new Size(520, 250); ShowInTaskbar = false;
-            Label l = new Label(); l.Text = "Aucune paire libre. HamRadioLink propose de créer deux ports COM reliés entre eux (modifiez les numéros si besoin). Windows demandera l'autorisation d'administrateur.\n\nHamRadioLink utilisera le premier ; OmniRig, OpsLog ou tout autre logiciel utilisera le second."; l.SetBounds(14, 10, 492, 100); l.ForeColor = T.Dim; l.BackColor = Color.Transparent; Controls.Add(l);
+            Label l = new Label(); l.Text = "Aucune paire libre. HamRadioLink propose de créer deux ports COM reliés entre eux (choisissez les numéros libres ; OmniRig ne se connecte que jusqu'à COM20). Windows demandera l'autorisation d'administrateur.\n\nHamRadioLink utilisera le premier ; OmniRig, OpsLog ou tout autre logiciel utilisera le second."; l.SetBounds(14, 10, 492, 100); l.ForeColor = T.Dim; l.BackColor = Color.Transparent; Controls.Add(l);
             Label la = new Label(); la.Text = "Port pour HamRadioLink"; la.SetBounds(14, 122, 200, 24); la.ForeColor = T.Text; la.BackColor = Color.Transparent; Controls.Add(la);
-            ta = new TextBox(); ta.SetBounds(220, 120, 100, 24); ta.BackColor = T.Panel2; ta.ForeColor = T.Text; ta.BorderStyle = BorderStyle.FixedSingle; ta.Text = a; Controls.Add(ta);
+            ta = FreeBox(120, a);
             Label lb = new Label(); lb.Text = "Port pour l'autre logiciel"; lb.SetBounds(14, 156, 200, 24); lb.ForeColor = T.Text; lb.BackColor = Color.Transparent; Controls.Add(lb);
-            tb = new TextBox(); tb.SetBounds(220, 154, 100, 24); tb.BackColor = T.Panel2; tb.ForeColor = T.Text; tb.BorderStyle = BorderStyle.FixedSingle; tb.Text = b; Controls.Add(tb);
+            tb = FreeBox(154, b);
             Btn ok = new Btn(); ok.Text = "Créer"; ok.Accent = T.Green; ok.SetBounds(290, 204, 100, 30); ok.Click += delegate { Ok(); }; Controls.Add(ok);
             Btn ca = new Btn(); ca.Text = "Annuler"; ca.SetBounds(400, 204, 100, 30); ca.Click += delegate { DialogResult = DialogResult.Cancel; Close(); }; Controls.Add(ca);
         }
+        ComboBox FreeBox(int y, string sel)
+        {
+            ComboBox c = new ComboBox(); c.DropDownStyle = ComboBoxStyle.DropDownList; c.SetBounds(220, y, 100, 24); c.BackColor = T.Panel2; c.ForeColor = T.Text;
+            foreach (int n in Com0Com.FreeList()) c.Items.Add("COM" + n);
+            int i = c.Items.IndexOf(sel); if (i < 0 && c.Items.Count > 0) i = 0; c.SelectedIndex = i; Controls.Add(c); return c;
+        }
         void Ok()
         {
-            string a = ta.Text.Trim().ToUpperInvariant(), b = tb.Text.Trim().ToUpperInvariant();
+            string a = (ta.Text ?? "").Trim().ToUpperInvariant(), b = (tb.Text ?? "").Trim().ToUpperInvariant();
             if (!Com0Com.IsComName(a) || !Com0Com.IsComName(b) || a == b) { MessageBox.Show(this, "Indiquez deux noms de ports différents, de la forme COM22.", "Créer une paire"); return; }
             List<string> used = new List<string>(Com0Com.PortsNow()); foreach (Com0Com.Pair p in Com0Com.Pairs()) { used.Add(p.A); used.Add(p.B); }
             foreach (string u in used) if (u.Equals(a, StringComparison.OrdinalIgnoreCase) || u.Equals(b, StringComparison.OrdinalIgnoreCase)) { MessageBox.Show(this, "Le port " + u + " existe déjà : choisissez d'autres numéros.", "Créer une paire"); return; }

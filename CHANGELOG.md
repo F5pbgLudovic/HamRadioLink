@@ -1,6 +1,11 @@
 # Historique des versions
 
-## 1.58 — 2026-12-06 (non publiée)
+## 1.59 — 2026-12-06
+- Paire com0com (Com0Com.cs) : création et suppression passent par cmd /c "cd /d <dossier de setupc> && setupc ..." (un cmd élevé ignore WorkingDirectory et démarre dans System32 : « SetupOpenInfFile(com0com.inf) ERROR: 2 »). Signalé par un utilisateur, corrigé, non essayé sur une vraie création.
+- Fenêtre « Créer une paire » (PairDlg) : deux menus déroulants de numéros COM libres 1 à 60 (Com0Com.FreeList) ; défaut = deux numéros consécutifs ≤ COM20 en partant de COM19 (Com0Com.FreeNumbers), OmniRig ne se connectant que jusqu'à COM20.
+- Essais : voir REPRISE.md.
+
+## 1.58 — 2026-12-06
 - Nouveau poste « Rocket » (F5RCT, HF LSB/USB/CW, base FT-817) : clé `rocket`, Rocket.cs (face par défaut d'après l'export de son constructeur : cases de bande et de mode séparées, voyant CONNECTÉ, éléments FT-817 absents retirés de la face, commandes gardées dans « Ajouter »), Y5Models (YaesuBin.cs), puissance max 10 W (MeterCal.DefPMax), modes limités à LSB/USB/CW. Ctl.DFontPct / DColOn : taille de police et couleur par défaut propres à un élément (Réinit les respecte). Non repris : réglages CW 5E / 60 / 62 (EEPROM).
 ## 1.57 — 2026-12-05
 - Vue config, « Ajouter » (AddDialog) : étapes fonction → nom → type ; types limités à ceux cohérents avec la commande (AddDialog.Allowed) ; sans fonction choisie, le type filtre la liste ; code CAT caché (case avancé) ; l'élément suit la souris, clic = pose, Échap = annule (MainForm.StartPlace / PlaceFilter) ; section d'accueil entourée.
