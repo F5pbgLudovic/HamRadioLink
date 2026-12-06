@@ -50,10 +50,10 @@ namespace HamRadioLink
 
     public class MainForm : Form
     {
-        public const string Version = "1.57";
+        public const string Version = "1.58";
         const int DesignW = 1860, DesignH = 944; const double Ratio = DesignW / (double)DesignH;
         readonly List<RadioDef> radios = Radios.All(); RadioDef cur; Rig rig = new Rig();      // cur / rig / widgets = poste ACTIF (plusieurs postes peuvent être connectés en même temps)
-        readonly Panel stage = new Panel(); readonly ToolTip tip = new ToolTip();
+        readonly Panel stage = new Panel(); readonly ToolTip tip = new ToolTip(), tipLink = new ToolTip();
         List<HW> widgets = new List<HW>(); readonly Dictionary<Control, Rectangle> hdr = new Dictionary<Control, Rectangle>(); readonly Dictionary<Control, float> hdrPt = new Dictionary<Control, float>();
         readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
         DarkCombo cbRadio, cbView, cbIface, cbPort, cbBaud, cbStop; TextBox tbHost, tbPort, tbCiv; Label lbCiv; CheckBox chkRts, chkDtr;
@@ -94,7 +94,7 @@ namespace HamRadioLink
             BtLink.ActiveRig = delegate { return rig; }; BtLink.AllRigs = delegate { List<Rig> rl = new List<Rig>(); foreach (Sess z in sess) rl.Add(z.Rig); return rl; };
             MicRoute.TxActive = delegate { Rig q = rig; if (q == null || q.Def == null) return false; return !RemoteSrv.Keyed && (q.Tx || q.PttByButton); };   // micro vers le poste : le son ne sort sur la carte que PTT enfoncé (jamais pour déclencher le VOX du poste)
             act = NewSess(cur); Activate(act);
-            tip.InitialDelay = 500; tip.ReshowDelay = 200; tip.AutoPopDelay = 12000;
+            tip.InitialDelay = 500; tip.ReshowDelay = 200; tip.AutoPopDelay = 12000; tipLink.InitialDelay = 500; tipLink.ReshowDelay = 200; tipLink.AutoPopDelay = 12000; tipLink.Active = Cfg.GetBool("tips", true);
             Resize += delegate { Relayout(); };
             timer.Interval = 30; timer.Tick += OnTick; timer.Start();
             Load += delegate { Restore(); try { { List<string[]> ar = new List<string[]>(); foreach (Sess z in sess) ar.Add(new string[] { z.Def.Key, z.Def.Name }); if (ar.Count > 0) AcomCfg.Migrate(act != null ? act.Def.Key : ar[0][0]); AcomCfg.Prof = act != null ? act.Def.Key : ar[0][0]; AcomCfg.ProfName = act != null ? act.Def.Name : ar[0][1]; AcomHub.ConnectAtStart(this, ManageAmp, ar); UpdateAmpBtn(); } } catch { } try { MicRoute.Update(); } catch { } try { BtLink.Start(); } catch { } try { RxAudio.StartAll(); } catch { } try { Journal.WsjtListener.Start(); } catch { } Journal.Skin.FrameFix(this); RosGuard.Start(delegate { List<Rig> rl = new List<Rig>(); foreach (Sess z in sess) rl.Add(z.Rig); return rl; }); PmaxGuard.Start(delegate { List<Rig> rl = new List<Rig>(); foreach (Sess z in sess) rl.Add(z.Rig); return rl; }); AmpGuard.Start(delegate { List<Rig> rl = new List<Rig>(); foreach (Sess z in sess) rl.Add(z.Rig); return rl; }); BeginInvoke((Action)delegate { try { InitLog(); Journal.Hub.Prepare(); } catch { } try { Updater.CheckAtStart(this); } catch { } }); }; FormClosed += delegate { RosGuard.Stop(false); if (dde != null) { try { dde.Dispose(); } catch { } } TuneMic.Stop(null); MicRoute.Stop(); BtLink.Stop(); if (cmdSrv != null) { try { cmdSrv.Dispose(); } catch { } } if (cmdSrv2 != null) { try { cmdSrv2.Dispose(); } catch { } } }; FormClosing += OnClosing; loading = false;
@@ -143,7 +143,7 @@ namespace HamRadioLink
             btnAmp = Bt("Ampli", 1552, 50, 110, 30, delegate { AcomHub.ShowPanel(this, ManageAmp); }); btnAmp.Accent = T.Cyan; btnAmp.RightClick += delegate { ManageAmp(); };
             tip.SetToolTip(btnAmp, "Amplificateur : clic gauche = panneau de l'ampli (ACOM 500S), clic droit = gestion des amplis (choix de l'ampli, port série, options).");
             AcomHub.Changed = delegate { try { if (IsHandleCreated && !IsDisposed) BeginInvoke((Action)delegate { UpdateAmpBtn(); }); } catch { } };
-            cbPort = Cmb(1110, 50, 138); cbBaud = Cmb(1256, 50, 100, "4800", "9600", "19200", "38400", "57600", "115200"); cbStop = Cmb(1364, 50, 56, "1", "2"); cbStop.SelectedIndex = 0;
+            cbPort = Cmb(1110, 50, 138); cbBaud = Cmb(1256, 50, 100, "4800", "9600", "19200", "38400", "57600", "115200"); cbStop = Cmb(1364, 50, 56, "1", "2"); cbStop.SelectedIndex = 0; tipLink.SetToolTip(cbBaud, "Débit de la liaison série (bauds) : utilisez le débit le plus haut que permet le poste. Il doit être identique au réglage du poste (menu CAT RATE) ; en cas d'erreurs de lecture, baissez-le des deux côtés."); tipLink.SetToolTip(cbStop, "Bits d'arrêt (stop bits) de la liaison série : 1 ou 2. Généralement 1 bit d'arrêt (8 bits de données, sans parité) ; ne passer à 2 que si le poste l'exige (certains Yaesu).");
             chkRts = Chk("RTS", 1430, 50, 62); chkDtr = Chk("DTR", 1494, 50, 62); chkRts.Checked = true;
             tbHost = Tb(1110, 50, 250); tbPort = Tb(1372, 50, 90); tbHost.Text = "127.0.0.1"; tbPort.Text = "4532";
             lbCiv = Lab("CI-V hex", 1560, 52, 62, 22, 9f, T.Dim, false); tbCiv = Tb(1624, 50, 44); lbCiv.Visible = tbCiv.Visible = false;
@@ -319,8 +319,8 @@ namespace HamRadioLink
         {
             foreach (HW w in widgets) { tip.SetToolTip(w, null); act.Pane.Controls.Remove(w); w.Dispose(); }
             widgets.Clear(); act.Pane.SuspendLayout();
-            foreach (Ctl c in cur.C) if (c.K == Kind.Frame && !c.Removed) AddWidget(c);
-            foreach (Ctl c in cur.C) if (c.K != Kind.Frame && !c.Removed) AddWidget(c);
+            foreach (Ctl c in cur.C) if (c.K == Kind.Frame && !c.Removed && !c.Ghost) AddWidget(c);
+            foreach (Ctl c in cur.C) if (c.K != Kind.Frame && !c.Removed && !c.Ghost) AddWidget(c);
             BigMeterCfg.Changed -= ApplyBigMeter; BigMeterCfg.Changed += ApplyBigMeter; ApplyBigMeter();
             foreach (HW w in widgets) if (w.Def.K == Kind.Frame) w.SendToBack(); foreach (HW w in widgets) if (w.Def.Id == "ft8") w.BringToFront(); ApplyZ();   // « FT8/FT4... » occupe la case libre de la grille des modes
             act.Pane.ResumeLayout(false); UpdateTips(); Text = "HamRadioLink " + Version + " @F5PBG 2026 - " + cur.Name;
@@ -971,7 +971,7 @@ namespace HamRadioLink
                 optDlg.ThemeChanged += delegate(Dictionary<int, Color> map) { Theme.Recolor(this, map); foreach (HW w in widgets) w.Invalidate(); Invalidate(true); };
                 optDlg.AllMeters += delegate(bool on) { Cfg.SetBool("analog.all", on); foreach (HW w in widgets) { HMeter m = w as HMeter; if (m != null) { m.Analog = on; Cfg.SetBool("analog." + cur.Key + "." + m.Def.Id, on); m.Invalidate(); } } Cfg.Save(); };
                 optDlg.UnlockAll += delegate { foreach (HW w in widgets) w.UnlockAll(); Cfg.Save(); };
-                optDlg.OpenMonitor += ShowMonitor; optDlg.RunUpdate += UpdateNow; optDlg.LookChanged += delegate { foreach (Sess z in sess) foreach (HW w in z.W) w.Invalidate(); if (ic != null) ic.Invalidate(true); };
+                optDlg.OpenMonitor += ShowMonitor; optDlg.TipsChanged += delegate { tipLink.Active = Cfg.GetBool("tips", true); }; optDlg.RunUpdate += UpdateNow; optDlg.LookChanged += delegate { foreach (Sess z in sess) foreach (HW w in z.W) w.Invalidate(); if (ic != null) ic.Invalidate(true); };
                 optDlg.VeilChanged += delegate { foreach (Sess z in sess) foreach (HW w in z.W) w.Invalidate(); };
                 optDlg.ResetAllLocks += delegate { foreach (Sess z in sess) foreach (HW w in z.W) w.LoadLock(); };
             }

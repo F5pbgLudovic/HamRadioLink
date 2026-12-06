@@ -43,15 +43,15 @@ namespace HamRadioLink
     // Fenêtre des paramètres (menu à gauche, page à droite)
     public class OptionsDlg : Form
     {
-        public event Action<Dictionary<int, Color>> ThemeChanged; public event Action<bool> AllMeters; public event Action UnlockAll; public event Action OpenMonitor; public event Action ResetAllLocks, VeilChanged, RunUpdate, LookChanged;
+        public event Action<Dictionary<int, Color>> ThemeChanged; public event Action<bool> AllMeters; public event Action UnlockAll; public event Action OpenMonitor, TipsChanged; public event Action ResetAllLocks, VeilChanged, RunUpdate, LookChanged;
         readonly Panel page = new Panel(); readonly Rig rig; readonly Func<int> lockCount;
         public OptionsDlg(Rig rig, Func<int> lockCount)
         {
             this.rig = rig; this.lockCount = lockCount;
             Text = "Paramètres"; BackColor = T.Bg; ForeColor = T.Text; Font = new Font("Segoe UI", 9f); ClientSize = new Size(880, 580); StartPosition = FormStartPosition.CenterParent; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false; ShowInTaskbar = false;
             ListBox menu = new ListBox(); menu.SetBounds(0, 0, 250, 580); menu.BackColor = Color.FromArgb(14, 18, 26); menu.ForeColor = T.Text; menu.BorderStyle = BorderStyle.None; menu.Font = new Font("Segoe UI Semibold", 10f); menu.ItemHeight = 28; menu.IntegralHeight = false; Controls.Add(menu);
-            foreach (string s in new string[] { "  Couleurs de l'interface", "  Vumètres", "  Réglage molette souris", "  Verrous", "  Commande manuelle", "  Réinitialiser les verrous", "  Journal des commandes", "  Réglages des ports", "  Micro vers le poste", "  Bouton TUNE", "  Alerte ROS", "  Mise à jour", "  Réglage S-mètre puissance et Pmax", "  Réglage autres S-mètres", "  Réglage Width / CONT / RF PWR", "  Touche FT8/FT4", "  Look des boutons", "  Gestion interface Bluetooth" }) menu.Items.Add(s);
-            menu.SelectedIndexChanged += delegate { page.AutoScroll = false; page.AutoScrollMinSize = Size.Empty; page.AutoScrollPosition = Point.Empty; switch (menu.SelectedIndex) { case 7: PortsPage(); break; case 8: MicPage(); break; case 9: TunePage(); break; case 10: RosPage(); break; case 11: UpdatePage(); break; case 12: ScalePage(); break; case 13: OtherScalePage(); break; case 14: KnobScalePage(); break; case 15: Ft8Page(); break; case 16: LookPage(); break; case 17: BtPage(); break; case 1: Meters(); break; case 2: Wheel(); break; case 3: Locks(); break; case 4: Manual(); break; case 5: ResetLocks(); break; case 6: LogPage(); break; default: Colors(); break; } };
+            foreach (string s in new string[] { "  Couleurs de l'interface", "  Vumètres", "  Réglage molette souris", "  Verrous", "  Commande manuelle", "  Réinitialiser les verrous", "  Journal des commandes", "  Réglages des ports", "  Micro vers le poste", "  Bouton TUNE", "  Alerte ROS", "  Mise à jour", "  Réglage S-mètre puissance et Pmax", "  Réglage autres S-mètres", "  Réglage Width / CONT / RF PWR", "  Touche FT8/FT4", "  Look des boutons", "  Gestion interface Bluetooth", "  Fenêtres survolées" }) menu.Items.Add(s);
+            menu.SelectedIndexChanged += delegate { page.AutoScroll = false; page.AutoScrollMinSize = Size.Empty; page.AutoScrollPosition = Point.Empty; switch (menu.SelectedIndex) { case 7: PortsPage(); break; case 8: MicPage(); break; case 9: TunePage(); break; case 10: RosPage(); break; case 11: UpdatePage(); break; case 12: ScalePage(); break; case 13: OtherScalePage(); break; case 14: KnobScalePage(); break; case 15: Ft8Page(); break; case 16: LookPage(); break; case 17: BtPage(); break; case 18: TipsPage(); break; case 1: Meters(); break; case 2: Wheel(); break; case 3: Locks(); break; case 4: Manual(); break; case 5: ResetLocks(); break; case 6: LogPage(); break; default: Colors(); break; } };
             FormClosed += delegate { Cfg.Save(); };
             page.SetBounds(260, 0, 620, 580); Controls.Add(page); menu.SelectedIndex = 0;
         }
@@ -75,6 +75,13 @@ namespace HamRadioLink
             b.Click += delegate { ContextMenuStrip m = new ContextMenuStrip(); m.BackColor = T.Panel2; m.ForeColor = T.Text; MicRoute.AddCardsOnly(m); m.Closed += delegate { cur.Text = MicRoute.CardSummary(); }; m.Show(b, new Point(0, b.Height)); };
         }
         // Gestion de l'interface Bluetooth (reprise de PartageCOM) : désactivée d'office ; activable seulement si le port COM du poste actif est relié à une interface Bluetooth
+        // Fenêtres survolées (info-bulles) : une coche pour les afficher ou non, appliquée tout de suite
+        void TipsPage()
+        {
+            page.Controls.Clear(); Head("Fenêtres survolées", "Petites fenêtres d'aide qui s'ouvrent quand la souris reste sur le débit ou sur les bits d'arrêt de la liaison série.");
+            CheckBox c = new CheckBox(); c.Text = "Afficher les fenêtres d'aide au survol (débit, bits d'arrêt)"; c.SetBounds(6, 100, 580, 24); c.ForeColor = T.Text; c.Checked = Cfg.GetBool("tips", true); page.Controls.Add(c);
+            c.CheckedChanged += delegate { Cfg.SetBool("tips", c.Checked); Cfg.Save(); if (TipsChanged != null) TipsChanged(); };
+        }
         void BtPage()
         {
             page.Controls.Clear(); Head("Gestion interface Bluetooth", "Pour un poste relié par un port COM Bluetooth : réinitialise la liaison (réouverture du port) à la main ou toutes les N heures, et peut redémarrer le périphérique Bluetooth. Pendant ce temps le partage vers les autres logiciels reste ouvert : aucune déconnexion visible. Désactivé par défaut.");

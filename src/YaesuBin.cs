@@ -264,7 +264,7 @@ namespace HamRadioLink
             }
             if ((m = Regex.Match(c, @"^MD([0-9A-F]{2})$")).Success)
             {
-                string okm = Def.Key == "ft847" ? "00|01|02|03|04|08|82|83|84|88" : Def.Key == "ft650" ? "00|01|02|04|08|40|41|42|80|81|82|84|88|C0|C1|C2" : Def.Bin ? "00|01|02|03|04|08|88|0A|0C" : (Def.Leg != null ? LegModeIds(Def.Leg) : "00|01|02|03|04|06|08|0A|0C");
+                string okm = Def.Key == "ft847" ? "00|01|02|03|04|08|82|83|84|88" : Def.Key == "ft650" ? "00|01|02|04|08|40|41|42|80|81|82|84|88|C0|C1|C2" : Def.Key == "rocket" ? "00|01|02" : Def.Bin ? "00|01|02|03|04|08|88|0A|0C" : (Def.Leg != null ? LegModeIds(Def.Leg) : "00|01|02|03|04|06|08|0A|0C");
                 if (!Regex.IsMatch(m.Groups[1].Value, "^(" + okm + ")$")) return Fail(c);
                 S["md"] = m.Groups[1].Value; return "";
             }
@@ -279,7 +279,7 @@ namespace HamRadioLink
             if ((m = Regex.Match(c, @"^E([BC])([0-9A-F]{4})([0-7])$")).Success)
             {
                 // EEPROM en lecture seule : adresses des FT-817/818 (VFO 0055 bit 0, split 007A bit 7, lecture EB) et FT-857/897 (VFO 0068 bit 0, split 008D bit 7, lecture alignée EC)
-                bool f817 = Def.Key == "ft817" || Def.Key == "ft818", f857 = Def.Key == "ft857" || Def.Key == "ft897"; if (!f817 && !f857) return Fail(c);
+                bool f817 = Def.Key == "ft817" || Def.Key == "ft818" || Def.Key == "rocket", f857 = Def.Key == "ft857" || Def.Key == "ft897"; if (!f817 && !f857) return Fail(c);
                 if (m.Groups[1].Value == "C" ? !f857 : (f857 && m.Groups[2].Value == "008D")) return Fail(c);      // 857/897 : adresse impaire seulement par EC
                 string ad = m.Groups[2].Value, va = f817 ? "0055" : "0068", sa = f817 ? "007A" : "008D"; int bit = m.Groups[3].Value[0] - '0'; if (ad != va && ad != sa) return Fail(c);
                 string val = ad == va && bit == 0 ? S["vs"] : (ad == sa && bit == 7 ? S["sp"] : "0"); return "EB" + ad + bit + ":" + val + ";";
@@ -351,7 +351,7 @@ namespace HamRadioLink
             List<YM> l = new List<YM>();
             l.Add(new YM("ft817", "FT-817 / FT-817ND", 470000000)); l.Add(new YM("ft818", "FT-818 / FT-818ND", 470000000));
             l.Add(new YM("ft857", "FT-857 / FT-857D", 470000000)); l.Add(new YM("ft897", "FT-897 / FT-897D", 470000000));
-            l.Add(new YM("ft847", "FT-847", 470000000, 57600)); l.Add(new YM("ft650", "FT-650", 56000000, 4800));
+            l.Add(new YM("ft847", "FT-847", 470000000, 57600)); l.Add(new YM("ft650", "FT-650", 56000000, 4800)); l.Add(new YM("rocket", "Rocket (F5RCT)", 30000000));
             return l;
         }
         public static RadioDef Y5ByKey(string key) { foreach (YM m in Y5Models()) if (m.Key == key) return Yaesu5(m); return null; }
@@ -366,9 +366,9 @@ namespace HamRadioLink
         }
         static RadioDef Yaesu5(YM m)
         {
-            bool k847 = m.Key == "ft847", k650 = m.Key == "ft650", fam = !k847 && !k650, k817 = m.Key == "ft817" || m.Key == "ft818";
+            bool k847 = m.Key == "ft847", k650 = m.Key == "ft650", fam = !k847 && !k650, k817 = m.Key == "ft817" || m.Key == "ft818" || m.Key == "rocket";
             string va = k817 ? "0055" : "0068", sa = k817 ? "007A" : "008D";        // EEPROM : VFO actif (bit 0), split (bit 7) ; lecture seule
-            RadioDef r = new RadioDef(); r.Key = m.Key; r.Name = "Yaesu " + m.Name; r.Bin = true; r.Stop2 = true; r.DefBaud = m.Baud; r.FreqDigits = 9; r.MaxFreq = m.Max; r.IdCmd = k650 ? "FL;" : "FA;"; r.IdAnswer = ""; r.Init = "";
+            RadioDef r = new RadioDef(); r.Key = m.Key; r.Name = (m.Key == "rocket" ? "" : "Yaesu ") + m.Name; r.Bin = true; r.Stop2 = true; r.DefBaud = m.Baud; r.FreqDigits = 9; r.MaxFreq = m.Max; r.IdCmd = k650 ? "FL;" : "FA;"; r.IdAnswer = ""; r.Init = "";
             if (fam) r.Notes.Add("protocole binaire 5 octets traduit par la liaison ; fréquence, mode (FM-N 88 ; WFM ne s'écrit pas), PTT, verrouillage, CLAR (marche + décalage F5), VFO A/B et SPLIT lus dans l'EEPROM (lecture seule, BB), CTCSS / DCS (0A), shift relais (09), extinction (8F), S-mètre, puissance, SWR élevé ; d'après le manuel du FT-817ND (p.73-74) et sources publiques ; NON ajoutés faute de source sûre : mètre TX BD (ordre des demi-octets en désaccord entre sources), fréquence de tonalité 0B, offset relais F9, allumage 0F ; rien n'est essayé sur un vrai poste ; tout se corrige par clic droit");
             else if (k847) r.Notes.Add("protocole binaire 5 octets (sources publiques ft847.c, manuel FT-847 p.94-95 partiel) : fréquence, mode (CW-N 82, CWR-N 83, AM-N 84, FM-N 88), PTT, satellite (4E / 8E, sans relecture), CTCSS / DCS et shift relais du récepteur principal ; S-mètre et puissance sur 5 bits ; PAS de LOCK (00 / 80 = CAT ON / OFF), de SPLIT, de CLAR ni de A/B sur ce poste ; rien n'est essayé sur un vrai poste ; tout se corrige par clic droit");
             else r.Notes.Add("FT-650 : d'après les sources publiques (ft847.c) le poste est UNIDIRECTIONNEL, il ne répond à aucune lecture : HamRadioLink affiche la dernière fréquence, le dernier mode et le dernier état d'émission envoyés (rien n'est lu sur le fil) ; AUCUN manuel CAT disponible : modes limités aux six communs, ni S-mètre, ni puissance, ni LOCK / SPLIT / CLAR ; à vérifier sur le poste, tout se corrige par clic droit");
@@ -454,7 +454,7 @@ namespace HamRadioLink
             }
             b.Frame("f_mode", "BANDE / MODE", 10, 464, 830, 190);
             c = b.Row("band", "BANDE", 24, 490, 802, 52, 1, BandsFor(m.Max, 0), "FA{v};", "", ""); c.Hint = "Chaque touche envoie la fréquence type de la bande au VFO sélectionné ; elle s'allume d'après la fréquence.";
-            c = b.Row("md0", "MODE", 24, 550, 802, 90, 2, k847 ? Y5.Modes847 : (k650 ? Y5.Modes650 : Y5.Modes), "MD{v};", k650 ? "ML;" : "MD;", @"^MD(?<v>[0-9A-F]{2});$"); c.Period = 1500;
+            c = b.Row("md0", "MODE", 24, 550, 802, 90, 2, k847 ? Y5.Modes847 : (k650 ? Y5.Modes650 : (m.Key == "rocket" ? "LSB=00,USB=01,CW=02" : Y5.Modes)), "MD{v};", k650 ? "ML;" : "MD;", @"^MD(?<v>[0-9A-F]{2});$"); c.Period = 1500;
             b.Frame("f_dial", "VFO", 850, 464, 340, 406); b.Dial("dial", "VFO", 870, 492, 300, 300, "fa", "step");
             c = b.Cho("step", "PAS", 870, 800, 300, 56, "10 Hz=10,100 Hz=100,500 Hz=500,1 kHz=1000,5 kHz=5000,10 kHz=10000,100 kHz=100000", "", "", ""); c.Local = true;
             b.Fin();

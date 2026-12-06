@@ -48,6 +48,7 @@ namespace HamRadioLink
                 else if (System.Text.RegularExpressions.Regex.IsMatch(n, @"TS-950")) v = 150;
                 else if (System.Text.RegularExpressions.Regex.IsMatch(n, @"IC-705|IC-905|KX2|KX3|FTX-1")) v = 10;
                 else if (System.Text.RegularExpressions.Regex.IsMatch(n, @"FT-817|FT-818|X5105|X6100|X6200")) v = 5;
+                else if (n.StartsWith("Rocket")) v = 10;
                 else if (System.Text.RegularExpressions.Regex.IsMatch(n, @"G90|X108G")) v = 20;
             }
             lock (pmaxCache) pmaxCache[key] = v; return v;

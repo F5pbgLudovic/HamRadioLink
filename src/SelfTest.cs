@@ -154,7 +154,7 @@ namespace HamRadioLink
                 if (c.K == Kind.Freq) Check(d.Find(c.Ref) != null, d.Key + " : fréquence sans mode " + c.Ref);
             }
             // zones qui se chevauchent (hors cadres, cadre = fond)
-            List<Ctl> top = d.C.FindAll(delegate(Ctl c) { return c.K != Kind.Frame; });
+            List<Ctl> top = d.C.FindAll(delegate(Ctl c) { return c.K != Kind.Frame && !c.Ghost; });
             for (int i = 0; i < top.Count; i++) for (int j = i + 1; j < top.Count; j++)
                 {
                     Ctl a = top[i], b = top[j]; bool ov = a.X < b.X + b.W && b.X < a.X + a.W && a.Y < b.Y + b.H && b.Y < a.Y + a.H;

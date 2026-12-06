@@ -1,5 +1,7 @@
 # Historique des versions
 
+## 1.58 — 2026-12-06 (non publiée)
+- Nouveau poste « Rocket » (F5RCT, HF LSB/USB/CW, base FT-817) : clé `rocket`, Rocket.cs (face par défaut d'après l'export de son constructeur : cases de bande et de mode séparées, voyant CONNECTÉ, éléments FT-817 absents retirés de la face, commandes gardées dans « Ajouter »), Y5Models (YaesuBin.cs), puissance max 10 W (MeterCal.DefPMax), modes limités à LSB/USB/CW. Ctl.DFontPct / DColOn : taille de police et couleur par défaut propres à un élément (Réinit les respecte). Non repris : réglages CW 5E / 60 / 62 (EEPROM).
 ## 1.57 — 2026-12-05
 - Vue config, « Ajouter » (AddDialog) : étapes fonction → nom → type ; types limités à ceux cohérents avec la commande (AddDialog.Allowed) ; sans fonction choisie, le type filtre la liste ; code CAT caché (case avancé) ; l'élément suit la souris, clic = pose, Échap = annule (MainForm.StartPlace / PlaceFilter) ; section d'accueil entourée.
 - Nouveaux types : fenêtre VFO (HFreq, Ctl.Share = VFO d'origine) ; grand S-mètre à aiguille (création, double Fn "big", SUB Fn "sub", fonctions du clic gauche Ctl.Fns) ; vu-mètre avec fonction (MeterFn : S, PO, ROS, ALC, COMP, ID, VDD → MeterCal.Scale par Fn) en barres ou aiguille (Ctl.Look) ; 14 voyants intelligents (LedCond : conditions, seuil Thr, Blink, couleur).
