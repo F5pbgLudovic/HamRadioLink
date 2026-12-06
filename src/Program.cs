@@ -6,9 +6,11 @@ namespace HamRadioLink
 {
     static class Program
     {
+        public static bool DemoSim;      // poste virtuel de démonstration : mesures qui bougent (pas pendant les essais)
         [STAThread]
         static void Main(string[] args)
         {
+            DemoSim = !Array.Exists(args, delegate(string x) { return x.StartsWith("--selftest"); });
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             Cfg.Load(); Updater.CleanOld(); MigrateFt991(); Theme.Load(); HW.WheelPct = Math.Max(1, Math.Min(10, Cfg.GetInt("wheelpct", 1)));
@@ -19,6 +21,7 @@ namespace HamRadioLink
             foreach (string a in args) if (a.StartsWith("--dump=")) { SelfTest.Dump(a.Substring(7)); return; }
             foreach (string a in args) if (a.StartsWith("--keys=")) { System.Text.StringBuilder kb = new System.Text.StringBuilder(); foreach (RadioDef d in Radios.All()) kb.AppendLine(d.Key); System.IO.File.WriteAllText(a.Substring(7), kb.ToString()); return; }
             foreach (string a in args) if (a.StartsWith("--selftest=")) { Environment.Exit(SelfTest.Run(a.Substring(11))); return; }
+            foreach (string a in args) if (a.StartsWith("--srvshot=")) { ServerDlg.Shot(a.Substring(10)); return; }
             foreach (string a in args) if (a.StartsWith("--rxfxshot=")) { RxFxForm.Shot(a.Substring(11)); return; }
             foreach (string a in args) if (a.StartsWith("--consist=")) { Journal.WsjtListener.Disabled = true; Updater.Disabled = true; Environment.Exit(SelfTest.ConsistOnly(a.Substring(10))); return; }
             foreach (string a in args) if (a.StartsWith("--menushot=")) { Ftdx10MenuForm.Shot(a.Substring(11)); return; }

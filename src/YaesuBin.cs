@@ -229,6 +229,7 @@ namespace HamRadioLink
     public class Y5Sim
     {
         readonly RadioDef Def; readonly List<string> Bad, Seen; readonly Dictionary<string, string> S; public int Count;
+        bool Demo() { return Def.Key == "rocket" && Program.DemoSim; }      // démonstration du Rocket : S-mètre et puissance qui bougent
         public Y5Sim(RadioDef def, List<string> bad, List<string> seen, Dictionary<string, string> s)
         {
             Def = def; Bad = bad; Seen = seen; S = s;
@@ -330,11 +331,11 @@ namespace HamRadioLink
                 case "FL": return "FA" + S["fa"].PadLeft(9, '0') + ";";
                 case "ML": return "MD" + S["md"] + ";";
                 case "TL": return "TX" + S["tx"] + ";";
-                case "SM": return "SM" + Y5.Smeter(int.Parse(S["sm"])) + ";";
+                case "SM": return "SM" + Y5.Smeter(Demo() ? 2 + (int)(5 * (1 + Math.Sin(Environment.TickCount / 900.0))) : int.Parse(S["sm"])) + ";";
                 case "S5": return "SM" + Y5.Smeter847(int.Parse(S["sm"])) + ";";
                 case "BY": return "BY" + (S["tx"] == "1" ? "0" : S["by"]) + ";";
                 case "TX": return "TX" + S["tx"] + ";";
-                case "PO": return "PO" + (S["tx"] == "1" ? "8" : "0") + ";";
+                case "PO": return "PO" + (S["tx"] == "1" ? (Demo() ? (7 + (int)(4 * Math.Sin(Environment.TickCount / 500.0))).ToString() : "8") : "0") + ";";
                 case "P5": return "PO" + (S["tx"] == "1" ? "16" : "0") + ";";
                 case "SW": return "SW" + S["sw"] + ";";
                 case "AL": return "AL" + S["al"] + ";";

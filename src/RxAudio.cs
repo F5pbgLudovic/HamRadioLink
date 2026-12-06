@@ -35,7 +35,7 @@ namespace HamRadioLink
         // Appelée par Rig.Set pour le bouton AF : en mode « volume sur le PC », la valeur règle le volume de l'écoute et n'est PAS envoyée au poste.
         public static bool Local(Rig rig, Ctl c, string v)
         {
-            if (c == null || c.Id != "af" || !Active(rig)) return false;
+            if (c == null || c.Id != "af" || !(Active(rig) || (rig != null && rig.Def != null && PcOnly(rig.Def.Key)))) return false;
             string key = rig.Def.Key; Cfg.Set(K(key, "vol"), v); dirty = true; dirtyAt = DateTime.Now; ApplyGain(key, c); return true;
         }
         public static void AddItems(ContextMenuStrip m, Rig rig)

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -50,7 +50,7 @@ namespace HamRadioLink
 
     public class MainForm : Form
     {
-        public const string Version = "1.60";
+        public const string Version = "1.61";
         const int DesignW = 1860, DesignH = 944; const double Ratio = DesignW / (double)DesignH;
         readonly List<RadioDef> radios = Radios.All(); RadioDef cur; Rig rig = new Rig();      // cur / rig / widgets = poste ACTIF (plusieurs postes peuvent être connectés en même temps)
         readonly Panel stage = new Panel(); readonly ToolTip tip = new ToolTip(), tipLink = new ToolTip();
@@ -1197,7 +1197,7 @@ namespace HamRadioLink
             Text = Text.Replace(" — VERROUILLÉ", "") + (l ? " — VERROUILLÉ" : "");
         }
         // serveur de commande IP (WSJT-X, JTDX, SDRLink…, port 7809)
-        CmdServer cmdSrv, cmdSrv2; DdeHrdServer dde; Btn btnSrv, btnLog;
+        CmdServer cmdSrv, cmdSrv2; TciHost tciHost; DdeHrdServer dde; Btn btnSrv, btnLog;
         // Bouton LOG : le journal de trafic (base MariaDB), dans une fenêtre à part ; la fréquence et le mode du poste actuel sont proposés pour un nouveau QSO.
         void ShowLog() { InitLog(); Journal.Hub.Open(this); }
         void InitLog()
@@ -1268,6 +1268,7 @@ namespace HamRadioLink
                 // le premier serveur reste sur le PREMIER poste ouvert ; le second serveur (autre port) pilote le poste choisi dans la fenêtre Serveur
                 if (Cfg.GetBool("srv.on", false)) cmdSrv = new CmdServer(delegate { string k1 = Cfg.Get("srv.radio", ""); Sess x = sess.Find(delegate(Sess y) { return y.Def.Key == k1; }); return x != null ? x.Rig : null; }, Cfg.GetInt("srv.port", 7809), Cfg.GetBool("srv.net", false));
                 if (Cfg.GetBool("srv2.on", false)) { string key = Cfg.Get("srv2.radio", ""); cmdSrv2 = new CmdServer(delegate { Sess x = sess.Find(delegate(Sess y) { return y.Def.Key == key; }); return x != null ? x.Rig : null; }, Cfg.GetInt("srv2.port", 7810), Cfg.GetBool("srv.net", false)); }
+                TciUp();
                 if (btnSrv != null) { btnSrv.Checked = cmdSrv != null || cmdSrv2 != null; btnSrv.Invalidate(); }
             }
             catch (Exception ex)
@@ -1276,6 +1277,18 @@ namespace HamRadioLink
                 if (attempt < 15 && !IsDisposed) { System.Windows.Forms.Timer rt = new System.Windows.Forms.Timer(); rt.Interval = 1000; rt.Tick += delegate { rt.Stop(); rt.Dispose(); if (!IsDisposed) CmdServersUp(attempt + 1); }; rt.Start(); return; }
                 string who = PortOwners(); MessageBox.Show(this, "Serveur de commande impossible : " + ex.Message + (who.Length > 0 ? "\nN" + who : "") + "\nN(un autre programme occupe-t-il déjà ce port ?)", "Serveur de commande", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
+        }
+        // serveur TCI (TciHost) : pilote le poste du premier serveur ; un port occupé est signalé sans bloquer les autres serveurs
+        void TciUp()
+        {
+            if (tciHost != null) { try { tciHost.Dispose(); } catch { } tciHost = null; }
+            if (!Cfg.GetBool("tci.on", false)) return;
+            try
+            {
+                TciHost h = new TciHost(delegate { string k1 = Cfg.Get("srv.radio", ""); Sess x = sess.Find(delegate(Sess y) { return y.Def.Key == k1; }); if (x == null && sess.Count > 0) x = sess[0]; return x != null ? x.Rig : null; }, Cfg.GetInt("tci.port", 41002), Cfg.GetBool("tci.net", false));
+                h.AllowTuning = Cfg.GetBool("tci.tune", true); h.AllowPtt = Cfg.GetBool("tci.ptt", true); h.AllowPower = Cfg.GetBool("tci.power", false); h.AllowVolume = Cfg.GetBool("tci.volume", false); h.AllowRxAudio = Cfg.GetBool("tci.rx", true); h.AllowTxAudio = Cfg.GetBool("tci.tx", false); h.Start(); tciHost = h;
+            }
+            catch (Exception ex) { CatLog.Event("TCI", "serveur TCI impossible : " + ex.Message); MessageBox.Show(this, "Serveur TCI impossible : " + ex.Message + "\n(un autre programme occupe-t-il déjà le port " + Cfg.GetInt("tci.port", 41002) + " ?)", "Serveur TCI", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
         }
         // qui occupe les ports des serveurs de commande ? (netstat -ano : port en écoute -> PID -> nom du programme) ; texte vide si inconnu
         string PortOwners()
@@ -1305,6 +1318,7 @@ namespace HamRadioLink
                 if (cmdSrv2 != null) a += "\nServeur 2 (" + Cfg.Get("srv2.radio", "?") + ") : port " + cmdSrv2.Port + " — " + cmdSrv2.Clients + " logiciel(s) connecté(s), " + cmdSrv2.Commands + " commande(s).";
                 return a;
             };
+            ServerDlg.TciState = delegate { return tciHost == null ? "Serveur TCI arrêté." : "Serveur TCI : port " + tciHost.Port + " — " + tciHost.ClientCount + " logiciel(s) connecté(s), " + tciHost.Commands + " commande(s)."; };
             ServerDlg.First = sess.Count > 0 ? sess[0].Def.Key : ""; ServerDlg.Others = new List<string[]>(); ServerDlg.AllRadios = new List<string[]>(); foreach (RadioDef rd in radios) ServerDlg.AllRadios.Add(new string[] { rd.Key, CmdServer.ModelName(rd) });
             foreach (Sess z in sess) ServerDlg.Others.Add(new string[] { z.Def.Key, CmdServer.ModelName(z.Def) });
             using (ServerDlg d = new ServerDlg()) { if (d.ShowDialog(this) == DialogResult.OK) StartServer(); }
