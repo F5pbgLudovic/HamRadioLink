@@ -1,7 +1,7 @@
 # Historique des versions
 
 ## 1.59 — 2026-12-06
-- Paire com0com (Com0Com.cs) : création et suppression passent par cmd /c "cd /d <dossier de setupc> && setupc ..." (un cmd élevé ignore WorkingDirectory et démarre dans System32 : « SetupOpenInfFile(com0com.inf) ERROR: 2 »). Signalé par un utilisateur, corrigé, non essayé sur une vraie création.
+- Paire com0com (Com0Com.cs) : création et suppression passent par cmd /c "cd /d <dossier de setupc> && setupc ..." (un cmd élevé ignore WorkingDirectory et démarre dans System32 : « SetupOpenInfFile(com0com.inf) ERROR: 2 »). Signalé par un utilisateur, corrigé ; CONFIRMÉ FONCTIONNEL par l'utilisateur sur une vraie création (2026-12-06).
 - Fenêtre « Créer une paire » (PairDlg) : deux menus déroulants de numéros COM libres 1 à 60 (Com0Com.FreeList) ; défaut = deux numéros consécutifs ≤ COM20 en partant de COM19 (Com0Com.FreeNumbers), OmniRig ne se connectant que jusqu'à COM20.
 - Essais : voir REPRISE.md.
 
