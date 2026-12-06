@@ -118,7 +118,8 @@ namespace HamRadioLink
         public string Name { get { return inner.Name + " · Yaesu 5 octets"; } }
         public int Baud { get { return inner.Baud; } }
         public Y5Link(ILink inner) { this.inner = inner; }
-        public bool Open(out string err) { inner.Data += OnRaw; if (inner.Open(out err)) return true; inner.Data -= OnRaw; return false; }
+        public int Settle;      // ms d'attente après l'ouverture du port (poste qui redémarre quand le port s'ouvre : octets parasites et fausse émission au démarrage)
+        public bool Open(out string err) { inner.Data += OnRaw; if (inner.Open(out err)) { if (Settle > 0) { System.Threading.Thread.Sleep(Settle); lock (lk) { rx.Length = 0; q.Clear(); } } return true; } inner.Data -= OnRaw; return false; }
         public void Close() { inner.Data -= OnRaw; inner.Close(); }
         void Stale() { lock (lk) { while (q.Count > 0 && clock.ElapsedMilliseconds - q.Peek().T > 1800) { q.Dequeue(); rx.Length = 0; } } }
         public void Send(string s)
@@ -351,7 +352,7 @@ namespace HamRadioLink
             List<YM> l = new List<YM>();
             l.Add(new YM("ft817", "FT-817 / FT-817ND", 470000000)); l.Add(new YM("ft818", "FT-818 / FT-818ND", 470000000));
             l.Add(new YM("ft857", "FT-857 / FT-857D", 470000000)); l.Add(new YM("ft897", "FT-897 / FT-897D", 470000000));
-            l.Add(new YM("ft847", "FT-847", 470000000, 57600)); l.Add(new YM("ft650", "FT-650", 56000000, 4800)); l.Add(new YM("rocket", "Rocket (F5RCT)", 30000000));
+            l.Add(new YM("ft847", "FT-847", 470000000, 57600)); l.Add(new YM("ft650", "FT-650", 56000000, 4800)); l.Add(new YM("rocket", "Rocket (F5RCT)", 30000000, 38400));
             return l;
         }
         public static RadioDef Y5ByKey(string key) { foreach (YM m in Y5Models()) if (m.Key == key) return Yaesu5(m); return null; }
@@ -368,7 +369,7 @@ namespace HamRadioLink
         {
             bool k847 = m.Key == "ft847", k650 = m.Key == "ft650", fam = !k847 && !k650, k817 = m.Key == "ft817" || m.Key == "ft818" || m.Key == "rocket";
             string va = k817 ? "0055" : "0068", sa = k817 ? "007A" : "008D";        // EEPROM : VFO actif (bit 0), split (bit 7) ; lecture seule
-            RadioDef r = new RadioDef(); r.Key = m.Key; r.Name = (m.Key == "rocket" ? "" : "Yaesu ") + m.Name; r.Bin = true; r.Stop2 = true; r.DefBaud = m.Baud; r.FreqDigits = 9; r.MaxFreq = m.Max; r.IdCmd = k650 ? "FL;" : "FA;"; r.IdAnswer = ""; r.Init = "";
+            RadioDef r = new RadioDef(); r.Key = m.Key; r.Name = (m.Key == "rocket" ? "" : "Yaesu ") + m.Name; r.Bin = true; r.Stop2 = m.Key != "rocket"; r.DefBaud = m.Baud; r.FreqDigits = 9; r.MaxFreq = m.Max; r.IdCmd = k650 ? "FL;" : "FA;"; r.IdAnswer = ""; r.Init = "";
             if (fam) r.Notes.Add("protocole binaire 5 octets traduit par la liaison ; fréquence, mode (FM-N 88 ; WFM ne s'écrit pas), PTT, verrouillage, CLAR (marche + décalage F5), VFO A/B et SPLIT lus dans l'EEPROM (lecture seule, BB), CTCSS / DCS (0A), shift relais (09), extinction (8F), S-mètre, puissance, SWR élevé ; d'après le manuel du FT-817ND (p.73-74) et sources publiques ; NON ajoutés faute de source sûre : mètre TX BD (ordre des demi-octets en désaccord entre sources), fréquence de tonalité 0B, offset relais F9, allumage 0F ; rien n'est essayé sur un vrai poste ; tout se corrige par clic droit");
             else if (k847) r.Notes.Add("protocole binaire 5 octets (sources publiques ft847.c, manuel FT-847 p.94-95 partiel) : fréquence, mode (CW-N 82, CWR-N 83, AM-N 84, FM-N 88), PTT, satellite (4E / 8E, sans relecture), CTCSS / DCS et shift relais du récepteur principal ; S-mètre et puissance sur 5 bits ; PAS de LOCK (00 / 80 = CAT ON / OFF), de SPLIT, de CLAR ni de A/B sur ce poste ; rien n'est essayé sur un vrai poste ; tout se corrige par clic droit");
             else r.Notes.Add("FT-650 : d'après les sources publiques (ft847.c) le poste est UNIDIRECTIONNEL, il ne répond à aucune lecture : HamRadioLink affiche la dernière fréquence, le dernier mode et le dernier état d'émission envoyés (rien n'est lu sur le fil) ; AUCUN manuel CAT disponible : modes limités aux six communs, ni S-mètre, ni puissance, ni LOCK / SPLIT / CLAR ; à vérifier sur le poste, tout se corrige par clic droit");

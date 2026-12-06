@@ -9,10 +9,10 @@ namespace HamRadioLink
     public static partial class Radios
     {
         // id, x, y, largeur, hauteur
-        const string RocketLayout = "f_pwr,124,132,211,368;ptt,140,164,183,216;f_scr,345,132,1014,368;fa,358,160,566,216;sm,943,248,402,28;po,356,424,990,49;f_vfo,1369,132,336,366;split,1308,882,136,79;swap,1312,710,136,128;clar,1382,160,136,79;l_vb,1312,534,136,120;clarf,1422,252,216,234;clar0,1534,160,152,79;f_mode,124,510,736,470;f_dial,898,508,560,470;dial,912,536,319,319;step,978,876,200,88;bigmeter,936,192,410,148"
+        const string RocketLayout = "af,140,292,183,124;f_pwr,124,132,211,368;ptt,140,164,183,120;f_scr,345,132,1014,368;fa,358,160,566,216;sm,943,248,402,28;po,356,424,990,49;f_vfo,1369,132,336,366;split,1308,882,136,79;swap,1312,710,136,128;clar,1382,160,136,79;l_vb,1312,534,136,120;clarf,1422,252,216,234;clar0,1534,160,152,79;f_mode,124,510,736,470;f_dial,898,508,560,470;dial,912,536,319,319;step,978,876,200,88;bigmeter,936,192,410,148"
             + ";rb1,138,536,148,164;rb2,314,536,148,164;rb3,482,536,148,164;rb4,654,536,176,164;rb5,138,736,136,188;rb6,294,736,144,188;rb7,454,736,116,188;rb8,590,736,108,188;rb9,714,736,112,188;rm1,1490,511,212,148;rm2,1490,675,216,160;rm3,1490,847,220,132;rconn,138,424,180,52";
         // police (%) des éléments de la face Rocket
-        const string RocketFonts = "ptt,250;po,200;split,200;swap,250;clar,200;l_vb,250;clar0,200;step,200;rb1,200;rb2,200;rb3,200;rb4,200;rb5,250;rb6,250;rb7,250;rb8,250;rb9,250;rm1,200;rm2,200;rm3,200;rconn,200";
+        const string RocketFonts = "ptt,250;po,200;split,200;swap,250;clar,200;l_vb,250;clar0,200;step,200;rb1,200;rb2,200;rb3,200;rb4,200;rb5,250;rb6,250;rb7,250;rb8,250;rb9,250;rm1,200;rm2,200;rm3,200;rconn,200;clarf,220";
         // éléments du FT-817 que le Rocket n'a pas : retirés de la face (le catalogue « Ajouter » garde toutes les commandes du FT-817)
         static readonly string[] RocketHidden = { "lock", "pwroff", "pwron", "l_busy", "l_tx", "l_swr", "l_cu", "l_do", "ctcss", "tone", "dcs", "rpt", "rpto", "f_tone", "tunemic", "band", "md0" };
 
@@ -36,6 +36,8 @@ namespace HamRadioLink
             Ctl led = new Ctl(); led.K = Kind.Led; led.Id = "rconn"; led.Label = "CONNECTÉ"; led.Local = true; led.Cond = "conn"; led.Accent = "green"; led.ColOn = "46E070"; led.Period = 500;
             led.Hint = "Voyant qui s'allume tout seul quand le poste répond ; fixe ou clignotant, couleur au choix par clic droit."; r.C.Add(led);
             foreach (string id in RocketHidden) { Ctl h = r.Find(id); if (h == null) continue; if (id == "band" || id == "md0") h.Hidden = h.Ghost = true; else r.C.Remove(h); }      // rangées bande / mode : jamais affichées, elles lisent le poste pour les cases séparées ; le reste du FT-817 est retiré
+            if (r.Find("af") == null) { Ctl af = new Ctl(); af.K = Kind.Knob; af.Id = "af"; af.Label = "AF"; af.Fmt = "pct"; af.Min = 0; af.Max = 100; af.FontPct = 100; af.Step = 1; af.Local = true; af.Accent = "green"; af.Period = 1000; af.X = 0; af.Y = 0; af.W = 100; af.H = 100;
+                af.Hint = "Volume de l'écoute du Rocket sur le PC (le poste n'a pas de volume par CAT) : clic droit > carte son (entrée MICRO de Windows reliée au poste) et « Écouter la réception du poste sur le PC »."; r.C.Add(af); }
             foreach (string it in RocketLayout.Split(';'))
             {
                 string[] p = it.Split(','); Ctl c = r.Find(p[0]); if (c == null) continue;

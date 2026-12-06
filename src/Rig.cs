@@ -189,7 +189,8 @@ namespace HamRadioLink
                 if (v == "D1" || v == "D0") { G90Data = true; V[c.Id] = v == "D1" ? "01" : "00"; Version++; Raw("2600" + (v == "D1" ? "01" : "00") + "0101;"); return; }
                 G90Data = false;
             }
-            if (v != null) V[c.Id] = v; Version++;
+            if (v != null) V[c.Id] = v; if (c.Id == "clar0" && Def != null && Def.Bin && Def.Find("clarf") != null) V["clarf"] = "0";      // FT-817 et assimilés : CLAR 0 remet aussi le décalage affiché à zéro (le poste ne le renvoie pas)
+            Version++;
             Hooks(c, v);
             if (c.Local) { if (c.K == Kind.Choice && v != null) Cfg.Set("local." + c.Id, v); return; }
             hold[c.Id] = clock.ElapsedMilliseconds + 900;

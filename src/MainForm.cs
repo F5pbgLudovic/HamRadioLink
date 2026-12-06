@@ -50,7 +50,7 @@ namespace HamRadioLink
 
     public class MainForm : Form
     {
-        public const string Version = "1.59";
+        public const string Version = "1.60";
         const int DesignW = 1860, DesignH = 944; const double Ratio = DesignW / (double)DesignH;
         readonly List<RadioDef> radios = Radios.All(); RadioDef cur; Rig rig = new Rig();      // cur / rig / widgets = poste ACTIF (plusieurs postes peuvent être connectés en même temps)
         readonly Panel stage = new Panel(); readonly ToolTip tip = new ToolTip(), tipLink = new ToolTip();
@@ -921,7 +921,7 @@ namespace HamRadioLink
                     int ad; if (!int.TryParse(tbCiv.Text.Trim(), System.Globalization.NumberStyles.HexNumber, null, out ad) || ad < 1 || ad > 0xDF) { Warn("Adresse CI-V invalide (hexadécimal, 01 à DF).", "Liaison"); return; }
                     Cfg.Set("civ." + cur.Key, ad.ToString("X2")); CivLink cvl = new CivLink(link, ad); cvl.ScopeFeed = ScopeData.For(cur.Key).Feed; link = cvl;
                 }
-                if (cur.Bin && (i == 0 || i == 1)) link = new Y5Link(link);
+                if (cur.Bin && (i == 0 || i == 1)) { Y5Link y5 = new Y5Link(link); if (cur.Key == "rocket") y5.Settle = 1500; link = y5; }
                 if (cur.Leg != null && (i == 0 || i == 1)) link = new YLegLink(link, cur.Leg);
             }
             catch (Exception ex) { Warn(ex.Message, "Liaison"); return; }

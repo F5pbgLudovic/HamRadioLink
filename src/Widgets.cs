@@ -549,7 +549,7 @@ namespace HamRadioLink
         int val, dragY, dragV; bool dragging;
         int calVer = -1;
         string mk = "";
-        public override void Sync() { string mkNow = Ready && (MeterCal.IsWidth(Def) || MeterCal.IsShift(Def)) ? MeterCal.ModeKind(Rig.Def, Def, Rig) : ""; if (mkNow != mk) { mk = mkNow; Invalidate(); } if (calVer != MeterCal.Ver) { calVer = MeterCal.Ver; Invalidate(); } if (dragging || !Ready) return; if (Ftdx10Clar) { int cv = Def.Id == "clartxk" ? Rig.ClarTx : Rig.ClarRx; if (cv != val) { val = cv; Invalidate(); } return; } string s = St(Def.Id); int v; if (s != null && int.TryParse(s, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out v)) { v = ClarShown(v); if (Def.Mid != int.MinValue && v < 2) v = Def.Mid; if (v != val) { val = v; Invalidate(); } } }
+        public override void Sync() { string mkNow = Ready && (MeterCal.IsWidth(Def) || MeterCal.IsShift(Def)) ? MeterCal.ModeKind(Rig.Def, Def, Rig) : ""; if (mkNow != mk) { mk = mkNow; Invalidate(); } if (calVer != MeterCal.Ver) { calVer = MeterCal.Ver; Invalidate(); } if (dragging || !Ready) return; if (Ftdx10Clar) { int cv = Def.Id == "clartxk" ? Rig.ClarTx : Rig.ClarRx; if (cv != val) { val = cv; Invalidate(); } return; } string s = St(Def.Id); if (s == null && Def.Id == "clarf") s = "0"; int v; if (s != null && int.TryParse(s, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out v)) { v = ClarShown(v); if (Def.Mid != int.MinValue && v < 2) v = Def.Mid; if (v != val) { val = v; Invalidate(); } } }
         int Mx { get { return Rig != null && Rig.Def != null ? MeterCal.KnobMax(Rig.Def, Def) : Def.Max; } }   // pleine échelle du bouton (étalonnage RF PWR : valeur du poste correspondant à la puissance max)
         int Clamp(int v) { int mx = Mx; if (v < Def.Min) v = Def.Min; if (v > mx) v = mx; int st = Math.Max(1, Def.Step); if (st > 1) v = (int)Math.Round(v / (double)st) * st; if (v < Def.Min) v = Def.Min; if (v > mx) v = mx; return v; }
         // FTdx10 : un seul décalage de clarifier dans le poste, commun à RX et TX. CLAR RX et CLAR TX ne bougent pas ensemble : chaque bouton n'affiche le décalage que si son clarifier est actif,
@@ -564,7 +564,7 @@ namespace HamRadioLink
         }
         void User(int v) { v = Clamp(v); if (v == val) return; AfMute.Forget(Rig, Def.Id); val = v; Invalidate(); if (Ready) { if (Ftdx10Clar) Rig.ClarMove(Def.Id == "clartxk", v); else Rig.Set(Def, v.ToString()); } }
         protected override void Down(MouseEventArgs e) { Focus(); if (e.Button == MouseButtons.Left) { dragging = true; dragY = e.Y; dragV = val; Capture = true; } }
-        bool Fine { get { return (Def.Id == "clar" || Def.Id == "clartxk") && Def.Fmt == "hz" && Def.Step >= 1; } }   // CLAR : un cran de souris (3 pixels, 1 cran de molette) = un pas de 10 Hz
+        bool Fine { get { return (Def.Id == "clar" || Def.Id == "clartxk" || Def.Id == "clarf") && Def.Fmt == "hz" && Def.Step >= 1; } }   // CLAR : un cran de souris (3 pixels, 1 cran de molette) = un pas de 10 Hz
         protected override void Moving(MouseEventArgs e)
         {
             if (!dragging) return; if (Fine) { int nst = (int)((dragY - e.Y) / (((Control.ModifierKeys & Keys.Shift) != 0 ? 12.0 : 3.0) * T.Scale)); User(dragV + nst * Math.Max(1, Def.Step)); return; } double sens = (Control.ModifierKeys & Keys.Shift) != 0 ? 0.25 : 1.0;
@@ -577,7 +577,8 @@ namespace HamRadioLink
         protected override void Draw(Graphics g)
         {
             g.Clear(Parent != null ? Parent.BackColor : T.Panel); float k = T.Scale;
-            float d = Math.Max(10f, Math.Min(Width - 8 * k, Height - 32 * k)); float cx = Width / 2f, cy = 6 * k + d / 2f;
+            float fp = Math.Max(40, Math.Min(300, Def.FontPct)) / 100f, lh = 14 * k * fp;      // texte agrandi : les deux lignes du bas prennent plus de place
+            float d = Math.Max(10f, Math.Min(Width - 8 * k, Height - 4 * k - 2 * lh)); float cx = Width / 2f, cy = 6 * k + d / 2f;
             RectangleF r = new RectangleF(cx - d / 2, cy - d / 2, d, d); Color acc = Accent(T.Cyan);
             using (Brush b = new SolidBrush(Color.FromArgb(18, 22, 30))) g.FillEllipse(b, r.X + 3 * k, r.Y + 3 * k, d - 6 * k, d - 6 * k);
             RectangleF ar = new RectangleF(r.X + 1.5f * k, r.Y + 1.5f * k, d - 3 * k, d - 3 * k);
@@ -594,9 +595,9 @@ namespace HamRadioLink
             using (Pen p = new Pen(T.Text, 2f * k)) { p.EndCap = LineCap.Round; g.DrawLine(p, cx + (float)Math.Cos(ang) * (rr * 0.3f), cy + (float)Math.Sin(ang) * (rr * 0.3f), cx + (float)Math.Cos(ang) * rr, cy + (float)Math.Sin(ang) * rr); }
             using (StringFormat sf = new StringFormat())
             {
-                sf.Alignment = StringAlignment.Center; bool have = Ready && St(Def.Id) != null;
-                using (Brush b = new SolidBrush(have ? T.Text : T.Dim)) g.DrawString(have ? (AfMute.Is(Rig, Def.Id) ? "MUTE" : FmtVal(Def, val, Rig)) : "—", T.Fn("Segoe UI Semibold", FS(8.5f)), b, new RectangleF(0, Height - 28 * k, Width, 14 * k), sf);
-                using (Brush b = new SolidBrush(T.Dim)) g.DrawString(Def.Label, T.Fn("Segoe UI", FS(7.5f)), b, new RectangleF(0, Height - 15 * k, Width, 14 * k), sf);
+                sf.Alignment = StringAlignment.Center; bool have = Ready && (St(Def.Id) != null || Def.Id == "clarf");
+                using (Brush b = new SolidBrush(have ? T.Text : T.Dim)) g.DrawString(have ? (AfMute.Is(Rig, Def.Id) ? "MUTE" : FmtVal(Def, val, Rig)) : "—", T.Fn("Segoe UI Semibold", FS(8.5f)), b, new RectangleF(0, Height - 2 * lh, Width, lh), sf);
+                using (Brush b = new SolidBrush(T.Dim)) g.DrawString(Def.Label, T.Fn("Segoe UI", FS(7.5f)), b, new RectangleF(0, Height - lh, Width, lh), sf);
             }
         }
     }

@@ -1,5 +1,8 @@
 # Historique des versions
 
+## 1.60 — 2026-12-06
+- Retour de F5RCT sur le vrai Rocket (fréquence, mode, PTT, split, CLAR, A/B, S-mètre, puissance, échelle Po : tout fonctionne). Corrections : bouton CLAR Hz trop sensible (le glisser / la molette passent au cran de 10 Hz comme CLAR du FTdx10, HKnob.Fine inclut clarf) ; valeur du décalage CLAR plus grande (clarf police 220 %, HKnob.Draw suit FontPct) et affichée 0 d'office ; CLAR 0 remet aussi le décalage affiché à zéro (Rig.SetRadio) ; liaison par défaut du Rocket 38400 bauds, 8N1 (1 bit d'arrêt) ; nouveau bouton AF (volume de l'écoute du poste sur le PC : entrée MICRO / carte son de Windows, clic droit > carte son ; RxAudio.PcOnly, rien envoyé au poste) ; démarrage : attente de 1,5 s après l'ouverture du port et octets parasites ignorés (Y5Link.Settle) pour la fausse émission d'une seconde et les chiffres 10, 100… vus au démarrage (cause supposée : poste qui redémarre à l'ouverture du port ; NON VÉRIFIÉ sur le vrai poste). Réglages CW 5E/60/62 : non nécessaires (configuration). Essais : 12 séries vertes.
+
 ## 1.59 — 2026-12-06
 - Paire com0com (Com0Com.cs) : création et suppression passent par cmd /c "cd /d <dossier de setupc> && setupc ..." (un cmd élevé ignore WorkingDirectory et démarre dans System32 : « SetupOpenInfFile(com0com.inf) ERROR: 2 »). Signalé par un utilisateur, corrigé ; CONFIRMÉ FONCTIONNEL par l'utilisateur sur une vraie création (2026-12-06).
 - Fenêtre « Créer une paire » (PairDlg) : deux menus déroulants de numéros COM libres 1 à 60 (Com0Com.FreeList) ; défaut = deux numéros consécutifs ≤ COM20 en partant de COM19 (Com0Com.FreeNumbers), OmniRig ne se connectant que jusqu'à COM20.

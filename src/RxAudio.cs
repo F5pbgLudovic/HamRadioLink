@@ -18,7 +18,9 @@ namespace HamRadioLink
         public static bool Mute(string key) { return Cfg.GetBool(K(key, "coupe"), false); }
 
         // Mode « volume sur le PC » : haut-parleur du poste coupé + écoute active -> le bouton AF règle le volume de l'écoute sur le PC (le poste reste à 0).
-        public static bool Active(Rig rig) { if (rig == null || rig.Def == null) return false; string k = rig.Def.Key; return On(k) && Mute(k) && CardId(k).Length > 0 && rig.Def.Find("af") != null; }
+        public static bool Active(Rig rig) { if (rig == null || rig.Def == null) return false; string k = rig.Def.Key; return On(k) && (Mute(k) || PcOnly(k)) && CardId(k).Length > 0 && rig.Def.Find("af") != null; }
+        // poste sans réglage de volume par CAT (Rocket) : le bouton AF règle toujours le volume de l'écoute sur le PC, rien n'est envoyé au poste
+        public static bool PcOnly(string key) { return key == "rocket"; }
         static DateTime dirtyAt = DateTime.MinValue; static bool dirty;
         static float GainOf(string key, Ctl af)
         {
@@ -29,7 +31,7 @@ namespace HamRadioLink
         // ampli BF : 0, +5, +10, +15, +20 dB (rx.<poste>.amp)
         public static int AmpDb(string key) { int v; if (!int.TryParse(Cfg.Get(K(key, "amp"), "0"), out v)) v = 0; return Math.Max(0, Math.Min(20, v / 5 * 5)); }
         static float AmpOf(string key) { return (float)Math.Pow(10, AmpDb(key) / 20.0); }
-        static bool Active4(string key) { return On(key) && Mute(key) && CardId(key).Length > 0; }
+        static bool Active4(string key) { return On(key) && (Mute(key) || PcOnly(key)) && CardId(key).Length > 0; }
         // Appelée par Rig.Set pour le bouton AF : en mode « volume sur le PC », la valeur règle le volume de l'écoute et n'est PAS envoyée au poste.
         public static bool Local(Rig rig, Ctl c, string v)
         {
@@ -56,7 +58,7 @@ namespace HamRadioLink
             catch (Exception ex) { CatLog.Event(key, "lecture des cartes son impossible : " + ex.Message); }
             if (cards.DropDownItems.Count == 0) cards.DropDownItems.Add(new ToolStripMenuItem("Aucune entrée son trouvée dans Windows") { Enabled = false });
             m.Items.Add(cards);
-            ToolStripMenuItem mu = new ToolStripMenuItem("Couper le haut-parleur du poste (le son reste sur le PC)"); mu.Checked = Mute(key); mu.Enabled = rig.Def.Find("af") != null;
+            ToolStripMenuItem mu = new ToolStripMenuItem("Couper le haut-parleur du poste (le son reste sur le PC)"); mu.Checked = Mute(key); mu.Enabled = rig.Def.Find("af") != null && !PcOnly(key);
             mu.ToolTipText = "Met le volume AF du transceiver à 0 tant que l'écoute sur le PC est active ; le volume d'origine est rétabli à la désactivation.";
             mu.Click += delegate { Cfg.SetBool(K(key, "coupe"), !Mute(key)); Cfg.Save(); CatLog.Event(key, Mute(key) ? "réception : haut-parleur du poste coupé" : "réception : haut-parleur du poste rétabli"); Tick(rig); }; m.Items.Add(mu);
             ToolStripMenuItem amp = new ToolStripMenuItem("Ampli BF de l'écoute sur le PC : " + (AmpDb(key) == 0 ? "0 dB" : "+" + AmpDb(key) + " dB"));
@@ -104,6 +106,7 @@ namespace HamRadioLink
                 if (dirty && (DateTime.Now - dirtyAt).TotalSeconds > 2) { dirty = false; Cfg.Save(); }
                 if (rig == null || rig.Def == null || !rig.Connected) return;
                 string key = rig.Def.Key; Ctl af = rig.Def.Find("af"); if (af == null) return;
+                if (PcOnly(key)) { if (Cfg.Get(K(key, "vol"), "").Length == 0) Cfg.Set(K(key, "vol"), af.Max.ToString()); string pv = Cfg.Get(K(key, "vol"), ""); if (rig.Get("af") != pv) rig.ShowLocal("af", pv); return; }      // Rocket : volume = écoute sur le PC seulement
                 bool want = Active(rig); string sk = K(key, "afsave"), saved = Cfg.Get(sk, ""), v = rig.Get("af");
                 if (want)
                 {
