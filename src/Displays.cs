@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -133,7 +133,7 @@ namespace HamRadioLink
             string[] nm = { "SHIFT", "WIDTH", "CONT / APF", "NOTCH", "DNF" };
             string[] vl = { (shift > 0 ? "+" : "") + shift + " Hz", Dsp.WidthText(mode, wIdx), cont ? (cf * 100) + " Hz" : (apf ? "APF" : "OFF"), notch ? (nf * 10) + " Hz" : "OFF", dnf ? "ON" : "OFF" };
             int i0 = page == 1 ? 0 : 2, n = page == 1 ? 2 : 3; float colW = (Width - 16 * k) / n, y = 30 * k;
-            using (Font f1 = T.Fn("Segoe UI", 7f), f2 = T.Fn("Consolas", 10f, FontStyle.Bold)) for (int i = i0; i < i0 + n; i++)
+            Font f1 = T.Fn("Segoe UI", 7f), f2 = T.Fn("Consolas", 10f, FontStyle.Bold); for (int i = i0; i < i0 + n; i++)
             {
                 float x = 8 * k + (i - i0) * colW; bool on = i < 3 || (i == 3 && notch) || (i == 4 && dnf);
                 using (Brush b = new SolidBrush(Color.FromArgb(120, 90, 30))) g.DrawString(nm[i], f1, b, x, y);

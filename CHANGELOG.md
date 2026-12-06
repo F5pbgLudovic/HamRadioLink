@@ -1,5 +1,8 @@
 ﻿# Historique des versions
 
+## 1.63 — 2026-12-06
+- Correctif 1.62 : vues en chiffres des afficheurs OLED II / III du FTdx5000 : les polices partagées étaient libérées (using), d'où une croix rouge sur ces afficheurs et sur d'autres éléments après un clic. Actions de capture dspa / dspb.
+
 ## 1.62 — 2026-12-06
 - FTdx5000 : clic gauche sur les afficheurs OLED II (VFO-A) et III (VFO-B) = vue suivante (courbe du passe-bande, SHIFT / WIDTH, CONT ou APF / NOTCH / DNF) ; documentation LISEZMOI / AIDE / HELP. Après MCH ▲/▼, V/M, M→V, V→M : fréquences A / B et modes relus tout de suite (Rig.reread). Limite : les commandes de mémoire CAT du FTdx5000 ne concernent que le VFO-A ; afficheur I en rappel de mémoire sur le VFO-B non confirmé (journal du moniteur CAT à demander).
 

@@ -50,7 +50,7 @@ namespace HamRadioLink
 
     public class MainForm : Form
     {
-        public const string Version = "1.62";
+        public const string Version = "1.63";
         const int DesignW = 1860, DesignH = 944; const double Ratio = DesignW / (double)DesignH;
         readonly List<RadioDef> radios = Radios.All(); RadioDef cur; Rig rig = new Rig();      // cur / rig / widgets = poste ACTIF (plusieurs postes peuvent être connectés en même temps)
         readonly Panel stage = new Panel(); readonly ToolTip tip = new ToolTip(), tipLink = new ToolTip();
@@ -1534,6 +1534,8 @@ namespace HamRadioLink
                     case "log": ShowLog(); break;
                     case "icons": { using (System.Drawing.Bitmap bm = new System.Drawing.Bitmap(200, 40)) using (System.Drawing.Graphics g = System.Drawing.Graphics.FromImage(bm)) { g.Clear(System.Drawing.Color.FromArgb(40, 44, 60)); HamRadioLink.Journal.LogZoom.Reset(g, new System.Drawing.Rectangle(8, 9, 22, 22), false); HamRadioLink.Journal.LogZoom.Circle(g, new System.Drawing.Rectangle(40, 9, 22, 22), false, false); HamRadioLink.Journal.LogZoom.Circle(g, new System.Drawing.Rectangle(72, 9, 22, 22), true, false); HamRadioLink.Journal.LogTabs.FitIcon(g, new System.Drawing.Rectangle(110, 7, 36, 26), System.Drawing.Color.White); bm.Save("icons.png"); } } break;
                     case "menu": { Dictionary<int, string> mv = new Dictionary<int, string>(); for (int n = 1; n <= 149; n++) { string v = RigMenu.Read(rig, n); if (v != null) mv[n] = v; } RigMenu.SaveVals(mv); RigMenu.Open(rig, this); } break;
+                    case "dspa": foreach (HW w in widgets) if (w.Def.Id == "dsp_a") w.SimClick(MouseButtons.Left); break;
+                    case "dspb": foreach (HW w in widgets) if (w.Def.Id == "dsp_b") { w.SimClick(MouseButtons.Left); w.SimClick(MouseButtons.Left); } break;
                     case "config": skipViewWarn = true; cbView.SelectedIndex = 1; break;
                     case "tx": { Ctl p = cur.Find("ptt"); if (p != null) rig.Set(p, p.OnSend); } break;
                     case "small": ClientSize = new Size(900, 474); break;
