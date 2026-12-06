@@ -126,6 +126,20 @@ namespace HamRadioLink
     {
         string sig = ""; int shift, wIdx, nf, cf; bool notch, apf, cont, dnf; string mode = ""; int pitch;
         string Sfx { get { return Def.Ref == "b" ? "b" : ""; } }
+        int page;      // 0 = courbe du passe-bande, 1 = SHIFT / WIDTH, 2 = CONT / APF, NOTCH, DNF ; clic gauche = vue suivante
+        protected override void Down(MouseEventArgs e) { if (e.Button == MouseButtons.Left) { page = (page + 1) % 3; Invalidate(); } }
+        void DrawValues(Graphics g, float k, Color amber, Color cy)
+        {
+            string[] nm = { "SHIFT", "WIDTH", "CONT / APF", "NOTCH", "DNF" };
+            string[] vl = { (shift > 0 ? "+" : "") + shift + " Hz", Dsp.WidthText(mode, wIdx), cont ? (cf * 100) + " Hz" : (apf ? "APF" : "OFF"), notch ? (nf * 10) + " Hz" : "OFF", dnf ? "ON" : "OFF" };
+            int i0 = page == 1 ? 0 : 2, n = page == 1 ? 2 : 3; float colW = (Width - 16 * k) / n, y = 30 * k;
+            using (Font f1 = T.Fn("Segoe UI", 7f), f2 = T.Fn("Consolas", 10f, FontStyle.Bold)) for (int i = i0; i < i0 + n; i++)
+            {
+                float x = 8 * k + (i - i0) * colW; bool on = i < 3 || (i == 3 && notch) || (i == 4 && dnf);
+                using (Brush b = new SolidBrush(Color.FromArgb(120, 90, 30))) g.DrawString(nm[i], f1, b, x, y);
+                using (Brush b = new SolidBrush(on ? amber : Color.FromArgb(120, 90, 30))) g.DrawString(vl[i], f2, b, x, y + 18 * k);
+            }
+        }
         int Num(string id) { string s = St(id); int v = 0; if (s != null) int.TryParse(s, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out v); return v; }
         public override void Sync()
         {
@@ -144,6 +158,7 @@ namespace HamRadioLink
             using (GraphicsPath p = T.Round(r, 5 * k)) { using (Brush b = new SolidBrush(Color.FromArgb(3, 3, 4))) g.FillPath(b, p); using (Pen pen = new Pen(dim, 1.5f)) g.DrawPath(pen, p); }
             Ctl mc = Ready ? Rig.Def.Find(Def.Ref == "b" ? "md1" : "md0") : null; string mn = ""; if (mc != null) foreach (Item it in mc.ItemList) if (it.Match(mode)) mn = it.Label;
             using (Brush b = new SolidBrush(amber)) g.DrawString((Def.Ref == "b" ? "SUB DISPLAY-III  VFO-B  " : "SUB DISPLAY-II  VFO-A  ") + mn, T.Fn("Segoe UI Semibold", 8.5f), b, 8 * k, 4 * k);
+            if (page > 0) { DrawValues(g, k, amber, cy); return; }
             int cat = Dsp.Cat(mode); string wt = Dsp.WidthText(mode, wIdx);
             string line = "WIDTH " + wt + "   SHIFT " + (shift > 0 ? "+" : "") + shift + " Hz";
             using (StringFormat sf = new StringFormat()) { sf.Alignment = StringAlignment.Far; using (Brush b = new SolidBrush(amber)) g.DrawString(line, T.Fn("Consolas", 9f, FontStyle.Bold), b, new RectangleF(0, 4 * k, Width - 8 * k, 18 * k), sf); }

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Text;
@@ -194,6 +194,7 @@ namespace HamRadioLink
             Hooks(c, v);
             if (c.Local) { if (c.K == Kind.Choice && v != null) Cfg.Set("local." + c.Id, v); return; }
             hold[c.Id] = clock.ElapsedMilliseconds + 900;
+            if (c.K == Kind.Action && (c.Id == "mchu" || c.Id == "mchd" || c.Id == "vm" || c.Id == "m2v" || c.Id == "v2m")) reread = 1;
             if (c.Id == "band" && v == "13" && Def.Key == "ftdx10") { Raw("FA070000000;"); return; }   // touche 70 : début de la bande 70 MHz (Europe : 70,000 à 70,500 MHz), pas de code BS pour cette bande
             if (string.IsNullOrEmpty(c.Set)) return;
             if (v != null && c.Id.StartsWith("vctf")) { VctGo(c, v); return; }   // VC-TUNE FTdx101 : position 0-255 lue, pas relatifs envoyes puis relecture
@@ -473,8 +474,10 @@ namespace HamRadioLink
             }
         }
 
+        volatile int reread;
         string NextPoll(long now)
         {
+            if (reread != 0) { reread = 0; foreach (Ctl rc in Def.C) if (rc.Id == "fa" || rc.Id == "fb" || rc.Id == "md0" || rc.Id == "md1" || rc.Id == "vm") { next[rc] = 0; hold.Remove(rc.Id); } }   // après une commande de mémoire / V-M : les deux fréquences et modes sont relus tout de suite
             Ctl best = null; long bt = long.MaxValue; bool tx = Tx;
             foreach (Ctl c in Def.C)
             {

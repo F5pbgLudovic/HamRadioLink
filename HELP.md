@@ -1,4 +1,4 @@
-# HamRadioLink — user guide (English)
+﻿# HamRadioLink — user guide (English)
 
 *Version française : [AIDE.md](AIDE.md).*
 
@@ -109,7 +109,7 @@ This software sends commands to your radio, **including transmit**. Try the virt
 ## 4 septies. What's new in 1.2 (scales, calibration, radio menu)
 - **Settings ⚙ > Réglage S-mètre puissance / Réglage autres S-mètres / Réglage Width / CONT / RF PWR**: maximum power, wattmeter calibration (10 W, 20 W… up to the maximum power), SWR / ALC / COMP / Id / Vdd meters, and the Width, CONT and RF PWR knobs (shown in Hz / W). A "full-scale Po" below the maximum power also limits the RF PWR knob.
 - **Vue config**: the LIAISON block is hidden; **Aligner** gives the same size to look-alike buttons and knobs of a section (Retour arrière undoes it).
-- **MENU button** (Yaesu FT-2000, FTdx5000, FT-450, FT-950, FT-991A, FTdx3000): the radio's menu table (EX command). Use "Actualiser les valeurs du poste" (refresh) first; click a value to change it (read-back check); right-click to rename a menu or define its possible values. **Export (TXT) / Import (TXT)**: detailed text file (name, meaning, possible values) carrying the radio ID; a file exported from one radio cannot be imported into another model (or variant), critical menus are not imported. **Warning: every changed value is sent to the radio immediately.**
+- **FTdx5000, OLED displays II and III** (IF passband of VFO-A and VFO-B): left click = next view, in order curve, SHIFT / WIDTH, CONT (or APF) / NOTCH / DNF, back to the curve; each display changes on its own., FTdx5000, FT-450, FT-950, FT-991A, FTdx3000): the radio's menu table (EX command). Use "Actualiser les valeurs du poste" (refresh) first; click a value to change it (read-back check); right-click to rename a menu or define its possible values. **Export (TXT) / Import (TXT)**: detailed text file (name, meaning, possible values) carrying the radio ID; a file exported from one radio cannot be imported into another model (or variant), critical menus are not imported. **Warning: every changed value is sent to the radio immediately.**
 - **LOG**: round − / + / ↺ text zoom buttons (list, cluster ruler, bottom frames), ↔ column fit button, QRZCQ button, 12 new themes.
 
 ## 4 octies. What's new in 1.3 (FT-991A)
@@ -222,8 +222,9 @@ Deletion is permanent: make an ADIF backup first (Configuration > Backup).
 
 **Logbook: multi-line Comment column.** A long comment wraps at the column width, between words (never inside a word); the contact's row grows. Shrink the column and the text wraps again. The **↔** button limits this column to about 70 characters. Other columns are unchanged.
 
-## 6 duovicies. What's new in 1.20 to 1.61
+## 6 duovicies. What's new in 1.20 to 1.62
 
+- **1.62 (FTdx5000: switchable OLED displays II and III)**: left click on display II (VFO-A) or III (VFO-B) = next view: IF passband curve, SHIFT / WIDTH as numbers, CONT (or APF) / NOTCH / DNF as numbers, back to the curve (HDsp, Displays.cs). After MCH ▲/▼, V/M, M→V, V→M, the A / B frequencies and modes are re-read at once (Rig.reread). Radio limit: the FTdx5000 CAT memory commands only concern VFO-A; display I (VFO-B) frequency when recalling a memory on B is not confirmed (ask for the CAT monitor log).
 - **1.61 (TCI server, tabbed Server window)**: (1) new **TCI server** (Server button > TCI tab, default port 41002, off by default): HamRadioLink presents itself as ExpertSDR / Thetis and the first server's rig is driven by a TCI program (logbook, JTDX, MSHV…): VFO A / B frequency, mode, split, transmit, S-meter; one check box per permission: frequency / mode / split, transmit, power (PWR), volume (AF), receive audio (rig sound card), transmit audio (transmit sound card); this PC only unless the local-network box is ticked; no IQ; (2) the Server window is split into 5 tab buttons: IP command, HRD DDE, Android / Web, DDNS name, TCI; (3) Rocket demo: the AF knob no longer sticks at 100 %, the S-meter and power move. TCI audio not tried on a real rig.
 - **1.60 (Rocket feedback)**: (1) **CLAR Hz** knob less sensitive (10 Hz notch), larger offset display shown as 0 on connection, **CLAR 0** also resets the displayed offset (FT-817 type rigs); (2) Rocket default link **38400 baud 8N1**; (3) new Rocket **AF** knob = volume of the PC listening (right click > sound card, "Écouter la réception du poste sur le PC"), nothing is sent to the rig; (4) 1.5 s wait after opening the Rocket port to avoid a false transmit and stray digits at start-up (suspected cause, not verified on the real rig).
 - **1.59 (com0com pair)**: (1) fix for creating and removing a com0com pair: the elevated prompt started in System32 so setupc.exe could not find com0com.inf ("SetupOpenInfFile ... ERROR: 2"); the command now changes to the setupc folder first; (2) "Create a pair" window: two drop-down lists (port for HamRadioLink, port for the other program) of the free COM numbers 1 to 60 (not in Windows, not in a pair); default = two consecutive numbers <= COM20 (OmniRig only connects up to COM20). Confirmed working on a real creation.

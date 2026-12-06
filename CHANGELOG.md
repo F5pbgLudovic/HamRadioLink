@@ -1,4 +1,7 @@
-# Historique des versions
+﻿# Historique des versions
+
+## 1.62 — 2026-12-06
+- FTdx5000 : clic gauche sur les afficheurs OLED II (VFO-A) et III (VFO-B) = vue suivante (courbe du passe-bande, SHIFT / WIDTH, CONT ou APF / NOTCH / DNF) ; documentation LISEZMOI / AIDE / HELP. Après MCH ▲/▼, V/M, M→V, V→M : fréquences A / B et modes relus tout de suite (Rig.reread). Limite : les commandes de mémoire CAT du FTdx5000 ne concernent que le VFO-A ; afficheur I en rappel de mémoire sur le VFO-B non confirmé (journal du moniteur CAT à demander).
 
 ## 1.61 — 2026-12-06
 - Nouveau SERVEUR TCI (TciHost.cs, Paramètres du bouton Serveur > onglet TCI) : HamRadioLink se présente comme ExpertSDR / Thetis (WebSocket, port 41002 par défaut, ce PC seulement sauf coche réseau local) et pilote le poste du premier serveur : fréquence VFO A / B, mode, split, émission (trx), S-mètre (rx_smeter / rx_sensors) ; autres commandes retenues et renvoyées ; puissance (drive = bouton PWR, % de l'échelle), volume (AF, -60 à 0 dB), son de réception (carte son du poste, clic droit sur AF ; audio_start, int16/24/32/float32, 1-2 voies, 8-48 kHz) et son d'émission (trx:0,true,tci : le serveur cadence le client, son rééchantillonné à 16 kHz et joué sur la carte son d'émission MicRoute) : une case chacun (tci.power / tci.volume / tci.rx / tci.tx, défauts non / non / oui / non) ; pas d'IQ. Essayé avec un client WebSocket (poste virtuel Rocket : fréquence, mode, émission, S-mètre ; FT-2000 virtuel : drive et volume) ; le son RÉEL (réception et émission) n'est pas essayé faute de carte son de poste.
