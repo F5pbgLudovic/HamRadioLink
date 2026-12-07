@@ -125,9 +125,9 @@ namespace HamRadioLink
         void CheckLoaded(long now)
         {
             if (loaded || !Connected || Def == null) return;
-            int tot = 0, ok = 0; lock (got) { foreach (Ctl c in Def.C) { if (string.IsNullOrEmpty(c.Read) || c.NoPoll || c.Share.Length > 0 || c.TxOnly || dead.Contains(c)) continue; tot++; if (got.Contains(c)) ok++; } }
+            int tot = 0, ok = 0; lock (got) { foreach (Ctl c in Def.C) { if (string.IsNullOrEmpty(c.Read) || c.NoPoll || c.Period >= 6000 || c.Share.Length > 0 || c.TxOnly || dead.Contains(c)) continue; tot++; if (got.Contains(c)) ok++; } }
             loadTotal = tot; loadDone = ok;
-            if (ok >= tot || now - startT > 15000) { loaded = true; Status = "Connecté"; Version++; string miss = ""; if (ok < tot) lock (got) { foreach (Ctl c in Def.C) { if (string.IsNullOrEmpty(c.Read) || c.NoPoll || c.Share.Length > 0 || c.TxOnly || dead.Contains(c) || got.Contains(c)) continue; miss += " " + c.Id; } } CatLog.Event(Def.Key, "paramètres du poste lus (" + ok + "/" + tot + ") : commandes autorisées" + (miss.Length > 0 ? " ; sans réponse :" + miss : "")); SaveState(); }
+            if (ok >= tot || now - startT > 15000) { loaded = true; Status = "Connecté"; Version++; string miss = ""; if (ok < tot) lock (got) { foreach (Ctl c in Def.C) { if (string.IsNullOrEmpty(c.Read) || c.NoPoll || c.Period >= 6000 || c.Share.Length > 0 || c.TxOnly || dead.Contains(c) || got.Contains(c)) continue; miss += " " + c.Id; } } CatLog.Event(Def.Key, "paramètres du poste lus (" + ok + "/" + tot + ") : commandes autorisées" + (miss.Length > 0 ? " ; sans réponse :" + miss : "")); SaveState(); }
             else if (now - lastLoadMsg > 400) { lastLoadMsg = now; Status = "Lecture des paramètres du poste… " + ok + "/" + tot + " — commandes bloquées jusqu'à la fin"; Version++; }
         }
         void Fire(string s, bool tx) { Action<string, bool> l = Log; if (l != null) l(s, tx); }
@@ -168,7 +168,7 @@ namespace HamRadioLink
         }
         void Set0(Ctl c, string v)
         {
-            if (Loading && !(c != null && c.Id == "ptt" && v == c.OffSend)) return;   // rien n'est envoyé au poste avant la fin de la lecture de tous ses paramètres
+            if (Loading && !(c != null && c.Id == "ptt" && v == c.OffSend) && !(c != null && c.Id == "lockpots" && c.Local)) return;   // rien n'est envoyé au poste avant la fin de la lecture de tous ses paramètres (sauf le verrou des potentiomètres, purement local)
             if (v != null && Def != null && RxAudio.Local(this, c, v)) { V[c.Id] = v; Version++; return; }   // volume AF = volume de l'écoute sur le PC quand le haut-parleur du poste est coupé
             SetRadio(c, v);
         }
@@ -182,7 +182,7 @@ namespace HamRadioLink
                 else if (!inClar && v != null && (c.Id == "clarrx" || c.Id == "clartx") && c.IsOn(v))
                 { Ctl cl = Def.Find("clar"); int o = c.Id == "clarrx" ? ClarRx : ClarTx; if (cl != null) { clarSent = o; Raw(Tpl.Fill(cl.Set, o.ToString())); } }   // le clarifier qu'on allume reprend sa propre position
             }
-            if (Loading && !(c != null && c.Id == "ptt" && v == c.OffSend)) return;
+            if (Loading && !(c != null && c.Id == "ptt" && v == c.OffSend) && !(c != null && c.Id == "lockpots" && c.Local)) return;
             if (Def != null && Def.Key == "g90" && G90B && c != null && (c.Id == "fa" || c.Id == "fb")) c = Def.Find(c.Id == "fa" ? "fb" : "fa") ?? c;   // G90 : VFO B sélectionné, la case A écrit l'autre VFO (25 01) et la case B le VFO sélectionné
             if (Def != null && Def.Key == "g90" && c != null && c.Id == "md0" && v != null)
             {   // G90 : DATA-U / DATA-L = USB / LSB + drapeau données (CI-V 26 00 mode données filtre) ; tout autre mode coupe le drapeau
@@ -244,6 +244,7 @@ namespace HamRadioLink
         void Hooks(Ctl c, string v)
         {
             if (Def == null || v == null) return;
+            if (c.Id == "lockpots" && c.Local) { CatLog.Event(Def.Key, "lock potentiomètres verticaux : " + (c.IsOn(v) ? "actif" : "libre")); return; }
             if (c.Id == "proc" && !c.Local)
             {
                 if (c.IsOn(v)) { Ctl pl = Def.Find("procl"); if (pl != null && !string.IsNullOrEmpty(plKeep)) Set(pl, plKeep); }
@@ -371,12 +372,20 @@ namespace HamRadioLink
         // Plusieurs ordres à la suite, avec une pause entre chacun : le poste en laisse tomber s'ils arrivent trop vite
         long ft8Until;
         void Ft8Hold(int ms) { long t = clock.ElapsedMilliseconds + ms; if (t > ft8Until) ft8Until = t; }
+        // FT-2000, touche PROC (relevé sur le vrai poste, 2026-12-07) : PR0 = rien, PR2 = MIC EQ seul, PR1 = MIC EQ + PROC ; la touche du poste fait 0 -> 2 -> 1 -> 0
+        public void Ft2000ProcCycle()
+        {
+            Ctl pr = Def.Find("proc"); if (pr == null) return;
+            string cur = Get("proc"); string nx = cur == "2" ? "1" : cur == "1" ? "0" : "2";
+            SetRadio(pr, nx);
+        }
         void Seq(List<KeyValuePair<Ctl, string>> q)
         {
             StringBuilder sb = new StringBuilder(); long now = clock.ElapsedMilliseconds;
             foreach (KeyValuePair<Ctl, string> p in q)
             {
                 Ctl c = p.Key; string v = p.Value; if (c == null || string.IsNullOrEmpty(c.Set)) continue;
+                if (Def.Key == "ft2000" && c.Id == "meq" && c.IsOn(v) && q.Exists(delegate(KeyValuePair<Ctl, string> k) { return k.Key != null && k.Key.Id == "proc" && k.Key.IsOn(k.Value); })) continue;   // PR1 = PROC + MIC EQ : rien à ajouter
                 V[c.Id] = v; lock (want) want[c.Id] = v; hold[c.Id] = now + 4000 + 400 * q.Count; sb.Append(Tpl.Fill(c.Set, v)).Append("{wait:350}");
                 if (c.Id == "proc")
                 {

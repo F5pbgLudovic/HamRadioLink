@@ -29,6 +29,8 @@ namespace HamRadioLink
             using (Brush b = new SolidBrush(on ? c : Color.FromArgb(54, 58, 66))) g.FillEllipse(b, x, y, d, d);
             using (Pen p = new Pen(Color.FromArgb(10, 12, 16), 1f)) g.DrawEllipse(p, x, y, d, d);
         }
+        // un clic dans la zone d'un récepteur le sélectionne (comme la touche A / B)
+        public static void SelVfo(Rig rig, bool b) { Ctl c = C(rig, "vs"); if (c != null && B(rig) != b) rig.Set(c, b ? "1" : "0"); }
         public static bool B(Rig rig) { return rig != null && rig.Get("vs") == "1"; }
         public static Ctl C(Rig rig, string id) { return rig != null && rig.Def != null ? rig.Def.Find(id) : null; }
         public static string V(Rig rig, string id) { return rig != null ? rig.Get(id) : null; }
@@ -55,6 +57,7 @@ namespace HamRadioLink
     }
 
     // ------------------------------------------------------------------ bouton agissant sur le récepteur sélectionné (Share = commande du VFO-A, Outer = commande du VFO-B)
+    // un clic = valeur suivante, la molette = valeur suivante ou précédente
     public class F9Sel : HW
     {
         string Cur { get { return F9U.B(Rig) && Def.Outer.Length > 0 ? Def.Outer : Def.Share; } }
@@ -100,13 +103,9 @@ namespace HamRadioLink
         int Cur { get { int v = F9U.N(Rig, Def.Share); return v < 0 || v > 5 ? 0 : v; } }
         PointF Ctr { get { return new PointF(Width / 2f, Height * 0.56f); } }
         float Rad { get { return Math.Min(Width * 0.22f, Height * 0.26f); } }
-        protected override void Down(MouseEventArgs e)
-        {
-            if (!Ready || e.Button != MouseButtons.Left) return; PointF c = Ctr; double a = Math.Atan2(e.Y - c.Y, e.X - c.X) * 180 / Math.PI; if (a < 0) a += 360; int best = 0; double bd = 999;
-            for (int i = 0; i < 6; i++) { double d = Math.Abs(((a - an[i] + 540) % 360) - 180); if (d < bd) { bd = d; best = i; } }
-            Ctl m = F9U.C(Rig, Def.Share); if (m != null) Rig.Set(m, best.ToString());
-        }
-        protected override void Wheel(MouseEventArgs e) { if (!Ready) return; Ctl m = F9U.C(Rig, Def.Share); if (m != null) Rig.Set(m, Math.Max(0, Math.Min(5, Cur + (e.Delta > 0 ? 1 : -1))).ToString()); }
+        void Go(int d) { Ctl m = F9U.C(Rig, Def.Share); if (m != null) Rig.Set(m, ((Cur + d + 6) % 6).ToString()); Invalidate(); }
+        protected override void Down(MouseEventArgs e) { if (!Ready) return; if (e.Button == MouseButtons.Left) Go(1); else if (e.Button == MouseButtons.Right) Go(-1); }
+        protected override void Wheel(MouseEventArgs e) { if (!Ready) return; Go(e.Delta > 0 ? 1 : -1); }
         protected override void Draw(Graphics g)
         {
             g.Clear(Parent != null ? Parent.BackColor : T.Panel); float k = T.Scale; PointF c = Ctr; float r = Rad; int cur = Ready ? Cur : 0;
@@ -151,6 +150,7 @@ namespace HamRadioLink
     public class F9Vfd : HW
     {
         public override void Sync() { Invalidate(); }
+        protected override void Down(MouseEventArgs e) { if (!Ready || e.Button != MouseButtons.Left) return; F9U.SelVfo(Rig, e.Y > Height * 0.52f); Invalidate(); }
         static readonly string[] hd = { "ANT", "ATT", "FLT", "IPO", "R.FLT", "AGC" };
         void Col(Graphics g, RectangleF r, string[] items, int act, float k, bool dim)
         {
@@ -178,7 +178,7 @@ namespace HamRadioLink
             string[][] rows = { new[] { "TX", "LSB", "USB", "CW" }, new[] { "BUSY", "AM", "FM", "NAR" }, new[] { "FAST", "RTTY", "PKT", "" }, new[] { "LOCK", "NB", "W", "" } };
             bool[][] st = { new[] { tx, lsb, usb, cw }, new[] { F9U.V(Rig, "busy" + (b ? "b" : "")) == "1", am, fm, F9U.On(Rig, "nar" + s) }, new[] { !b && F9U.On(Rig, "fast"), rtty, pkt, false }, new[] { !b && F9U.On(Rig, "lock"), F9U.V(Rig, "nb" + s) == "1" || F9U.V(Rig, "nb" + s) == "2", F9U.V(Rig, "nb" + s) == "2", false } };
             float rh = r.Height / 4f, cw4 = r.Width / 4f;
-            for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++) if (rows[i][j].Length > 0) F9U.Txt(g, rows[i][j], 6.5f, st[i][j] ? Color.Black : Color.FromArgb(70, 100, 140, 150), new RectangleF(r.X + j * cw4, r.Y + i * rh, cw4, rh), StringAlignment.Center, st[i][j]);
+            for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++) if (rows[i][j].Length > 0) F9U.Txt(g, rows[i][j], 6.5f, st[i][j] ? F9U.Lime : Color.FromArgb(70, 100, 140, 150), new RectangleF(r.X + j * cw4, r.Y + i * rh, cw4, rh), StringAlignment.Center, st[i][j]);
             for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++) if (rows[i][j].Length > 0 && st[i][j]) { }
         }
         protected override void Draw(Graphics g)
@@ -196,9 +196,9 @@ namespace HamRadioLink
             // indicateurs du haut et du bas
             float ix = fx + fw + 6 * k, iw = w - ix - 4 * k;
             string[] top = { "MONI", "KEYER", "BK-IN", "PROC", "TUNER", "HI-SWR" }; bool[] tv = { F9U.On(Rig, "moni"), F9U.On(Rig, "kr"), F9U.On(Rig, "bi"), F9U.On(Rig, "proc"), F9U.On(Rig, "tuner"), F9U.N(Rig, "swr") > 150 };
-            for (int i = 0; i < 6; i++) F9U.Txt(g, top[i], 6f, tv[i] ? Color.Black : Color.FromArgb(70, 100, 140, 150), new RectangleF(ix + i * iw / 6f, 3 * k, iw / 6f, 11 * k), StringAlignment.Center, tv[i]);
+            for (int i = 0; i < 6; i++) F9U.Txt(g, top[i], 6f, tv[i] ? F9U.Lime : Color.FromArgb(70, 100, 140, 150), new RectangleF(ix + i * iw / 6f, 3 * k, iw / 6f, 11 * k), StringAlignment.Center, tv[i]);
             string[] bt = { "REC", "PLAY", "MIC EQ", "CLASS-A" }; bool[] bv = { false, false, F9U.On(Rig, "meq"), F9U.On(Rig, "classa") };
-            for (int i = 0; i < 4; i++) F9U.Txt(g, bt[i], 6f, bv[i] ? Color.Black : Color.FromArgb(70, 100, 140, 150), new RectangleF(fx + (i % 2) * fw / 2f - 2 * k, h * 0.74f + (i / 2) * 11 * k, fw / 2f + 4 * k, 11 * k), StringAlignment.Center, bv[i]);
+            for (int i = 0; i < 4; i++) F9U.Txt(g, bt[i], 6f, bv[i] ? F9U.Lime : Color.FromArgb(70, 100, 140, 150), new RectangleF(ix + i * iw / 4f, h * 0.585f, iw / 4f, 11 * k), StringAlignment.Center, bv[i]);
             // cadre du clarifier
             RectangleF cb = new RectangleF(ix + iw * 0.02f, h * 0.70f, iw * 0.98f, h * 0.27f); using (Pen p = new Pen(F9U.Cy, 1.2f)) g.DrawRectangle(p, cb.X, cb.Y, cb.Width, cb.Height);
             int off = F9U.N(Rig, "clar"); float mid = cb.X + cb.Width * 0.30f, sc = cb.Width * 0.50f;
@@ -218,15 +218,23 @@ namespace HamRadioLink
         static readonly string[] lab = { "1.8", "3.5", "7.0", "10", "14", "18", "21", "24.5", "28/29", "GEN", "50", "ENT" };
         static readonly string[] dig = { "1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "" };
         static readonly string[] bnd = { "1.8", "3.5", "7", "10", "14", "18", "21", "24.5", "28", "GEN", "50", "" };
-        bool entry; string buf = "";
+        bool entry, rot; string buf = ""; int entAt, rotHeld = -1;   // rot = commande du rotor (ENT maintenu 2 s) : touches 3.5 / 7.0 = gauche / droite, 14 / 18 = vitesse - / +
         public override void Sync() { Invalidate(); }
         RectangleF Cell(int i) { float k = T.Scale; float top = 14 * k, w = (Width - 4 * k) / 3f, h = (Height - top - 2 * k) / 4f; return new RectangleF(2 * k + (i % 3) * w + 2, top + (i / 3) * h + 2, w - 4, h - 4); }
         protected override void Down(MouseEventArgs e)
         {
             if (!Ready || e.Button != MouseButtons.Left) return; int hit = -1; for (int i = 0; i < 12; i++) if (Cell(i).Contains(e.Location)) hit = i; if (hit < 0) return;
-            if (hit == 11) { if (!entry) { entry = true; buf = ""; } else { entry = false; Commit(); } Invalidate(); return; }
+            if (hit == 11) { entAt = Environment.TickCount; rotHeld = 11; return; }   // ENT : bref = saisie directe, 2 s = commande du rotor (traité au relâchement)
+            if (rot) { int cm = hit == 1 ? 1 : hit == 2 ? 2 : hit == 4 ? 3 : hit == 5 ? 4 : -1; if (cm > 0) { Rig.Raw("RO" + cm + ";"); rotHeld = hit; } Invalidate(); return; }
             if (entry) { if (hit == 9) { if (buf.IndexOf('.') < 0) buf += "."; } else if (buf.Length < 8) buf += dig[hit]; Invalidate(); return; }
             Ctl bd = F9U.C(Rig, "band"); if (bd == null) return; foreach (Item it in bd.ItemList) if (it.Label == bnd[hit]) { Rig.Set(bd, it.Code); break; }
+        }
+        protected override void Up(MouseEventArgs e)
+        {
+            if (rotHeld < 0 || !Ready) return; int h = rotHeld; rotHeld = -1;
+            if (h == 11) { if (Environment.TickCount - entAt >= 2000) { rot = true; entry = false; } else if (rot) { rot = false; Rig.Raw("RO0;"); } else if (!entry) { entry = true; buf = ""; } else { entry = false; Commit(); } }
+            else if (h == 1 || h == 2) Rig.Raw("RO0;");   // la rotation s'arrête au relâchement
+            Invalidate();
         }
         void Commit()
         {
@@ -236,9 +244,9 @@ namespace HamRadioLink
         protected override void Draw(Graphics g)
         {
             g.Clear(Parent != null ? Parent.BackColor : T.Panel); float k = T.Scale;
-            F9U.Txt(g, entry ? "ENT  " + buf : "BAND", 7.5f, entry ? F9U.Orange : T.Dim, new RectangleF(2 * k, 0, Width - 4 * k, 14 * k), StringAlignment.Near, entry);
+            F9U.Txt(g, rot ? "ROTOR  ◄ 3.5  7.0 ►  vitesse 14 −  18 +" : entry ? "ENT  " + buf : "BAND", 7.5f, entry || rot ? F9U.Orange : T.Dim, new RectangleF(2 * k, 0, Width - 4 * k, 14 * k), StringAlignment.Near, entry);
             string cur = Ready ? F9U.Label(Rig, "band") : "";
-            for (int i = 0; i < 12; i++) { RectangleF c = Cell(i); bool on = (i == 11 && entry) || (!entry && i < 11 && bnd[i].Length > 0 && cur == bnd[i]); F9U.Key(g, c, lab[i], on, i == 11 ? F9U.Orange : F9U.Cy, FS(9f), k); if (dig[i].Length > 0) F9U.Txt(g, dig[i], 6f, F9U.Red, new RectangleF(c.Right - 12 * k, c.Bottom - 12 * k, 11 * k, 11 * k), StringAlignment.Far, false); }
+            for (int i = 0; i < 12; i++) { RectangleF c = Cell(i); bool on = (i == 11 && (entry || rot)) || (!entry && i < 11 && bnd[i].Length > 0 && cur == bnd[i]); F9U.Key(g, c, lab[i], on, i == 11 ? F9U.Orange : F9U.Cy, FS(9f), k); if (dig[i].Length > 0) F9U.Txt(g, dig[i], 6f, F9U.Red, new RectangleF(c.Right - 12 * k, c.Bottom - 12 * k, 11 * k, 11 * k), StringAlignment.Far, false); }
         }
     }
 
@@ -282,11 +290,11 @@ namespace HamRadioLink
         void Reset()
         {
             Ctl c = Kc; if (c == null) return;
-            if (sel == 0) Rig.Set(c, "0"); else if (sel == 1) Rig.Set(c, "16"); else if (sel == 2) Rig.Set(c, "10"); else if (sel == 3) Rig.Set(c, "150"); else Rig.Raw("VF" + (S == "b" ? "1" : "0") + "2+0;");
+            if (sel == 0) Rig.Set(c, "0"); else if (sel == 1) Rig.Set(c, "0");   // WIDTH : P2 = 00 = largeur par défaut du mode (manuel CAT, commande SH) else if (sel == 2) Rig.Set(c, "10"); else if (sel == 3) Rig.Set(c, "150"); else Rig.Raw("VF" + (S == "b" ? "1" : "0") + "2+0;");
         }
         protected override void Down(MouseEventArgs e)
         {
-            if (!Ready || e.Button != MouseButtons.Left) return;
+            if (!Ready || e.Button != MouseButtons.Left) return; F9U.SelVfo(Rig, S == "b");
             for (int i = 0; i < 9; i++) if (Btn(i).Contains(e.Location))
             {
                 string vrf = S == "b" ? "vrfs" : "vrf", nt = "notch" + S, cn = "cont" + S;
@@ -336,6 +344,14 @@ namespace HamRadioLink
     {
         public override void Sync() { Invalidate(); }
         RectangleF Btn(int i) { float w = (Width - 4) / 3f, h = Height * 0.24f; return new RectangleF(2 + (i % 3) * w + 2, Height * 0.12f + (i / 3) * Height * 0.46f, w - 4, h); }
+        int hold = -1, holdAt;
+        // CLAR/GRP : appui bref = clarifier, 1 s = groupe ; BAND/MCH : appui bref = bande, 1 s = canal mémoire (manuel d'utilisation)
+        protected override void Up(MouseEventArgs e)
+        {
+            if (hold < 0) return; bool lg = Environment.TickCount - holdAt >= 1000; int h = hold; hold = -1;
+            if (h == 3) F9State.Grp = lg && !F9State.Grp; else if (h == 4) { int nv = lg ? 2 : 1; F9State.SubMode = F9State.SubMode == nv ? 0 : nv; }
+            Invalidate();
+        }
         void Sub2(string pre, bool on) { Rig.Raw(pre + (on ? "3" : "2") + ";"); }
         protected override void Down(MouseEventArgs e)
         {
@@ -347,8 +363,7 @@ namespace HamRadioLink
                     case 0: if (right) Sub2("FS", !(F9U.N(Rig, "fast") >= 6)); else F9U.Flip(Rig, "clarrx"); break;
                     case 1: F9U.Do(Rig, "clr"); break;
                     case 2: if (right) Sub2("LK", !(F9U.N(Rig, "lock") >= 6)); else F9U.Flip(Rig, "clartx"); break;
-                    case 3: F9State.Grp = !F9State.Grp; break;
-                    case 4: F9State.SubMode = (F9State.SubMode + 1) % 3; break;
+                    case 3: case 4: if (!right) { hold = i; holdAt = Environment.TickCount; } break;   // appui bref ou d'une seconde : traité au relâchement
                     case 5: F9U.Cycle(Rig, "vs", 1); break;
                 }
                 Invalidate(); return;
@@ -357,7 +372,7 @@ namespace HamRadioLink
         protected override void Draw(Graphics g)
         {
             g.Clear(Parent != null ? Parent.BackColor : T.Panel); float k = T.Scale; if (!Ready) return; bool selB = F9U.B(Rig);
-            string[] top = { "RX CLAR", "CLEAR", "TX CLAR" }, sec = { "FAST", "", "LOCK" }, bl = { "CLAR/GRP", "BAND/MCH", "A/B" };
+            string[] top = { "RX CLAR", "CLEAR", "TX CLAR" }, sec = { "FAST", "", "LOCK" }, bl = { F9State.Grp ? "GRP" : "CLAR/GRP", "BAND/MCH", "A/B" };
             bool[] on = { F9U.On(Rig, "clarrx"), false, F9U.On(Rig, "clartx"), F9State.Grp, F9State.SubMode != 0, selB };
             for (int i = 0; i < 6; i++)
             {
@@ -406,7 +421,7 @@ namespace HamRadioLink
             RectangleF rl = Ruler; long fb = Rig.GetL("fb"); double kb = fb / 1000.0; double sp2 = span * 1.15; double k0 = Math.Floor(kb);
             using (Pen p = new Pen(Color.FromArgb(160, 220, 240), 1f)) { g.DrawLine(p, rl.X, rl.Y + 8 * k, rl.Right, rl.Y + 8 * k); g.DrawLine(p, rl.X, rl.Bottom, rl.Right, rl.Bottom); }
             for (int t = 0; t <= (int)(sp2 * 10); t++) { float x = rl.X + (float)(t / 10.0 / sp2 * rl.Width); using (Pen p = new Pen(Color.FromArgb(160, 220, 240), 1f)) g.DrawLine(p, x, rl.Y + 8 * k, x, rl.Y + (t % 10 == 0 ? 15 : 12) * k); }
-            for (int t = 0; t <= (int)sp2; t++) { double kk = Math.Floor(kb) + t; string s = ((long)kk / 1000).ToString() + " " + ((long)kk % 1000).ToString("000") + " 0"; float x = rl.X + (float)((kk - kb) / sp2 * rl.Width); F9U.Txt(g, s, 9f, Color.White, new RectangleF(x - 30 * k, rl.Y - 8 * k, 60 * k, 14 * k), StringAlignment.Center, false); }
+            for (int t = 0; t <= (int)sp2; t++) { double kk = Math.Floor(kb) + t; string s = ((long)kk / 1000).ToString() + " " + ((long)kk % 1000).ToString("000") + " 0"; float x = rl.X + (float)((kk - kb) / sp2 * rl.Width); if (x - 28 * k < 0 || x + 28 * k > Width) continue; F9U.Txt(g, s, 9f, Color.White, new RectangleF(x - 30 * k, rl.Y - 8 * k, 60 * k, 14 * k), StringAlignment.Center, false); }
             using (Brush b = new SolidBrush(Color.FromArgb(0, 200, 40))) g.FillRectangle(b, rl.X, rl.Y + 20 * k, rl.Width, 4 * k); using (Brush b = new SolidBrush(Color.FromArgb(120, 255, 90))) g.FillRectangle(b, rl.X, rl.Y + 15 * k, 5 * k, 14 * k);
             F9U.Txt(g, "B", 8f, F9U.Lime, new RectangleF(rl.X - 4 * k, rl.Y + 28 * k, 14 * k, 12 * k), StringAlignment.Center, false);
             for (int i = 0; i < 13; i++) { string t = i == 0 ? "down" : i == 12 ? "up" : (offs[i - 1] == 0 ? "0" : Math.Abs(offs[i - 1]).ToString()); F9U.Key(g, Row(i), t, false, c, 7.5f, k); }

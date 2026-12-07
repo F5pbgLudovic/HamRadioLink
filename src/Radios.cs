@@ -211,6 +211,18 @@ namespace HamRadioLink
             Ctl t = new Ctl(); t.K = Kind.Action; t.Id = "rosmeas"; t.Label = t.DLabel = "Mesure ROS"; t.Local = true; t.X = t.DX = x; t.Y = t.DY = y; t.W = t.DW = w; t.H = t.DH = h;
             t.DSet = t.DRead = t.DParse = t.DItems = ""; t.DOnVal = "1"; t.DOffVal = "0";
             t.Tip = "Balayage de la bande en cours de 10 kHz en 10 kHz avec la puissance de la touche TUNE : courbe du ROS, lecture à la souris, export PDF."; r.C.Add(t);
+            if (r.Key == "ft2000")
+            {   // MIC EQ : même forme que DNF, à droite de DNF, mêmes écarts que NOTCH / CONTOUR ; clic = égaliseur marche / arrêt (menus 125-142), clic droit = fenêtre des courbes
+                Ctl d = r.Find("dnf"), n1 = r.Find("notch"), n2 = r.Find("cont");
+                if (d != null && n1 != null && n2 != null && r.Find("meq") == null)
+                {
+                    int gp = Math.Max(2, n2.X - (n1.X + n1.W));
+                    Ctl q = new Ctl(); q.K = Kind.Toggle; q.Id = "meq"; q.Label = q.DLabel = "MIC EQ"; q.X = q.DX = d.X + d.W + gp; q.Y = q.DY = d.Y; q.W = q.DW = d.W; q.H = q.DH = d.H;
+                    q.Set = q.DSet = "PR{v};"; q.Read = q.DRead = "PR;"; q.Parse = q.DParse = @"^PR(?<v>[0-2]);$"; q.OnVal = q.DOnVal = "2|1"; q.OffVal = q.DOffVal = "0"; q.DItems = "";
+                    q.Tip = "Égaliseur du micro (état de la touche PROC du poste : PR2 = MIC EQ seul, PR1 = MIC EQ + PROC, PR0 = rien).";
+                    q.Hidden = true; r.C.Add(q);   // pas de touche à part : la touche PROC fait le cycle (Rig.Ft2000ProcCycle) ; MIC EQ reste lu et commandé pour FT8/FT4 et la fenêtre des courbes
+                }
+            }
         }
         // Bouton TUNE (local, sans commande CAT) ajouté à tous les postes : 190 x 62 (taille de VOX SOURCE du FT-2000), le plus bas et le plus à droite possible sans recouvrir un autre bouton
         static void AddTune(RadioDef r)
@@ -435,7 +447,7 @@ namespace HamRadioLink
             b.Tog("mox", "MOX", 120, 298, 86, 44, "MX{v};", "MX;", @"^MX(?<v>[01]);$").Accent = "red";
             c = b.Tog("ptt", "ÉMISSION (PTT)", 24, 350, 182, 54, "TX{v};", "TX;", @"^TX(?<v>[0-3]);$", "1|2|3", "0"); c.Accent = "red"; c.Period = 250;
             b.Tog("moni", "MONI", 24, 412, 86, 40, "ML0{v};", "ML0;", @"^ML0(?<v>\d{3});$", "001", "000");
-            b.Tog("proc", "PROC", 120, 412, 86, 40, "PR{v};", "PR;", @"^PR(?<v>[01]);$");
+            b.Tog("proc", "PROC", 120, 412, 86, 40, "PR{v};", "PR;", @"^PR(?<v>[0-2]);$");
             if (x5)
             {
                 c = b.Tog("lock", "LOCK", 24, 460, 86, 40, "LK{v};", "LK;", @"^LK(?<v>[0-7]);$", "1|5|7", "0|4|6"); c.Hint = "FTdx5000 : LK0/LK1 = verrouillage VFO-A (LK2/LK3 = VFO-B) ; la réponse vaut 4 à 7 (5 et 7 = VFO-A verrouillé).";

@@ -21,7 +21,7 @@ namespace HamRadioLink
         // catégorie du mode : 0 inconnu, 1 SSB, 2 CW, 3 RTTY/PKT, 4 AM/FM (largeur fixe)
         public static int Cat(string m)
         {
-            switch (m) { case "1": case "2": return 1; case "3": case "7": return 2; case "6": case "9": case "8": case "C": return 3; case "4": case "5": case "A": case "B": return 4; default: return 0; }
+            switch (m) { case "1": case "2": return 1; case "3": case "7": return 2; case "6": case "9": case "8": case "C": return 3; case "4": case "5": case "A": case "B": case "D": case "E": return 4; default: return 0; }
         }
         public static int WidthHz(string mode, int idx)
         {

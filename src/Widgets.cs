@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -66,6 +66,51 @@ namespace HamRadioLink
         public void SimClickAt(MouseButtons b, Point p) { MouseEventArgs e = new MouseEventArgs(b, 1, p.X, p.Y, 0); OnMouseDown(e); OnMouseUp(e); }
         public static readonly int[] PttTimeouts = { 0, 30, 60, 120, 180, 300, 600, 900, 1200, 1500, 1800 };
         public static string TimeoutLabel(int sec) { return sec == 0 ? "Désactivé" : (sec < 60 ? sec + " s" : (sec / 60) + " min"); }
+        void F9ValueMenu(Point p, bool bias)
+        {
+            ContextMenuStrip mn = new ContextMenuStrip(); mn.BackColor = T.Panel2; mn.ForeColor = T.Text;
+            ToolStripMenuItem t = new ToolStripMenuItem(bias ? "Niveau BIAS de la classe A (menu 169 : 1 = classe AB, 100 = classe A pleine)" : "Écart du Quick Split (menu 037, en kHz)"); t.Enabled = false; mn.Items.Add(t); mn.Items.Add(new ToolStripSeparator());
+            if (bias) foreach (int v in new[] { 1, 10, 25, 50, 75, 100 }) { int v2 = v; ToolStripMenuItem it = new ToolStripMenuItem(v.ToString()); it.Click += delegate { Rig.Raw("CA1" + v2.ToString("000") + ";"); CatLog.Event(Rig.Def.Key, "BIAS classe A : " + v2); }; mn.Items.Add(it); }
+            else for (int v = -20; v <= 20; v++) { int v2 = v; ToolStripMenuItem it = new ToolStripMenuItem((v > 0 ? "+" : "") + v + " kHz"); it.Click += delegate { Rig.Raw("EX037" + (v2 < 0 ? "-" : "+") + Math.Abs(v2).ToString("00") + ";"); CatLog.Event(Rig.Def.Key, "Quick Split : " + v2 + " kHz"); }; mn.Items.Add(it); }
+            RemoteSrv.Popup(mn, this, p);
+        }
+        public static readonly string[] CtcssTones = { "67.0", "69.3", "71.9", "74.4", "77.0", "79.7", "82.5", "85.4", "88.5", "91.5", "94.8", "97.4", "100.0", "103.5", "107.2", "110.9", "114.8", "118.8", "123.0", "127.3", "131.8", "136.5", "141.3", "146.2", "151.4", "156.7", "159.8", "162.2", "165.5", "167.9", "171.3", "173.8", "177.3", "179.9", "183.5", "186.2", "189.9", "192.8", "196.6", "199.5", "203.5", "206.5", "210.7", "218.1", "225.7", "229.1", "233.6", "241.8", "250.3", "254.1" };
+        // clic droit sur CTCSS (FTdx5000) : les 50 tonalités normalisées (CN P1 P2P2, tableau du manuel CAT) en menu déroulant, 4 colonnes
+        void CtcssMenu(Point p)
+        {
+            Ctl cn = Rig.Def.Find("cn"); if (cn == null) return; string cur = Rig.Get("cn"); int cv; if (cur == null || !int.TryParse(cur, out cv)) cv = -1;
+            ContextMenuStrip mn = new ContextMenuStrip(); mn.BackColor = T.Panel2; mn.ForeColor = T.Text;
+            ToolStripMenuItem t = new ToolStripMenuItem("Tonalité CTCSS (récepteur main)"); t.Enabled = false; mn.Items.Add(t); mn.Items.Add(new ToolStripSeparator());
+            for (int g = 0; g < 5; g++)
+            {   // 5 sous-menus de 10 tonalités
+                ToolStripMenuItem sub = new ToolStripMenuItem(CtcssTones[g * 10] + " à " + CtcssTones[g * 10 + 9] + " Hz"); sub.BackColor = T.Panel2; sub.ForeColor = T.Text; sub.Checked = cv >= g * 10 && cv < g * 10 + 10;
+                for (int i = g * 10; i < g * 10 + 10; i++) { int i2 = i; ToolStripMenuItem it = new ToolStripMenuItem(CtcssTones[i] + " Hz"); it.Checked = i == cv; it.Click += delegate { Rig.Set(cn, i2.ToString()); }; sub.DropDownItems.Add(it); }
+                mn.Items.Add(sub);
+            }
+            RemoteSrv.Popup(mn, this, p);
+        }
+        // clic droit sur DÉCALAGE FM (FTdx5000) : valeur du décalage relais en kHz, menu 081 (28 MHz) ou 082 (50 MHz) selon la fréquence du VFO-A (4 chiffres, kHz)
+        void RptMenu(Point p)
+        {
+            long hz; string fa = Rig.Get("fa"); if (fa == null || !long.TryParse(fa.Trim(), out hz)) hz = 0; bool m50 = hz >= 40000000L; string mnu = m50 ? "082" : "081";
+            ContextMenuStrip mn = new ContextMenuStrip(); mn.BackColor = T.Panel2; mn.ForeColor = T.Text;
+            ToolStripMenuItem t = new ToolStripMenuItem("Décalage relais " + (m50 ? "50 MHz" : "28 MHz") + " (menu " + mnu + ", en kHz)"); t.Enabled = false; mn.Items.Add(t); mn.Items.Add(new ToolStripSeparator());
+            int[] vals = m50 ? new[] { 0, 500, 600, 700, 800, 900, 1000, 1200, 1500, 1700, 2000, 2500, 3000, 3500, 4000 } : new[] { 0, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000 };
+            int cur = -1; { string rs = Rig.Get("rpt" + mnu); int ri; if (rs != null && int.TryParse(rs, out ri)) cur = ri; }
+            foreach (int v in vals) { int v2 = v; ToolStripMenuItem it = new ToolStripMenuItem(v == 0 ? "0 kHz" : v + " kHz" + (!m50 && v == 100 ? "  (usuel)" : "")); it.Checked = cur == v; it.Click += delegate { Ctl rq = Rig.Def.Find("rpt" + mnu); if (rq != null) Rig.Set(rq, v2.ToString()); else Rig.Raw("EX" + mnu + v2.ToString("0000") + ";"); CatLog.Event(Rig.Def.Key, "décalage relais " + (m50 ? "50" : "28") + " MHz : " + v2 + " kHz"); }; mn.Items.Add(it); }
+            RemoteSrv.Popup(mn, this, p);
+        }
+        void DimMenu(Point p)
+        {
+            ContextMenuStrip mn = new ContextMenuStrip(); mn.BackColor = T.Panel2; mn.ForeColor = T.Text;
+            foreach (string id in new[] { "dimmtr", "dimvfd", "dimole", "dimelcd" })
+            {
+                Ctl c = Rig.Def.Find(id); if (c == null) continue; string cur = Rig.Get(id); ToolStripMenuItem sub = new ToolStripMenuItem(c.Label + (cur != null ? "  (" + cur.TrimStart('0').PadLeft(1, '0') + ")" : "")); sub.BackColor = T.Panel2; sub.ForeColor = T.Text;
+                for (int v = 0; v <= 15; v++) { int v2 = v; ToolStripMenuItem it = new ToolStripMenuItem(v.ToString()); it.Checked = cur != null && cur.TrimStart('0').PadLeft(1, '0') == v.ToString(); it.Click += delegate { Rig.Set(c, v2.ToString()); }; sub.DropDownItems.Add(it); }
+                mn.Items.Add(sub);
+            }
+            RemoteSrv.Popup(mn, this, p);
+        }
         void PttMenu(Point p)
         {
             ContextMenuStrip mn = new ContextMenuStrip(); mn.BackColor = T.Panel2; mn.ForeColor = T.Text;
@@ -220,8 +265,11 @@ namespace HamRadioLink
                 return;
             }
             if (Def.Id == "af" && e.Button == MouseButtons.Right && Rig != null && Rig.Def != null && !NoSave && !CtrlHeld) { AfMenu(e.Location); return; }     
-            if (Def.Id == "meq" && e.Button == MouseButtons.Right && Rig != null && Rig.Def != null && MicEqForm.Supports(Rig.Def.Key) && !NoSave && !CtrlHeld) { MicEqForm.Open(Rig, FindForm()); return; }   // clic droit sur MIC EQ : fenêtre de l'égaliseur paramétrique (Ctrl + clic droit : verrou)
+            if ((Def.Id == "meq" || (Def.Id == "proc" && Rig != null && Rig.Def != null && Rig.Def.Key == "ft2000")) && e.Button == MouseButtons.Right && Rig != null && Rig.Def != null && MicEqForm.Supports(Rig.Def.Key) && !NoSave && !CtrlHeld) { MicEqForm.Open(Rig, FindForm()); return; }   // clic droit sur MIC EQ : fenêtre de l'égaliseur paramétrique (Ctrl + clic droit : verrou)
             if ((Def.Id == "nb" || Def.Id == "dnr") && e.Button == MouseButtons.Right && Rig != null && Rig.Def != null && Rig.Def.Key == "ftdx10" && !NoSave && !CtrlHeld) { RxFxForm.Open(Rig, FindForm(), Def.Id); return; }   // clic droit sur NB / DNR : fenêtre de réglage détaillé (Ctrl + clic droit : verrou)
+            if ((Def.Id == "os" || Def.Id == "ctcss") && e.Button == MouseButtons.Right && Rig != null && Rig.Def != null && Rig.Def.Key == "ftdx5000-f9pk" && !NoSave && !CtrlHeld) { if (Def.Id == "os") RptMenu(e.Location); else CtcssMenu(e.Location); return; }   // clic droit : valeur du décalage / tonalités CTCSS normalisées
+            if (Def.Id == "dim" && e.Button == MouseButtons.Right && Rig != null && Rig.Def != null && Rig.Def.Key == "ftdx5000-f9pk" && !NoSave && !CtrlHeld) { DimMenu(e.Location); return; }   // clic droit sur DIM : valeur de luminosité 0 à 15 (menus 008 à 011)
+            if ((Def.Id == "classa" || Def.Id == "split") && e.Button == MouseButtons.Right && Rig != null && Rig.Def != null && Rig.Def.Key == "ftdx5000-f9pk" && !NoSave && !CtrlHeld) { F9ValueMenu(e.Location, Def.Id == "classa"); return; }   // clic droit : niveau BIAS de la classe A (menu 169) / écart du Quick Split (menu 037)
             if ((Def.Id == "ptt" || Def.Id == "mox") && Def.K == Kind.Toggle && e.Button == MouseButtons.Right && Rig != null && Rig.Def != null && !NoSave && !CtrlHeld) { PttMenu(e.Location); return; }
             if (Def.Id == "notch" && Def.K == Kind.Toggle && e.Button == MouseButtons.Right && Rig != null && Rig.Def != null && Rig.Def.Key == "ftdx10" && !NoSave && !CtrlHeld) { (this as HBtn).NotchAsync(true); return; }   // clic droit sur NOTCH : largeur du notch large / étroit (Ctrl + clic droit : verrou)
             if (Def.Id == "vox" && Def.K == Kind.Toggle && e.Button == MouseButtons.Right && Rig != null && Rig.Def != null && VoxEx(Rig.Def.Key) != null && !NoSave && !CtrlHeld) { VoxMenu(e.Location); return; }   // clic droit sur VOX : VOX micro / VOX data (Ctrl + clic droit : verrou)      // clic droit sur PTT : délai de sécurité (Ctrl + clic droit : verrou)
@@ -326,10 +374,27 @@ namespace HamRadioLink
             lb.KeyDown += delegate(object s, KeyEventArgs ev) { if (ev.KeyCode == Keys.Escape) close(); else if (ev.KeyCode == Keys.Enter && lb.SelectedIndex >= 0) { Rig.Set(Def, it[lb.SelectedIndex].Code); close(); } };
             f.Deactivate += delegate { close(); }; f.Shown += delegate { lb.Focus(); }; f.Show(FindForm());
         }
-        protected override void Down(MouseEventArgs e) { if (e.Button == MouseButtons.Left) { down = true; Invalidate(); } }
+        int downAt;
+        // FTdx5000 F9PK : appuis longs de la face avant (manuel d'utilisation) ; renvoie true quand l'appui est traité ici
+        bool F9Long(int ms)
+        {
+            Ctl tun = Rig.Def.Find("tuner");
+            switch (Def.Id)
+            {
+                case "tuner": if (ms >= 500) { Rig.Raw("AC002;"); CatLog.Event(Rig.Def.Key, "TUNE maintenu : accord du tuner lancé (AC002)"); return true; } return false;   // bref = tuner inséré / retiré ; 0,5 s et plus = accord
+                case "m2v": case "v2m": return ms < 2000;   // court = vérification de la mémoire (rien n'est envoyé) ; 2 s = copie
+                case "split":
+                    if (ms < 2000) return false;   // 2 s = Quick Split : commande QS du poste (VFO-B = VFO-A + écart du menu 037, même mode, split activé)
+                    Rig.Raw("QS;"); CatLog.Event(Rig.Def.Key, "Quick Split (QS)"); return true;
+            }
+            return false;
+        }
+        bool F9Hold { get { return Def.Id == "txw" && Rig != null && Rig.Def != null && Rig.Def.Key == "ftdx5000-f9pk"; } }
+        protected override void Down(MouseEventArgs e) { if (e.Button == MouseButtons.Left) { down = true; downAt = Environment.TickCount; if (F9Hold && Ready) Rig.Set(Def, Def.OnSend); Invalidate(); } }   // TXW : actif tant que le bouton est maintenu (manuel)
         protected override void Up(MouseEventArgs e)
         {
             bool was = down; down = false; Invalidate(); if (!Ready) return;
+            if (F9Hold) { if (was) Rig.Set(Def, Def.OffSend); return; }
             bool inside = ClientRectangle.Contains(e.Location);
             if (Def.K == Kind.Choice)
             {
@@ -352,13 +417,17 @@ namespace HamRadioLink
                 Rig.Set(Def, it[n].Code); return;
             }
             if (!was || !inside || e.Button != MouseButtons.Left) return;
+            if (Rig.Def != null && Rig.Def.Key == "ftdx5000-f9pk" && F9Long(Environment.TickCount - downAt)) { Invalidate(); return; }
             if (Def.Id == "tunemic") { TuneMic.Toggle(Rig); Invalidate(); return; }
             if (ScopeBtn.Is(Def.Id)) { ScopeBtn.Click(Rig, Def.Id); Invalidate(); return; }   // touches sous le waterfall des Xiegu (IcScopeUi.cs)
             if (Def.Id == "rosmeas") { RosSweep.Open(Rig, FindForm()); Invalidate(); return; }
             if (Def.Id == "memlist" && Rig != null) { MemListForm.Open(Rig, FindForm()); return; }   // FTX-1 : liste des mémoires du poste (MemList.cs)
             if (Def.Id == "icmenu" && Rig != null) { IcomMenuForm.Open(Rig, FindForm()); return; }   // menu CI-V des postes Icom (IcomMenu.cs)
             if (Def.Id == "menu" && Rig != null) { if (Rig.Def != null && Rig.Def.Key == "ftdx10") Ftdx10MenuForm.Open(Rig, FindForm()); else if (Rig.Def != null && KwElMenu.Has(Rig.Def.Key)) KwElMenu.Open(Rig, FindForm()); else RigMenu.Open(Rig, FindForm()); return; }
-            if (Def.K == Kind.Toggle) { bool turnOn = !Rig.IsOn(Def); Rig.Set(Def, turnOn ? Def.OnSend : Def.OffSend); if (Def.Id == "ptt" || Def.Id == "mox") { if (turnOn) Rig.PttButtonStart(); else Rig.PttButtonStop(); } }
+            if (Def.K == Kind.Toggle && Def.Id == "proc" && Rig.Def != null && Rig.Def.Key == "ft2000" && Rig.Def.Find("meq") != null) { Rig.Ft2000ProcCycle(); Invalidate(); return; }   // FT-2000 : PROC fait le cycle de la touche du poste (voir Rig.Ft2000ProcCycle)
+            if (Def.K == Kind.Toggle) { bool turnOn = !Rig.IsOn(Def);
+                if (turnOn && Def.Id == "classa" && Rig.Def != null && Rig.Def.Key.StartsWith("ftdx5000") && MessageBox.Show(FindForm(), "ATTENTION : la classe A est dangereuse pour l'émetteur (manuel d'utilisation du FTdx5000, « Low-Distortion CLASS-A Operation »)." + Environment.NewLine + Environment.NewLine + "• Un courant de polarisation de 10 A circule en permanence, même sans modulation : l'étage final chauffe fortement." + Environment.NewLine + "• Par forte chaleur, la température du poste peut monter (elle doit rester sous 80 °C) ; réduire alors le niveau BIAS (menu 169 TGEN BIAS, 1 à 100)." + Environment.NewLine + "• La puissance de sortie est limitée à 75 W (200 W en classe AB)." + Environment.NewLine + Environment.NewLine + "Activer la classe A ?", "CLASS-A", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+                Rig.Set(Def, turnOn ? Def.OnSend : Def.OffSend); if (Def.Id == "ptt" || Def.Id == "mox") { if (turnOn) Rig.PttButtonStart(); else Rig.PttButtonStop(); } }
             else if (Def.K == Kind.Action)
             {
                 if (Def.Id == "poff" && MessageBox.Show(FindForm(), "Éteindre le poste ?", "Poste", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
@@ -367,6 +436,8 @@ namespace HamRadioLink
             }
         }
         // touche PTT : pendant une émission lancée par la touche avec un délai de sécurité, le compte à rebours remplace le nom
+        // FT-2000 : état de la touche PROC = 0 rien, 1 MIC EQ seul, 2 MIC EQ + PROC (autres postes : 0)
+        int F20Eq() { if (Rig == null || Rig.Def == null || Rig.Def.Key != "ft2000") return 0; string v = Rig.Get("proc"); return v == "2" ? 1 : v == "1" ? 2 : 0; }
         string Lbl() { if (ScopeBtn.Is(Def.Id)) return ScopeBtn.Label(Rig, Def.Id, Def.Label); if (Def.Id == "tunemic" && TuneMic.ActiveFor(Rig)) return "● TUNE  " + TuneMic.Left; if ((Def.Id == "ptt" || Def.Id == "mox") && Def.K == Kind.Toggle && Ready && Rig.PttByButton && Rig.IsOn(Def)) { int l = Rig.PttLeft; if (l >= 0) return "\u25CF TX  " + (l / 60) + ":" + (l % 60).ToString("00"); } return Def.Label + (NotchBtn && notchW != null ? (notchW == "1" ? " LARGE" : " ÉTROIT") : ""); }
         int Cur(Item[] it) { string v = St(Def.Id); for (int i = 0; i < it.Length; i++) if (it[i].Match(v ?? "\u0001")) return i; return -1; }
         protected override void Draw(Graphics g)
@@ -410,6 +481,11 @@ namespace HamRadioLink
                 if (Def.K == Kind.Choice)
                 {
                     Item[] it = Def.ItemList; int c = Ready ? Cur(it) : -1; string val = c >= 0 ? it[c].Label : "—";
+                    if (Ready && c >= 0 && it[c].Code != "0" && Rig.Def != null && Rig.Def.Key == "ftdx5000-f9pk")
+                    {   // DÉCALAGE FM (si décalage, pas simplex) : + valeur en kHz (menu 081 / 082 selon la bande) ; CTCSS (si pas à l'arrêt) : + tonalité en Hz
+                        if (Def.Id == "ctcss") { int ci; string cs = Rig.Get("cn"); if (cs != null && int.TryParse(cs, out ci) && ci >= 0 && ci < HW.CtcssTones.Length) val += "  " + HW.CtcssTones[ci] + " Hz"; }
+                        else if (Def.Id == "os") { long fh = 0; string fs = Rig.Get("fa"); bool b50 = fs != null && long.TryParse(fs.Trim(), out fh) && fh >= 40000000L; string rs = Rig.Get(b50 ? "rpt082" : "rpt081"); int rk; if (rs != null && int.TryParse(rs, out rk)) val += "  " + rk + " kHz"; }
+                    }
                     float lh = Height * 0.34f;
                     using (Brush b = new SolidBrush(T.Dim)) g.DrawString(Def.Label, T.Fn("Segoe UI", 8f), b, new RectangleF(0, 2 * k, Width, lh), sf);
                     using (Brush b = new SolidBrush(c >= 0 ? T.Text : T.Dim)) g.DrawString(val, T.Fn("Segoe UI Semibold", FS(Height > 60 * k ? 14f : 10.5f)), b, new RectangleF(2, lh, Width - 4, Height - lh - 2 * k), sf);
@@ -419,6 +495,16 @@ namespace HamRadioLink
                 {
                     using (Brush b = new SolidBrush(on ? T.Text : Color.FromArgb(196, 208, 222))) g.DrawString(Lbl(), T.Fn("Segoe UI Semibold", 9f), b, new RectangleF(tx, 1 * k, Width - tx - 2, Height * 0.62f), sf);
                     using (Brush b = new SolidBrush(T.Dim)) g.DrawString(Rig.VoxSrc == "1" ? "DATA" : "MICRO", T.Fn("Segoe UI", 7f), b, new RectangleF(tx, Height * 0.56f, Width - tx - 2, Height * 0.4f), sf);
+                }
+                else if (Def.Id == "rosmeas" && Rig != null && Rig.Def != null && Rig.Def.Key == "ftdx5000-f9pk")
+                {   // FTdx5000 F9PK : « ROS » en haut, « mesures » en petit dessous
+                    using (Brush b = new SolidBrush(Color.FromArgb(196, 208, 222))) g.DrawString("ROS", T.Fn("Segoe UI Semibold", 10.5f), b, new RectangleF(0, 1 * k, Width, Height * 0.62f), sf);
+                    using (Brush b = new SolidBrush(T.Dim)) g.DrawString("mesures", T.Fn("Segoe UI", 7f), b, new RectangleF(0, Height * 0.56f, Width, Height * 0.4f), sf);
+                }
+                else if (Def.Id == "proc" && F20Eq() != 0)
+                {   // FT-2000 : PROC en haut, « MIC EQ » en petit dessous quand l'égaliseur est actif (PROC allumé ou non)
+                    using (Brush b = new SolidBrush(on ? T.Text : Color.FromArgb(196, 208, 222))) g.DrawString(Lbl(), T.Fn("Segoe UI Semibold", 9f), b, new RectangleF(tx, 1 * k, Width - tx - 2, Height * 0.62f), sf);
+                    using (Brush b = new SolidBrush(Color.FromArgb(244, 172, 52))) g.DrawString("MIC EQ", T.Fn("Segoe UI", 7f), b, new RectangleF(tx, Height * 0.56f, Width - tx - 2, Height * 0.4f), sf);
                 }
                 else using (Brush b = new SolidBrush(on ? (lookb ? Color.FromArgb(244, 172, 52) : T.Text) : Color.FromArgb(196, 208, 222))) g.DrawString(Lbl(), T.Fn("Segoe UI Semibold", FS(Def.Id == "rosmeas" ? 12.5f : 9f)), b, new RectangleF(tx, 0, Width - tx - 2, Height), sf);
             }
@@ -855,7 +941,7 @@ namespace HamRadioLink
         {
             if (Def.Cond.Length > 0) { bool oc = LedCond.Eval(Rig, Def); if (oc != on) { on = oc; Invalidate(); } return; }
             if (!Ready) return; string src = string.IsNullOrEmpty(Def.Ref) ? Def.Id : Def.Ref; string v = St(src); bool o = Def.IsOn(v);
-            if (src == "ptt" || Def.Id == "l_tx") o = Rig.Tx; if (o != on) { on = o; Invalidate(); }
+            if (Def.Id == "l_rx") o = !Rig.Tx; else if (src == "ptt" || Def.Id == "l_tx") o = Rig.Tx; if (o != on) { on = o; Invalidate(); }
         }
         protected override void Draw(Graphics g)
         {

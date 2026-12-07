@@ -50,7 +50,7 @@ namespace HamRadioLink
 
     public class MainForm : Form
     {
-        public const string Version = "1.64";
+        public const string Version = "1.65";
         const int DesignW = 1860, DesignH = 944; const double Ratio = DesignW / (double)DesignH;
         readonly List<RadioDef> radios = Radios.All(); RadioDef cur; Rig rig = new Rig();      // cur / rig / widgets = poste ACTIF (plusieurs postes peuvent être connectés en même temps)
         readonly Panel stage = new Panel(); readonly ToolTip tip = new ToolTip(), tipLink = new ToolTip();
@@ -1507,6 +1507,7 @@ namespace HamRadioLink
                     case "icopt": if (ic != null) ic.Test("optshot"); break;
                     case "ros": RosGuard.Test(rig); break;
                     case "rostx": RosTxTest(); break;
+                    case "menu5": { RigMenu.Open(rig, this); System.Windows.Forms.Timer q = new System.Windows.Forms.Timer(); q.Interval = 9000; q.Tick += delegate { q.Stop(); foreach (Form f in Application.OpenForms) if (f is MenuDlg) { try { using (Bitmap bm = new Bitmap(f.Width, f.Height)) { f.DrawToBitmap(bm, new Rectangle(0, 0, bm.Width, bm.Height)); bm.Save(System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "menu5.png")); } } catch { } } }; q.Start(); } break;
                     case "maj": UpdateNow(); break;
                     case "majdlg": { Updater.Info ui = new Updater.Info(); ui.Version = "1.5"; ui.Notes = "- Nouveauté A" + Environment.NewLine + "- Nouveauté B"; UpdateDlg ud = new UpdateDlg(ui, true); ud.StartPosition = FormStartPosition.CenterScreen; ud.Show(this); } break;
                     case "pwr060": { if (rig.Link == null) ToggleConnect(); string lg = System.IO.Path.Combine(Cfg.Dir ?? ".", "rostx.txt"); Ctl pcx = RosGuard.PowerCtl(rig); System.Windows.Forms.Timer q = new System.Windows.Forms.Timer(); q.Interval = 6000; int st2 = 0; q.Tick += delegate { string v = pcx == null ? "?" : rig.Get(pcx.Id); System.IO.File.AppendAllText(lg, DateTime.Now.ToString("HH:mm:ss") + " pwr=" + v + " etape " + st2 + Environment.NewLine); if (st2 == 0 && v != "060" && pcx != null) rig.Set(pcx, "60"); st2++; if (st2 >= 3) q.Stop(); }; q.Start(); } break;

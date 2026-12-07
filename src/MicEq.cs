@@ -22,10 +22,13 @@ namespace HamRadioLink
         // adresses EX selon le poste (FTdx10 par défaut, valeurs d'origine) : préfixe du groupe TX AUDIO, rang EX de « PRMTRC EQ1 FREQ », EX du filtre TX BPF SSB, bornes du gain et de BWTH
         // FTdx101 : EX0303 03..20, TX BPF EX010110, -10..+10 (manuel CAT 2205-J table 2) ; FTX-1 : EX0304 02..19, TX BPF EX010112 (manuel CAT 2507-B table 3) ; FT-710 : EX0303 02..19, TX BPF EX010113 (manuel CAT 2212-B)
         static string pfx = "EX0303", bpfAddr = "EX010112"; static int eqOff = 2, gMin = -20, wMin = 1;
-        public static bool Supports(string key) { return key == "ftdx10" || key == "ftdx101" || key == "ftx1" || key == "ft710"; }
+        public static bool Supports(string key) { return key == "ftdx10" || key == "ftdx101" || key == "ftx1" || key == "ft710" || key == "ftdx5000" || key == "ftdx5000-f9pk" || key == "ft2000"; }
+        static bool x5; static int exBase = 151;   // FT-2000 : menus EX 125 à 133 (PROC éteint) et 134 à 142 (PROC allumé), « MIC EQUALIZER » / « SPEECH PROCESSOR EQUALIZER » (manuel CAT), gain -20 à +10, TX BPF = EX085 ;
+        // sur le FT-2000 il n'y a pas de touche d'activation : l'égaliseur est actif dès qu'une bande a une fréquence (pas « off »)
+           // FTdx5000 : menus EX 151 à 159 (PROC éteint) et 160 à 168 (PROC allumé), « PRMTRC EQ1 FREQ / LEVEL / BWTH » à « EQ3 » (manuel CAT, tables 1 à 3) ; gain -10 à +10
         static void Config(string key)
         {
-            pfx = "EX0303"; eqOff = 2; bpfAddr = "EX010112"; gMin = -20; wMin = 1;
+            pfx = "EX0303"; eqOff = 2; bpfAddr = "EX010112"; gMin = -20; wMin = 1; x5 = key == "ftdx5000" || key == "ftdx5000-f9pk" || key == "ft2000"; exBase = key == "ft2000" ? 125 : 151; if (x5) { bpfAddr = key == "ft2000" ? "EX085" : "EX104"; gMin = key == "ft2000" ? -20 : -10; }
             if (key == "ftdx101") { eqOff = 3; bpfAddr = "EX010110"; gMin = -10; }
             else if (key == "ftx1") { pfx = "EX0304"; wMin = 0; }
             else if (key == "ft710") { bpfAddr = "EX010113"; wMin = 0; }
@@ -169,7 +172,7 @@ namespace HamRadioLink
         static NumericUpDown Num(int x, int y, int w, int min, int max) { return new NumericUpDown { Left = x, Top = y, Width = w, Minimum = min, Maximum = max, BackColor = Edit, ForeColor = Txt, BorderStyle = BorderStyle.FixedSingle, TextAlign = HorizontalAlignment.Center }; }
 
         // ---- adresses EX : EX 03 03 P3 P4 ; (jeu PROC éteint : 02..10, PROC allumé : 11..19 ; FREQ, LEVEL, BWTH pour chaque bande)
-        static string Addr(int s, int band, int what) { return pfx + ((s == 0 ? eqOff : eqOff + 9) + band * 3 + what).ToString("00"); }
+        static string Addr(int s, int band, int what) { if (x5) return "EX" + (exBase + s * 9 + band * 3 + what).ToString("000"); return pfx + ((s == 0 ? eqOff : eqOff + 9) + band * 3 + what).ToString("00"); }
         static string Enc(int what, int v) { return what == 1 ? (v < 0 ? "-" : "+") + Math.Abs(v).ToString("00") : v.ToString("00"); }
         static bool Dec(int what, string a, string ans, out int v)
         {

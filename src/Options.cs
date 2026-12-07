@@ -458,7 +458,7 @@ namespace HamRadioLink
     // Export / import par parties : réglages du logiciel et dispositions, réglages du poste (relevés en direct), menu interne du poste (Yaesu à menus « EXnnn »)
     public static class Backup
     {
-        static readonly string[] noRadio = { "ptt", "tune", "tunemic", "rosmeas", "tuner", "poff", "pon", "power_on", "pwr_off" };
+        static readonly string[] noRadio = { "ptt", "tune", "tunemic", "rosmeas", "meqwin", "tuner", "poff", "pon", "power_on", "pwr_off" };
         // postes dont le menu interne se lit / s'écrit par EXnnn (3 chiffres), d'après les catalogues des manuels
         static readonly string[] menuRadios = { "ft2000", "ftdx5000", "ftdx5000-f9pk", "ft450", "ft950", "ft991a", "ft991a-df5dp", "ftdx3000" };
         public static int MenuFrom = 1, MenuTo = 199;   // plage des menus lus (le test la réduit)

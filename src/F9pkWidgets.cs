@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Globalization;
@@ -11,6 +11,7 @@ namespace HamRadioLink
     public class HKnob2 : HW
     {
         int vi, vo, dragY, dragV; bool dragging, dragOuter;
+        string Cid { get { return Def.Share.Length > 0 ? Def.Share : Def.Id; } }
         Ctl Oc { get { return Rig != null && Rig.Def != null ? Rig.Def.Find(Def.Outer) : null; } }
         Ctl Pick(bool outer) { return outer ? Oc : Def; }
         int Mx(Ctl c) { return Rig != null && Rig.Def != null ? MeterCal.KnobMax(Rig.Def, c) : c.Max; }
@@ -18,7 +19,7 @@ namespace HamRadioLink
         static int Rd(string s) { int v; return s != null && int.TryParse(s, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out v) ? v : 0; }
         public override void Sync()
         {
-            if (dragging || !Ready) return; Ctl o = Oc; int a = Rd(St(Def.Id)), b = o != null ? Rd(St(o.Id)) : 0;
+            if (dragging || !Ready) return; Ctl o = Oc; int a = Rd(St(Cid)), b = o != null ? Rd(St(o.Id)) : 0;
             if (a != vi || b != vo) { vi = a; vo = b; Invalidate(); }
         }
         PointF Ctr { get { float k = T.Scale; float lh = 14 * k; float d = Dia; return new PointF(Width / 2f, TopH + 2 * k + d / 2f); } }
@@ -30,7 +31,7 @@ namespace HamRadioLink
             Ctl c = Pick(outer); if (c == null) return; v = Clamp(c, v); if (v == (outer ? vo : vi)) return;
             AfMute.Forget(Rig, c.Id); if (outer) vo = v; else vi = v; Invalidate(); if (Ready) Rig.Set(c, v.ToString());
         }
-        protected override void Down(MouseEventArgs e) { Focus(); if (e.Button == MouseButtons.Left) { dragOuter = OnRing(e.Location); dragging = true; dragY = e.Y; dragV = dragOuter ? vo : vi; Capture = true; } }
+        protected override void Down(MouseEventArgs e) { Focus(); if (e.Button == MouseButtons.Left && (Def.Fn == "VFO-A" || Def.Fn == "VFO-B") && Ready) F9U.SelVfo(Rig, Def.Fn == "VFO-B"); if (e.Button == MouseButtons.Left) { dragOuter = OnRing(e.Location); dragging = true; dragY = e.Y; dragV = dragOuter ? vo : vi; Capture = true; } }
         protected override void Moving(MouseEventArgs e)
         {
             if (!dragging) return; Ctl c = Pick(dragOuter); if (c == null) return; double sens = (Control.ModifierKeys & Keys.Shift) != 0 ? 0.25 : 1.0;
@@ -62,7 +63,7 @@ namespace HamRadioLink
             using (Pen p = new Pen(acc, 2.5f * k)) { p.StartCap = LineCap.Round; p.EndCap = LineCap.Round; if (t > 0.002) g.DrawArc(p, ai, 135, (float)(270 * t)); }
             double ang = (135 + 270 * t) * Math.PI / 180.0; float rr = di / 2 - 3 * k;
             using (Pen p = new Pen(T.Text, 2f * k)) { p.EndCap = LineCap.Round; g.DrawLine(p, cx + (float)Math.Cos(ang) * rr * 0.25f, cy + (float)Math.Sin(ang) * rr * 0.25f, cx + (float)Math.Cos(ang) * rr, cy + (float)Math.Sin(ang) * rr); }
-            bool have = Ready && St(Def.Id) != null, h2 = o != null && Ready && St(o.Id) != null; float ty = Def.Fn.Length > 0 ? 13 * k : 0;
+            bool have = Ready && St(Cid) != null, h2 = o != null && Ready && St(o.Id) != null; float ty = Def.Fn.Length > 0 ? 13 * k : 0;
             if (Def.Fn.Length > 0) F9U.Txt(g, Def.Fn, 6.5f, Def.Fn == "VFO-B" ? Color.Black : T.Text, new RectangleF(Width / 2f - 20 * k, 1 * k, 40 * k, 12 * k), StringAlignment.Center, true);
             F9U.Txt(g, Def.Label + " ⊙ " + (o != null ? o.Label : ""), FS(7f), T.Dim, new RectangleF(0, ty, Width, 12 * k), StringAlignment.Center, false);
             F9U.Txt(g, (have ? FmtVal(Def, vi, Rig) : "—") + " | " + (h2 ? FmtVal(o, vo, Rig) : "—"), FS(7f), acc, new RectangleF(0, Height - lh + 1 * k, Width, lh), StringAlignment.Center, true);
@@ -82,19 +83,20 @@ namespace HamRadioLink
             if (t != null && int.TryParse(t, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out v) && v != val) { val = v; Invalidate(); }
         }
         RectangleF Track { get { float k = T.Scale; return new RectangleF(Width / 2f - 3 * k, 16 * k, 6 * k, Height - 16 * k - 17 * k); } }
-        void Set(int v) { Ctl s = Src; if (s == null) return; v = Clamp(s, v); if (v == val) return; AfMute.Forget(Rig, s.Id); val = v; Invalidate(); if (Ready) Rig.Set(s, v.ToString()); }
+        void Set(int v) { Ctl s = Src; if (s == null) return; v = Clamp(s, v); string cur = St(s.Id); int rv; bool sent = Ready && !Rig.Loading; if (v == val && (!sent || cur == null || (int.TryParse(cur, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out rv) && rv == v))) return; AfMute.Forget(Rig, s.Id); val = v; Invalidate(); if (sent) Rig.Set(s, v.ToString()); }
         void At(Point p)
         {
             Ctl s = Src; if (s == null) return; RectangleF tr = Track; double f = 1.0 - (p.Y - tr.Y) / Math.Max(1.0, tr.Height); f = Math.Max(0, Math.Min(1, f));
             Set(s.Min + (int)Math.Round(f * (Mx(s) - s.Min)));
         }
-        protected override void Down(MouseEventArgs e) { Focus(); if (e.Button == MouseButtons.Left) { dragging = true; Capture = true; At(e.Location); } }
-        protected override void Moving(MouseEventArgs e) { if (dragging) At(e.Location); }
+        protected override void Down(MouseEventArgs e) { Focus(); if (e.Button == MouseButtons.Left && Ready && (Def.Fn == "MAIN" || Def.Fn == "SUB" || Def.Cond == "sub")) F9U.SelVfo(Rig, Def.Fn == "SUB" || Def.Cond == "sub"); if (e.Button == MouseButtons.Left && !LockPots) { dragging = true; Capture = true; At(e.Location); } }
+        bool LockPots { get { return Rig != null && Rig.Get("lockpots") == "1"; } }   // touche « Lock pot. verticaux »
+        protected override void Moving(MouseEventArgs e) { if (dragging && !LockPots) At(e.Location); }
         protected override void Up(MouseEventArgs e) { dragging = false; Capture = false; }
-        protected override void DblClick(MouseEventArgs e) { Ctl s = Src; if (s == null) return; if (s.Mid != int.MinValue) Set(s.Mid); else if (s.Min < 0 && s.Max > 0) Set(0); }
+        protected override void DblClick(MouseEventArgs e) { Ctl s = Src; if (s == null || LockPots) return; if (s.Mid != int.MinValue) Set(s.Mid); else if (s.Min < 0 && s.Max > 0) Set(0); }
         protected override void Wheel(MouseEventArgs e)
         {
-            Ctl s = Src; if (s == null) return; int st = Math.Max(Math.Max(1, s.Step), (int)Math.Round((Mx(s) - s.Min) * WheelPct / 100.0)); if ((Control.ModifierKeys & Keys.Shift) != 0) st = Math.Max(Math.Max(1, s.Step), st / 4);
+            Ctl s = Src; if (s == null || LockPots) return; int st = Math.Max(Math.Max(1, s.Step), (int)Math.Round((Mx(s) - s.Min) * WheelPct / 100.0)); if ((Control.ModifierKeys & Keys.Shift) != 0) st = Math.Max(Math.Max(1, s.Step), st / 4);
             Set(val + (e.Delta > 0 ? st : -st));
         }
         protected override void Draw(Graphics g)

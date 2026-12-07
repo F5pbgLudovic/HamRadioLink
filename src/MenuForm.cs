@@ -81,7 +81,9 @@ namespace HamRadioLink
         public static string Meaning(Dictionary<string, string> defs, int n, string val) { return Meaning(defs, n, val, false); }
         public static string Meaning(Dictionary<string, string> defs, int n, string val, bool d)
         {
-            if (val == null) return ""; foreach (KeyValuePair<string, string> c in Choices(defs, n, d)) if (SameNum(c.Key, val)) return c.Value; return "";
+            string m = ""; if (val != null) foreach (KeyValuePair<string, string> c in Choices(defs, n, d)) if (SameNum(c.Key, val)) { m = c.Value.Trim().TrimEnd(',', ';').Trim(); break; }
+            if (Key.StartsWith("ftdx5000")) { string f = Ftdx5000MenuDesc.Of(n); return f.Length == 0 ? m : (m.Length > 0 ? f + "  ▶ " + m : f); }   // FTdx5000 : fonction du menu d'après le manuel d'opération, suivie de la valeur en cours
+            return m;
         }
 
         // Met la saisie au format du poste : même nombre de chiffres que la valeur lue, même présence d'un signe. null = saisie invalide.
@@ -144,10 +146,10 @@ namespace HamRadioLink
             grid.DefaultCellStyle.BackColor = T.Panel; grid.DefaultCellStyle.ForeColor = T.Text; grid.DefaultCellStyle.SelectionBackColor = Color.FromArgb(60, 90, 140); grid.DefaultCellStyle.SelectionForeColor = Color.White;
             grid.ColumnHeadersDefaultCellStyle.BackColor = T.Panel2; grid.ColumnHeadersDefaultCellStyle.ForeColor = T.Text; grid.ColumnHeadersDefaultCellStyle.SelectionBackColor = T.Panel2; grid.RowTemplate.Height = 24;
             grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "n", HeaderText = "N°", Width = 50, ReadOnly = true });
-            grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "name", HeaderText = "Menu", AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill, FillWeight = 36, MinimumWidth = 120, ReadOnly = true });
+            grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "name", HeaderText = "Menu", AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill, FillWeight = 24, MinimumWidth = 120, ReadOnly = true });
             grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "val", HeaderText = "Valeur (modifiable)", Width = 120 });
-            grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "mean", HeaderText = "Signification", AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill, FillWeight = 22, MinimumWidth = 90, ReadOnly = true });
-            grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "poss", HeaderText = "Valeurs possibles", AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill, FillWeight = 42, MinimumWidth = 120, ReadOnly = true });
+            grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "mean", HeaderText = "Signification", AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill, FillWeight = 44, MinimumWidth = 90, ReadOnly = true });
+            grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "poss", HeaderText = "Valeurs possibles", AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill, FillWeight = 32, MinimumWidth = 120, ReadOnly = true });
             foreach (string cn in new string[] { "name", "mean", "poss" }) grid.Columns[cn].DefaultCellStyle.WrapMode = DataGridViewTriState.True;   // retour à la ligne : tout le texte reste visible
             grid.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.AllCells; grid.ScrollBars = ScrollBars.Vertical;   grid.DefaultCellStyle.Padding = new Padding(2, 2, 2, 2);   // seulement l'ascenseur haut / bas : les colonnes s'adaptent à la largeur de la fenêtre
             grid.Columns["val"].DefaultCellStyle.ForeColor = T.Amber; grid.Columns["val"].DefaultCellStyle.Font = new Font("Consolas", 10f, FontStyle.Bold);
