@@ -149,7 +149,7 @@ namespace HamRadioLink
                 System.Threading.Thread.Sleep(500);
             }
             string why = outp.Length > 0 ? " Réponse de com0com : " + (outp.Length > 300 ? outp.Substring(0, 300) : outp) : "";
-            err = "la paire n'est pas apparue (autorisation refusée ou pilote non confirmé ?)." + why + " Sous Windows 11, vérifiez que « Isolation du noyau > Intégrité de la mémoire » est désactivée et que le pilote com0com est autorisé (Sécurité Windows), puis redémarrez et réessayez ; ou créez la paire avec « Setup Command Prompt » de com0com.";
+            err = "la paire n'est pas apparue (autorisation refusée ou pilote non confirmé ?)." + why + " Si le Gestionnaire de périphériques montre « com0com - bus for serial port pair emulator » avec un triangle jaune et « Code 52 » (signature du pilote non vérifiable), c'est Windows qui bloque le pilote : désactivez l'intégrité de la mémoire (et, en dernier recours, le démarrage sécurisé dans le BIOS), redémarrez, puis réessayez. Sous Windows 11, vérifiez que « Isolation du noyau > Intégrité de la mémoire » est désactivée et que le pilote com0com est autorisé (Sécurité Windows), puis redémarrez et réessayez ; ou créez la paire avec « Setup Command Prompt » de com0com.";
             return false;
         }
         // supprime la paire n (CNCAn / CNCBn) : seulement une paire que la fenêtre a listée

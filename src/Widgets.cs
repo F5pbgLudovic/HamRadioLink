@@ -41,7 +41,7 @@ namespace HamRadioLink
     // En « vue config », tous se déplacent à la souris (coin bas-droit = taille) et le clic droit ouvre l'éditeur de commande CAT.
     public abstract class HW : Control
     {
-        public static bool Edit; public static int HeaderH = 118, Shift = 36; public static int WheelPct = 1, VeilPct = 67;      // VeilPct : opacité (10 à 100 %) du voile posé sur un organe verrouillé
+        public static bool Edit; public static int HeaderH = 118, Shift = 42; public static int WheelPct = 1, VeilPct = 67;      // VeilPct : opacité (10 à 100 %) du voile posé sur un organe verrouillé
         public static int VeilAlpha { get { return (int)Math.Round(Math.Max(10, Math.Min(100, VeilPct)) * 2.55); } }
         // verrou (clic droit sur un bouton ou un potentiomètre ; Ctrl + clic droit pour un choix) : bloque l'action, mémorisé par poste
         bool locked; public bool Locked { get { return locked; } set { if (locked != value) { locked = value; Invalidate(); } } }
@@ -174,7 +174,8 @@ namespace HamRadioLink
         // une touche placee par un maitre (HRow) : le maitre calcule sa position exacte dans sa grille
         bool PlacedByMaster() { if (Def.TailOf == null || Parent == null) return false; foreach (Control c in Parent.Controls) { HRow m = c as HRow; if (m != null && m.Def.TailOf == null && (m.Def.Tail == Def.Id || m.Def.Tail2 == Def.Id)) { m.PlaceTails(); return true; } } return false; }
         protected virtual void AfterBounds() { }
-        public void ApplyBounds() { if (PlacedByMaster()) return; float s = Scale > 0 ? Scale : T.Scale; Bounds = new Rectangle((int)Math.Round(Def.X * s), (int)Math.Round((Def.Y - HeaderH) * s), Math.Max(4, (int)Math.Round(Def.W * s)), Math.Max(4, (int)Math.Round(Def.H * s))); AfterBounds(); }
+        public void ApplyBounds() { if (PlacedByMaster()) return; float s = Scale > 0 ? Scale : T.Scale, sy = ScaleY > 0 ? ScaleY : s; Bounds = new Rectangle((int)Math.Round(Def.X * s), (int)Math.Round((Def.Y - HeaderH) * sy), Math.Max(4, (int)Math.Round(Def.W * s)), Math.Max(4, (int)Math.Round(Def.H * sy))); AfterBounds(); }
+        public float ScaleY;   // échelle verticale de la face quand la fenêtre est plus haute que les proportions (0 = même échelle qu'en largeur)
 
         protected override void OnPaint(PaintEventArgs e) { float o = UseScale(); try { PaintInner(e); } finally { T.Scale = o; } }
         void PaintInner(PaintEventArgs e)

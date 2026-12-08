@@ -81,6 +81,8 @@ namespace HamRadioLink.Journal
             Controls.Add(top);
             Ui.Lbl(top, "Date:", 8, 12); dDate = new DateTimePicker { Left = 86, Top = 10, Width = 140, Format = DateTimePickerFormat.Short }; top.Controls.Add(dDate);
             Ui.Lbl(top, Tr.T("(F2) Start:"), 8, 40); dStart = TimePick(top, 86, 38);
+            Button bStartNow = new Button { Text = "↻", Left = 200, Top = 37, Width = 26, Height = 26, Font = new Font("Segoe UI Symbol", 11f), FlatStyle = FlatStyle.System, TabStop = false };   // carré avec flèche qui tourne : met l'heure en cours (UTC) dans « Start »
+            bStartNow.Click += (s, e) => { dStart.Value = DateTime.UtcNow; }; top.Controls.Add(bStartNow); new ToolTip().SetToolTip(bStartNow, Tr.T("Mise à jour : heure en cours (F2)"));
             Ui.Lbl(top, Tr.T("(F3) End:"), 8, 66); dEnd = TimePick(top, 86, 64);
             kEndNow = Ui.Chk(top, "now", 208, 66); kEndNow.Checked = isNew;   // nouveau contact : « now » cochée, l'heure de fin suit l'heure du PC (UTC) ; contact rouvert : décochée, l'opérateur peut la recocher
             Timer endTimer = new Timer { Interval = 500 }; endTimer.Tick += (s, e) => { if (kEndNow.Checked) dEnd.Value = DateTime.UtcNow; }; endTimer.Start(); FormClosed += (s, e) => { endTimer.Stop(); endTimer.Dispose(); };

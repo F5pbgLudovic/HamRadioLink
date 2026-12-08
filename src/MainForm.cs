@@ -50,8 +50,8 @@ namespace HamRadioLink
 
     public class MainForm : Form
     {
-        public const string Version = "1.67";
-        const int DesignW = 1860, DesignH = 944; const double Ratio = DesignW / (double)DesignH;
+        public const string Version = "1.68";
+        const int DesignW = 1860, DesignH = 938; const double Ratio = DesignW / (double)DesignH;
         readonly List<RadioDef> radios = Radios.All(); RadioDef cur; Rig rig = new Rig();      // cur / rig / widgets = poste ACTIF (plusieurs postes peuvent être connectés en même temps)
         readonly Panel stage = new Panel(); readonly ToolTip tip = new ToolTip(), tipLink = new ToolTip();
         List<HW> widgets = new List<HW>(); readonly Dictionary<Control, Rectangle> hdr = new Dictionary<Control, Rectangle>(); readonly Dictionary<Control, float> hdrPt = new Dictionary<Control, float>();
@@ -114,10 +114,10 @@ namespace HamRadioLink
 
         void BuildHeader()
         {
-            lbRadio = Lab("Radio", 14, 2, 52, 26, 9f, T.Dim, false); cbRadio = Cmb(70, 2, 300);
+            lbRadio = Lab("Radio", 14, 0, 52, 26, 9f, T.Dim, false); cbRadio = Cmb(70, 0, 300);
             foreach (RadioDef r in radios) cbRadio.Items.Add(r.Name); cbRadio.MaxDropDownItems = 32;
             cbRadio.SelectedIndexChanged += delegate { if (!loading) SwitchRadio(); };
-            lbView = Lab("Vue", 14, 30, 52, 26, 9f, T.Dim, false); cbView = Cmb(70, 30, 170, "normal", "vue config"); cbView.SelectedIndex = 0;
+            lbView = Lab("Vue", 14, 25, 52, 26, 9f, T.Dim, false); cbView = Cmb(70, 25, 170, "normal", "vue config"); cbView.SelectedIndex = 0;
             cbView.SelectedIndexChanged += delegate
             {
                 if (loading) return;
@@ -125,32 +125,32 @@ namespace HamRadioLink
                 { loading = true; cbView.SelectedIndex = 0; loading = false; return; }
                 SetView(cbView.SelectedIndex == 1);
             };
-            btnSplitV = Bt("", 508, 30, 36, 26, delegate { SetSplit(split == 1 ? 0 : 1); }); btnSplitH = Bt("", 550, 30, 36, 26, delegate { SetSplit(split == 2 ? 0 : 2); }); btnSplitV.Icon = 1; btnSplitH.Icon = 2; btnSplitV.Visible = btnSplitH.Visible = false;
-            btnAdd = Bt("Ajouter", 250, 30, 90, 26, AddElement); btnAdd.Visible = false; btnOk = Bt("Valider", 346, 30, 90, 26, ValidateView); btnOk.Accent = T.Green; btnUndo = Bt("Retour arrière", 442, 30, 130, 26, UndoMove); btnRedo = Bt("Retour avant", 0, 30, 120, 26, RedoMove); btnRedo.Visible = false; btnReset = Bt("Réinit", 578, 30, 80, 26, ResetAll); btnReset.Accent = T.Red; btnDefLayout = btnReset; btnAlign = Bt("Aligner", 664, 30, 80, 26, AlignAll); btnSMeter = Bt("S-mètre", 750, 30, 80, 26, AddBigMeter); btnOk.Visible = btnUndo.Visible = btnReset.Visible = btnAlign.Visible = btnSMeter.Visible = false;
+            btnSplitV = Bt("", 508, 25, 36, 26, delegate { SetSplit(split == 1 ? 0 : 1); }); btnSplitH = Bt("", 550, 25, 36, 26, delegate { SetSplit(split == 2 ? 0 : 2); }); btnSplitV.Icon = 1; btnSplitH.Icon = 2; btnSplitV.Visible = btnSplitH.Visible = false;
+            btnAdd = Bt("Ajouter", 250, 25, 90, 26, AddElement); btnAdd.Visible = false; btnOk = Bt("Valider", 346, 25, 90, 26, ValidateView); btnOk.Accent = T.Green; btnUndo = Bt("Retour arrière", 442, 25, 130, 26, UndoMove); btnRedo = Bt("Retour avant", 0, 25, 120, 26, RedoMove); btnRedo.Visible = false; btnReset = Bt("Réinit", 578, 25, 80, 26, ResetAll); btnReset.Accent = T.Red; btnDefLayout = btnReset; btnAlign = Bt("Aligner", 664, 25, 80, 26, AlignAll); btnSMeter = Bt("S-mètre", 750, 25, 80, 26, AddBigMeter); btnOk.Visible = btnUndo.Visible = btnReset.Visible = btnAlign.Visible = btnSMeter.Visible = false;
             HW.SelectedChanged = ShowSelInfo;
-            lbHint = Lab("Clic = choisir (Suppr) · glisser = déplacer · coin = taille · clic droit = CAT", 840, 30, 400, 26, 9f, T.Amber, false); lbHint.Visible = false;
-            btnMon = Bt("Moniteur CAT", 384, 2, 130, 26, ShowMonitor); btnHelp = Bt("?", 522, 2, 34, 26, ShowHelp); btnAlert = Bt("", 562, 2, 26, 26, ShowAlerts); btnAlert.Icon = 3; btnAlert.Accent = T.Red; btnOpt = Bt("\u2699", 592, 2, 34, 26, ShowOptions); btnExp = Bt("\u21C5", 632, 2, 34, 26, ShowExport);
-            lbClock = Lab("", 672, 2, 104, 26, 10f, T.Cyan, true);
-            lbLink = Lab("LIAISON", 1110, 0, 120, 16, 8.5f, T.Amber, true);
-            cbIface = Cmb(1110, 16, 250, "Port COM (CAT direct)", "CAT sur TCP (brut)", "Poste virtuel (simulateur)", "TCI (ExpertSDR3, Thetis…)", "LAN Kenwood KNS (CAT + waterfall + son)");
+            lbHint = Lab("Clic = choisir (Suppr) · glisser = déplacer · coin = taille · clic droit = CAT", 840, 25, 400, 26, 9f, T.Amber, false); lbHint.Visible = false;
+            btnMon = Bt("Moniteur CAT", 384, 0, 130, 26, ShowMonitor); btnHelp = Bt("?", 522, 0, 34, 26, ShowHelp); btnAlert = Bt("", 562, 0, 26, 26, ShowAlerts); btnAlert.Icon = 3; btnAlert.Accent = T.Red; btnOpt = Bt("\u2699", 592, 0, 34, 26, ShowOptions); btnExp = Bt("\u21C5", 632, 0, 34, 26, ShowExport);
+            lbClock = Lab("", 672, 0, 104, 26, 10f, T.Cyan, true);
+            lbLink = Lab("LIAISON", 1110, 0, 120, 14, 8.5f, T.Amber, true);
+            cbIface = Cmb(1110, 14, 250, "Port COM (CAT direct)", "CAT sur TCP (brut)", "Poste virtuel (simulateur)", "TCI (ExpertSDR3, Thetis…)", "LAN Kenwood KNS (CAT + waterfall + son)");
             cbIface.MouseUp += delegate(object so, MouseEventArgs me) { if (me.Button == MouseButtons.Right && cur != null && cur.Key == Ts890Net.Key) { OpenKns(false); } };
             cbIface.SelectedIndexChanged += delegate { UpdateIface(); };
-            btnConnect = Bt("CONNECTER", 1372, 14, 170, 30, ToggleConnect); btnConnect.Accent = T.Green;
+            btnConnect = Bt("CONNECTER", 1372, 10, 170, 30, ToggleConnect); btnConnect.Accent = T.Green;
             btnConnect.RightClick += delegate { string ak = "auto." + cur.Key; bool v = !Cfg.GetBool(ak, false); Cfg.SetBool(ak, v); Cfg.Save(); btnConnect.Badge = v ? "AUTO" : null; btnConnect.Invalidate(); tip.SetToolTip(btnConnect, "Clic droit : connexion automatique de ce poste au lancement (" + (v ? "activée" : "désactivée") + ")"); };
-            btnSrv = Bt("Serveur", 1672, 14, 110, 30, ShowServer); btnSrv.Accent = T.Cyan;
-            btnLog = Bt("LOG", 1672, 50, 110, 30, ShowLog); btnLog.Accent = T.Cyan;
-            btnLock = Bt("Lock", 1790, 14, 60, 30, ToggleAppLock); btnLock.LockStyle = true;
-            btnShare = Bt("Partage", 1552, 14, 110, 30, ShowShare); btnShare.Accent = T.Cyan;
-            btnAmp = Bt("Ampli", 1552, 50, 110, 30, delegate { AcomHub.ShowPanel(this, ManageAmp); }); btnAmp.Accent = T.Cyan; btnAmp.RightClick += delegate { ManageAmp(); };
+            btnSrv = Bt("Serveur", 1672, 10, 110, 30, ShowServer); btnSrv.Accent = T.Cyan;
+            btnLog = Bt("LOG", 1672, 42, 110, 30, ShowLog); btnLog.Accent = T.Cyan;
+            btnLock = Bt("Lock", 1790, 10, 60, 30, ToggleAppLock); btnLock.LockStyle = true;
+            btnShare = Bt("Partage", 1552, 10, 110, 30, ShowShare); btnShare.Accent = T.Cyan;
+            btnAmp = Bt("Ampli", 1552, 42, 110, 30, delegate { AcomHub.ShowPanel(this, ManageAmp); }); btnAmp.Accent = T.Cyan; btnAmp.RightClick += delegate { ManageAmp(); };
             tip.SetToolTip(btnAmp, "Amplificateur : clic gauche = panneau de l'ampli (ACOM 500S), clic droit = gestion des amplis (choix de l'ampli, port série, options).");
             AcomHub.Changed = delegate { try { if (IsHandleCreated && !IsDisposed) BeginInvoke((Action)delegate { UpdateAmpBtn(); }); } catch { } };
-            cbPort = Cmb(1110, 50, 138); cbBaud = Cmb(1256, 50, 100, "4800", "9600", "19200", "38400", "57600", "115200"); cbStop = Cmb(1364, 50, 56, "1", "2"); cbStop.SelectedIndex = 0; tipLink.SetToolTip(cbBaud, "Débit de la liaison série (bauds) : utilisez le débit le plus haut que permet le poste. Il doit être identique au réglage du poste (menu CAT RATE) ; en cas d'erreurs de lecture, baissez-le des deux côtés."); tipLink.SetToolTip(cbStop, "Bits d'arrêt (stop bits) de la liaison série : 1 ou 2. Généralement 1 bit d'arrêt (8 bits de données, sans parité) ; ne passer à 2 que si le poste l'exige (certains Yaesu).");
-            chkRts = Chk("RTS", 1430, 50, 62); chkDtr = Chk("DTR", 1494, 50, 62); chkRts.Checked = true;
-            btnKns = Bt("Réglages LAN…", 1110, 50, 250, 24, delegate { OpenKns(false); }); btnKns.Visible = false;
-            tbHost = Tb(1110, 50, 250); tbPort = Tb(1372, 50, 90); tbHost.Text = "127.0.0.1"; tbPort.Text = "4532";
-            lbCiv = Lab("CI-V hex", 1560, 52, 62, 22, 9f, T.Dim, false); tbCiv = Tb(1624, 50, 44); lbCiv.Visible = tbCiv.Visible = false;
-            lbStatus = Lab("", 784, 0, 316, 32, 8f, T.Dim, false); lbStatus.TextAlign = ContentAlignment.TopLeft; lbStatus.MouseUp += StatusMenu;
-            lbRos = Lab("ALERTE ROS", 784, 32, 316, 24, 12f, T.Red, true); lbRos.TextAlign = ContentAlignment.MiddleCenter; lbRos.Visible = false; lbRos.Paint += delegate(object o, PaintEventArgs pe) { using (Pen p = new Pen(T.Red, 3)) pe.Graphics.DrawRectangle(p, 1, 1, lbRos.Width - 3, lbRos.Height - 3); };
+            cbPort = Cmb(1110, 42, 138); cbBaud = Cmb(1256, 42, 100, "4800", "9600", "19200", "38400", "57600", "115200"); cbStop = Cmb(1364, 42, 56, "1", "2"); cbStop.SelectedIndex = 0; tipLink.SetToolTip(cbBaud, "Débit de la liaison série (bauds) : utilisez le débit le plus haut que permet le poste. Il doit être identique au réglage du poste (menu CAT RATE) ; en cas d'erreurs de lecture, baissez-le des deux côtés."); tipLink.SetToolTip(cbStop, "Bits d'arrêt (stop bits) de la liaison série : 1 ou 2. Généralement 1 bit d'arrêt (8 bits de données, sans parité) ; ne passer à 2 que si le poste l'exige (certains Yaesu).");
+            chkRts = Chk("RTS", 1430, 42, 62); chkDtr = Chk("DTR", 1494, 42, 62); chkRts.Checked = true;
+            btnKns = Bt("Réglages LAN…", 1110, 42, 250, 24, delegate { OpenKns(false); }); btnKns.Visible = false;
+            tbHost = Tb(1110, 42, 250); tbPort = Tb(1372, 42, 90); tbHost.Text = "127.0.0.1"; tbPort.Text = "4532";
+            lbCiv = Lab("CI-V hex", 1560, 44, 62, 22, 9f, T.Dim, false); tbCiv = Tb(1624, 42, 44); lbCiv.Visible = tbCiv.Visible = false;
+            lbStatus = Lab("", 784, 0, 316, 26, 8f, T.Dim, false); lbStatus.TextAlign = ContentAlignment.TopLeft; lbStatus.MouseUp += StatusMenu;
+            lbRos = Lab("ALERTE ROS", 784, 28, 316, 24, 12f, T.Red, true); lbRos.TextAlign = ContentAlignment.MiddleCenter; lbRos.Visible = false; lbRos.Paint += delegate(object o, PaintEventArgs pe) { using (Pen p = new Pen(T.Red, 3)) pe.Graphics.DrawRectangle(p, 1, 1, lbRos.Width - 3, lbRos.Height - 3); };
             { ContextMenuStrip pm = new ContextMenuStrip(); pm.BackColor = T.Panel2; pm.ForeColor = T.Text; ToolStripItem pa = pm.Items.Add("Actualiser la liste des ports COM"); pa.Click += delegate { RefreshPorts(); }; cbPort.ContextMenuStrip = pm; }   // clic droit sur le port COM : relit les ports présents
             RefreshPorts(); cbIface.SelectedIndex = 0; cbBaud.Text = "38400";
         }
@@ -175,8 +175,8 @@ namespace HamRadioLink
         void FitCivRow(bool civ)
         {
             if (hdr == null || !hdr.ContainsKey(cbPort)) return;
-            if (civ) { hdr[cbPort] = new Rectangle(1110, 50, 112, 26); hdr[cbBaud] = new Rectangle(1226, 50, 84, 26); hdr[cbStop] = new Rectangle(1314, 50, 46, 26); hdr[chkRts] = new Rectangle(1364, 50, 56, 24); hdr[chkDtr] = new Rectangle(1422, 50, 56, 24); hdr[lbCiv] = new Rectangle(1480, 52, 36, 22); hdr[tbCiv] = new Rectangle(1516, 50, 32, 24); lbCiv.Text = "CI-V"; }
-            else { hdr[cbPort] = new Rectangle(1110, 50, 138, 26); hdr[cbBaud] = new Rectangle(1256, 50, 100, 26); hdr[cbStop] = new Rectangle(1364, 50, 56, 26); hdr[chkRts] = new Rectangle(1430, 50, 62, 24); hdr[chkDtr] = new Rectangle(1494, 50, 62, 24); hdr[lbCiv] = new Rectangle(1560, 52, 62, 22); hdr[tbCiv] = new Rectangle(1624, 50, 44, 24); lbCiv.Text = "CI-V hex"; }
+            if (civ) { hdr[cbPort] = new Rectangle(1110, 42, 112, 26); hdr[cbBaud] = new Rectangle(1226, 42, 84, 26); hdr[cbStop] = new Rectangle(1314, 42, 46, 26); hdr[chkRts] = new Rectangle(1364, 42, 56, 24); hdr[chkDtr] = new Rectangle(1422, 42, 56, 24); hdr[lbCiv] = new Rectangle(1480, 44, 36, 22); hdr[tbCiv] = new Rectangle(1516, 42, 32, 24); lbCiv.Text = "CI-V"; }
+            else { hdr[cbPort] = new Rectangle(1110, 42, 138, 26); hdr[cbBaud] = new Rectangle(1256, 42, 100, 26); hdr[cbStop] = new Rectangle(1364, 42, 56, 26); hdr[chkRts] = new Rectangle(1430, 42, 62, 24); hdr[chkDtr] = new Rectangle(1494, 42, 62, 24); hdr[lbCiv] = new Rectangle(1560, 44, 62, 22); hdr[tbCiv] = new Rectangle(1624, 42, 44, 24); lbCiv.Text = "CI-V hex"; }
             Relayout();
         }
         void UpdateCiv() { if (cur == null || tbCiv == null) return; bool v = !HW.Edit && cur.Civ >= 0 && cbIface.SelectedIndex >= 0 && cbIface.SelectedIndex <= 1; lbCiv.Visible = tbCiv.Visible = v; FitCivRow(v); if (cur.Civ >= 0) tbCiv.Text = Cfg.Get("civ." + cur.Key, cur.Civ.ToString("X2")); }
@@ -203,7 +203,7 @@ namespace HamRadioLink
         {
             if (want == cur) return true; if (!Settle()) return false; bool ed = HW.Edit; if (ed) cur.SaveCat(); SaveLink();
             Sess old = act; Sess ns = sess.Find(delegate(Sess x) { return x.Def == want; }); if (ns == null) ns = NewSess(want);
-            Activate(ns); if (old != ns && old.Rig.Link == null && !ServerBound(old.Def.Key)) DropSess(old);
+            Activate(ns); if (old != ns && old.Rig.Link == null && !ServerBound(old.Def.Key) && !(old.Def.Key == "ic7760" && ic != null && ic.IsConnected)) DropSess(old);
             if (ed) { undo.Clear(); redo.Clear(); baseSnap = lastSnap = Snap(); ViewButtons(); AutoSplitAll(); }
             return true;
         }
@@ -235,30 +235,34 @@ namespace HamRadioLink
                 List<RadioDef> items = new List<RadioDef>();
                 foreach (string pk in Pins()) { RadioDef d0 = radios.Find(delegate(RadioDef r) { return r.Key == pk; }); if (d0 != null && !items.Contains(d0)) items.Add(d0); }
                 foreach (Sess z in sess) if (!items.Contains(z.Def)) items.Add(z.Def);
-                int x = 250, ty = 31, lim = 776; bool wrapped = false;   // rangée « Vue » ; si les boutons dépassent : retour à la ligne sur la rangée du dessous (aucune ligne ajoutée au bandeau)
+                bool multi = sess.Count >= 2 && !HW.Edit; int x = multi ? 336 : 250, ty = 26, lim = 1100; bool wrapped = false; List<Rectangle> row1 = new List<Rectangle>(); int col = 0;   // les deux icônes de scindement restent fixes derrière « Vue » ; les cases des radios suivent sur la même ligne tant que ça tient   // rangée « Vue » ; si les boutons dépassent : retour à la ligne sur la rangée du dessous (aucune ligne ajoutée au bandeau)
                 while (ticks.Count < items.Count)
                 {
                     Btn b = new Btn();
                     b.Click += delegate { RadioDef d1 = b.Tag as RadioDef; if (b.LastButton != MouseButtons.Right && d1 != null) OpenRadio(d1); };
                     b.RightClick += delegate { RadioDef d2 = b.Tag as RadioDef; if (d2 != null) UnpinTick(d2); };
-                    Add(b, x, 31, 150, 24, 9f); ticks.Add(b);
+                    Add(b, x, 26, 150, 24, 9f); ticks.Add(b);
                 }
                 for (int i = 0; i < ticks.Count; i++)
                 {
                     Btn b = ticks[i]; bool show = i < items.Count && !HW.Edit; b.Visible = show; if (!show) { b.Tag = null; continue; }
                     RadioDef d = items[i]; Sess s = sess.Find(delegate(Sess q) { return q.Def == d; }); b.Tag = d;
                     b.Text = (s != null && s == act ? "\u2611  " : "\u2610  ") + CmdServer.ModelName(d); b.Checked = s != null && s == act; b.Accent = T.Amber;
-                    b.Fill = s == null || s.Rig.Link == null ? Color.Empty
+                    b.Fill = s == null || (s.Rig.Link == null && !(s.Def.Key == "ic7760" && ic != null && ic.IsConnected)) ? Color.Empty
                         : (s == act ? Color.FromArgb(T.Green.R * 45 / 100, T.Green.G * 88 / 100, T.Green.B * 52 / 100)          // poste sélectionné : vert LUMINEUX
                                     : Color.FromArgb(T.Green.R * 20 / 100, T.Green.G * 38 / 100, T.Green.B * 24 / 100));          // autre poste connecté : vert SOMBRE ; ☑ et bord ambre = poste actif
                     tip.SetToolTip(b, "Clic : ouvrir ce poste (ses réglages de liaison sont rappelés)\nClic droit : retirer ce bouton");
                     int w; using (Graphics g = CreateGraphics()) w = (int)(g.MeasureString(b.Text, Font).Width * 96f / T.Dpi) + 34; w = Math.Max(110, w);
-                    if (!wrapped && x + w > lim) { wrapped = true; x = 14; ty = 57; lim = 1100; } hdr[b] = new Rectangle(x, ty, w, 24); x += w + 6; b.Invalidate();
+                    if (!wrapped && x + w > lim) { wrapped = true; ty = 51; col = 0; }
+                    // rangée du dessous : chaque case se place pile sous celle de la rangée du dessus (mêmes colonnes, mêmes largeurs)
+                    if (wrapped && col < row1.Count) { hdr[b] = new Rectangle(row1[col].X, ty, row1[col].Width, 24); x = row1[col].Right + 6; col++; }
+                    else { if (wrapped && col == row1.Count && row1.Count > 0) x = row1[row1.Count - 1].Right + 6; hdr[b] = new Rectangle(x, ty, w, 24); x += w + 6; if (wrapped) col++; else row1.Add(hdr[b]); }
+                    b.Invalidate();
                 }
-                bool multi = sess.Count >= 2 && !HW.Edit; btnSplitV.Visible = btnSplitH.Visible = multi;
-                if (multi) { hdr[btnSplitV] = new Rectangle(x + 4, ty, 36, 24); hdr[btnSplitH] = new Rectangle(x + 46, ty, 36, 24); x += 90; btnSplitV.Checked = split == 1; btnSplitH.Checked = split == 2; btnSplitV.Invalidate(); btnSplitH.Invalidate(); }
-                int ex = x; hdr[btnAdd] = new Rectangle(ex, 30, 90, 26); ex += 96; hdr[btnOk] = new Rectangle(ex, 30, 90, 26); ex += 96; hdr[btnUndo] = new Rectangle(ex, 30, 130, 26); ex += 136; hdr[btnRedo] = new Rectangle(ex, 30, 120, 26); ex += 126; hdr[btnReset] = new Rectangle(ex, 30, 80, 26); ex += 86; hdr[btnAlign] = new Rectangle(ex, 30, 80, 26); ex += 86; hdr[btnSMeter] = new Rectangle(ex, 30, 80, 26); ex += 86;
-                hdr[lbHint] = new Rectangle(ex, 30, Math.Max(160, 1540 - ex), 26);
+                btnSplitV.Visible = btnSplitH.Visible = multi;
+                if (multi) { hdr[btnSplitV] = new Rectangle(246, 25, 36, 26); hdr[btnSplitH] = new Rectangle(288, 25, 36, 26); btnSplitV.Checked = split == 1; btnSplitH.Checked = split == 2; btnSplitV.Invalidate(); btnSplitH.Invalidate(); }
+                int ex = x; hdr[btnAdd] = new Rectangle(ex, 25, 90, 26); ex += 96; hdr[btnOk] = new Rectangle(ex, 25, 90, 26); ex += 96; hdr[btnUndo] = new Rectangle(ex, 25, 130, 26); ex += 136; hdr[btnRedo] = new Rectangle(ex, 25, 120, 26); ex += 126; hdr[btnReset] = new Rectangle(ex, 25, 80, 26); ex += 86; hdr[btnAlign] = new Rectangle(ex, 25, 80, 26); ex += 86; hdr[btnSMeter] = new Rectangle(ex, 25, 80, 26); ex += 86;
+                hdr[lbHint] = new Rectangle(ex, 25, Math.Max(160, 1540 - ex), 26);
                 Relayout();
             }
             finally { updSess = false; }
@@ -887,7 +891,8 @@ namespace HamRadioLink
                 int i = cbIface.SelectedIndex; if (i == 1 || i == 3) { Warn("L'IC-7760 se commande par son port USB (CI-V) : choisissez « Port COM » ou « Poste virtuel » dans Liaison.", "Liaison"); return; }
                 ic.SetLink(i == 2, cbPort.Text, cbBaud.Text, tbCiv.Text.Trim());
             }
-            ic.ConnectToggle();
+            bool was = ic.IsConnected; ic.ConnectToggle();
+            if (!was && cur != null) { Pin(cur.Key); UpdateSessUi(); }   // l'IC-7760 connecté (même en virtuel) reste dans le bandeau, comme les autres radios
         }
         void ToggleConnect()
         {
@@ -1116,6 +1121,7 @@ namespace HamRadioLink
         void Relayout()
         {
             int cw = ClientSize.Width, ch = ClientSize.Height; if (cw < 50 || ch < 50 || WindowState == FormWindowState.Minimized) return;
+            const int pad = 3; int chFull = ch; ch -= pad;   // 3 px entre la barre de titre et le bandeau
             float s = Math.Min(cw / (float)DesignW, ch / (float)DesignH); int sw = (int)Math.Round(DesignW * s), sh = (int)Math.Round(DesignH * s); if (sw > cw) sw = cw; if (sh > ch) sh = ch;
             stage.SuspendLayout(); T.Scale = s;
             foreach (KeyValuePair<Control, Rectangle> kv in hdr)
@@ -1125,7 +1131,10 @@ namespace HamRadioLink
                 DarkCombo dc = c as DarkCombo; if (dc != null) dc.ItemHeight = Math.Max(10, (int)Math.Round(20 * s));
             }
             // face avant : sous l'en-tête, un panneau par poste affiché ; en mode scindé chacun garde les proportions de l'ensemble
-            int hdrH = HW.HeaderH - HW.Shift, bodyH = DesignH - hdrH; int top = (int)Math.Round(hdrH * s); Rectangle area = new Rectangle(0, top, sw, Math.Max(10, sh - top));
+            int hdrH = HW.HeaderH - HW.Shift, bodyH = DesignH - hdrH; int top = (int)Math.Round(hdrH * s);
+            // fenêtre plus haute que les proportions de la face : la face s'étire en hauteur (jusqu'à 25 %) au lieu de laisser des bandes vides en haut et en bas
+            float by = s; if (split == 0 && !HW.Edit && ch > sh) { by = Math.Min(s * 1.25f, (ch - top) / (float)bodyH); if (by < s) by = s; sh = Math.Min(ch, top + (int)Math.Round(bodyH * by)); }
+            Rectangle area = new Rectangle(0, top, sw, Math.Max(10, sh - top));
             List<Sess> vis = new List<Sess>(); vis.Add(act);
             if (split != 0 && sess.Count >= 2 && !HW.Edit) { Sess other = sess[(sess.IndexOf(act) + 1) % sess.Count]; vis.Add(other); if (sess.IndexOf(vis[0]) > sess.IndexOf(vis[1])) vis.Reverse(); }
             foreach (Sess x in sess) x.Pane.Visible = vis.Contains(x);
@@ -1137,7 +1146,7 @@ namespace HamRadioLink
                     slot = split == 1 ? new Rectangle(area.X + k * (area.Width / 2), area.Y, area.Width / 2, area.Height) : new Rectangle(area.X, area.Y + k * (area.Height / 2), area.Width, area.Height / 2);
                     ps = Math.Min(slot.Width / (float)DesignW, slot.Height / (float)bodyH);
                 }
-                int pw = (int)Math.Round(DesignW * ps), ph = (int)Math.Round(bodyH * ps); x.Scale = ps;
+                float pyy = vis.Count == 1 ? by : ps; int pw = (int)Math.Round(DesignW * ps), ph = (int)Math.Round(bodyH * pyy); x.Scale = ps;
                 x.Pane.Bounds = new Rectangle(slot.X + (slot.Width - pw) / 2, slot.Y + (slot.Height - ph) / 2, pw, ph);
                 if (x.Def != null && x.Def.Key == "ic7760" && x == act && ic != null)
                 {   // l'IC-7760 actif : sa fenêtre occupe la zone de la face, sous le bandeau commun
@@ -1150,9 +1159,9 @@ namespace HamRadioLink
                     if (x.Note == null) { x.Note = new Label(); x.Note.Dock = DockStyle.Fill; x.Note.TextAlign = ContentAlignment.MiddleCenter; x.Note.ForeColor = T.Dim; x.Note.BackColor = T.Panel; x.Note.Text = "IC-7760 : ce poste a sa propre interface (waterfall, vumètres, commandes) qui ne peut pas être affichée en vue scindée.\n\nCliquez sur « IC-7760 » à droite de « Vue » pour l'afficher en plein écran."; x.Pane.Controls.Add(x.Note); }
                     x.Note.Font = T.Fn("Segoe UI", Math.Max(11f, 14f * ps)); x.Note.Visible = true; x.Note.BringToFront(); continue;
                 }
-                foreach (HW w in x.W) { w.Scale = ps; w.ApplyBounds(); }
+                foreach (HW w in x.W) { w.Scale = ps; w.ScaleY = vis.Count == 1 && by > s ? by : 0; w.ApplyBounds(); }
             }
-            stage.Bounds = new Rectangle((cw - sw) / 2, (ch - sh) / 2, sw, sh); stage.ResumeLayout(true); Invalidate(true);
+            stage.Bounds = new Rectangle((cw - sw) / 2, pad + (by > s ? 0 : (ch - sh) / 2), sw, sh); stage.ResumeLayout(true); Invalidate(true);
         }
         const int MinW = 220;   // largeur mini de la face avant : tout se réduit proportionnellement
         Size FitClient(int w)
