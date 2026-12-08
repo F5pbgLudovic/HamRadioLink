@@ -110,6 +110,38 @@ namespace HamRadioLink
             return b;
         }
 
+        // Raccourcis (bureau, menu Démarrer) : Windows peut les rediriger vers l'ancien programme renommé par une mise à jour (HamRadioLink-<version>.exe) ; CleanOld supprime ensuite ce fichier et le raccourci devient
+        // cassé (Windows finit par l'effacer). Au démarrage, tout raccourci qui vise un HamRadioLink*.exe du même dossier autre que le programme en cours (ou absent) est remis sur le programme en cours.
+        public static void FixShortcuts()
+        {
+            try
+            {
+                string exe = Application.ExecutablePath, dir = Path.GetDirectoryName(exe); Type st = Type.GetTypeFromProgID("WScript.Shell"); if (st == null) return; object sh = Activator.CreateInstance(st);
+                List<string> roots = new List<string>(); foreach (Environment.SpecialFolder sf in new Environment.SpecialFolder[] { Environment.SpecialFolder.DesktopDirectory, Environment.SpecialFolder.CommonDesktopDirectory, Environment.SpecialFolder.Programs, Environment.SpecialFolder.CommonPrograms })
+                { string r = Environment.GetFolderPath(sf); if (!string.IsNullOrEmpty(r) && Directory.Exists(r) && !roots.Contains(r)) roots.Add(r); }
+                foreach (string r in roots)
+                {
+                    string[] files; try { files = Directory.GetFiles(r, "*.lnk", SearchOption.TopDirectoryOnly); } catch { continue; }
+                    foreach (string f in files)
+                    {
+                        try
+                        {
+                            object lk = st.InvokeMember("CreateShortcut", System.Reflection.BindingFlags.InvokeMethod, null, sh, new object[] { f });
+                            string tg = (string)lk.GetType().InvokeMember("TargetPath", System.Reflection.BindingFlags.GetProperty, null, lk, null);
+                            if (string.IsNullOrEmpty(tg) || string.Equals(tg, exe, StringComparison.OrdinalIgnoreCase)) continue;
+                            if (!string.Equals(Path.GetDirectoryName(tg), dir, StringComparison.OrdinalIgnoreCase) || !Path.GetFileName(tg).StartsWith("HamRadioLink", StringComparison.OrdinalIgnoreCase) || !tg.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) continue;
+                            lk.GetType().InvokeMember("TargetPath", System.Reflection.BindingFlags.SetProperty, null, lk, new object[] { exe });
+                            lk.GetType().InvokeMember("WorkingDirectory", System.Reflection.BindingFlags.SetProperty, null, lk, new object[] { dir });
+                            lk.GetType().InvokeMember("Save", System.Reflection.BindingFlags.InvokeMethod, null, lk, null);
+                            CatLog.Event("maj", "raccourci remis sur le programme en cours : " + f);
+                        }
+                        catch { }
+                    }
+                }
+            }
+            catch { }
+        }
+
         // Au démarrage : ne garde que la version précédente parmi les anciens programmes laissés par les mises à jour (HamRadioLink-1.12.exe, HamRadioLink-1.12-153012.exe...) ; jamais le programme en cours
         public static void CleanOld()
         {

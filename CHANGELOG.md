@@ -1,5 +1,10 @@
 ﻿# Historique des versions
 
+## 1.72 — 2026-12-08
+- Mise à jour / raccourcis : Updater.FixShortcuts (appelé avant CleanOld au démarrage, Program.cs) remet sur le programme en cours tout raccourci (bureau, bureau commun, menu Démarrer) qui vise un autre HamRadioLink*.exe du même dossier. Cause supposée des raccourcis « effacés » : Windows redirige le raccourci vers l'ancien exe renommé par la mise à jour, CleanOld le supprime, le raccourci devient cassé. Essayé avec un raccourci d'essai ; l'hypothèse n'est pas prouvée.
+- Aide : la mise à jour garde le nom du fichier (HamRadioLink-1.63.exe peut être la 1.71) ; conseil : le nommer HamRadioLink.exe.
+
+
 ## 1.71 — 2026-12-08
 - Serveur de commande : touche MONI (`get buttons`, `get / set button-select MONI`), demandée par SDRLink (monitoring coupé pendant l'écoute du poste sur le PC) ; validée sur un vrai FT-2000. (Version 1.70 non publiée, incluse ici.)
 - Serveur de commande : option « Commandes étendues » (case dans la fenêtre Serveur, `srv.ext`, désactivée par défaut) : `get ext-buttons`, `get ext-sliders`, `get / set button-select <ID>`, `get / set ext-slider <ID>`. Exclus : TX/MX/PTT, TUNE, tuner (AC), ampli, puissance (PC), menus (EX), marche/arrêt (PS), touches cachées / locales / verrouillées, postes CI-V. CmdServer.cs (ExtOk / Ext / ExtList), ServerDlg.cs, test SelfTest série srv (68 vérifications).
