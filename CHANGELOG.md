@@ -1,5 +1,9 @@
 ﻿# Historique des versions
 
+## 1.73 — 2026-12-08
+- com0com : Com0Com.ReservedNumbers lit la base des noms COM de Windows (HKLM\SYSTEM\CurrentControlSet\Control\COM Name Arbiter, valeur ComDB, un bit par port) ; FreeList / FreeNumbers n'offrent plus ces numéros. CreatePair : si setupc répond « already logged as in use », la moitié de paire créée est retirée et le message explique quoi faire. Cas d'Eric F4MGP (Windows 11 25H2, COM20 réservé, sortie « CNCA0 PortName=COM19 … Install not completed »). Non essayé chez lui.
+
+
 ## 1.72 — 2026-12-08
 - Mise à jour / raccourcis : Updater.FixShortcuts (appelé avant CleanOld au démarrage, Program.cs) remet sur le programme en cours tout raccourci (bureau, bureau commun, menu Démarrer) qui vise un autre HamRadioLink*.exe du même dossier. Cause supposée des raccourcis « effacés » : Windows redirige le raccourci vers l'ancien exe renommé par la mise à jour, CleanOld le supprime, le raccourci devient cassé. Essayé avec un raccourci d'essai ; l'hypothèse n'est pas prouvée.
 - Aide : la mise à jour garde le nom du fichier (HamRadioLink-1.63.exe peut être la 1.71) ; conseil : le nommer HamRadioLink.exe.

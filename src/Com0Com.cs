@@ -91,18 +91,35 @@ namespace HamRadioLink
         // essai d'ouverture d'une extrémité d'une paire virtuelle (jamais le port du poste)
         static bool CanOpen(string port) { try { using (SerialPort s = new SerialPort(port)) { s.Open(); s.Close(); } return true; } catch { return false; } }
 
+        // numéros de ports que Windows garde « réservés » dans sa base des noms COM (ComDB, ports fantômes d'anciens appareils ou d'anciennes paires) : com0com refuse de les prendre
+        // (« The port name COMn is already logged as "in use" in the COM port database »), même s'ils n'apparaissent plus dans la liste des ports
+        public static HashSet<int> ReservedNumbers()
+        {
+            HashSet<int> r = new HashSet<int>();
+            try
+            {
+                using (RegistryKey k = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\COM Name Arbiter"))
+                {
+                    byte[] b = k == null ? null : k.GetValue("ComDB") as byte[]; if (b == null) return r;
+                    for (int n = 1; n <= b.Length * 8; n++) if ((b[(n - 1) / 8] & (1 << ((n - 1) % 8))) != 0) r.Add(n);
+                }
+            }
+            catch { }
+            return r;
+        }
         // numéros COM libres (ni dans Windows, ni dans une paire com0com), de 1 à 60 ; OmniRig ne se connecte que jusqu'à COM20
         public static List<int> FreeList()
         {
             HashSet<int> used = new HashSet<int>(); foreach (string s in PortsNow()) { Match m = Regex.Match(s, @"^COM(\d+)$", RegexOptions.IgnoreCase); if (m.Success) used.Add(int.Parse(m.Groups[1].Value)); }
             foreach (Pair p in Pairs()) foreach (string s in new string[] { p.A, p.B }) { Match m = Regex.Match(s, @"(\d+)$"); if (m.Success) used.Add(int.Parse(m.Groups[1].Value)); }
-            List<int> l = new List<int>(); for (int n = 1; n <= 60; n++) if (!used.Contains(n)) l.Add(n); return l;
+            used.UnionWith(ReservedNumbers()); List<int> l = new List<int>(); for (int n = 1; n <= 60; n++) if (!used.Contains(n)) l.Add(n); return l;
         }
         // deux numéros de port consécutifs libres (ni dans Windows, ni dans une paire com0com)
         public static int[] FreeNumbers()
         {
             HashSet<int> used = new HashSet<int>(); foreach (string s in PortsNow()) { Match m = Regex.Match(s, @"^COM(\d+)$", RegexOptions.IgnoreCase); if (m.Success) used.Add(int.Parse(m.Groups[1].Value)); }
             foreach (Pair p in Pairs()) foreach (string s in new string[] { p.A, p.B }) { Match m = Regex.Match(s, @"(\d+)$"); if (m.Success) used.Add(int.Parse(m.Groups[1].Value)); }
+            used.UnionWith(ReservedNumbers());
             for (int n = 19; n >= 1; n--) if (!used.Contains(n) && !used.Contains(n + 1)) return new int[] { n, n + 1 };
             for (int n = 21; n < 250; n++) if (!used.Contains(n) && !used.Contains(n + 1)) return new int[] { n, n + 1 };
             return new int[] { 100, 101 };
@@ -147,6 +164,13 @@ namespace HamRadioLink
             {
                 foreach (Pair p in Pairs()) if (p.A.Equals(a, StringComparison.OrdinalIgnoreCase) && p.B.Equals(b, StringComparison.OrdinalIgnoreCase)) { for (int j = 0; j < 20; j++) { bool ok = false; foreach (string s in PortsNow()) if (s.Equals(a, StringComparison.OrdinalIgnoreCase)) ok = true; if (ok) return true; System.Threading.Thread.Sleep(300); } return true; }
                 System.Threading.Thread.Sleep(500);
+            }
+            if (outp.IndexOf("already logged as", StringComparison.OrdinalIgnoreCase) >= 0)
+            {   // Windows garde ce nom de port réservé : la moitié de paire créée est retirée pour ne rien laisser de bancal
+                try { foreach (Pair p in Pairs()) if (p.A.Equals(a, StringComparison.OrdinalIgnoreCase) || p.B.Equals(b, StringComparison.OrdinalIgnoreCase)) { string e2; RemovePair(p, out e2); } } catch { }
+                Match mm = Regex.Match(outp, @"port name (COM\d+) is already", RegexOptions.IgnoreCase); string nm = mm.Success ? mm.Groups[1].Value : "ce port";
+                err = "Windows garde le nom " + nm + " réservé dans sa base des ports COM (ancien appareil ou ancienne paire effacée) : choisissez d'autres numéros de ports (la liste propose maintenant des numéros libres), ou libérez-le : Gestionnaire de périphériques > Affichage > Afficher les périphériques cachés, dérouler « Ports (COM et LPT) », clic droit sur le port grisé " + nm + " > Désinstaller le périphérique.";
+                CatLog.Event("com0com", "nom de port réservé dans ComDB : " + nm); return false;
             }
             string why = outp.Length > 0 ? " Réponse de com0com : " + (outp.Length > 300 ? outp.Substring(0, 300) : outp) : "";
             err = "la paire n'est pas apparue (autorisation refusée ou pilote non confirmé ?)." + why + " Si le Gestionnaire de périphériques montre « com0com - bus for serial port pair emulator » avec un triangle jaune et « Code 52 » (signature du pilote non vérifiable), c'est Windows qui bloque le pilote : désactivez l'intégrité de la mémoire (et, en dernier recours, le démarrage sécurisé dans le BIOS), redémarrez, puis réessayez. Sous Windows 11, vérifiez que « Isolation du noyau > Intégrité de la mémoire » est désactivée et que le pilote com0com est autorisé (Sécurité Windows), puis redémarrez et réessayez ; ou créez la paire avec « Setup Command Prompt » de com0com.";
