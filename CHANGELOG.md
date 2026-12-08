@@ -1,5 +1,9 @@
 ﻿# Historique des versions
 
+## 1.69 — 2026-12-08
+- Journal, fenêtre d'ajout d'un contact : le bouton « mise à jour » à droite de « Start » devient un bouton Windows classique avec l'icône système « Actualiser » (retour de l'utilisateur : la flèche dessinée n'était pas esthétique).
+- Journal : la fenêtre (sans bordure, barre de titre dessinée) gagne le style redimensionnable + suppression du cadre natif (WM_NCCALCSIZE) : l'accrochage Windows fonctionne (bord haut = plein écran, côtés = moitié). MetalFrame.cs, QsoForm.cs.
+
 ## 1.68 — 2026-12-08
 - Bandeau du haut : les rangées sont remontées tout en haut de la fenêtre (l'en-tête passe de 82 à 76 px, la face est un peu plus grande), « Poste » devient « Radio », les cases des radios ouvertes restent sur la ligne de « Vue » tant qu'il y a la place (jusqu'à la colonne Liaison), puis passent à la ligne, chaque case de la rangée du dessous se plaçant pile sous celle de la rangée du dessus (mêmes colonnes) ; l'IC-7760 connecté (même en virtuel) reste dans le bandeau ; les deux icônes de scindement vertical / horizontal sont fixes, juste derrière le menu « Vue ».
 - Fenêtre « Radio » plus haute que ses proportions (écran maximisé) : la face s'étire en hauteur (jusqu'à 25 %) au lieu de laisser des bandes vides en haut et en bas.

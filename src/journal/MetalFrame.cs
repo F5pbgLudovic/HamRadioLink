@@ -71,7 +71,7 @@ namespace HamRadioLink.Journal
         // ---- à appeler depuis la fenêtre
         [StructLayout(LayoutKind.Sequential)] struct PT { public int X, Y; }
         [StructLayout(LayoutKind.Sequential)] struct MMI { public PT Reserved, MaxSize, MaxPos, MinTrack, MaxTrack; }
-        public static CreateParams Params(CreateParams cp) { cp.Style |= 0x00020000 | 0x00010000 | 0x00080000; return cp; }   // MINIMIZEBOX | MAXIMIZEBOX | SYSMENU : réduction par la barre des tâches
+        public static CreateParams Params(CreateParams cp) { cp.Style |= 0x00020000 | 0x00010000 | 0x00080000 | 0x00040000; return cp; }   // MINIMIZEBOX | MAXIMIZEBOX | SYSMENU | THICKFRAME : réduction par la barre des tâches + accrochage Windows (bord haut = plein écran, côtés = moitié) ; le cadre natif est supprimé par WM_NCCALCSIZE
         // true si le message est traité (résultat dans m)
         public static bool Wnd(Form f, ref Message m)
         {
@@ -87,6 +87,7 @@ namespace HamRadioLink.Journal
                 if (p.Y < Border + Height0) { m.Result = (IntPtr)2; return true; }   // HTCAPTION
                 return false;
             }
+            if (m.Msg == 0x83 && m.WParam != IntPtr.Zero) { m.Result = IntPtr.Zero; return true; }   // WM_NCCALCSIZE : pas de cadre natif (WS_THICKFRAME ne sert qu'à l'accrochage)
             if (m.Msg == 0x24)   // WM_GETMINMAXINFO : agrandir sans recouvrir la barre des tâches
             {
                 MMI mi = (MMI)Marshal.PtrToStructure(m.LParam, typeof(MMI)); Screen sc = Screen.FromHandle(f.Handle); Rectangle wa = sc.WorkingArea, bd = sc.Bounds;

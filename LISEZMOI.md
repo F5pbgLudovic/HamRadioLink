@@ -5,6 +5,8 @@ Projet indépendant : il ne dépend d aucun autre logiciel de pilotage de poste.
 Télécommande à distance (Serveur > Télécommande Android) : application Android [PhoneHamRadioLink](https://github.com/F5pbgLudovic/PhoneHamRadioLink) et programme Windows [WebHamRadioLink](https://github.com/F5pbgLudovic/WebHamRadioLink), en réseau local ou par Internet chiffré (TLS).
 Même philosophie et même aspect que IC7760Link. Postes disponibles : **Yaesu** FT-2000, FTdx5000 (face avant complète), FTdx10, FT-450D, FT-710, FT-891, FT-950, FT-991A, FTdx101D/MP, FTdx3000 et **Kenwood** TS-480HX/SAT, TS-890S. Voir plus bas pour les Icom, Xiegu, Kenwood, Elecraft et les anciens Yaesu. Un **journal de trafic** est intégré (bouton LOG, voir `AIDE.md`).
 
+Nouveauté 1.69 : journal — bouton « mise à jour » de « Start » au format Windows classique (icône Actualiser) ; la fenêtre du journal s'accroche comme les autres fenêtres Windows (bord haut = plein écran, côtés = moitié).
+
 Nouveauté 1.68 : bandeau remonté en haut, cases des radios alignées sur deux rangées, icônes de scindement fixes, IC-7760 connecté conservé, face étirée en hauteur sur fenêtre maximisée, carré ↻ « heure en cours » dans le journal, aide « Code 52 » com0com.
 
 Nouveauté 1.67 : FTdx5000 mis à jour (menu 112 APF WIDTH ajouté, menus suivants décalés de 1, table de 177 menus) ; « Poste » devient « Radio » dans le bandeau, boutons de radios ouverts à la ligne.
