@@ -129,7 +129,7 @@ namespace HamRadioLink
         }
         // FTdx10 : source audio du VOX (menu EX030405 « VOX SELECT » : 0 = micro, 1 = data)
         // menu du poste qui choisit la source audio du VOX (0 micro, 1 data) : FT-2000 148, FTdx10 03-04-05, FT-991A 142 (manuel CAT), FTdx5000 174, FTdx3000 180
-        public static string VoxEx(string key) { switch (key) { case "ft2000": return "EX148"; case "ftdx10": return "EX030405"; case "ft991a": case "ft991a-df5dp": return "EX142"; case "ftx1": return "EX030510"; case "ftdx5000": case "ftdx5000-f9pk": return "EX174"; case "ftdx3000": return "EX180"; } return null; }
+        public static string VoxEx(string key) { switch (key) { case "ft2000": return "EX148"; case "ftdx10": return "EX030405"; case "ft991a": case "ft991a-df5dp": return "EX142"; case "ftx1": return "EX030510"; case "ftdx5000": case "ftdx5000-f9pk": return "EX175"; case "ftdx3000": return "EX180"; } return null; }
         void VoxMenu(Point p)
         {
             ContextMenuStrip mn = new ContextMenuStrip(); mn.BackColor = T.Panel2; mn.ForeColor = T.Text;

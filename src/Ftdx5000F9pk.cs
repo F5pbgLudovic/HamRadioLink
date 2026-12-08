@@ -92,7 +92,7 @@ namespace HamRadioLink
             }
             if (r.Find("extgnd") == null)
             {   // EXT-GND PA du FT-2000 = menu 172 « EXT AMP TX-GND » du FTdx5000 (0 invalide, 1 valide) : sortie de masse vers l'ampli à l'émission
-                Ctl g = new Ctl(); g.K = Kind.Toggle; g.Id = "extgnd"; g.Label = g.DLabel = "EXT-GND PA"; g.Set = g.DSet = "EX172{v};"; g.Read = g.DRead = "EX172;"; g.Parse = g.DParse = @"^EX172(?<v>[01]);$"; g.OnVal = g.DOnVal = "1"; g.OffVal = g.DOffVal = "0"; g.Period = 6000;
+                Ctl g = new Ctl(); g.K = Kind.Toggle; g.Id = "extgnd"; g.Label = g.DLabel = "EXT-GND PA"; g.Set = g.DSet = "EX173{v};"; g.Read = g.DRead = "EX173;"; g.Parse = g.DParse = @"^EX173(?<v>[01]);$"; g.OnVal = g.DOnVal = "1"; g.OffVal = g.DOffVal = "0"; g.Period = 6000;
                 g.Hint = "Menu 172 EXT AMP TX-GND du FTdx5000 (0 invalide, 1 valide) : sortie de masse vers l'ampli à l'émission. Coupée pendant TUNE par la carte son, comme sur le FT-2000. Non essayé sur un vrai FTdx5000."; g.X = g.W = g.H = 100; r.C.Add(g);
             }
             foreach (string rp in new[] { "081", "082" })

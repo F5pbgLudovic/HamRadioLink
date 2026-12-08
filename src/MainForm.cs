@@ -50,7 +50,7 @@ namespace HamRadioLink
 
     public class MainForm : Form
     {
-        public const string Version = "1.66";
+        public const string Version = "1.67";
         const int DesignW = 1860, DesignH = 944; const double Ratio = DesignW / (double)DesignH;
         readonly List<RadioDef> radios = Radios.All(); RadioDef cur; Rig rig = new Rig();      // cur / rig / widgets = poste ACTIF (plusieurs postes peuvent être connectés en même temps)
         readonly Panel stage = new Panel(); readonly ToolTip tip = new ToolTip(), tipLink = new ToolTip();
@@ -114,10 +114,10 @@ namespace HamRadioLink
 
         void BuildHeader()
         {
-            lbRadio = Lab("Poste", 14, 8, 52, 26, 9f, T.Dim, false); cbRadio = Cmb(70, 8, 300);
+            lbRadio = Lab("Radio", 14, 2, 52, 26, 9f, T.Dim, false); cbRadio = Cmb(70, 2, 300);
             foreach (RadioDef r in radios) cbRadio.Items.Add(r.Name); cbRadio.MaxDropDownItems = 32;
             cbRadio.SelectedIndexChanged += delegate { if (!loading) SwitchRadio(); };
-            lbView = Lab("Vue", 14, 44, 52, 26, 9f, T.Dim, false); cbView = Cmb(70, 44, 170, "normal", "vue config"); cbView.SelectedIndex = 0;
+            lbView = Lab("Vue", 14, 30, 52, 26, 9f, T.Dim, false); cbView = Cmb(70, 30, 170, "normal", "vue config"); cbView.SelectedIndex = 0;
             cbView.SelectedIndexChanged += delegate
             {
                 if (loading) return;
@@ -125,12 +125,12 @@ namespace HamRadioLink
                 { loading = true; cbView.SelectedIndex = 0; loading = false; return; }
                 SetView(cbView.SelectedIndex == 1);
             };
-            btnSplitV = Bt("", 508, 44, 36, 26, delegate { SetSplit(split == 1 ? 0 : 1); }); btnSplitH = Bt("", 550, 44, 36, 26, delegate { SetSplit(split == 2 ? 0 : 2); }); btnSplitV.Icon = 1; btnSplitH.Icon = 2; btnSplitV.Visible = btnSplitH.Visible = false;
-            btnAdd = Bt("Ajouter", 250, 44, 90, 26, AddElement); btnAdd.Visible = false; btnOk = Bt("Valider", 346, 44, 90, 26, ValidateView); btnOk.Accent = T.Green; btnUndo = Bt("Retour arrière", 442, 44, 130, 26, UndoMove); btnRedo = Bt("Retour avant", 0, 44, 120, 26, RedoMove); btnRedo.Visible = false; btnReset = Bt("Réinit", 578, 44, 80, 26, ResetAll); btnReset.Accent = T.Red; btnDefLayout = btnReset; btnAlign = Bt("Aligner", 664, 44, 80, 26, AlignAll); btnSMeter = Bt("S-mètre", 750, 44, 80, 26, AddBigMeter); btnOk.Visible = btnUndo.Visible = btnReset.Visible = btnAlign.Visible = btnSMeter.Visible = false;
+            btnSplitV = Bt("", 508, 30, 36, 26, delegate { SetSplit(split == 1 ? 0 : 1); }); btnSplitH = Bt("", 550, 30, 36, 26, delegate { SetSplit(split == 2 ? 0 : 2); }); btnSplitV.Icon = 1; btnSplitH.Icon = 2; btnSplitV.Visible = btnSplitH.Visible = false;
+            btnAdd = Bt("Ajouter", 250, 30, 90, 26, AddElement); btnAdd.Visible = false; btnOk = Bt("Valider", 346, 30, 90, 26, ValidateView); btnOk.Accent = T.Green; btnUndo = Bt("Retour arrière", 442, 30, 130, 26, UndoMove); btnRedo = Bt("Retour avant", 0, 30, 120, 26, RedoMove); btnRedo.Visible = false; btnReset = Bt("Réinit", 578, 30, 80, 26, ResetAll); btnReset.Accent = T.Red; btnDefLayout = btnReset; btnAlign = Bt("Aligner", 664, 30, 80, 26, AlignAll); btnSMeter = Bt("S-mètre", 750, 30, 80, 26, AddBigMeter); btnOk.Visible = btnUndo.Visible = btnReset.Visible = btnAlign.Visible = btnSMeter.Visible = false;
             HW.SelectedChanged = ShowSelInfo;
-            lbHint = Lab("Clic = choisir (Suppr) · glisser = déplacer · coin = taille · clic droit = CAT", 840, 44, 400, 26, 9f, T.Amber, false); lbHint.Visible = false;
-            btnMon = Bt("Moniteur CAT", 384, 8, 130, 26, ShowMonitor); btnHelp = Bt("?", 522, 8, 34, 26, ShowHelp); btnAlert = Bt("", 562, 8, 26, 26, ShowAlerts); btnAlert.Icon = 3; btnAlert.Accent = T.Red; btnOpt = Bt("\u2699", 592, 8, 34, 26, ShowOptions); btnExp = Bt("\u21C5", 632, 8, 34, 26, ShowExport);
-            lbClock = Lab("", 672, 8, 104, 26, 10f, T.Cyan, true);
+            lbHint = Lab("Clic = choisir (Suppr) · glisser = déplacer · coin = taille · clic droit = CAT", 840, 30, 400, 26, 9f, T.Amber, false); lbHint.Visible = false;
+            btnMon = Bt("Moniteur CAT", 384, 2, 130, 26, ShowMonitor); btnHelp = Bt("?", 522, 2, 34, 26, ShowHelp); btnAlert = Bt("", 562, 2, 26, 26, ShowAlerts); btnAlert.Icon = 3; btnAlert.Accent = T.Red; btnOpt = Bt("\u2699", 592, 2, 34, 26, ShowOptions); btnExp = Bt("\u21C5", 632, 2, 34, 26, ShowExport);
+            lbClock = Lab("", 672, 2, 104, 26, 10f, T.Cyan, true);
             lbLink = Lab("LIAISON", 1110, 0, 120, 16, 8.5f, T.Amber, true);
             cbIface = Cmb(1110, 16, 250, "Port COM (CAT direct)", "CAT sur TCP (brut)", "Poste virtuel (simulateur)", "TCI (ExpertSDR3, Thetis…)", "LAN Kenwood KNS (CAT + waterfall + son)");
             cbIface.MouseUp += delegate(object so, MouseEventArgs me) { if (me.Button == MouseButtons.Right && cur != null && cur.Key == Ts890Net.Key) { OpenKns(false); } };
@@ -149,8 +149,8 @@ namespace HamRadioLink
             btnKns = Bt("Réglages LAN…", 1110, 50, 250, 24, delegate { OpenKns(false); }); btnKns.Visible = false;
             tbHost = Tb(1110, 50, 250); tbPort = Tb(1372, 50, 90); tbHost.Text = "127.0.0.1"; tbPort.Text = "4532";
             lbCiv = Lab("CI-V hex", 1560, 52, 62, 22, 9f, T.Dim, false); tbCiv = Tb(1624, 50, 44); lbCiv.Visible = tbCiv.Visible = false;
-            lbStatus = Lab("", 784, 2, 316, 40, 8f, T.Dim, false); lbStatus.TextAlign = ContentAlignment.TopLeft; lbStatus.MouseUp += StatusMenu;
-            lbRos = Lab("ALERTE ROS", 784, 44, 316, 26, 12f, T.Red, true); lbRos.TextAlign = ContentAlignment.MiddleCenter; lbRos.Visible = false; lbRos.Paint += delegate(object o, PaintEventArgs pe) { using (Pen p = new Pen(T.Red, 3)) pe.Graphics.DrawRectangle(p, 1, 1, lbRos.Width - 3, lbRos.Height - 3); };
+            lbStatus = Lab("", 784, 0, 316, 32, 8f, T.Dim, false); lbStatus.TextAlign = ContentAlignment.TopLeft; lbStatus.MouseUp += StatusMenu;
+            lbRos = Lab("ALERTE ROS", 784, 32, 316, 24, 12f, T.Red, true); lbRos.TextAlign = ContentAlignment.MiddleCenter; lbRos.Visible = false; lbRos.Paint += delegate(object o, PaintEventArgs pe) { using (Pen p = new Pen(T.Red, 3)) pe.Graphics.DrawRectangle(p, 1, 1, lbRos.Width - 3, lbRos.Height - 3); };
             { ContextMenuStrip pm = new ContextMenuStrip(); pm.BackColor = T.Panel2; pm.ForeColor = T.Text; ToolStripItem pa = pm.Items.Add("Actualiser la liste des ports COM"); pa.Click += delegate { RefreshPorts(); }; cbPort.ContextMenuStrip = pm; }   // clic droit sur le port COM : relit les ports présents
             RefreshPorts(); cbIface.SelectedIndex = 0; cbBaud.Text = "38400";
         }
@@ -235,13 +235,13 @@ namespace HamRadioLink
                 List<RadioDef> items = new List<RadioDef>();
                 foreach (string pk in Pins()) { RadioDef d0 = radios.Find(delegate(RadioDef r) { return r.Key == pk; }); if (d0 != null && !items.Contains(d0)) items.Add(d0); }
                 foreach (Sess z in sess) if (!items.Contains(z.Def)) items.Add(z.Def);
-                int x = 250;
+                int x = 250, ty = 31, lim = 776; bool wrapped = false;   // rangée « Vue » ; si les boutons dépassent : retour à la ligne sur la rangée du dessous (aucune ligne ajoutée au bandeau)
                 while (ticks.Count < items.Count)
                 {
                     Btn b = new Btn();
                     b.Click += delegate { RadioDef d1 = b.Tag as RadioDef; if (b.LastButton != MouseButtons.Right && d1 != null) OpenRadio(d1); };
                     b.RightClick += delegate { RadioDef d2 = b.Tag as RadioDef; if (d2 != null) UnpinTick(d2); };
-                    Add(b, x, 44, 150, 26, 9f); ticks.Add(b);
+                    Add(b, x, 31, 150, 24, 9f); ticks.Add(b);
                 }
                 for (int i = 0; i < ticks.Count; i++)
                 {
@@ -253,12 +253,12 @@ namespace HamRadioLink
                                     : Color.FromArgb(T.Green.R * 20 / 100, T.Green.G * 38 / 100, T.Green.B * 24 / 100));          // autre poste connecté : vert SOMBRE ; ☑ et bord ambre = poste actif
                     tip.SetToolTip(b, "Clic : ouvrir ce poste (ses réglages de liaison sont rappelés)\nClic droit : retirer ce bouton");
                     int w; using (Graphics g = CreateGraphics()) w = (int)(g.MeasureString(b.Text, Font).Width * 96f / T.Dpi) + 34; w = Math.Max(110, w);
-                    hdr[b] = new Rectangle(x, 44, w, 26); x += w + 6; b.Invalidate();
+                    if (!wrapped && x + w > lim) { wrapped = true; x = 14; ty = 57; lim = 1100; } hdr[b] = new Rectangle(x, ty, w, 24); x += w + 6; b.Invalidate();
                 }
                 bool multi = sess.Count >= 2 && !HW.Edit; btnSplitV.Visible = btnSplitH.Visible = multi;
-                if (multi) { hdr[btnSplitV] = new Rectangle(x + 4, 44, 36, 26); hdr[btnSplitH] = new Rectangle(x + 46, 44, 36, 26); x += 90; btnSplitV.Checked = split == 1; btnSplitH.Checked = split == 2; btnSplitV.Invalidate(); btnSplitH.Invalidate(); }
-                int ex = x; hdr[btnAdd] = new Rectangle(ex, 44, 90, 26); ex += 96; hdr[btnOk] = new Rectangle(ex, 44, 90, 26); ex += 96; hdr[btnUndo] = new Rectangle(ex, 44, 130, 26); ex += 136; hdr[btnRedo] = new Rectangle(ex, 44, 120, 26); ex += 126; hdr[btnReset] = new Rectangle(ex, 44, 80, 26); ex += 86; hdr[btnAlign] = new Rectangle(ex, 44, 80, 26); ex += 86; hdr[btnSMeter] = new Rectangle(ex, 44, 80, 26); ex += 86;
-                hdr[lbHint] = new Rectangle(ex, 44, Math.Max(160, 1540 - ex), 26);
+                if (multi) { hdr[btnSplitV] = new Rectangle(x + 4, ty, 36, 24); hdr[btnSplitH] = new Rectangle(x + 46, ty, 36, 24); x += 90; btnSplitV.Checked = split == 1; btnSplitH.Checked = split == 2; btnSplitV.Invalidate(); btnSplitH.Invalidate(); }
+                int ex = x; hdr[btnAdd] = new Rectangle(ex, 30, 90, 26); ex += 96; hdr[btnOk] = new Rectangle(ex, 30, 90, 26); ex += 96; hdr[btnUndo] = new Rectangle(ex, 30, 130, 26); ex += 136; hdr[btnRedo] = new Rectangle(ex, 30, 120, 26); ex += 126; hdr[btnReset] = new Rectangle(ex, 30, 80, 26); ex += 86; hdr[btnAlign] = new Rectangle(ex, 30, 80, 26); ex += 86; hdr[btnSMeter] = new Rectangle(ex, 30, 80, 26); ex += 86;
+                hdr[lbHint] = new Rectangle(ex, 30, Math.Max(160, 1540 - ex), 26);
                 Relayout();
             }
             finally { updSess = false; }
@@ -315,7 +315,7 @@ namespace HamRadioLink
                 UpdateIface(); ApplyAppLock(); Text = "HamRadioLink " + Version + " @F5PBG 2026 - " + cur.Name; Relayout(); return;
             }
             if (rig.Link != null) { rig.Disconnect(); btnConnect.Checked = false; btnConnect.Text = "CONNECTER"; }
-            // le bandeau commun (Poste, Vue, postes ouverts...) reste affiché ; la fenêtre de l'IC-7760 occupe la zone de la face, dessous, un peu plus petite
+            // le bandeau commun (Radio, Vue, postes ouverts...) reste affiché ; la fenêtre de l'IC-7760 occupe la zone de la face, dessous, un peu plus petite
             if (ic == null)
             {
                 IC7760.Cfg.Load();
@@ -895,7 +895,7 @@ namespace HamRadioLink
             if (rig.Link != null) { bool lostRig = !rig.Connected && rig.Status.StartsWith("Plus de réponse"); rig.Disconnect(); act.Port = null; act.Shares = false; btnConnect.Checked = false; btnConnect.Text = "CONNECTER"; UpdateSessUi(); if (!lostRig) return; }
             ILink link; int i = cbIface.SelectedIndex;
             if (cur.Tci && (i == 0 || i == 1)) { Warn("Ce poste se commande en TCI : choisissez « TCI » (serveur d'ExpertSDR3 ou de Thetis) ou « Poste virtuel » dans Liaison.", "Liaison"); return; }
-            if (!cur.Tci && i == 3) { Warn("La liaison TCI ne sert qu'au « Poste commandé en TCI » (liste Poste). Pour un autre poste, choisissez Port COM, CAT sur TCP ou Poste virtuel.", "Liaison"); return; }
+            if (!cur.Tci && i == 3) { Warn("La liaison TCI ne sert qu'au « Poste commandé en TCI » (liste Radio). Pour un autre poste, choisissez Port COM, CAT sur TCP ou Poste virtuel.", "Liaison"); return; }
             try
             {
                 if (i == 0)
@@ -1018,7 +1018,7 @@ namespace HamRadioLink
                 "• Molette d'accord : glisser en rond ou molette ; le pas se choisit dessous.\n• Flèches ← → : pas, ↑ ↓ : 1 kHz. Échap coupe l'émission.\n\n" +
                 "VUE « vue config »\n• Tous les éléments se déplacent à la souris (coin bas-droit = taille). Valider enregistre, Retour arrière annule le dernier déplacement, Réinit remet tout par défaut comme à l'installation.\n• Clic droit : voir et changer la commande CAT (envoi, lecture, réponse). Le bouton Défaut rétablit la valeur d'origine.\n• Une pastille verte marque un élément dont la commande a été modifiée.\n\n" +
                 "LIAISON\n• FT-2000 : câble CAT RS-232 ou USB, vitesse réglée dans le menu 027 CAT RATE, RTS actif (menu 029).\n• FTdx5000 : prise CAT RS-232 (ou interface USB-série), vitesse réglée dans le menu CAT RATE, RTS actif.\n• FTdx10 : câble USB, port COM « Enhanced » pour le CAT, 38400 bauds (menu CAT RATE).\n• Poste virtuel : simulateur strict des manuels CAT pour essayer sans matériel.\n\nFichiers de personnalisation : dossier data (…cat.ini, …layout.ini).\n\n" +
-                "PLUSIEURS POSTES EN MÊME TEMPS\n• Choisissez un autre poste dans la liste Poste alors que le premier est connecté : il reste connecté. À droite de « Vue », dans toutes les vues : une coche par poste ouvert (☑ actif, ☐ autre ; clic = activer ce poste) et deux icônes de scission (côte à côte / l'un sous l'autre) ; chaque face avant garde les proportions de l'ensemble. Toucher un élément d'un poste le rend actif. Clic droit sur CONNECTER = connexion automatique de ce poste au lancement (AUTO). Le bouton CONNECTER est vert quand le poste répond, rouge si la connexion est absente ou perdue (couleurs dans Paramètres). Paramètres → Verrous : niveau du voile. Clic droit sur PTT = délai de sécurité TX (jusqu'à 30 min, compte à rebours, coupure automatique). Après une connexion réussie, le bouton du poste reste en haut (clic = le rouvrir avec ses réglages de liaison, clic droit = le retirer). Le partage se règle poste par poste (une paire COM différente par poste).\n\n" +
+                "PLUSIEURS POSTES EN MÊME TEMPS\n• Choisissez un autre poste dans la liste Radio alors que le premier est connecté : il reste connecté. À droite de « Vue », dans toutes les vues : une coche par poste ouvert (☑ actif, ☐ autre ; clic = activer ce poste) et deux icônes de scission (côte à côte / l'un sous l'autre) ; chaque face avant garde les proportions de l'ensemble. Toucher un élément d'un poste le rend actif. Clic droit sur CONNECTER = connexion automatique de ce poste au lancement (AUTO). Le bouton CONNECTER est vert quand le poste répond, rouge si la connexion est absente ou perdue (couleurs dans Paramètres). Paramètres → Verrous : niveau du voile. Clic droit sur PTT = délai de sécurité TX (jusqu'à 30 min, compte à rebours, coupure automatique). Après une connexion réussie, le bouton du poste reste en haut (clic = le rouvrir avec ses réglages de liaison, clic droit = le retirer). Le partage se règle poste par poste (une paire COM différente par poste).\n\n" +
                 "TOUCHE LOCK ET PARAMÈTRES\n• Paramètres → Réinitialiser les verrous : tous les verrous sautent après confirmation. Paramètres → Journal des commandes : un fichier par jour (dossier logs). Les touches actives ont un fond bleu marine (réglable aussi). La touche Lock (en haut à droite) bloque TOUT le programme sauf elle-même (clic, molette, clavier ; le logiciel connecté au serveur garde la main) et passe en rouge ; un second clic déverrouille. Sa couleur se règle aussi dans Paramètres → Couleurs.\n\nVERROUS\n• Clic droit sur un organe (bouton, potentiomètre, choix, fréquence, molette) = verrouillé : voile rouge foncé (couleur réglable) et cadre rouge, il ne répond plus. Sur une rangée (bandes, modes) seule la touche cliquée est verrouillée. Ctrl + clic droit ouvre la liste d'un choix. Échap reste actif.\n\n" +
                 "SERVEUR DE COMMANDE (bouton « Serveur »)\n• HamRadioLink ouvre un serveur de commande IP (port 7809) : WSJT-X, JTDX, JS8Call, SDRLink et les autres logiciels qui savent piloter un poste par un serveur IP pilotent le poste choisi ici (fréquence A/B, mode, PTT, split, volume), quel que soit son modèle. Dans ce logiciel : type de poste « serveur IP » (son nom exact dépend du logiciel), serveur 127.0.0.1, port 7809. Si un autre programme occupe déjà ce port, fermez-le.\n\n" +
                 "PARTAGE DU POSTE (bouton « Partage »)\n• Un port COM virtuel (paire com0com, installée et créée pour vous si besoin) et / ou un serveur TCP laissent OmniRig, un logiciel de log, WSJT-X… piloter le même poste en même temps. La fenêtre indique le port à choisir dans l'autre logiciel.\n\n" +

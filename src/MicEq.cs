@@ -28,7 +28,8 @@ namespace HamRadioLink
            // FTdx5000 : menus EX 151 à 159 (PROC éteint) et 160 à 168 (PROC allumé), « PRMTRC EQ1 FREQ / LEVEL / BWTH » à « EQ3 » (manuel CAT, tables 1 à 3) ; gain -10 à +10
         static void Config(string key)
         {
-            pfx = "EX0303"; eqOff = 2; bpfAddr = "EX010112"; gMin = -20; wMin = 1; x5 = key == "ftdx5000" || key == "ftdx5000-f9pk" || key == "ft2000"; exBase = key == "ft2000" ? 125 : 151; if (x5) { bpfAddr = key == "ft2000" ? "EX085" : "EX104"; gMin = key == "ft2000" ? -20 : -10; }
+            pfx = "EX0303"; eqOff = 2; bpfAddr = "EX010112"; gMin = -20; wMin = 1; x5 = key == "ftdx5000" || key == "ftdx5000-f9pk" || key == "ft2000"; exBase = key == "ft2000" ? 125 : 152;   // FTdx5000 : le menu 112 APF WIDTH ajouté par la mise à jour décale les menus suivants de 1 (TAUD EQ1 FRQ = 152)
+             if (x5) { bpfAddr = key == "ft2000" ? "EX085" : "EX104"; gMin = key == "ft2000" ? -20 : -10; }
             if (key == "ftdx101") { eqOff = 3; bpfAddr = "EX010110"; gMin = -10; }
             else if (key == "ftx1") { pfx = "EX0304"; wMin = 0; }
             else if (key == "ft710") { bpfAddr = "EX010113"; wMin = 0; }

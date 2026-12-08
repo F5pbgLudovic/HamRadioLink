@@ -5,6 +5,8 @@ Projet indépendant : il ne dépend d aucun autre logiciel de pilotage de poste.
 Télécommande à distance (Serveur > Télécommande Android) : application Android [PhoneHamRadioLink](https://github.com/F5pbgLudovic/PhoneHamRadioLink) et programme Windows [WebHamRadioLink](https://github.com/F5pbgLudovic/WebHamRadioLink), en réseau local ou par Internet chiffré (TLS).
 Même philosophie et même aspect que IC7760Link. Postes disponibles : **Yaesu** FT-2000, FTdx5000 (face avant complète), FTdx10, FT-450D, FT-710, FT-891, FT-950, FT-991A, FTdx101D/MP, FTdx3000 et **Kenwood** TS-480HX/SAT, TS-890S. Voir plus bas pour les Icom, Xiegu, Kenwood, Elecraft et les anciens Yaesu. Un **journal de trafic** est intégré (bouton LOG, voir `AIDE.md`).
 
+Nouveauté 1.67 : FTdx5000 mis à jour (menu 112 APF WIDTH ajouté, menus suivants décalés de 1, table de 177 menus) ; « Poste » devient « Radio » dans le bandeau, boutons de radios ouverts à la ligne.
+
 Nouveauté 1.66 : Kenwood TS-890S + liaison réseau KNS (CAT par le LAN, ou « CAT sur un port COM » : CAT sur le COM, LAN pour le waterfall et le son ; touche WATERFALL ; bouton « Réglages LAN » = compte, COM, son). 1.65 : poste FTdx5000 F9PK refait d'après le manuel (METER cliquable, boutons centraux, DIM au clic droit, CLASS-A avec avertissement, clic dans la zone d'un récepteur = sélection, menu FTdx5000 décrit, zone libre remplie, Lock potentiomètres, clic droit décalage FM / CTCSS). 1.64 : menu FTdx5000 complet, nouveau poste FTdx5000 F9PK (face avant à l'ancienne). 1.63 : correctif des afficheurs OLED II / III (croix rouge après un clic). 1.62 : FTdx5000, clic gauche sur les afficheurs OLED II et III = vue suivante (courbe, SHIFT / WIDTH, CONT / NOTCH / DNF).
 Nouveauté 1.60 : retour du Rocket (CLAR plus doux, CLAR 0, 38400 8N1, bouton AF sur le PC, démarrage).
 Nouveauté 1.59 : création / suppression d'une paire com0com corrigée, menus déroulants des numéros COM libres (≤ COM20 pour OmniRig).
@@ -83,7 +85,7 @@ La liste exacte de toutes les commandes envoyées : `commandes-CAT.txt` (fabriqu
 
 ### Pas encore vérifié sur le matériel
 Seuls le FT-2000 et le FTdx10 ont été essayés par l'auteur sur de vrais postes ; tout le reste l'a été sur le simulateur seulement. Points à regarder en premier sur le poste, tous modifiables par clic droit :
-* FTdx5000 (tout vient du manuel CAT EH036H121, rien n'est essayé sur le vrai poste) : menus EX104 / EX114 / EX174, VRF (`VF0` + ON/OFF + `+0`), CLASS-A (`CA0`), roofing 600 / 300 Hz (l'envoi et la réponse n'ont pas la même table), puissance `PC` (le manuel imprime 000-255 ; 5-100 conservé comme sur le FT-2000), verrouillage `LK` (réponse 4 à 7) ;
+* FTdx5000 (tout vient du manuel CAT EH036H121, rien n'est essayé sur le vrai poste) : menus EX104 / EX115 / EX175 (numérotation du poste mis à jour, menu 112 ajouté), VRF (`VF0` + ON/OFF + `+0`), CLASS-A (`CA0`), roofing 600 / 300 Hz (l'envoi et la réponse n'ont pas la même table), puissance `PC` (le manuel imprime 000-255 ; 5-100 conservé comme sur le FT-2000), verrouillage `LK` (réponse 4 à 7) ;
 * FTdx10 : filtre de roofing `RF0` (valeurs 1/2/4/5, le manuel est ambigu), commutateur `MS` (METER), délais `VD`/`SD`, tuner (`AC002`), allumage `PS1;` (deux envois à 1,1 s d'écart — RS-232 : impossible, USB seulement) ;
 * FT-2000 : lecture de `BP`, `CO`, `NB` (le manuel est contradictoire sur « lecture possible ») ; une lecture refusée 3 fois est abandonnée automatiquement, le message est dans le Moniteur CAT ;
 * CLAR du FT-2000 : écriture par `RC;` puis `RU`/`RD`.

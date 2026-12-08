@@ -565,8 +565,8 @@ namespace HamRadioLink
             if (x5)
             {
                 c = b.Cho("txbpf", "TX BPF", 1214, 832, 190, 62, "50-3000=0,100-2900=1,200-2800=2,300-2700=3,400-2600=4,3000 WB=5", "EX104{v};", "EX104;", @"^EX104(?<v>\d);$"); c.Hint = "Menu 104 SSB-TX-BPF du FTdx5000 (le 085 du FT-2000 serait un autre réglage). Numéros relevés dans le manuel CAT, non essayés sur un vrai FTdx5000.";
-                c = b.Cho("notchw", "NOTCH LARGEUR", 1414, 832, 190, 62, "ÉTROIT=0,LARGE=1", "EX114{v};", "EX114;", @"^EX114(?<v>\d);$"); c.Hint = "Menu 114 IF-NOTCH-WIDTH du FTdx5000 (0 NARROW, 1 WIDE). Non essayé sur un vrai FTdx5000.";
-                c = b.Cho("voxsrc", "VOX SOURCE", 1614, 832, 190, 62, "MICRO=0,DATA=1", "EX174{v};", "EX174;", @"^EX174(?<v>\d);$"); c.Hint = "Menu 174 VOX SELECT du FTdx5000 (0 MIC, 1 DATA). Non essayé sur un vrai FTdx5000.";
+                c = b.Cho("notchw", "NOTCH LARGEUR", 1414, 832, 190, 62, "ÉTROIT=0,LARGE=1", "EX115{v};", "EX115;", @"^EX115(?<v>\d);$"); c.Hint = "Menu 115 IF-NOTCH-WIDTH du FTdx5000 (0 NARROW, 1 WIDE). Non essayé sur un vrai FTdx5000.";
+                c = b.Cho("voxsrc", "VOX SOURCE", 1614, 832, 190, 62, "MICRO=0,DATA=1", "EX175{v};", "EX175;", @"^EX175(?<v>\d);$"); c.Hint = "Menu 175 VOX SELECT du FTdx5000 (0 MIC, 1 DATA). Non essayé sur un vrai FTdx5000.";
             }
             else
             {

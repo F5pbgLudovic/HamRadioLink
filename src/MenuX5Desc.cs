@@ -2,7 +2,7 @@
 
 namespace HamRadioLink
 {
-    // Fonction de chaque menu du FTdx5000 (001 à 176), texte du manuel d'opération français (rubrique « Fonction »).
+    // Fonction de chaque menu du FTdx5000 (001 à 177), texte du manuel d'opération français (rubrique « Fonction »).
     public static class Ftdx5000MenuDesc
     {
         public static readonly string[] Fn = {
@@ -117,6 +117,7 @@ namespace HamRadioLink
             "Active/Désactive le signal RX FI de 9 MHz de la prise IF OUT du panneau arrière.",
             "Règle le niveau du noise blanker du noise blanker FU du VFO-A.",
             "Règle la bande passante pour des bruits pulsés à longue durée du noise blanker FI du VFO-A",
+            "Sélectionne la largeur de bande du filtre audio de crête (APF) : S.NARROW / NARROW / MEDIUM / WIDE.",
             "Règle le gain du filtre Contour.",
             "Règle le facteur Q du filtre Contour.",
             "Sélectionne la bande passante du filtre DSP NOTCH.",

@@ -653,7 +653,7 @@ namespace HamRadioLink
             }
             MenuYa1Checks();
             RigMenu.Key = "ft950"; Check(RigMenu.Name(new Dictionary<string, string>(), 999) == "Menu 999" && RigMenu.Name(new Dictionary<string, string>(), 1).StartsWith("AGC FAST") && RigMenu.FileVals.EndsWith("menu-ft950.ini") && RigMenu.FileDefs.EndsWith("menu-ft950-defs.ini"), "Menu FT-950 : nom par défaut, fichiers propres au poste");
-            RigMenu.Key = "ftdx5000"; Check(RigMenu.HasTable && RigMenu.Count == 176 && RigMenu.Name(new Dictionary<string, string>(), 5) == "MAIN-SLOW-DELAY" && RigMenu.ManualP2(32, false).Contains("38400"), "Menu FTdx5000 : table du manuel CAT (176 menus, noms et valeurs possibles)");
+            RigMenu.Key = "ftdx5000"; Check(RigMenu.HasTable && RigMenu.Count == 177 && RigMenu.Name(new Dictionary<string, string>(), 5) == "MAIN-SLOW-DELAY" && RigMenu.ManualP2(32, false).Contains("38400"), "Menu FTdx5000 : table du manuel CAT (176 menus, noms et valeurs possibles)");
             RigMenu.Key = "ft991a"; bool crit = false; for (int n = 1; n <= RigMenu.Count; n++) if (RigMenu.Critical(n)) crit = true; Check(crit, "Menu FT-991A : des menus critiques (CAT, puissance…) sont signalés");
             RigMenu.Key = "ft2000"; Check(RigMenu.Count == 149 && RigMenu.Critical(28) && RigMenu.Name(RigMenu.LoadDefs(), 10) == "DISP BAR SEL" && RigMenu.Name(RigMenu.LoadDefs(), 17) == "DUS TX LEVEL", "Menu FT-2000 : 149 menus, noms d'origine relevés sur le poste (010, 012, 013, 016, 017)");
             int withBtn = 0, noBtn = 0, badBtn = 0; string ovl = "";
