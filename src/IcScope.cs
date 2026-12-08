@@ -82,6 +82,7 @@ namespace HamRadioLink
             if (r != null && (r.Link == null || !r.Connected)) warned.Remove(r);
             if (r == null || r.Link == null || !r.Connected) return;
             if (r.Def != null && IqSpectrum.Supports(r.Def.Key)) { IqSpectrum.Tick(r, this); if (IqSpectrum.CardId(r.Def.Key).Length == 0 && !(r.Link is CivLink)) Synth(r.GetL("fa")); return; }   // Xiegu : spectre I/Q lu sur une carte son
+            if (r.Def != null && r.Def.Key == Ts890Net.Key) { if (r.Link is VirtualLink) Synth(r.GetL("fa")); return; }   // TS-890S : les balayages arrivent par le LAN (Ts890Lan)
             if (!(r.Link is CivLink)) { Synth(r.GetL("fa")); return; }
             int now = Environment.TickCount; if (r.Loading || unchecked(now - LastTick) < 3000 || unchecked(now - lastEnable) < 3000) return;
             int bd = r.Link.Baud;

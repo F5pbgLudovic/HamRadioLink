@@ -141,6 +141,7 @@ namespace HamRadioLink
             link.Data += OnData;
             if (!link.Open(out err)) { link.Data -= OnData; Link = null; Status = "Échec : " + err; Version++; CatLog.Event(def.Key, "connexion impossible : " + err + " (" + link.Name + ")"); return false; }
             CatLog.Event(def.Key, "connexion ouverte : " + link.Name);
+            if (def.Key == Ts890Net.Key) { try { Ts890Net.Attach(this); } catch { } }   // TS-890S : bandscope et son par le LAN (Ts890Lan.cs)
             Status = "Connexion à " + link.Name + "…"; Connected = false; startT = lastRxT = clock.ElapsedMilliseconds;
             run = true; th = new Thread(Loop); th.IsBackground = true; th.Name = "CatLoop"; th.Priority = System.Threading.ThreadPriority.AboveNormal; th.Start();
             Raw(def.IdCmd); if (!string.IsNullOrEmpty(def.Init)) Raw(def.Init);
@@ -148,7 +149,7 @@ namespace HamRadioLink
         }
         public void Disconnect()
         {
-            SaveState(); run = false; ILink l = Link; Link = null; if (l != null) CatLog.Event(Def != null ? Def.Key : "?", "déconnexion de " + l.Name);
+            SaveState(); run = false; if (Def != null && Def.Key == Ts890Net.Key) { try { Ts890Net.Detach(this); } catch { } } ILink l = Link; Link = null; if (l != null) CatLog.Event(Def != null ? Def.Key : "?", "déconnexion de " + l.Name);
             if (l != null) { try { l.Data -= OnData; l.Close(); } catch { } }
             Connected = false; Status = "Déconnecté — choisissez l'interface et le port en haut à droite, puis CONNECTER (le poste virtuel sert de démonstration)"; Version++;
         }

@@ -446,6 +446,7 @@ namespace HamRadioLink
                 string k = Rig.Def.Key; if (IqSpectrum.CardId(k).Length == 0) return "Spectre I/Q : clic droit > « Carte son reliée à la prise I/Q » pour choisir l'entrée ligne branchée sur la prise I/Q du poste.";
                 string er = IqSpectrum.Status(k); return er != null ? "Spectre I/Q : " + er : "En attente du signal I/Q de la carte son…";
             }
+            if (Rig.Def.Key == Ts890Net.Key && !(Rig.Link is VirtualLink)) { string ts = Ts890Net.Status(Rig); return ts == null ? "Waterfall du TS-890S : il passe par la liaison LAN. Clic droit sur Liaison = compte KNS, puis la liaison « LAN Kenwood KNS » (avec ou sans « CAT sur COM »)." : (d.Valid ? ts : "En attente du bandscope : " + ts + " (DD0 = LAN, menu LAN du poste)"); }
             if (d.SlowLink(Rig)) return "Spectre absent ou saccadé : placez la liaison CI-V à 115200 bauds (poste et HamRadioLink).";
             return "En attente du spectre du poste (CI-V 27 00 par l'USB) : liaison à 115200 bauds requise ; sur IC-7851 / 7850 : « CI-V USB Port » = Unlink from [REMOTE].";
         }
@@ -477,7 +478,7 @@ namespace HamRadioLink
         {
             rig = r; data = ScopeData.For(r.Def.Key); Text = "Spectre / waterfall — " + r.Def.Name; ClientSize = new Size(1000, 520); MinimumSize = new Size(400, 240); StartPosition = FormStartPosition.CenterScreen; BackColor = Color.Black; ShowInTaskbar = true;
             Canvas c = new Canvas { Dock = DockStyle.Fill }; Controls.Add(c); ScopeCtl sc = new ScopeCtl(c, () => rig, false);
-            c.Paint += delegate(object s, PaintEventArgs e) { e.Graphics.SmoothingMode = SmoothingMode.AntiAlias; sc.Paint(e.Graphics, new Rectangle(0, 0, c.Width, c.Height), 1f, rig.Connected ? "En attente du spectre du poste…" : "Poste non connecté"); };
+            c.Paint += delegate(object s, PaintEventArgs e) { e.Graphics.SmoothingMode = SmoothingMode.AntiAlias; sc.Paint(e.Graphics, new Rectangle(0, 0, c.Width, c.Height), 1f, rig.Connected ? (rig.Def.Key == Ts890Net.Key && !(rig.Link is VirtualLink) ? (Ts890Net.Status(rig) ?? "Waterfall : activez la liaison LAN (clic droit sur Liaison)") : "En attente du spectre du poste…") : "Poste non connecté"); };
             c.MouseDown += delegate(object s, MouseEventArgs e) { sc.Down(e); }; c.MouseMove += delegate(object s, MouseEventArgs e) { sc.Move(e); }; c.MouseUp += delegate(object s, MouseEventArgs e) { sc.Up(e); }; c.MouseWheel += delegate(object s, MouseEventArgs e) { sc.Wheel(e); };
             c.MouseEnter += delegate { c.Focus(); };
             tm.Tick += delegate { try { data.Keep(rig); if (data.Ver != lastVer) { lastVer = data.Ver; c.Invalidate(); } } catch { } }; tm.Start();

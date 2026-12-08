@@ -65,9 +65,12 @@ namespace HamRadioLink
 
         public RigMonitor(string captureId, bool muted) : this(captureId, null, muted, false, "Écoute du poste") { }
 
-        public RigMonitor(string captureId, string outputId, bool muted, bool raw, string label)
+        // Son poussé (Feed) joué sur la sortie par défaut de Windows (LAN du TS-890S : PCM 16 bits mono 16 kHz)
+        public RigMonitor(string label) : this(null, null, false, true, label, true) { }
+        public RigMonitor(string captureId, string outputId, bool muted, bool raw, string label) : this(captureId, outputId, muted, raw, label, false) { }
+        RigMonitor(string captureId, string outputId, bool muted, bool raw, string label, bool feedDefault)
         {
-            CaptureId = captureId; feed = captureId == null && outputId != null;
+            CaptureId = captureId; feed = captureId == null && (outputId != null || feedDefault);
             OutputId = outputId;
             this.raw = raw;
             this.label = label;

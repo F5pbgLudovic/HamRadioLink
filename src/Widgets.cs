@@ -420,6 +420,7 @@ namespace HamRadioLink
             if (Rig.Def != null && Rig.Def.Key == "ftdx5000-f9pk" && F9Long(Environment.TickCount - downAt)) { Invalidate(); return; }
             if (Def.Id == "tunemic") { TuneMic.Toggle(Rig); Invalidate(); return; }
             if (ScopeBtn.Is(Def.Id)) { ScopeBtn.Click(Rig, Def.Id); Invalidate(); return; }   // touches sous le waterfall des Xiegu (IcScopeUi.cs)
+            if (Def.Id == "wfwin" && Rig != null && Rig.Def != null) { ScopeForm.Open(Rig); Invalidate(); return; }   // TS-890S : waterfall dans une fenêtre (la face n'a plus de place)
             if (Def.Id == "rosmeas") { RosSweep.Open(Rig, FindForm()); Invalidate(); return; }
             if (Def.Id == "memlist" && Rig != null) { MemListForm.Open(Rig, FindForm()); return; }   // FTX-1 : liste des mémoires du poste (MemList.cs)
             if (Def.Id == "icmenu" && Rig != null) { IcomMenuForm.Open(Rig, FindForm()); return; }   // menu CI-V des postes Icom (IcomMenu.cs)

@@ -62,6 +62,7 @@ namespace HamRadioLink
             {
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "share") { ShareTest(); ShareCfgTest(); throw new OperationCanceledException(); }   // essai rapide du partage seul
                 YLegLink.NoDelay = true; CatLog.On = false;
+                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "kns") { Ts890Test.Run(Check); throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "acom") { AcomTest.Run(Check); throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "ptt") { PttTimeoutTest(); throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "journal") { Journal.JournalTest.Run(Check, Info, tmp); throw new OperationCanceledException(); }   // journal (MariaDB intégré isolé)
@@ -662,7 +663,7 @@ namespace HamRadioLink
                 if (has != (m != null)) badBtn++; else if (has) { withBtn++; if (!m.Local || m.K != Kind.Action || m.W < 60 || m.H < 30 || m.X < 0 || m.Y < 118 || m.X + m.W > 1860 || m.Y + m.H > 980) badBtn++; } else noBtn++;
                 foreach (Ctl o in d.C) if (has && m != null && o != m && o.K != Kind.Frame && m.X < o.X + o.W && o.X < m.X + m.W && m.Y < o.Y + o.H && o.Y < m.Y + m.H) { badBtn++; ovl += d.Key + ":" + o.Id + " "; }
             }
-            Check(withBtn == 26 && badBtn == 0, "Bouton MENU : sur les " + withBtn + " postes à menu (FTdx10 avec son menu propre, FT-2000, FTdx5000, FTdx5000 F9PK, FT-450, FT-710, FT-891, FT-950, FT-991A, FT-991A DF5DP, FTdx3000, TS-590, TS-480, TS-890, K3, K4, FTX-1 et autres menus ajoutés), absent des " + noBtn + " autres, sans chevauchement (" + badBtn + " défaut " + ovl + ")");
+            Check(withBtn == 26 && badBtn == 0, "Bouton MENU : sur les " + withBtn + " postes à menu (FTdx10 avec son menu propre, FT-2000, FTdx5000, FTdx5000 F9PK, FT-450, FT-710, FT-891, FT-950, FT-991A, FT-991A DF5DP, FTdx3000, TS-590, TS-480, TS-890S, K3, K4, FTX-1 et autres menus ajoutés), absent des " + noBtn + " autres, sans chevauchement (" + badBtn + " défaut " + ovl + ")");
             // étalonnage Width / CONT / RF PWR : disponible sur tous les postes qui ont ces boutons ; sans étalonnage l'affichage d'origine est conservé
             int kn = 0, knBad = 0;
             foreach (RadioDef d in Radios.All())
@@ -670,7 +671,7 @@ namespace HamRadioLink
                 {
                     Ctl c = d.Find(id); if (c == null || c.K != Kind.Knob) { if (MeterCal.KnobActive(d, c)) knBad++; continue; }
                     kn++; if (!MeterCal.KnobActive(d, c)) knBad++;
-                    if (d.Key != "ft2000" && !(d.Key == "ftdx10" && id == "width") && (MeterCal.KnobText(d, c, c.Min) != null || MeterCal.KnobMax(d, c) != c.Max)) knBad++;
+                    if (d.Key != "ft2000" && !(d.Key == "ftdx10" && id == "width") && (MeterCal.KnobText(d, c, c.Min) != null || MeterCal.KnobMax(d, c) != c.Max)) { knBad++; Check(false, "bouton " + d.Key + "/" + id + " étalonné par défaut : " + MeterCal.KnobText(d, c, c.Min) + " / " + MeterCal.KnobMax(d, c) + " vs " + c.Max); }
                 }
             Check(kn > 20 && knBad == 0, "Width / CONT / RF PWR : " + kn + " boutons sur tous les postes, affichage d'origine inchangé tant qu'il n'est pas étalonné (" + knBad + " défaut)");
             RadioDef x = Radios.ByKey("ftdx10"); Ctl xw = x.Find("width"), xp = x.Find("pwr"); string kx = x.Key; Cfg.RemovePrefix("cal." + kx + ".");

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 
 namespace HamRadioLink
@@ -8,6 +8,8 @@ namespace HamRadioLink
         // Postes Kenwood TS-480 (HX/SAT) et TS-890S. Sources : « TS-480 PC Control Command » et « TS-890S PC Command » (E:\...\kenwood\).
         // Catalogues dans catalogues\ts480.new.cat / ts890.new.cat. Jamais essayé sur un vrai poste : tout se corrige par clic droit en « vue config ».
         static RadioDef Ts480() { RadioDef r = Kenwood(false); KwFix(r, "ts480", false); new Bld(r).Fin(); return r; }
+        // TS-890S : liaison réseau KNS en plus (Ts890Lan.cs), touche WATERFALL
+        static RadioDef Ts890On8ge() { RadioDef r = Ts890(); r.Name = "Kenwood TS-890S"; { Ctl w = new Bld(r).Act("wfwin", "WATERFALL", 1620, 392, 216, 40, ""); w.Local = true; w.DLabel = w.Label; w.Tip = "Spectre et waterfall du poste dans une fenêtre séparée (bandscope reçu par la liaison LAN KNS : clic droit sur Liaison = compte, « CAT sur COM » ou liaison « LAN Kenwood »)."; } r.Notes.Add("TS-890S : face du TS-890S + waterfall (bandscope) et son par la liaison réseau KNS ; la commande CAT passe par le COM ou par le LAN, les deux ensemble si besoin (clic droit sur Liaison = compte KNS). Jamais essayé sur un vrai poste."); return r; }
         static RadioDef Ts890() { RadioDef r = Kenwood(true); KwFix(r, "ts890", false); new Bld(r).Fin(); return r; }
 
         static RadioDef Kenwood(bool t890)

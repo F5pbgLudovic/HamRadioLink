@@ -50,7 +50,7 @@ namespace HamRadioLink
 
     public class MainForm : Form
     {
-        public const string Version = "1.65";
+        public const string Version = "1.66";
         const int DesignW = 1860, DesignH = 944; const double Ratio = DesignW / (double)DesignH;
         readonly List<RadioDef> radios = Radios.All(); RadioDef cur; Rig rig = new Rig();      // cur / rig / widgets = poste ACTIF (plusieurs postes peuvent être connectés en même temps)
         readonly Panel stage = new Panel(); readonly ToolTip tip = new ToolTip(), tipLink = new ToolTip();
@@ -132,7 +132,8 @@ namespace HamRadioLink
             btnMon = Bt("Moniteur CAT", 384, 8, 130, 26, ShowMonitor); btnHelp = Bt("?", 522, 8, 34, 26, ShowHelp); btnAlert = Bt("", 562, 8, 26, 26, ShowAlerts); btnAlert.Icon = 3; btnAlert.Accent = T.Red; btnOpt = Bt("\u2699", 592, 8, 34, 26, ShowOptions); btnExp = Bt("\u21C5", 632, 8, 34, 26, ShowExport);
             lbClock = Lab("", 672, 8, 104, 26, 10f, T.Cyan, true);
             lbLink = Lab("LIAISON", 1110, 0, 120, 16, 8.5f, T.Amber, true);
-            cbIface = Cmb(1110, 16, 250, "Port COM (CAT direct)", "CAT sur TCP (brut)", "Poste virtuel (simulateur)", "TCI (ExpertSDR3, Thetis…)");
+            cbIface = Cmb(1110, 16, 250, "Port COM (CAT direct)", "CAT sur TCP (brut)", "Poste virtuel (simulateur)", "TCI (ExpertSDR3, Thetis…)", "LAN Kenwood KNS (CAT + waterfall + son)");
+            cbIface.MouseUp += delegate(object so, MouseEventArgs me) { if (me.Button == MouseButtons.Right && cur != null && cur.Key == Ts890Net.Key) { OpenKns(false); } };
             cbIface.SelectedIndexChanged += delegate { UpdateIface(); };
             btnConnect = Bt("CONNECTER", 1372, 14, 170, 30, ToggleConnect); btnConnect.Accent = T.Green;
             btnConnect.RightClick += delegate { string ak = "auto." + cur.Key; bool v = !Cfg.GetBool(ak, false); Cfg.SetBool(ak, v); Cfg.Save(); btnConnect.Badge = v ? "AUTO" : null; btnConnect.Invalidate(); tip.SetToolTip(btnConnect, "Clic droit : connexion automatique de ce poste au lancement (" + (v ? "activée" : "désactivée") + ")"); };
@@ -145,6 +146,7 @@ namespace HamRadioLink
             AcomHub.Changed = delegate { try { if (IsHandleCreated && !IsDisposed) BeginInvoke((Action)delegate { UpdateAmpBtn(); }); } catch { } };
             cbPort = Cmb(1110, 50, 138); cbBaud = Cmb(1256, 50, 100, "4800", "9600", "19200", "38400", "57600", "115200"); cbStop = Cmb(1364, 50, 56, "1", "2"); cbStop.SelectedIndex = 0; tipLink.SetToolTip(cbBaud, "Débit de la liaison série (bauds) : utilisez le débit le plus haut que permet le poste. Il doit être identique au réglage du poste (menu CAT RATE) ; en cas d'erreurs de lecture, baissez-le des deux côtés."); tipLink.SetToolTip(cbStop, "Bits d'arrêt (stop bits) de la liaison série : 1 ou 2. Généralement 1 bit d'arrêt (8 bits de données, sans parité) ; ne passer à 2 que si le poste l'exige (certains Yaesu).");
             chkRts = Chk("RTS", 1430, 50, 62); chkDtr = Chk("DTR", 1494, 50, 62); chkRts.Checked = true;
+            btnKns = Bt("Réglages LAN…", 1110, 50, 250, 24, delegate { OpenKns(false); }); btnKns.Visible = false;
             tbHost = Tb(1110, 50, 250); tbPort = Tb(1372, 50, 90); tbHost.Text = "127.0.0.1"; tbPort.Text = "4532";
             lbCiv = Lab("CI-V hex", 1560, 52, 62, 22, 9f, T.Dim, false); tbCiv = Tb(1624, 50, 44); lbCiv.Visible = tbCiv.Visible = false;
             lbStatus = Lab("", 784, 2, 316, 40, 8f, T.Dim, false); lbStatus.TextAlign = ContentAlignment.TopLeft; lbStatus.MouseUp += StatusMenu;
@@ -182,7 +184,14 @@ namespace HamRadioLink
         {
             int i = cbIface.SelectedIndex; bool hide = HW.Edit; bool com = i == 0 && !hide, net = (i == 1 || i == 3) && !hide; lbLink.Visible = cbIface.Visible = !hide;   // en vue config, tout le bloc LIAISON est masqué pour gagner de la place
             cbPort.Visible = cbBaud.Visible = cbStop.Visible = chkRts.Visible = chkDtr.Visible = com; tbHost.Visible = tbPort.Visible = net; UpdateCiv();
+            btnKns.Visible = i == 4 && !hide;   // LAN Kenwood : tout se règle dans la fenêtre « Réglages LAN » (ouverte seule à la première connexion)
             if (i == 3 && tbPort.Text == "4533") tbPort.Text = "40001"; if (i == 1 && tbPort.Text == "40001") tbPort.Text = "4533";
+        }
+        Btn btnKns;
+        // fenêtre « Réglages LAN » du TS-890S : adresse, compte, CAT sur COM (port, débit, RTS, DTR), son ; ouverte seule tant que rien n'est réglé, ensuite par ce bouton ou par un clic droit sur Liaison
+        bool OpenKns(bool need)
+        {
+            using (Ts890Dlg d = new Ts890Dlg(need)) { bool ok = d.ShowDialog(this) == DialogResult.OK; UpdateIface(); return ok; }
         }
         void SwitchRadio()
         {
@@ -900,6 +909,17 @@ namespace HamRadioLink
                     int p; if (!int.TryParse(tbPort.Text, out p) || p < 1 || p > 65535) { Warn("Port TCP invalide.", "Liaison"); return; }
                     link = new TcpLink(tbHost.Text.Trim(), p);
                 }
+                else if (i == 4)
+                {
+                    if (cur.Key != Ts890Net.Key) { Warn("La liaison « LAN Kenwood KNS » ne sert qu'au poste « Kenwood TS-890S ».", "Liaison"); return; }
+                    string why = Ts890Net.Missing(); if (why != null) { if (!OpenKns(true)) return; why = Ts890Net.Missing(); if (why != null) { Warn(why, "Liaison"); return; } }   // une seule fenêtre : tout y est vérifié ; Annuler = pas de connexion, sans autre message
+                    string hs = Ts890Net.Host; int p = Ts890Net.Port;
+                    if (Ts890Net.CatCom)
+                    {   // CAT sur le port COM, LAN en compagnon (waterfall, son) : les deux liaisons en même temps
+                        Ts890Net.Pending = Ts890Net.Make(hs, p, false); link = new SerialLink(Ts890Net.Com, Ts890Net.Baud, 1, Ts890Net.Rts, Ts890Net.Dtr);
+                    }
+                    else { Ts890Lan lan = Ts890Net.Make(hs, p, true); Ts890Net.Pending = lan; link = lan; }
+                }
                 else if (i == 3)
                 {
                     int p; if (!int.TryParse(tbPort.Text, out p) || p < 1 || p > 65535) { Warn("Port TCI invalide.", "Liaison"); return; }
@@ -925,9 +945,9 @@ namespace HamRadioLink
                 if (cur.Leg != null && (i == 0 || i == 1)) link = new YLegLink(link, cur.Leg);
             }
             catch (Exception ex) { Warn(ex.Message, "Liaison"); return; }
-            string err; Cursor = Cursors.WaitCursor; bool ok = rig.Connect(cur, link, out err); Cursor = Cursors.Default;
+            string err; Cursor = Cursors.WaitCursor; bool ok = rig.Connect(cur, link, out err); Cursor = Cursors.Default; Ts890Net.Pending = null;
             if (!ok) { Warn("Connexion impossible : " + err, "Liaison", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
-            act.Port = i == 0 ? cbPort.Text : null; btnConnect.Checked = true; btnConnect.Text = "DÉCONNECTER"; Pin(cur.Key); UpdateSessUi();
+            act.Port = i == 0 ? cbPort.Text : (i == 4 && Ts890Net.CatCom ? Ts890Net.Com : null); btnConnect.Checked = true; btnConnect.Text = "DÉCONNECTER"; Pin(cur.Key); UpdateSessUi();
             Cfg.SetInt("iface", i); Cfg.Set("port", cbPort.Text); Cfg.Set("baud." + cur.Key, cbBaud.Text); Cfg.Set("host", tbHost.Text); Cfg.Set("tcpport." + i, tbPort.Text); Cfg.SetInt("stop." + cur.Key, cbStop.SelectedIndex); Cfg.SetBool("rts", chkRts.Checked); Cfg.SetBool("dtr", chkDtr.Checked);
             string lk = "link." + cur.Key + "."; Cfg.SetInt(lk + "iface", i); Cfg.Set(lk + "port", cbPort.Text); Cfg.Set(lk + "host", tbHost.Text); Cfg.Set(lk + "tcpport", tbPort.Text); Cfg.SetBool(lk + "rts", chkRts.Checked); Cfg.SetBool(lk + "dtr", chkDtr.Checked); Cfg.Save();
         }
@@ -958,7 +978,7 @@ namespace HamRadioLink
         }
         void ShowShare()
         {
-            List<string> rp = new List<string>(); foreach (Sess z in sess) if (z.Port != null) rp.Add(z.Port); if (cbIface.SelectedIndex == 0 && cbPort.Text.Length > 0) rp.Add(cbPort.Text);
+            List<string> rp = new List<string>(); foreach (Sess z in sess) if (z.Port != null) rp.Add(z.Port); if (cbIface.SelectedIndex == 0 && cbPort.Text.Length > 0) rp.Add(cbPort.Text); else if (cbIface.SelectedIndex == 4 && Ts890Net.CatCom && Ts890Net.Com.Length > 0) rp.Add(Ts890Net.Com);
             using (ShareDlg d = new ShareDlg(cur.Key, CmdServer.ModelName(cur), rp.ToArray())) { if (d.ShowDialog(this) == DialogResult.OK) { btnShare.Checked = ShareOpts.IsOn(cur.Key); btnShare.Invalidate(); if (rig.Link != null) MessageBox.Show(this, "Le partage sera appliqué à la prochaine connexion (déconnectez puis reconnectez).", "Partage"); } }
         }
         OptionsDlg optDlg; bool importing, pendingDone;
@@ -1466,6 +1486,7 @@ namespace HamRadioLink
                         }
                         break;
                     case "comview": cbIface.SelectedIndex = 0; UpdateIface(); break;
+                    case "knsview": cbIface.SelectedIndex = 4; UpdateIface(); break;
                     case "ampoff": case "ampinfo": case "ampmgr":
                         {   // essai des fenetres non bloquantes de l'ampli : captures amp_off.png, amp_info.png, amp_mgr.png
                             AcomCfg.Type = "ACOM500S"; AcomCfg.Com = AcomLink.SimName; AcomCfg.Panel = 1; AcomCfg.KeepOnTop = false;
