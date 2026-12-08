@@ -1,5 +1,11 @@
 ﻿# Historique des versions
 
+## 1.71 — 2026-12-08
+- Serveur de commande : touche MONI (`get buttons`, `get / set button-select MONI`), demandée par SDRLink (monitoring coupé pendant l'écoute du poste sur le PC) ; validée sur un vrai FT-2000. (Version 1.70 non publiée, incluse ici.)
+- Serveur de commande : option « Commandes étendues » (case dans la fenêtre Serveur, `srv.ext`, désactivée par défaut) : `get ext-buttons`, `get ext-sliders`, `get / set button-select <ID>`, `get / set ext-slider <ID>`. Exclus : TX/MX/PTT, TUNE, tuner (AC), ampli, puissance (PC), menus (EX), marche/arrêt (PS), touches cachées / locales / verrouillées, postes CI-V. CmdServer.cs (ExtOk / Ext / ExtList), ServerDlg.cs, test SelfTest série srv (68 vérifications).
+- Journal : infobulle du bouton « mise à jour » traduite dans les 22 langues (TrData.cs régénéré par _hors-github/trad/gen.ps1, clé ajoutée à keys-b.txt et aux <code>-b.txt).
+
+
 ## 1.69 — 2026-12-08
 - Journal, fenêtre d'ajout d'un contact : le bouton « mise à jour » à droite de « Start » devient un bouton Windows classique avec l'icône système « Actualiser » (retour de l'utilisateur : la flèche dessinée n'était pas esthétique).
 - Journal : la fenêtre (sans bordure, barre de titre dessinée) gagne le style redimensionnable + suppression du cadre natif (WM_NCCALCSIZE) : l'accrochage Windows fonctionne (bord haut = plein écran, côtés = moitié). MetalFrame.cs, QsoForm.cs.

@@ -9,7 +9,7 @@ namespace HamRadioLink
     public class ServerDlg : Form
     {
         CheckBox chTci, chTciNet, chTciTune, chTciPtt, chTciPow, chTciVol, chTciRx, chTciTx; TextBox tbTci; Label lbTci; public static Func<string> TciState; List<Control>[] secs = new List<Control>[5]; Panel[] pns = new Panel[5]; Btn[] tabs = new Btn[5]; int[] cut = new int[6];
-        CheckBox chOn, chNet, ch2, chDde, chRem, chTls, chTlsOnly, chNoip; TextBox tbNoHost, tbNoUser, tbNoPw; Label lbNoip; DarkCombo cbSvc; TextBox tbRemPort, tbRemPw, tbRemUser, tbTlsPort; TextBox tbPort, tb2; DarkCombo cb2; Label lbState;
+        CheckBox chExt, chOn, chNet, ch2, chDde, chRem, chTls, chTlsOnly, chNoip; TextBox tbNoHost, tbNoUser, tbNoPw; Label lbNoip; DarkCombo cbSvc; TextBox tbRemPort, tbRemPw, tbRemUser, tbTlsPort; TextBox tbPort, tb2; DarkCombo cb2; Label lbState;
         public static Func<string> State; public static List<string[]> Others = new List<string[]>(), AllRadios = new List<string[]>(); public static string First = ""; DarkCombo cb1; List<string[]> keys1 = new List<string[]>();
         // adresses IPv4 locales des cartes réseau actives (hors boucle locale) : celle à saisir dans le logiciel qui se connecte depuis un autre ordinateur
         static string LocalIps()
@@ -48,7 +48,8 @@ namespace HamRadioLink
             Label n2 = new Label(); n2.Text = Others.Count > 0 ? "Choisissez le second poste parmi les postes ouverts. Le logiciel connecté sur ce port pilote ce poste." : "Aucun second poste ouvert pour l'instant : choisissez-le ici, le serveur le pilotera dès qu'il sera connecté (liste Poste, puis CONNECTER).";
             n2.SetBounds(34, 274, 560, 40); n2.ForeColor = T.Dim; n2.BackColor = Color.Transparent; Controls.Add(n2);
             chNet = new CheckBox(); chNet.Text = "Accessible depuis le réseau local (sinon : cet ordinateur seulement)"; chNet.SetBounds(14, 326, 580, 24); chNet.ForeColor = T.Text; chNet.BackColor = Color.Transparent; chNet.Checked = Cfg.GetBool("srv.net", false); Controls.Add(chNet);
-            lbState = new Label(); lbState.SetBounds(14, 366, 592, 90); lbState.ForeColor = T.Cyan; lbState.BackColor = Color.Transparent; lbState.Text = State != null ? State() : ""; Controls.Add(lbState);
+            chExt = new CheckBox(); chExt.Text = "Commandes étendues : touches et curseurs (sans émission, tuner, ampli, puissance)"; chExt.SetBounds(14, 352, 592, 24); chExt.ForeColor = T.Text; chExt.BackColor = Color.Transparent; chExt.Checked = Cfg.GetBool("srv.ext", false); Controls.Add(chExt);
+            lbState = new Label(); lbState.SetBounds(14, 384, 592, 78); lbState.ForeColor = T.Cyan; lbState.BackColor = Color.Transparent; lbState.Text = State != null ? State() : ""; Controls.Add(lbState);
             Label lk = new Label(); lk.Text = "Les verrous (clic droit) et la touche Lock protègent seulement l'interface : le logiciel connecté garde la main."; lk.SetBounds(14, 466, 592, 22); lk.ForeColor = T.Dim; lk.BackColor = Color.Transparent; Controls.Add(lk);
             cut[1] = Controls.Count;
             chDde = new CheckBox(); chDde.Text = "Serveur HRD DDE (HDSDR : RF Front-End « controlled by HRD (DDE) ») - pilote le poste du premier serveur"; chDde.SetBounds(14, 488, 600, 24); chDde.ForeColor = T.Text; chDde.BackColor = Color.Transparent; chDde.Checked = Cfg.GetBool("dde.on", false); Controls.Add(chDde);
@@ -141,7 +142,7 @@ namespace HamRadioLink
             Cfg.SetBool("remote.tls", chTls.Checked); Cfg.SetInt("remote.tlsport", tport); Cfg.SetBool("remote.tlsonly", chTlsOnly.Checked); Cfg.Set("remote.user", tbRemUser.Text.Trim());
             Cfg.SetBool("remote.on", chRem.Checked); Cfg.SetInt("remote.port", rport); Cfg.Set("remote.pw", tbRemPw.Text.Trim());
             Cfg.SetInt("noip.svc", Math.Max(0, cbSvc.SelectedIndex)); Cfg.SetBool("noip.on", chNoip.Checked); Cfg.Set("noip.host", tbNoHost.Text.Trim()); Cfg.Set("noip.user", tbNoUser.Text.Trim()); Cfg.Set("noip.pw", tbNoPw.Text.Trim());
-            Cfg.SetBool("srv.on", chOn.Checked); Cfg.SetBool("dde.on", chDde.Checked); Cfg.SetInt("srv.port", port); Cfg.SetBool("srv.net", chNet.Checked);
+            Cfg.SetBool("srv.on", chOn.Checked); Cfg.SetBool("dde.on", chDde.Checked); Cfg.SetInt("srv.port", port); Cfg.SetBool("srv.net", chNet.Checked); Cfg.SetBool("srv.ext", chExt.Checked);
             Cfg.SetBool("srv2.on", ch2.Checked); Cfg.SetInt("srv2.port", port2); if (cb2.SelectedIndex >= 0 && cb2.SelectedIndex < keys.Count) Cfg.Set("srv2.radio", keys[cb2.SelectedIndex][0]); Cfg.Save(); DialogResult = DialogResult.OK; Close();
         }
     }

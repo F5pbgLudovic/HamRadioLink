@@ -1020,6 +1020,19 @@ namespace HamRadioLink
             }
             Check(CmdAsk(ns, "get button-select TX", true) == "0", "Serveur : TX relâché"); Check(CmdAsk(ns, "set button-select TX 1", true) == "OK", "Serveur : set button-select TX 1"); Wait(delegate { return rig.Tx; }, 4000); Check(rig.Tx && CmdAsk(ns, "get button-select MOX", true) == "1", "Serveur : émission");
             Check(CmdAsk(ns, "set button-select TX 0", true) == "OK", "Serveur : fin d'émission"); Wait(delegate { return !rig.Tx; }, 4000); Check(!rig.Tx, "Serveur : réception");
+            Check(CmdAsk(ns, "get ext-buttons", true) == "", "Serveur : commandes étendues désactivées par défaut");
+            Cfg.SetBool("srv.ext", true);
+            string eb = CmdAsk(ns, "get ext-buttons", true), es = CmdAsk(ns, "get ext-sliders", true); string[] ebl = eb.Length > 0 ? eb.Split(',') : new string[0];
+            Check(ebl.Length > 0, "Serveur : touches étendues (" + eb + ")"); Check(!(" ," + eb + ",").Contains(",TX,") && !eb.Contains("PTT") && !eb.Contains("TUNE") && !(" ," + es + ",").Contains(",PC,"), "Serveur : touches sensibles exclues");
+            if (ebl.Length > 0)
+            {
+                string e0 = ebl[0]; string was = CmdAsk(ns, "get button-select " + e0, true); string nw = was == "1" ? "0" : "1";
+                Check(was == "0" || was == "1", "Serveur : état de " + e0 + " (" + was + ")");
+                Check(CmdAsk(ns, "set button-select " + e0 + " " + nw, true) == "OK", "Serveur : set button-select " + e0); Wait(delegate { return CmdAsk(ns, "get button-select " + e0, true) == nw; }, 5000); Check(CmdAsk(ns, "get button-select " + e0, true) == nw, "Serveur : " + e0 + " relu");
+                CmdAsk(ns, "set button-select " + e0 + " " + was, true);
+            }
+            Check(CmdAsk(ns, "set button-select PS 0", true) == "ERROR" && CmdAsk(ns, "get ext-slider PC", true) == "ERROR", "Serveur : marche/arrêt et puissance refusés");
+            Cfg.SetBool("srv.ext", false); Check(ebl.Length == 0 || CmdAsk(ns, "set button-select " + (ebl.Length > 0 ? ebl[0] : "X") + " 1", true) == "ERROR", "Serveur : option coupée = refus");
             if (d.Find("af") != null)
             {
                 Check(CmdAsk(ns, "get sliders", true) == "AF gain", "Serveur : curseur AF"); string rg = CmdAsk(ns, "get slider-range FTdx10 AF~gain", true); Check(Regex.IsMatch(rg, @"^\d+,\d+$"), "Serveur : plage AF (" + rg + ")");

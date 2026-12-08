@@ -96,7 +96,21 @@ namespace HamRadioLink
         Ctl Ptt { get { return D.Find("ptt"); } }
         Ctl Ft8 { get { Ctl c = D.Find("ft8") ?? D.Find("ft8w"); return c != null && c.K == Kind.Toggle && !c.Hidden ? c : null; } }      // touche FT8/FT4 (locale) : activable par commande IP
         static bool IsFt8Name(string b) { return b == "FT8" || b == "FT4" || b == "FT8/FT4" || b == "FT8/FT4..."; }
+        Ctl Moni { get { Ctl c = D.Find("moni"); return c != null && c.K == Kind.Toggle ? c : null; } }   // touche MONI (monitoring) : demandée par SDRLink pour la couper pendant l'écoute du poste sur le PC
         Ctl Split { get { Ctl c = D.Find("split"); return c != null && c.K == Kind.Toggle ? c : null; } }
+        // ---- commandes étendues (option « srv.ext », désactivée par défaut) : toutes les touches et curseurs ordinaires de la face, par leur identifiant (get ext-buttons / ext-sliders).
+        // Exclus : émission, tuner, ampli, puissance, menus du poste, marche/arrêt du poste, touches cachées ou locales, verrous, et tous les postes CI-V (Icom).
+        static readonly string[] ExtBan = { "TX", "MX", "PC", "AC", "EX", "PS", "RS", "SV", "MC", "RM" };
+        bool ExtOk(Ctl c)
+        {
+            if (!Cfg.GetBool("srv.ext", false) || c == null || c.Hidden || c.Local || c.TxOnly || string.IsNullOrEmpty(c.Set) || Locked(c) || D.Civ >= 0) return false;
+            if (c.K != Kind.Toggle && c.K != Kind.Knob) return false;
+            string id = c.Id.ToLowerInvariant(); if (id == "ptt" || id.IndexOf("tune") >= 0 || id.StartsWith("amp") || id.StartsWith("acom") || id.IndexOf("pwr") >= 0 || id.IndexOf("power") >= 0 || id.IndexOf("lock") >= 0) return false;
+            string s = c.Set.TrimStart().ToUpperInvariant(); foreach (string b in ExtBan) if (s.StartsWith(b)) return false;
+            return true;
+        }
+        Ctl Ext(string name, Kind k) { string n = Clean(name); foreach (Ctl c in D.C) if (c.K == k && c.Id.Equals(n, StringComparison.OrdinalIgnoreCase) && ExtOk(c)) return c; return null; }
+        string ExtList(Kind k) { List<string> l = new List<string>(); foreach (Ctl c in D.C) if (c.K == k && ExtOk(c)) l.Add(c.Id.ToUpperInvariant()); return string.Join(",", l.ToArray()); }
         bool Locked(Ctl c) { return c != null && Cfg.GetBool("lock." + D.Key + "." + c.Id, false); }
         static bool IsModeName(string n) { return n.Equals("Mode", StringComparison.OrdinalIgnoreCase) || n.Equals("Main Mode", StringComparison.OrdinalIgnoreCase) || n.Equals("Mode A", StringComparison.OrdinalIgnoreCase); }      // noms de la liste des modes selon le poste / le logiciel client
         static bool IsMode2Name(string n) { return n.Equals("Mode2", StringComparison.OrdinalIgnoreCase) || n.Equals("Mode B", StringComparison.OrdinalIgnoreCase) || n.Equals("Sub Mode", StringComparison.OrdinalIgnoreCase); }
@@ -121,8 +135,10 @@ namespace HamRadioLink
                 case "get radios": return "1:" + ModelName(D);
                 case "get radio": return ModelName(D);
                 case "get vfo-count": return "1";
-                case "get buttons": { List<string> b = new List<string>(); if (Ptt != null) { b.Add("TX"); b.Add("MOX"); } if (Split != null) b.Add("Split"); if (Ft8 != null) b.Add("FT8"); return string.Join(",", b.ToArray()); }
+                case "get buttons": { List<string> b = new List<string>(); if (Ptt != null) { b.Add("TX"); b.Add("MOX"); } if (Split != null) b.Add("Split"); if (Moni != null) b.Add("MONI"); if (Ft8 != null) b.Add("FT8"); return string.Join(",", b.ToArray()); }
                 case "get dropdowns": return Mode != null ? "Mode" : "";      // Mode2 (VFO B) reste accessible par « get dropdown-text / dropdown-list / set dropdown Mode2 » sans changer cette liste
+                case "get ext-buttons": return ExtList(Kind.Toggle);
+                case "get ext-sliders": return ExtList(Kind.Knob);
                 case "get sliders": return Af != null ? "AF gain" : "";
                 case "get ft8": return Ft8 == null ? "ERROR" : (rig.IsOn(Ft8) ? "1" : "0");     // état de la touche FT8/FT4 (aussi « get button-select FT8 »)
                 case "get frequency": return Freq("fa");
@@ -157,7 +173,9 @@ namespace HamRadioLink
                 string b = Clean(m.Groups[1].Value).ToUpperInvariant();
                 if ((b == "TX" || b == "MOX" || b == "PTT") && Ptt != null) return rig.Tx ? "1" : "0";
                 if (b == "SPLIT" && Split != null) return rig.IsOn(Split) ? "1" : "0";
+                if ((b == "MONI" || b == "MONITOR") && Moni != null) return rig.IsOn(Moni) ? "1" : "0";
                 if (IsFt8Name(b) && Ft8 != null) return rig.IsOn(Ft8) ? "1" : "0";
+                { Ctl x = Ext(b, Kind.Toggle); if (x != null) return rig.IsOn(x) ? "1" : "0"; }
                 return "ERROR";
             }
             if ((m = Regex.Match(cmd, @"^set ft8\s+([01])$", RegexOptions.IgnoreCase)).Success)
@@ -180,12 +198,22 @@ namespace HamRadioLink
                 string b = Clean(m.Groups[1].Value).ToUpperInvariant(); bool on = m.Groups[2].Value == "1";
                 if ((b == "TX" || b == "MOX" || b == "PTT") && Ptt != null) { rig.Set(Ptt, on ? Ptt.OnSend : Ptt.OffSend); return "OK"; }
                 if (b == "SPLIT" && Split != null) { rig.Set(Split, on ? Split.OnSend : Split.OffSend); return "OK"; }
+                if ((b == "MONI" || b == "MONITOR") && Moni != null) { if (rig.Loading) return "ERROR"; if (rig.IsOn(Moni) != on) rig.Set(Moni, on ? Moni.OnSend : Moni.OffSend); return "OK"; }
                 if (IsFt8Name(b) && Ft8 != null) { if (rig.Loading) return "ERROR"; if (rig.IsOn(Ft8) != on) rig.Set(Ft8, on ? Ft8.OnSend : Ft8.OffSend); return "OK"; }     // FT8/FT4 : mêmes réglages que la touche (Paramètres > Touche FT8/FT4), état d'avant rétabli à la coupure
+                { Ctl x = Ext(b, Kind.Toggle); if (x != null) { if (rig.Loading) return "ERROR"; if (rig.IsOn(x) != on) rig.Set(x, on ? x.OnSend : x.OffSend); return "OK"; } }
                 return "ERROR";
             }
             if ((m = Regex.Match(cmd, @"^set slider-pos\s+(.+?)\s+(\S+)\s+(-?\d+)$", RegexOptions.IgnoreCase)).Success)
             {
                 Ctl a = Af; if (a == null) return "ERROR"; int v = int.Parse(m.Groups[3].Value); rig.Set(a, Math.Max(a.Min, Math.Min(a.Max, v)).ToString(CultureInfo.InvariantCulture)); return "OK";
+            }
+            if ((m = Regex.Match(cmd, @"^get ext-slider(-range)?\s+(\S+)$", RegexOptions.IgnoreCase)).Success)
+            {
+                Ctl x = Ext(m.Groups[2].Value, Kind.Knob); if (x == null) return "ERROR"; return m.Groups[1].Success ? x.Min + "," + x.Max : rig.GetL(x.Id).ToString(CultureInfo.InvariantCulture);
+            }
+            if ((m = Regex.Match(cmd, @"^set ext-slider\s+(\S+)\s+(-?\d+)$", RegexOptions.IgnoreCase)).Success)
+            {
+                Ctl x = Ext(m.Groups[1].Value, Kind.Knob); if (x == null || rig.Loading) return "ERROR"; int v = int.Parse(m.Groups[2].Value); rig.Set(x, Math.Max(x.Min, Math.Min(x.Max, v)).ToString(CultureInfo.InvariantCulture)); return "OK";
             }
             Bad.Add(cmd); return "ERROR";
         }
