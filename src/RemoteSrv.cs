@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Drawing;
 using System.Drawing.Imaging;
@@ -351,88 +352,124 @@ namespace HamRadioLink
         }
 
         // ---------------------------------------------------------------- fenêtres annexes (liste blanche) pour les clients qui ont activé « W »
+        // toutes les fenêtres visibles de HamRadioLink (fenêtres WinForms et fenêtres natives : Ouvrir / Enregistrer sous, boîtes de message...) sont diffusées aux clients qui ont activé « W »
         [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h, IntPtr hdc, uint flags);
-        // identifiant stable d'une fenêtre autorisée ; null = jamais montrée (réglages sensibles, saisies, sondes d'émission...)
-        static string WinId(Form f)
+        delegate bool EnumProc(IntPtr h, IntPtr l);
+        [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc cb, IntPtr l);
+        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+        [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+        [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
+        [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr h, out RECT r);
+        [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr h, ref Point p);
+        [DllImport("user32.dll")] static extern bool ScreenToClient(IntPtr h, ref Point p);
+        [DllImport("user32.dll")] static extern IntPtr ChildWindowFromPointEx(IntPtr h, Point p, uint flags);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder sb, int n);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder sb, int n);
+        [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, int msg, IntPtr w, IntPtr l);
+        [DllImport("user32.dll")] static extern bool IsDialogMessage(IntPtr h, ref Message m);
+        [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint tid, ref GUITHREADINFO gi);
+        [StructLayout(LayoutKind.Sequential)] struct RECT { public int L, T, R, B; }
+        [StructLayout(LayoutKind.Sequential)] struct GUITHREADINFO { public int cbSize, flags; public IntPtr hwndActive, hwndFocus, hwndCapture, hwndMenuOwner, hwndMoveSize, hwndCaret; public RECT rcCaret; }
+        class Win { public IntPtr H; public Form F; public string Title = ""; }
+
+        // identifiant stable : noms connus, « j:<Type> » (journal), « f:<Type> » (autres fenêtres), « n:<classe>:<titre> » (fenêtres natives)
+        static string KnownId(Form f)
         {
-            if (f == null || f.IsDisposed || !f.Visible || f.WindowState == FormWindowState.Minimized || f.Width < 40 || f.Height < 40) return null;
             string ns = f.GetType().Namespace ?? "", n = f.GetType().Name; bool root = ns == typeof(RemoteSrv).Namespace;
+            if (n == "MainForm") return null;      // la face avant a déjà son image
             if (n == "AcomForm") return "ampli";
             if (n == "AcomManagerForm") return "ampligest";
             if (root && n == "MonitorForm") return "cat";
             if (root && (n == "MenuDlg" || n == "Ftdx10MenuForm" || n == "IcomMenuForm" || n == "KwElMenuForm")) return "menu";
             if (root && n == "MicEqForm") return "meq";
-            if (ns.EndsWith("Journal") && n == "LogbookForm") return "journal";
-            if (ns.EndsWith("Journal") && n == "QsoForm") return "qso";
-            return null;
+            if (ns.EndsWith("Journal")) return n == "LogbookForm" ? "journal" : n == "QsoForm" ? "qso" : "j:" + n;
+            return "f:" + n;
         }
-        Dictionary<string, Form> OpenWins()
+        static string Txt(IntPtr h) { StringBuilder sb = new StringBuilder(256); GetWindowText(h, sb, 256); return sb.ToString(); }
+        static string Cls(IntPtr h) { StringBuilder sb = new StringBuilder(128); GetClassName(h, sb, 128); return sb.ToString(); }
+        static readonly string[] SkipClass = { "tooltips_class32", "IME", "MSCTFIME UI", "SysShadow", "CiceroUIWndFrame" };
+        Dictionary<string, Win> OpenWins()
         {
-            Dictionary<string, Form> d = new Dictionary<string, Form>();
-            foreach (Form f in Application.OpenForms.Cast<Form>().ToList()) { string id = WinId(f); if (id != null && !d.ContainsKey(id)) d[id] = f; }
+            Dictionary<string, Win> d = new Dictionary<string, Win>(); uint me = (uint)Process.GetCurrentProcess().Id; IntPtr mainH = Ui != null && Ui.IsHandleCreated ? Ui.FindForm().Handle : IntPtr.Zero;
+            EnumWindows(delegate(IntPtr h, IntPtr l)
+            {
+                uint pid; GetWindowThreadProcessId(h, out pid); if (pid != me || h == mainH || !IsWindowVisible(h) || IsIconic(h)) return true;
+                RECT r; if (!GetWindowRect(h, out r) || r.R - r.L < 30 || r.B - r.T < 20) return true;
+                Form f = Control.FromHandle(h) as Form; string id, title = Txt(h);
+                if (f != null) { id = KnownId(f); if (id == null) return true; }
+                else { string cn = Cls(h); foreach (string sk in SkipClass) if (cn.StartsWith(sk, StringComparison.Ordinal)) return true; id = "n:" + cn + ":" + (title.Length > 40 ? title.Substring(0, 40) : title); }
+                string baseId = id; int k = 2; while (d.ContainsKey(id)) id = baseId + "#" + (k++);
+                Win w = new Win(); w.H = h; w.F = f; w.Title = f != null ? f.Text : title; d[id] = w; return true;
+            }, IntPtr.Zero);
             return d;
         }
         string winList = ""; List<string> winIds = new List<string>();
-        string WinListText(Dictionary<string, Form> d) { StringBuilder sb = new StringBuilder(); foreach (KeyValuePair<string, Form> k in d) { if (sb.Length > 0) sb.Append('\n'); sb.Append(k.Key).Append('\t').Append(k.Value.Text.Replace('\t', ' ').Replace('\n', ' ')); } return sb.ToString(); }
+        string WinListText(Dictionary<string, Win> d) { StringBuilder sb = new StringBuilder(); foreach (KeyValuePair<string, Win> k in d) { if (sb.Length > 0) sb.Append('\n'); sb.Append(k.Key).Append('\t').Append(k.Value.Title.Replace('\t', ' ').Replace('\n', ' ')); } return sb.ToString(); }
         void SendWinList(Client c) { Enq(c, Msg('L', WinListText(OpenWins()))); }
 
-        static Bitmap Shot(Form f)
+        static Bitmap Shot(Win w)
         {
-            Rectangle wr = f.Bounds; Point co = f.PointToScreen(Point.Empty); Size cs = f.ClientSize; if (cs.Width < 20 || cs.Height < 20 || wr.Width < 20 || wr.Height < 20) return null;
-            using (Bitmap full = new Bitmap(wr.Width, wr.Height, PixelFormat.Format24bppRgb))
+            RECT wr, cr; if (!GetWindowRect(w.H, out wr) || !GetClientRect(w.H, out cr)) return null; int ww = wr.R - wr.L, wh = wr.B - wr.T, cw = cr.R - cr.L, ch = cr.B - cr.T;
+            Point co = Point.Empty; ClientToScreen(w.H, ref co); if (cw < 20 || ch < 20 || ww < 20 || wh < 20) return null;
+            using (Bitmap full = new Bitmap(ww, wh, PixelFormat.Format24bppRgb))
             {
-                using (Graphics g = Graphics.FromImage(full)) { IntPtr hdc = g.GetHdc(); try { PrintWindow(f.Handle, hdc, 2); } finally { g.ReleaseHdc(hdc); } }
-                Rectangle r = Rectangle.Intersect(new Rectangle(co.X - wr.X, co.Y - wr.Y, cs.Width, cs.Height), new Rectangle(0, 0, full.Width, full.Height)); if (r.Width < 10 || r.Height < 10) return null;
+                using (Graphics g = Graphics.FromImage(full)) { IntPtr hdc = g.GetHdc(); try { PrintWindow(w.H, hdc, 2); } finally { g.ReleaseHdc(hdc); } }
+                Rectangle r = Rectangle.Intersect(new Rectangle(co.X - wr.L, co.Y - wr.T, cw, ch), new Rectangle(0, 0, full.Width, full.Height)); if (r.Width < 10 || r.Height < 10) return null;
                 return full.Clone(r, PixelFormat.Format24bppRgb);
             }
         }
 
         void RenderWins(List<Client> wins)
         {
-            Dictionary<string, Form> d = OpenWins();
+            Dictionary<string, Win> d = OpenWins();
             foreach (string gone in winIds.ToList()) if (!d.ContainsKey(gone))
             {
                 byte[] m = Msg('D', gone); foreach (Client c in wins) { Enq(c, m); c.Sig.Remove("W:" + gone); lock (c.Lk) c.WF.Remove(gone); }
             }
             string lt = WinListText(d); bool changed = lt != winList; winList = lt; winIds = d.Keys.ToList(); if (changed) { byte[] m = Msg('L', lt); foreach (Client c in wins) Enq(c, m); }
-            foreach (KeyValuePair<string, Form> k in d)
+            foreach (KeyValuePair<string, Win> k in d)
             {
                 Bitmap b = null; try { b = Shot(k.Value); if (b != null) Distribute(b, k.Key, wins); } catch (Exception ex) { CatLog.Event("télécommande", "fenêtre " + k.Key + " : " + ex.Message); } finally { if (b != null) b.Dispose(); }
             }
         }
 
-        // ouverture / fermeture demandée par un client : le journal n'est jamais fermé
-        public Func<string, bool> OpenWin;      // fourni par la fenêtre principale : « ampli », « cat »
+        // ouverture demandée par un client : seulement ampli, moniteur CAT et journal (jamais un sélecteur de fichier) ; fermeture : toutes sauf le journal
+        public Func<string, bool> OpenWin;      // fourni par la fenêtre principale
         void OpenCloseWin(string id, bool open)
         {
             try
             {
                 if (open) { if (OpenWin != null && OpenWin(id)) CatLog.Event("télécommande", "fenêtre ouverte à distance : " + id); return; }
-                if (id == "journal") return; Form f; if (OpenWins().TryGetValue(id, out f)) { f.Close(); CatLog.Event("télécommande", "fenêtre fermée à distance : " + id); }
+                if (id == "journal") return; Win w; if (!OpenWins().TryGetValue(id, out w)) return;
+                if (w.F != null) w.F.Close(); else PostMessage(w.H, 0x10, IntPtr.Zero, IntPtr.Zero);
+                CatLog.Event("télécommande", "fenêtre fermée à distance : " + id);
             }
             catch (Exception ex) { CatLog.Event("télécommande", "fenêtre " + id + " : " + ex.Message); }
         }
 
-        // clavier : « X » [idLen][id][touche spéciale][texte UTF-8], seulement pour le journal et la fiche de contact ; jamais pour le moniteur CAT
+        // clavier : « X » [idLen][id][touche spéciale][texte UTF-8] ; jamais pour le moniteur CAT (saisie de trames)
         const int WM_KEYDOWN = 0x100, WM_KEYUP = 0x101, WM_CHAR = 0x102;
-        // 1 Entrée, 2 Tab, 3 Retour arrière, 4 Suppr, 5 gauche, 6 droite, 7 haut, 8 bas, 9 début, 10 fin, 11 page haut, 12 page bas, 13 Maj+Tab
-        static readonly int[] SpecVk = { 0, 0x0D, 0x09, 0x08, 0x2E, 0x25, 0x27, 0x26, 0x28, 0x24, 0x23, 0x21, 0x22, 0x09 };
+        // 1 Entrée, 2 Tab, 3 Retour arrière, 4 Suppr, 5 gauche, 6 droite, 7 haut, 8 bas, 9 début, 10 fin, 11 page haut, 12 page bas, 13 Maj+Tab, 14 Échap
+        static readonly int[] SpecVk = { 0, 0x0D, 0x09, 0x08, 0x2E, 0x25, 0x27, 0x26, 0x28, 0x24, 0x23, 0x21, 0x22, 0x09, 0x1B };
         void KeysWin(Client c, string id, int special, string text)
         {
-            if (id != "journal" && id != "qso") return; Form f; if (!OpenWins().TryGetValue(id, out f)) return;
-            Control t = f; while (t is ContainerControl) { Control a = ((ContainerControl)t).ActiveControl; if (a == null || a == t) break; t = a; }
-            if (!t.IsHandleCreated) return; curClient = c;
+            if (id == "cat") return; Win w; if (!OpenWins().TryGetValue(id, out w)) return; curClient = c;
             try
             {
-                Injecting = true;
-                foreach (char ch in text) if (ch >= 32 && ch != 127) SendMessage(t.Handle, WM_CHAR, new IntPtr(ch), new IntPtr(1));
+                Injecting = true; IntPtr t = w.H;
+                if (w.F != null) { Control tc = w.F; while (tc is ContainerControl) { Control a = ((ContainerControl)tc).ActiveControl; if (a == null || a == tc) break; tc = a; } if (tc.IsHandleCreated) t = tc.Handle; }
+                else { uint pid; uint tid = GetWindowThreadProcessId(w.H, out pid); GUITHREADINFO gi = new GUITHREADINFO(); gi.cbSize = Marshal.SizeOf(typeof(GUITHREADINFO)); if (GetGUIThreadInfo(tid, ref gi) && gi.hwndFocus != IntPtr.Zero) t = gi.hwndFocus; }
+                foreach (char ch in text) if (ch >= 32 && ch != 127) SendMessage(t, WM_CHAR, new IntPtr(ch), new IntPtr(1));
                 if (special > 0 && special < SpecVk.Length)
                 {
                     int vk = SpecVk[special]; bool shift = special == 13; if (shift) keybd_event(0x10, 0, 0, UIntPtr.Zero);
                     try
                     {
-                        Message m = Message.Create(t.Handle, WM_KEYDOWN, new IntPtr(vk), new IntPtr(1));
-                        if (!t.PreProcessMessage(ref m)) { SendMessage(t.Handle, WM_KEYDOWN, new IntPtr(vk), new IntPtr(1)); SendMessage(t.Handle, WM_KEYUP, new IntPtr(vk), new IntPtr(unchecked((int)0xC0000001))); }
+                        Message m = Message.Create(t, WM_KEYDOWN, new IntPtr(vk), new IntPtr(1)); bool done;
+                        if (w.F != null) { Control tcc = Control.FromHandle(t); done = tcc != null && tcc.PreProcessMessage(ref m); }
+                        else done = IsDialogMessage(w.H, ref m);
+                        if (!done) { SendMessage(t, WM_KEYDOWN, new IntPtr(vk), new IntPtr(1)); SendMessage(t, WM_KEYUP, new IntPtr(vk), new IntPtr(unchecked((int)0xC0000001))); }
                     }
                     finally { if (shift) keybd_event(0x10, 0, 2, UIntPtr.Zero); }
                 }
@@ -442,26 +479,35 @@ namespace HamRadioLink
         }
         [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, int flags, UIntPtr extra);
 
-        Control capWin;
-        static Control Deepest(Control c, Point p)
+        IntPtr capWin;
+        // fenêtre fille la plus profonde sous un point (coordonnées du client de h)
+        static IntPtr DeepestH(IntPtr h, ref Point p)
         {
-            while (true) { Control ch = c.GetChildAtPoint(p, GetChildAtPointSkip.Invisible); if (ch == null || !ch.IsHandleCreated) return c; p = new Point(p.X - ch.Left, p.Y - ch.Top); c = ch; }
+            for (int i = 0; i < 12; i++)
+            {
+                IntPtr ch = ChildWindowFromPointEx(h, p, 1 | 2); if (ch == IntPtr.Zero || ch == h) break;
+                Point sp = p; ClientToScreen(h, ref sp); ScreenToClient(ch, ref sp); p = sp; h = ch;
+            }
+            return h;
         }
         void TouchWin(Client c, string id, int act, float nx, float ny, int delta)
         {
-            Form f; if (!OpenWins().TryGetValue(id, out f)) return; curClient = c;
-            Point pt = new Point((int)Math.Round(nx * f.ClientSize.Width), (int)Math.Round(ny * f.ClientSize.Height));
+            Win w; if (!OpenWins().TryGetValue(id, out w)) return; curClient = c;
             try
             {
-                Control h = capWin != null && !capWin.IsDisposed && (act == 1 || act == 2) ? capWin : Deepest(f, pt);
+                RECT cr; if (!GetClientRect(w.H, out cr)) return;
+                Point pt = new Point((int)Math.Round(nx * (cr.R - cr.L)), (int)Math.Round(ny * (cr.B - cr.T)));
+                IntPtr h; Point lp = pt;
+                if (capWin != IntPtr.Zero && (act == 1 || act == 2)) { h = capWin; Point sp0 = pt; ClientToScreen(w.H, ref sp0); lp = sp0; ScreenToClient(h, ref lp); }
+                else h = DeepestH(w.H, ref lp);
                 // moniteur CAT : défilement et cases seulement, jamais de saisie ni d'envoi de trame au poste
-                if (id == "cat" && (h is TextBox || (h is Button && ((Button)h).Text == "Envoyer"))) return;
-                Point sp = f.PointToScreen(pt), lp = h.PointToClient(sp);
+                if (id == "cat") { Control hc = Control.FromHandle(h); if (hc is TextBox || (hc is Button && ((Button)hc).Text == "Envoyer")) return; }
+                Point sp = pt; ClientToScreen(w.H, ref sp);
                 switch (act)
                 {
                     case 0: capWin = h; WPost(h, WM_LBUTTONDOWN, MK_LBUTTON, lp, sp); break;
                     case 1: WPost(h, WM_MOUSEMOVE, MK_LBUTTON, lp, sp); break;
-                    case 2: WPost(h, WM_LBUTTONUP, 0, lp, sp); capWin = null; break;
+                    case 2: WPost(h, WM_LBUTTONUP, 0, lp, sp); capWin = IntPtr.Zero; break;
                     case 3: case 5: WPost(h, WM_RBUTTONDOWN, MK_RBUTTON, lp, sp); WPost(h, WM_RBUTTONUP, 0, lp, sp); break;
                     case 4: WPost(h, WM_MOUSEWHEEL, (delta & 0xFFFF) << 16, lp, sp); break;
                 }
@@ -469,10 +515,10 @@ namespace HamRadioLink
             catch (Exception ex) { CatLog.Event("télécommande", "toucher fenêtre : " + ex.Message); }
             curClient = null;
         }
-        void WPost(Control c, int msg, int wp, Point lp, Point sp)
+        void WPost(IntPtr h, int msg, int wp, Point lp, Point sp)
         {
             IntPtr l = msg == WM_MOUSEWHEEL ? Pack(sp.X, sp.Y) : Pack(lp.X, lp.Y);
-            Injecting = true; try { SendMessage(c.Handle, msg, new IntPtr(wp), l); } finally { Injecting = false; }
+            Injecting = true; try { SendMessage(h, msg, new IntPtr(wp), l); } finally { Injecting = false; }
         }
 
         // ---------------------------------------------------------------- touchers rejoués sur la face avant

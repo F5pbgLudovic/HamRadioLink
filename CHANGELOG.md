@@ -3,6 +3,12 @@
 ## 1.79 — 2026-12-09
 - FT-2000, touche BEACON : clic = de l'intervalle indiqué à 000 (arrêt) et inversement ; clic droit = intervalle de 1 à 690 s (réglage Cfg "beacon.ft2000", 10 s par défaut), affiché en petit sous le nom (Widgets.cs HBtn.BeaconBtn / BeaconAsk / BeaconApply). Non essayée sur le poste.
 
+## 1.93 — 2026-12-09
+- Télécommande : TOUTES les fenêtres visibles de HamRadioLink sont diffusées aux clients « W » : fenêtres WinForms (ids connus ampli, ampligest, cat, menu, meq, journal, qso ; « j:<Type> » pour le journal ; « f:<Type> » pour les autres, y compris réglages et affichage) et fenêtres natives (Ouvrir / Enregistrer sous / dossier, boîtes de message : id « n:<classe>:<titre> »). La liste noire de la 1.92 est supprimée. Souris rejouée sur la fenêtre fille la plus profonde, clavier sur la fenêtre au focus (Entrée, Tab, flèches traitées comme dans un dialogue), fermeture par « B » 0 (jamais le journal). Un client ne peut OUVRIR que l'ampli, le moniteur CAT et le journal : jamais un sélecteur de fichier. Le moniteur CAT reste sans saisie. Essayé : moniteur CAT et liste sans fenêtre parasite sur la copie virtuelle ; boîtes de message et sélecteurs de fichier NON essayés (peuvent ne pas réagir à la souris rejouée).
+
+## 1.92 — 2026-12-09
+- Télécommande : toutes les autres fenêtres du journal (ajout de QSO, recherche, cluster, confirmations, y compris modales) sont diffusées avec l'id « j:<NomDuType> » (images G, liste L, souris N, clavier X). Restent refusées : base de données, moteur, mots de passe et envois en ligne, ports, rotor, sauvegardes, apparence. Compilé, non essayé avec un client.
+
 ## 1.91 — 2026-12-09
 - Paramètres (roue dentée) > « Programmes au démarrage » (après Fenêtres survolées) : liste de programmes lancés en même temps que HamRadioLink (cases à cocher, dans l'ordre de la liste). Boutons : Ajouter un programme (exe, raccourci, bat), Raccourcis proposés (bureau + menu Démarrer, avec filtre et sélection multiple), Retirer, Lancer maintenant ; délai entre deux programmes (2 s par défaut). Un exe déjà ouvert n'est pas relancé ; rien n'est lancé sur la copie de test (--virtual). Réglages Cfg startup.n / startup.i.path / startup.i.on / startup.delay ; src\Startup.cs. Compilé ; page non regardée à l'écran, lancement réel non essayé.
 
