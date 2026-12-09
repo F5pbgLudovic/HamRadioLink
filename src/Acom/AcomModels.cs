@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 
 namespace HamRadioLink
 {
@@ -23,6 +23,6 @@ namespace HamRadioLink
         public static AcomModel ByKey(string k) { foreach (AcomModel m in All) if (m.Key == k) return m; return All[0]; }
         public static AcomModel ById(int id) { foreach (AcomModel m in All) if (m.Id == id) return m; return null; }
         // modele effectif d un ampli : celui annonce par l ampli connecte, sinon celui choisi pour son poste
-        public static AcomModel For(AcomLink l, string typeKey) { if (l != null && l.Connected && l.Hw != null) { AcomModel m = ById(l.Hw.Model); if (m != null) return m; } return ByKey(typeKey); }
+        public static AcomModel For(AcomLink l, string typeKey) { return ByKey(typeKey); }   // le modèle choisi dans la gestion des amplis fait foi (nom, échelles, puissance) ; le modèle annoncé par l'ampli n'est que relevé dans le journal CAT et l'état
     }
 }

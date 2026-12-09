@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Linq;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -50,7 +51,7 @@ namespace HamRadioLink
 
     public class MainForm : Form
     {
-        public const string Version = "1.74";
+        public const string Version = "1.88";
         const int DesignW = 1860, DesignH = 938; const double Ratio = DesignW / (double)DesignH;
         readonly List<RadioDef> radios = Radios.All(); RadioDef cur; Rig rig = new Rig();      // cur / rig / widgets = poste ACTIF (plusieurs postes peuvent être connectés en même temps)
         readonly Panel stage = new Panel(); readonly ToolTip tip = new ToolTip(), tipLink = new ToolTip();
@@ -1392,6 +1393,7 @@ namespace HamRadioLink
             if (AppLocked && e.CloseReason == CloseReason.UserClosing && MessageBox.Show(this, "Le programme est verrouillé (touche Lock). Quitter quand même ?", "Verrouillé", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) { e.Cancel = true; return; }
             try { if (!Settle()) { e.Cancel = true; return; } } catch { }
             try { SaveLink(); } catch { } try { if (ic != null) ic.Shutdown(); } catch { } try { Journal.Hub.Shutdown(); } catch { }
+            try { foreach (Form of in new List<Form>(Application.OpenForms.Cast<Form>())) if (of != this && !of.IsDisposed && !(of.GetType().Namespace ?? "").EndsWith("Journal")) of.Close(); } catch { }   // fenêtres encore ouvertes (saisies, réglages… ; jamais le journal) : elles se ferment avec le programme, aucune ne le retient
             try
             {
                 foreach (Sess x in sess) { Ctl p = x.Def.Find("ptt"); if (p != null && x.Rig.Link != null && x.Rig.Tx) x.Rig.Set(p, p.OffSend); }

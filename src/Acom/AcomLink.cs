@@ -207,7 +207,7 @@ namespace HamRadioLink
                 Send(AcomProto.CmdAck(num));
                 if (num == AcomProto.MsgHw)
                 {
-                    AcomHw h = AcomProto.DecodeHw(f); if (h == null) continue; bool first;
+                    AcomHw h = AcomProto.DecodeHw(f); if (h == null) continue; bool first; { int pm = Hw != null ? Hw.Model : -1; if (pm != h.Model) { try { CatLog.Event("ampli", "modèle annoncé par l'ampli : octet " + h.Model + " (" + AcomProto.ModelName(h.Model) + (pm >= 0 ? ", avant : " + pm : "") + "), modèle choisi : " + AcomModel.ByKey(AcomCfg.Type).Name + (h.Model != AcomModel.ByKey(AcomCfg.Type).Id ? " (différent : le choix fait foi)" : "")); } catch { } } }
                     lock (lk) { Hw = h; first = Connecting; if (first) { Connecting = false; Connected = true; tState = DateTime.UtcNow; } }
                     if (first) { Send(AcomProto.CmdTelemetryOn()); Bump("Connecté : " + AcomProto.ModelName(h.Model) + " (micrologiciel " + h.Firmware + ")"); } else Bump(null);
                 }

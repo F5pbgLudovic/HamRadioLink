@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Globalization;
@@ -32,6 +32,7 @@ namespace HamRadioLink.Journal
                 try { Dictionary<int, Qso> bef = LogUndo.Snap(log, new[] { q.Id }); log.Delete(new[] { q.Id }); LogUndo.Record("Suppression", log, bef, new[] { q.Id }); } catch (Exception ex) { Ui.Err(this, ex); return; }
                 LoadPrev(); Action a = ContactsChanged; if (a != null) a();
             });
+            m.Items.Add(new ToolStripSeparator()); m.Items.Add(Tr.T("Envoyer sur le cluster..."), null, delegate { SpotForm.ForQso(this, q); });
             m.Show(prev, p);
         }
         public void RefreshPrev() { try { if (!IsDisposed) LoadPrev(); } catch { } }

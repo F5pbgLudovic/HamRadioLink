@@ -163,8 +163,10 @@ namespace HamRadioLink
         {
             if (c != null && c.Share.Length > 0 && Def != null) { Ctl mc = Def.Find(c.Share); if (mc != null) c = mc; }      // case d'une rangée éclatée : la commande passe par la rangée d'origine (mêmes règles du poste)
             if (c != null && Def != null && Def.Key == "g90" && c.Id == "swap") { G90B = !G90B; G90SwapTick = Environment.TickCount; }
+            if (c != null && Def != null && Def.Key == "ft2000" && c.Id == "swap" && !Loading) { Ctl v2 = Def.Find("vs"); if (v2 != null) { Set(v2, Get("vs") == "1" ? "0" : "1"); return; } }   // FT-2000 : A/B = changer de VFO actif (VS) ; l'émission suit (FT2 / FT3), plus de SV (échange des VFO)
             if (c != null && (c.Id == "ft8" || c.Id == "ft8w") && !ft8Quiet && clock.ElapsedMilliseconds < ft8Until) return;   // FT8/FT4 : pas de nouveau clic tant que les commandes précédentes ne sont pas toutes passées
             Set0(c, v);
+            if (c != null && v != null && c.Id == "vs" && Def != null && Def.Key == "ft2000" && !Loading) { Ctl sp = Def.Find("split"); if (sp != null) Set0(sp, v == "1" ? "3" : "2"); }   // FT-2000 : l'émission passe sur le VFO choisi (FT3 = VFO-B, FT2 = VFO-A), clic sur A / B ou dans la fenêtre du VFO
             if (c != null && v != null && c.Id == "vs" && Def != null && !Loading) { Ctl tx = Def.Find("txsel"); if (tx != null) Set0(tx, v == "1" ? "3" : "2"); }   // poste à deux récepteurs (FTdx101 : FT P1 = 2 MAIN / 3 SUB) : l'émission se fait sur le VFO sélectionné
         }
         void Set0(Ctl c, string v)

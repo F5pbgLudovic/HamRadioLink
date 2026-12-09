@@ -162,7 +162,7 @@ namespace HamRadioLink
             c = b.Tog("classa", "CLASS-A", 1684, 708, 156, 46, "CA0{v};", "CA0;", @"^CA0(?<v>\d{3});$", "001", "000"); c.Accent = "amber"; c.Hint = "CA P1 P2 : P1 0 = classe A marche/arrêt (000/001). Attention : la classe A échauffe fortement l'étage final.";
             b.Tog("kr", "KEYER", 1434, 760, 78, 40, "KR{v};", "KR;", @"^KR(?<v>[01]);$");
             b.Tog("bi", "BK-IN", 1516, 760, 78, 40, "BI{v};", "BI;", @"^BI(?<v>[01]);$");
-            b.Act("pb0", "STOP", 1598, 760, 78, 40, "PB00;");
+            c = b.Act("pb0", "STOP", 1598, 760, 78, 40, "PB00;TX0;"); c.Hint = "Arrête l'appel des mémoires voix et CW : PB00 (arrêt de la lecture voix, manuel CAT) puis TX0 (retour en réception, ce qui coupe aussi un message CW en cours ; il n'existe pas de commande d'arrêt CW sur ce poste). Si un message passe encore, appuyez sur une touche du manipulateur.";
             c = b.Tog("meq", "MIC EQ", 1680, 760, 78, 40, "PR{v};", "PR;", @"^PR(?<v>[0-2]);$", "2", "0"); c.Hint = "Égaliseur du micro : PR P1 = 2 (« Microphone Equalizer ON »), 0 = arrêt ; la même commande PR sert à PROC (P1 = 1) : un seul des deux est actif (manuel CAT FTDX5000 1907-D, commande PR).";
             for (int i = 1; i <= 5; i++) b.Act("ky" + i, "KY " + i, 1434 + (i - 1) * 82, 806, 78, 34, "KY" + i + ";");
             for (int i = 1; i <= 5; i++) b.Act("pb" + i, "VOIX " + i, 1434 + (i - 1) * 82, 846, 78, 34, "PB0" + i + ";");

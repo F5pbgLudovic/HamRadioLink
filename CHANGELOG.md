@@ -1,5 +1,23 @@
 ﻿# Historique des versions
 
+## 1.79 — 2026-12-09
+- FT-2000, touche BEACON : clic = de l'intervalle indiqué à 000 (arrêt) et inversement ; clic droit = intervalle de 1 à 690 s (réglage Cfg "beacon.ft2000", 10 s par défaut), affiché en petit sous le nom (Widgets.cs HBtn.BeaconBtn / BeaconAsk / BeaconApply). Non essayée sur le poste.
+
+## 1.88 — 2026-12-09
+- Publication groupée 1.75 à 1.88 (voir sections dessous). Derniers changements : FT-2000 A/B et clic VFO = FT2/FT3 + VS (Rig.cs Set) ; BEACON 1-240 s ; fenêtres de saisie non bloquantes (Prompt.Ask avec propriétaire, boucle DoEvents) ; MainForm.OnClosing ferme les autres fenêtres sauf namespace Journal ; AcomModel.For = modèle choisi, journal CAT « modèle annoncé » (cas ACOM 500S affiché 1400S dès l'émission, cause réelle non établie).
+
+## 1.78 — 2026-12-09
+- FT-2000 : touche BEACON après KY 5 = menu 018 CW BEACON (EX018 + 3 chiffres : 000 arrêt, 001-255 s ; allumé envoie 010, tout intervalle non nul compte comme allumé). Radios.cs. Non essayée sur le poste.
+
+## 1.77 — 2026-12-09
+- STOP (voix) envoie PB00 puis TX0 : coupe la phonie (validé sur FT-2000). Touche ESSAI « STOP CW » (KR0 puis KR1) essayée sur FT-2000 : sans effet, RETIRÉE. Cause : aucune commande d'arrêt CW dans les manuels CAT Yaesu (seul le FT-710 a KY P2 = 0) ; rappuyer sur KY n par CAT ne coupe pas. Radios.cs (deux faces), pas encore sur le FTdx5000 ni les faces ya1 / ya2. Résultat à vérifier sur le poste.
+
+## 1.76 — 2026-12-09
+- Journal : clic droit sur un contact (liste et anciens contacts de la fiche) > « Envoyer sur le cluster... », et bouton SPOT en bas entre le bouton du cluster et Alerte (Cluster.cs : SpotForm, DxCluster.SendSpot, flux curStream). Envoie « DX <kHz> <indicatif> <commentaire> » par la connexion telnet du cluster. Textes nouveaux non traduits (français par défaut dans les autres langues). Jamais essayé sur un vrai cluster.
+
+## 1.75 — 2026-12-09
+- Touches mémoire KY 1-5 (CW) et VOIX 1-5 (PB1-5) : clic droit = description de 10 caractères au plus, en petit centrée sous le nom (Widgets.cs HBtn.MemBtn / MemNoteAsk, réglage Cfg "note.<poste>.<touche>", préfixe "note." ajouté à Options.rigPrefixes donc exporté / importé avec le poste). Ctrl + clic droit = verrou comme avant. Pas encore fait : mémoires voix Icom (rangée vmem, T1-T8). Compilé, non regardé à l'écran.
+
 ## 1.74 — 2026-12-09
 - FTdx10 : la touche FT8/FT4... recouvrait la dernière case des modes. La grille des modes (15 modes sur 2 rangées) garde maintenant 8 colonnes identiques (NoStretch) : les cases de RTTY-U à DATA-FM-N rétrécissent et FT8/FT4... occupe la 16e case, à la même taille. Vérifié à la compilation seulement, pas encore regardé à l'écran.
 

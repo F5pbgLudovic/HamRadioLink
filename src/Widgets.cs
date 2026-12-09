@@ -265,6 +265,8 @@ namespace HamRadioLink
                 else if (e.Button == MouseButtons.Right && RequestEdit != null) RequestEdit(this);
                 return;
             }
+            HBtn bb = this as HBtn; if (bb != null && bb.BeaconBtn && e.Button == MouseButtons.Right && !NoSave && !CtrlHeld) { bb.BeaconAsk(); return; }
+            HBtn mb = this as HBtn; if (mb != null && mb.MemBtn && e.Button == MouseButtons.Right && !NoSave && !CtrlHeld) { mb.MemNoteAsk(); return; }   // touches mémoire KY / VOIX : clic droit = description courte (10 caractères) en petit sous le nom ; Ctrl + clic droit = verrou
             if (Def.Id == "af" && e.Button == MouseButtons.Right && Rig != null && Rig.Def != null && !NoSave && !CtrlHeld) { AfMenu(e.Location); return; }     
             if ((Def.Id == "meq" || (Def.Id == "proc" && Rig != null && Rig.Def != null && Rig.Def.Key == "ft2000")) && e.Button == MouseButtons.Right && Rig != null && Rig.Def != null && MicEqForm.Supports(Rig.Def.Key) && !NoSave && !CtrlHeld) { MicEqForm.Open(Rig, FindForm()); return; }   // clic droit sur MIC EQ : fenêtre de l'égaliseur paramétrique (Ctrl + clic droit : verrou)
             if ((Def.Id == "nb" || Def.Id == "dnr") && e.Button == MouseButtons.Right && Rig != null && Rig.Def != null && Rig.Def.Key == "ftdx10" && !NoSave && !CtrlHeld) { RxFxForm.Open(Rig, FindForm(), Def.Id); return; }   // clic droit sur NB / DNR : fenêtre de réglage détaillé (Ctrl + clic droit : verrou)
@@ -319,6 +321,31 @@ namespace HamRadioLink
     // ------------------------------------------------------------------ bouton (bascule, action, choix par clic)
     public class HBtn : HW
     {
+        // Touches mémoire (KY 1-5 = messages CW, VOIX 1-5 = messages voix, tous postes) : description de 10 caractères au plus, centrée en petit sous le nom (réglage "note.<poste>.<touche>", exporté avec le poste)
+        public static bool IsMemId(string id) { return id != null && id.Length == 3 && (id.StartsWith("ky") || id.StartsWith("pb")) && id[2] >= '1' && id[2] <= '9'; }
+        // FT-2000 : touche BEACON = menu 018 CW BEACON (000 arrêt, 001-690 s) ; allumer renvoie l'intervalle choisi (clic droit, 1 à 99 s, réglage "beacon.<poste>"), éteindre envoie 000
+        public bool BeaconBtn { get { return Def.Id == "beacon" && Def.K == Kind.Toggle && Rig != null && Rig.Def != null && Rig.Def.Key == "ft2000"; } }
+        int BeaconSec() { return Math.Max(1, Math.Min(240, Cfg.GetInt("beacon." + Rig.Def.Key, 10))); }
+        void BeaconApply()
+        {
+            string f = BeaconSec().ToString("000"); if (Def.OnVal.StartsWith(f + "|")) return;
+            System.Text.StringBuilder sb = new System.Text.StringBuilder(f); for (int n = 1; n <= 240; n++) { string t = n.ToString("000"); if (t != f) sb.Append('|').Append(t); }
+            Def.OnVal = sb.ToString();
+        }
+        public void BeaconAsk()
+        {
+            string r = Prompt.Ask("Intervalle de répétition (secondes, 1 à 240) :", "BEACON", BeaconSec().ToString(), FindForm()); if (r == null) return;
+            int v; if (!int.TryParse(r.Trim(), out v) || v < 1 || v > 240) { MessageBox.Show(FindForm(), "Entrez un nombre de 1 à 240.", "BEACON"); return; }
+            Cfg.SetInt("beacon." + Rig.Def.Key, v); Cfg.Save(); BeaconApply(); if (Ready && Rig.IsOn(Def)) Rig.Set(Def, Def.OnSend); Invalidate();
+        }
+        public bool MemBtn { get { return Def.K == Kind.Action && IsMemId(Def.Id) && Rig != null && Rig.Def != null; } }
+        string MemNote { get { return MemBtn ? Cfg.Get("note." + Rig.Def.Key + "." + Def.Id, "") : ""; } }
+        public void MemNoteAsk()
+        {
+            string key = "note." + Rig.Def.Key + "." + Def.Id, cur = Cfg.Get(key, "");
+            string r = Prompt.Ask("Description de « " + Def.Label + " » (10 caractères au plus, vide = aucune) :", "Description de la touche", cur, FindForm()); if (r == null) return;
+            r = r.Trim(); if (r.Length > 10) r = r.Substring(0, 10); Cfg.Set(key, r); Cfg.Save(); Invalidate();
+        }
         bool hot, down; long flash;
         // FT-2000 / FTdx10 : la touche VOX montre en dessous la source audio du VOX (MICRO ou DATA), relue sur le poste toutes les 5 s
         bool VoxBtn { get { return Def.Id == "vox" && Def.K == Kind.Toggle && Rig != null && Rig.Def != null && VoxEx(Rig.Def.Key) != null; } }
@@ -337,7 +364,7 @@ namespace HamRadioLink
                 finally { voxBusy = false; voxRead = DateTime.Now; }
             }) { IsBackground = true }.Start();
         }
-        public override void Sync() { Invalidate(); if (VoxBtn && Ready && (DateTime.Now - voxRead).TotalSeconds > 5) VoxAsync(); if (NotchBtn && Ready && (DateTime.Now - notchRead).TotalSeconds > 5) NotchAsync(false); }
+        public override void Sync() { if (BeaconBtn) BeaconApply(); Invalidate(); if (VoxBtn && Ready && (DateTime.Now - voxRead).TotalSeconds > 5) VoxAsync(); if (NotchBtn && Ready && (DateTime.Now - notchRead).TotalSeconds > 5) NotchAsync(false); }
         // FTdx10 : clic droit sur NOTCH = largeur du notch IF large / étroit (menu EX030204 : 0 étroit, 1 large) ; Ctrl + clic droit = verrou. La largeur courante est affichée sur la touche.
         string notchW; DateTime notchRead = DateTime.MinValue; volatile bool notchBusy;
         bool NotchBtn { get { return Def.Id == "notch" && Rig != null && Rig.Def != null && Rig.Def.Key == "ftdx10"; } }
@@ -491,6 +518,17 @@ namespace HamRadioLink
                     float lh = Height * 0.34f;
                     using (Brush b = new SolidBrush(T.Dim)) g.DrawString(Def.Label, T.Fn("Segoe UI", 8f), b, new RectangleF(0, 2 * k, Width, lh), sf);
                     using (Brush b = new SolidBrush(c >= 0 ? T.Text : T.Dim)) g.DrawString(val, T.Fn("Segoe UI Semibold", FS(Height > 60 * k ? 14f : 10.5f)), b, new RectangleF(2, lh, Width - 4, Height - lh - 2 * k), sf);
+                }
+                else if (BeaconBtn)
+                {   // BEACON : nom en haut, intervalle en petit dessous (celui du poste s'il est allumé, sinon celui qui sera envoyé)
+                    int bs = BeaconSec(), rv; string cv = Ready ? Rig.Get("beacon") : null; if (on && cv != null && int.TryParse(cv, out rv) && rv > 0) bs = rv;
+                    using (Brush b = new SolidBrush(on ? T.Text : Color.FromArgb(196, 208, 222))) g.DrawString(Lbl(), T.Fn("Segoe UI Semibold", 9f), b, new RectangleF(tx, 1 * k, Width - tx - 2, Height * 0.62f), sf);
+                    using (Brush b = new SolidBrush(T.Dim)) g.DrawString(bs + " s", T.Fn("Segoe UI", 7f), b, new RectangleF(tx, Height * 0.56f, Width - tx - 2, Height * 0.4f), sf);
+                }
+                else if (MemNote.Length > 0)
+                {   // KY / VOIX : nom en haut, description centrée en petit dessous
+                    using (Brush b = new SolidBrush(on ? T.Text : Color.FromArgb(196, 208, 222))) g.DrawString(Lbl(), T.Fn("Segoe UI Semibold", 9f), b, new RectangleF(tx, 1 * k, Width - tx - 2, Height * 0.62f), sf);
+                    using (Brush b = new SolidBrush(T.Dim)) g.DrawString(MemNote, T.Fn("Segoe UI", 7f), b, new RectangleF(tx, Height * 0.56f, Width - tx - 2, Height * 0.4f), sf);
                 }
                 else if (nar) { float lh = Height * 0.34f; using (Brush b = new SolidBrush(on ? T.Text : Color.FromArgb(196, 208, 222))) g.DrawString(Lbl(), T.Fn("Segoe UI Semibold", Height > 60 * k ? 14f : 10.5f), b, new RectangleF(2, lh, Width - 4, Height - lh - 2 * k), sf); }   // même ligne, même police et même taille que le mode
                 else if (VoxBtn && Rig.VoxSrc != null)
@@ -996,7 +1034,7 @@ namespace HamRadioLink
     // ------------------------------------------------------------------ boîtes de dialogue et listes sombres
     public static class Prompt
     {
-        public static string Ask(string text, string title, string def)
+        public static string Ask(string text, string title, string def, IWin32Window owner = null)
         {
             using (Form f = new Form())
             {
@@ -1007,7 +1045,11 @@ namespace HamRadioLink
                 Button ok = new Button(); ok.Text = "OK"; ok.DialogResult = DialogResult.OK; ok.SetBounds(200, 70, 80, 28); Button ca = new Button(); ca.Text = "Annuler"; ca.DialogResult = DialogResult.Cancel; ca.SetBounds(288, 70, 80, 28);
                 foreach (Button b in new Button[] { ok, ca }) { b.FlatStyle = FlatStyle.Flat; b.BackColor = T.Panel2; b.ForeColor = T.Text; b.FlatAppearance.BorderColor = T.Edge; }
                 f.Controls.AddRange(new Control[] { l, tb, ok, ca }); f.AcceptButton = ok; f.CancelButton = ca; tb.SelectAll();
-                return f.ShowDialog() == DialogResult.OK ? tb.Text : null;
+                // non bloquante : la fenêtre principale reste utilisable et peut être fermée (la fermeture du programme ferme aussi cette fenêtre, réponse = annulée)
+                if (owner == null) return f.ShowDialog() == DialogResult.OK ? tb.Text : null;
+                string res = null; bool done = false; ok.Click += delegate { res = tb.Text; done = true; f.Close(); }; ca.Click += delegate { done = true; f.Close(); }; f.FormClosed += delegate { done = true; };
+                f.Show(owner); while (!done && !f.IsDisposed) { Application.DoEvents(); System.Threading.Thread.Sleep(15); }
+                if (!f.IsDisposed) f.Close(); return res;
             }
         }
     }

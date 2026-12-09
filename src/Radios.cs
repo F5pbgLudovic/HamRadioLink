@@ -368,7 +368,7 @@ namespace HamRadioLink
             b.Act("ky1", "KY 1", rx, 344, 70, 36, "KY1;"); b.Act("ky2", "KY 2", rx + 76, 344, 70, 36, "KY2;"); b.Act("ky3", "KY 3", rx + 152, 344, 70, 36, "KY3;");
             b.Act("ky4", "KY 4", rx + 228, 344, 70, 36, "KY4;"); b.Act("ky5", "KY 5", rx + 304, 344, 70, 36, "KY5;");
             b.Act("pb1", "VOIX 1", rx, 388, 70, 36, "PB01;"); b.Act("pb2", "VOIX 2", rx + 76, 388, 70, 36, "PB02;"); b.Act("pb3", "VOIX 3", rx + 152, 388, 70, 36, "PB03;");
-            b.Act("pb4", "VOIX 4", rx + 228, 388, 70, 36, "PB04;"); b.Act("pb5", "VOIX 5", rx + 304, 388, 70, 36, "PB05;"); b.Act("pb0", "STOP", rx + 380, 388, 70, 36, "PB00;");
+            b.Act("pb4", "VOIX 4", rx + 228, 388, 70, 36, "PB04;"); b.Act("pb5", "VOIX 5", rx + 304, 388, 70, 36, "PB05;"); c = b.Act("pb0", "STOP", rx + 380, 388, 70, 36, "PB00;TX0;"); c.Hint = "Arrête l'appel des mémoires voix et CW : PB00 (arrêt de la lecture voix, manuel CAT) puis TX0 (retour en réception, ce qui coupe aussi un message CW en cours ; il n'existe pas de commande d'arrêt CW sur ce poste). Si un message passe encore, appuyez sur une touche du manipulateur.";
             b.Tog("kr", "KEYER", rx, 432, bw, 40, "KR{v};", "KR;", @"^KR(?<v>[01]);$");
             b.Tog("bi", "BK-IN", rx + 116, 432, bw, 40, "BI{v};", "BI;", @"^BI(?<v>[01]);$");
             c = b.Knob("ks", "SPEED", rx + 236, 428, 70, 80, 4, 60, "KS{v:3};", "KS;", @"^KS(?<v>\d{3});$", "wpm");
@@ -514,9 +514,9 @@ namespace HamRadioLink
             b.Act("bd1", "BAND ▼ B", rx + 348, 296, bw, 40, "BD1;");
             b.Tog("cs", "SPOT", rx + 464, 296, 108, 40, "CS{v};", "CS;", @"^CS(?<v>[01]);$");
             b.Act("ky1", "KY 1", rx, 344, 70, 36, "KY1;"); b.Act("ky2", "KY 2", rx + 76, 344, 70, 36, "KY2;"); b.Act("ky3", "KY 3", rx + 152, 344, 70, 36, "KY3;");
-            b.Act("ky4", "KY 4", rx + 228, 344, 70, 36, "KY4;"); b.Act("ky5", "KY 5", rx + 304, 344, 70, 36, "KY5;");
+            b.Act("ky4", "KY 4", rx + 228, 344, 70, 36, "KY4;"); b.Act("ky5", "KY 5", rx + 304, 344, 70, 36, "KY5;"); c = b.Tog("beacon", "BEACON", rx + 380, 344, 70, 36, "EX018{v};", "EX018;", @"^EX018(?<v>\d{3});$", "010|" + string.Join("|", System.Linq.Enumerable.Select(System.Linq.Enumerable.Range(1, 240), delegate(int n) { return n.ToString("000"); })), "000"); c.Hint = "Menu 018 CW BEACON du FT-2000 (000 = arrêt, 001 à 240 = pause en secondes entre deux répétitions du message CW lancé par KY). Clic : passe de l'intervalle indiqué à 000 (arrêt) et inversement. Clic droit : règle l'intervalle de 1 à 240 s (10 s au départ). Non essayé sur le poste.";
             b.Act("pb1", "VOIX 1", rx, 388, 70, 36, "PB01;"); b.Act("pb2", "VOIX 2", rx + 76, 388, 70, 36, "PB02;"); b.Act("pb3", "VOIX 3", rx + 152, 388, 70, 36, "PB03;");
-            b.Act("pb4", "VOIX 4", rx + 228, 388, 70, 36, "PB04;"); b.Act("pb5", "VOIX 5", rx + 304, 388, 70, 36, "PB05;"); b.Act("pb0", "STOP", rx + 380, 388, 70, 36, "PB00;");
+            b.Act("pb4", "VOIX 4", rx + 228, 388, 70, 36, "PB04;"); b.Act("pb5", "VOIX 5", rx + 304, 388, 70, 36, "PB05;"); c = b.Act("pb0", "STOP", rx + 380, 388, 70, 36, "PB00;TX0;"); c.Hint = "Arrête l'appel des mémoires voix et CW : PB00 (arrêt de la lecture voix, manuel CAT) puis TX0 (retour en réception, ce qui coupe aussi un message CW en cours ; il n'existe pas de commande d'arrêt CW sur ce poste). Si un message passe encore, appuyez sur une touche du manipulateur.";
             b.Tog("kr", "KEYER", rx, 432, bw, 40, "KR{v};", "KR;", @"^KR(?<v>[01]);$");
             b.Tog("bi", "BK-IN", rx + 116, 432, bw, 40, "BI{v};", "BI;", @"^BI(?<v>[01]);$");
             if (!x5) { c = b.Tog("extgnd", "EXT-GND PA", rx, 476, bw, 40, "EX146{v};", "EX146;", @"^EX146(?<v>[01]);$"); c.Period = 6000; c.Hint = "FT-2000 : menu 146 (EXT-GND, TX-GND JACK du manuel CAT). 1 = ENABLE (allumé), 0 = DISABLE. Lu toutes les 6 s."; }

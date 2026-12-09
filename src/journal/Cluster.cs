@@ -155,7 +155,7 @@ namespace HamRadioLink.Journal
                 {
                     TcpClient c = new TcpClient(); c.Connect(d.Host, d.Port); tcp = c; connected = true; Status = Tr.T("Connecté à ") + d.Name + (idx > 0 ? " (" + Tr.T("secours") + " " + idx + ")" : ""); Raise();
                     if (idx > 0) ThreadPool.QueueUserWorkItem(delegate { try { while (run && my == gen && tcp == c) { for (int k = 0; k < 120 && run && my == gen && tcp == c; k++) Thread.Sleep(1000); if (run && my == gen && tcp == c && Reachable(chain[0])) { idx = -1; try { c.Close(); } catch { } } } } catch { } });   // sur un secours : on revient au cluster principal dès qu'il répond
-                    Stream s = c.GetStream(); byte[] buf = new byte[4096]; StringBuilder line = new StringBuilder(); bool sentL = false, sentP = false;
+                    Stream s = c.GetStream(); curStream = s; byte[] buf = new byte[4096]; StringBuilder line = new StringBuilder(); bool sentL = false, sentP = false;
                     string login = d.Login.Length > 0 ? d.Login : App.Cfg.Get("me.call", "");
                     ThreadPool.QueueUserWorkItem(delegate { try { Thread.Sleep(4000); if (run && my == gen) Send(s, "sh/dx 30"); } catch { } });   // derniers spots, puis le flux continu
                     while (run && my == gen)
@@ -182,6 +182,18 @@ namespace HamRadioLink.Journal
                 Status = Tr.T("Reconnexion dans 15 s…"); Raise();
                 for (int i = 0; i < 15 && run && my == gen; i++) Thread.Sleep(1000);
             }
+        }
+
+        static volatile Stream curStream;
+        // Envoie un spot au cluster connecté (commande « DX fréquence_kHz indicatif commentaire ») ; retourne null si envoyé, sinon la raison
+        public static string SendSpot(string call, double khz, string comment)
+        {
+            Stream s = curStream; if (!run || tcp == null || s == null) return Tr.T("Aucun cluster connecté : choisissez-en un avec le bouton du cluster.");
+            call = (call ?? "").Trim().ToUpperInvariant(); if (call.Length < 3 || call.IndexOfAny(new[] { ' ', '\r', '\n' }) >= 0) return Tr.T("Indicatif invalide.");
+            if (khz < 100 || khz > 1500000) return Tr.T("Fréquence invalide (en kHz).");
+            comment = (comment ?? "").Replace("\r", " ").Replace("\n", " ").Trim(); if (comment.Length > 80) comment = comment.Substring(0, 80);
+            try { lock (s) Send(s, "DX " + khz.ToString("0.0", CultureInfo.InvariantCulture) + " " + call + (comment.Length > 0 ? " " + comment : "")); return null; }
+            catch (Exception ex) { return ex.Message; }
         }
 
         static void Send(Stream s, string t) { byte[] b = Encoding.ASCII.GetBytes(t + "\r\n"); s.Write(b, 0, b.Length); }
@@ -412,17 +424,18 @@ namespace HamRadioLink.Journal
     // Fenêtre des trames du cluster (partie basse du journal) ; les boutons Cluster et Alerte sont en haut à droite, par-dessus le texte.
     public class ClusterFrames : Panel
     {
-        readonly TextBox tb; readonly TabButton bCl, bAl; readonly ZoomPair zp; readonly BandMeter meter;
+        readonly TextBox tb; readonly TabButton bCl, bAl, bSp; readonly ZoomPair zp; readonly BandMeter meter;
         public ClusterFrames()
         {
             Dock = DockStyle.Bottom; Height = 120;
             tb = new TextBox { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Font = Ui.Mono, WordWrap = false };
             bAl = new TabButton("Alerte", 80) { Anchor = AnchorStyles.Top | AnchorStyles.Right }; bAl.Clicked = delegate { Ui.ShowFree(new AlertForm(), FindForm()); };
-            bCl = new TabButton(Tr.T("Aucun cluster"), 150) { Anchor = AnchorStyles.Top | AnchorStyles.Right }; bCl.Clicked = ClusterMenu;
+            bSp = new TabButton("SPOT", 64) { Anchor = AnchorStyles.Top | AnchorStyles.Right }; bSp.Clicked = delegate { Ui.ShowFree(new SpotForm("", 0, ""), FindForm()); };
+            bCl = new TabButton(Tr.T("Aucun cluster"), 96) { Anchor = AnchorStyles.Top | AnchorStyles.Right }; bCl.Clicked = ClusterMenu;
             zp = new ZoomPair { Width = 56 }; zp.Step += delegate(int d) { LogZoom.Step("bot", d); ApplyZoom(); };
             meter = new BandMeter(tb); Splitter sp = new Splitter { Dock = DockStyle.Right, Width = 4, MinSize = 120, MinExtra = 150, BackColor = Color.FromArgb(120, 126, 134), Cursor = Cursors.VSplit }; sp.SplitterMoved += delegate { App.Cfg.Set("cl.mw", meter.Width.ToString()); App.Cfg.Save(); meter.Invalidate(); };
-            Controls.Add(tb); Controls.Add(sp); Controls.Add(meter); tb.BringToFront(); Controls.Add(bAl); Controls.Add(bCl); Controls.Add(zp); bAl.BringToFront(); bCl.BringToFront(); zp.BringToFront(); ApplyZoom();
-            Layout += delegate { zp.Location = new Point(Width - meter.Width - zp.Width - 22, 0); bAl.Location = new Point(zp.Left - bAl.Width - 4, 2); bCl.Location = new Point(bAl.Left - bCl.Width - 4, 2); };
+            Controls.Add(tb); Controls.Add(sp); Controls.Add(meter); tb.BringToFront(); Controls.Add(bAl); Controls.Add(bSp); Controls.Add(bCl); Controls.Add(zp); bAl.BringToFront(); bSp.BringToFront(); bCl.BringToFront(); zp.BringToFront(); ApplyZoom();
+            Layout += delegate { zp.Location = new Point(Width - meter.Width - zp.Width - 22, 0); bAl.Location = new Point(zp.Left - bAl.Width - 4, 2); bSp.Location = new Point(bAl.Left - bSp.Width - 4, 2); bCl.Location = new Point(bSp.Left - bCl.Width - 4, 2); };
             DxCluster.Changed += Fill; Disposed += delegate { DxCluster.Changed -= Fill; }; Fill();
         }
         public void ApplyZoom() { Font f0 = tb.Font; tb.Font = new Font("Consolas", 9.5f * LogZoom.Factor("bot")); if (f0 != null && f0 != Ui.Mono) f0.Dispose(); }
@@ -445,6 +458,33 @@ namespace HamRadioLink.Journal
         {
             string nm = DxCluster.Connected && DxCluster.Current != null ? DxCluster.Current.Name : Tr.T("Aucun cluster"); if (bCl.Text != nm) bCl.Text = nm;
             string[] a; lock (DxCluster.Frames) a = DxCluster.Frames.ToArray(); int from = Math.Max(0, a.Length - 100); tb.Text = string.Join("\r\n", a, from, a.Length - from); tb.SelectionStart = tb.TextLength; tb.ScrollToCaret();
+        }
+    }
+
+    // Envoi d'un spot au cluster : indicatif (corrigeable), fréquence en kHz, commentaire
+    public class SpotForm : Form
+    {
+        readonly TextBox tc, tf, tm;
+        public SpotForm(string call, double khz, string comment)
+        {
+            Text = Tr.T("Envoyer sur le cluster"); ClientSize = new Size(380, 190); StartPosition = FormStartPosition.CenterParent; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false; Font = Ui.Normal; Icon = Ui.AppIcon;
+            Ui.Lbl(this, Tr.T("Indicatif :"), 12, 14); tc = Ui.Txt(this, 140, 12, 150); tc.Text = call ?? ""; tc.CharacterCasing = CharacterCasing.Upper;
+            Ui.Lbl(this, Tr.T("Fréquence (kHz) :"), 12, 48); tf = Ui.Txt(this, 140, 46, 150); tf.Text = khz > 0 ? khz.ToString("0.0", CultureInfo.InvariantCulture) : "";
+            Ui.Lbl(this, Tr.T("Commentaire :"), 12, 82); tm = Ui.Txt(this, 140, 80, 228); tm.MaxLength = 80; tm.Text = comment ?? "";
+            Label st = Ui.Lbl(this, DxCluster.Connected ? Tr.T("Cluster : ") + (DxCluster.Current != null ? DxCluster.Current.Name : "") : Tr.T("Aucun cluster connecté."), 12, 114, 356);
+            Button ok = Ui.Btn(this, Tr.T("Envoyer"), 190, 148, 84, 28, (x, e) => Go()); Ui.Btn(this, Tr.T("Annuler"), 284, 148, 84, 28, (x, e) => Close()); AcceptButton = ok;
+        }
+        void Go()
+        {
+            double k; if (!double.TryParse(tf.Text.Trim().Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out k)) k = 0;
+            string r = DxCluster.SendSpot(tc.Text, k, tm.Text); if (r != null) { MessageBox.Show(this, r, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
+            Close();
+        }
+        // Ouvre la fenêtre pour un contact du journal (fréquence du contact, en kHz)
+        public static void ForQso(IWin32Window owner, Qso q)
+        {
+            long hz; double khz = 0; if (q != null && long.TryParse(q.S("COL_FREQ"), out hz) && hz > 0) khz = hz / 1000.0;
+            Ui.ShowFree(new SpotForm(q != null ? q.S("COL_CALL") : "", khz, ""), owner);
         }
     }
 

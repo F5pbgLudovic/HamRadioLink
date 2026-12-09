@@ -129,7 +129,7 @@ namespace HamRadioLink.Journal
             {
                 if (e.Button != MouseButtons.Right || e.RowIndex < 0) return;
                 if (!grid.Rows[e.RowIndex].Selected) { grid.ClearSelection(); grid.Rows[e.RowIndex].Selected = true; grid.CurrentCell = grid[Math.Max(0, e.ColumnIndex), e.RowIndex]; }
-                ContextMenuStrip m = new ContextMenuStrip(); m.Items.Add(Tr.T("Supprimer le contact"), null, (a, b) => DeleteSelected()); m.Items.Add(new ToolStripSeparator());
+                ContextMenuStrip m = new ContextMenuStrip(); m.Items.Add(Tr.T("Supprimer le contact"), null, (a, b) => DeleteSelected()); m.Items.Add(new ToolStripSeparator()); m.Items.Add(Tr.T("Envoyer sur le cluster..."), null, (a, b) => { List<Qso> sl = Selected(); if (sl.Count > 0) SpotForm.ForQso(this, sl[0]); }); m.Items.Add(new ToolStripSeparator());
                 m.Items.Add(Tr.T("Exporter la sélection (ADIF)..."), null, (a, b) => ExportAdif(false, true)); m.Items.Add(Tr.T("Exporter la sélection pour LoTW..."), null, (a, b) => ExportLotw());
                 ToolStripMenuItem snd = new ToolStripMenuItem(Tr.T("Envoyer la sélection à"));
                 snd.DropDownItems.Add("QRZ.com", null, (a, b) => SendAllOnline("qrz")); snd.DropDownItems.Add(Tr.T("Club Log"), null, (a, b) => SendAllOnline("clublog"));

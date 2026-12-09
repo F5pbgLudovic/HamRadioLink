@@ -533,7 +533,7 @@ namespace HamRadioLink
 
         // ----- Export / import d'UN poste : disposition (toutes fenêtres), commandes (CAT, personnalisées) et réglages d'affichage de ce poste -----
         static readonly string[] rigKinds = { "layout", "cat", "custom" };
-        static readonly string[] rigPrefixes = { "analog.", "lock.", "cal." };
+        static readonly string[] rigPrefixes = { "analog.", "lock.", "cal.", "note." };
         public static string DumpRig(RadioDef r)
         {
             StringBuilder sb = new StringBuilder(); string k = r.Key;
