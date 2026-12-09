@@ -3,6 +3,9 @@
 ## 1.79 — 2026-12-09
 - FT-2000, touche BEACON : clic = de l'intervalle indiqué à 000 (arrêt) et inversement ; clic droit = intervalle de 1 à 690 s (réglage Cfg "beacon.ft2000", 10 s par défaut), affiché en petit sous le nom (Widgets.cs HBtn.BeaconBtn / BeaconAsk / BeaconApply). Non essayée sur le poste.
 
+## 1.95 — 2026-12-09
+- Traductions : les textes du spot cluster du journal (Envoyer sur le cluster, indicatif, fréquence en kHz, commentaire, messages d'erreur, « Cluster : ») sont traduits dans les 22 langues du journal (TrData.cs, 9 textes x 22 langues). Les autres textes récents (Paramètres, télécommande, égaliseur, programmes au démarrage) sont dans la partie principale du programme, qui n'est écrite qu'en français : rien à traduire.
+
 ## 1.94 — 2026-12-09
 - Égaliseur audio 10 bandes (clic droit PTT / volume AF) : bouton « Enregistrer… » = nom libre (24 caractères) donné au réglage des 10 bandes, 10 préréglages personnels au maximum (même nom = remplacé), bouton « Supprimer… » (menu des préréglages personnels). Ils s'ajoutent à la fin de la liste « Préréglage… », après les 6 d'origine, communs à l'émission et à la réception (settings.ini : fxpre.n, fxpre.<i>.nom, fxpre.<i>.g). Compilé, fenêtre non regardée à l'écran.
 
