@@ -51,7 +51,7 @@ namespace HamRadioLink
 
     public class MainForm : Form
     {
-        public const string Version = "1.89";
+        public const string Version = "1.90";
         const int DesignW = 1860, DesignH = 938; const double Ratio = DesignW / (double)DesignH;
         readonly List<RadioDef> radios = Radios.All(); RadioDef cur; Rig rig = new Rig();      // cur / rig / widgets = poste ACTIF (plusieurs postes peuvent être connectés en même temps)
         readonly Panel stage = new Panel(); readonly ToolTip tip = new ToolTip(), tipLink = new ToolTip();
@@ -1274,7 +1274,7 @@ namespace HamRadioLink
                 r.GetPane = delegate { return act != null ? act.Pane : null; }; r.GetRig = delegate { return rig; }; r.GetKey = delegate { return cur != null ? cur.Key : ""; };
                 r.GetRadios = delegate { List<string[]> l = new List<string[]>(); foreach (Sess z in sess) l.Add(new string[] { z.Def.Key, CmdServer.ModelName(z.Def) }); return l; };
                 r.Switch = delegate(string k) { Sess x = sess.Find(delegate(Sess y) { return y.Def.Key == k; }); if (x != null && x != act) Activate(x); };
-                r.OpenWin = delegate(string id) { if (id == "ampli") { AcomHub.ShowPanel(this, ManageAmp); return true; } if (id == "cat") { ShowMonitor(); return true; } return false; };
+                r.OpenWin = delegate(string id) { if (id == "ampli") { AcomHub.ShowPanel(this, ManageAmp); return true; } if (id == "cat") { ShowMonitor(); return true; } if (id == "journal") { Journal.App.Init(); if (!Journal.App.Cfg.GetBool("setup.done", false) && Journal.App.Cfg.Get("db.host", "").Length == 0) return false; ShowLog(); return true; } return false; };
                 remote = r;
             }
             catch (Exception ex) { MessageBox.Show(this, "Télécommande Android impossible : " + ex.Message + "\n\n(un autre programme occupe-t-il déjà ce port ?)", "Télécommande Android", MessageBoxButtons.OK, MessageBoxIcon.Warning); }

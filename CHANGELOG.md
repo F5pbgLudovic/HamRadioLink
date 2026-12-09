@@ -3,6 +3,9 @@
 ## 1.79 — 2026-12-09
 - FT-2000, touche BEACON : clic = de l'intervalle indiqué à 000 (arrêt) et inversement ; clic droit = intervalle de 1 à 690 s (réglage Cfg "beacon.ft2000", 10 s par défaut), affiché en petit sous le nom (Widgets.cs HBtn.BeaconBtn / BeaconAsk / BeaconApply). Non essayée sur le poste.
 
+## 1.90 — 2026-12-09
+- Télécommande : « B » [journal][1] ouvre le journal sur le PC (jamais l'assistant de premier démarrage) ; nouvelle fenêtre « qso » (fiche de contact) ; clavier « X » [idLen][id][touche spéciale 1 octet][texte UTF-8] rejoué sur le contrôle qui a le focus (texte = WM_CHAR ; spéciales : 1 Entrée, 2 Tab, 3 Retour arrière, 4 Suppr, 5-8 flèches G/D/H/B, 9 Début, 10 Fin, 11-12 page haut/bas, 13 Maj+Tab), accepté seulement pour « journal » et « qso », jamais pour le moniteur CAT. Compilé ; ouverture du journal et frappes non essayées (journal non configuré sur la copie de test).
+
 ## 1.89 — 2026-12-09
 - Serveur de télécommande, deux ajouts compatibles (les anciens clients, dont l'application Android, ne changent pas) : l'info I annonce « wins=1 » et « res=1 ».
 - Fenêtres annexes (client « W » 1/0) : le serveur envoie « L » (liste id<TAB>titre), « G » (idLen, id, JPEG), « D » (fenêtre fermée). Le client envoie « N » (idLen, id, 11 octets d'un toucher « T ») et « B » (idLen, id, 1 ouvrir / 0 fermer). Liste blanche : ampli, ampligest, cat (moniteur CAT : défilement et cases seulement, ni saisie ni envoi), menu, meq, journal (jamais fermé à distance). OFF, ROS (balayage) restent refusés ; menu et MicEq passent pour un client qui a activé « W ».

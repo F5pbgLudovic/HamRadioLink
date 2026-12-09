@@ -232,6 +232,7 @@ namespace HamRadioLink
                         case 'W': c.Wins = n >= 1 && d[0] != 0; c.ResetSig = true; try { Ui.BeginInvoke(new Action(delegate { SendWinList(c); })); } catch { } break;
                         case 'J': if (n >= 3) { int mw = (d[0] << 8) | d[1]; if (mw > 0 && mw < 200) mw = 200; c.MaxW = mw; c.Qual = Math.Min(100, (int)d[2]); c.Level = 1; c.Slow = 0; c.Fast = 0; c.UpNeed = 10; c.Res = true; c.ResetSig = true; } break;
                         case 'N': if (c.Wins && n >= 1 + d[0] + 11) { string wid = Encoding.UTF8.GetString(d, 1, d[0]); int o = 1 + d[0]; int wact = d[o]; float wx = BitConverter.ToSingle(d, o + 1), wy = BitConverter.ToSingle(d, o + 5); int wdl = (short)(d[o + 9] << 8 | d[o + 10]); try { Ui.BeginInvoke(new Action(delegate { TouchWin(c, wid, wact, wx, wy, wdl); })); } catch { } } break;
+                        case 'X': if (c.Wins && n >= 2 + d[0]) { string wid = Encoding.UTF8.GetString(d, 1, d[0]); int sp = d[1 + d[0]]; int o = 2 + d[0]; string tx = Encoding.UTF8.GetString(d, o, n - o); try { Ui.BeginInvoke(new Action(delegate { KeysWin(c, wid, sp, tx); })); } catch { } } break;
                         case 'B': if (c.Wins && n >= 2 + d[0]) { string wid = Encoding.UTF8.GetString(d, 1, d[0]); bool open = d[1 + d[0]] != 0; try { Ui.BeginInvoke(new Action(delegate { OpenCloseWin(wid, open); })); } catch { } } break;
                         case 'V': c.Video = n >= 1 && d[0] != 0; if (c.Video) { try { Ui.BeginInvoke(new Action(delegate { SendInfo(c); byte[] lm = lastMsg; if (lm != null) EnqFrame(c, lm); })); } catch { } } break;
                     }
@@ -362,6 +363,7 @@ namespace HamRadioLink
             if (root && (n == "MenuDlg" || n == "Ftdx10MenuForm" || n == "IcomMenuForm" || n == "KwElMenuForm")) return "menu";
             if (root && n == "MicEqForm") return "meq";
             if (ns.EndsWith("Journal") && n == "LogbookForm") return "journal";
+            if (ns.EndsWith("Journal") && n == "QsoForm") return "qso";
             return null;
         }
         Dictionary<string, Form> OpenWins()
@@ -410,6 +412,35 @@ namespace HamRadioLink
             }
             catch (Exception ex) { CatLog.Event("télécommande", "fenêtre " + id + " : " + ex.Message); }
         }
+
+        // clavier : « X » [idLen][id][touche spéciale][texte UTF-8], seulement pour le journal et la fiche de contact ; jamais pour le moniteur CAT
+        const int WM_KEYDOWN = 0x100, WM_KEYUP = 0x101, WM_CHAR = 0x102;
+        // 1 Entrée, 2 Tab, 3 Retour arrière, 4 Suppr, 5 gauche, 6 droite, 7 haut, 8 bas, 9 début, 10 fin, 11 page haut, 12 page bas, 13 Maj+Tab
+        static readonly int[] SpecVk = { 0, 0x0D, 0x09, 0x08, 0x2E, 0x25, 0x27, 0x26, 0x28, 0x24, 0x23, 0x21, 0x22, 0x09 };
+        void KeysWin(Client c, string id, int special, string text)
+        {
+            if (id != "journal" && id != "qso") return; Form f; if (!OpenWins().TryGetValue(id, out f)) return;
+            Control t = f; while (t is ContainerControl) { Control a = ((ContainerControl)t).ActiveControl; if (a == null || a == t) break; t = a; }
+            if (!t.IsHandleCreated) return; curClient = c;
+            try
+            {
+                Injecting = true;
+                foreach (char ch in text) if (ch >= 32 && ch != 127) SendMessage(t.Handle, WM_CHAR, new IntPtr(ch), new IntPtr(1));
+                if (special > 0 && special < SpecVk.Length)
+                {
+                    int vk = SpecVk[special]; bool shift = special == 13; if (shift) keybd_event(0x10, 0, 0, UIntPtr.Zero);
+                    try
+                    {
+                        Message m = Message.Create(t.Handle, WM_KEYDOWN, new IntPtr(vk), new IntPtr(1));
+                        if (!t.PreProcessMessage(ref m)) { SendMessage(t.Handle, WM_KEYDOWN, new IntPtr(vk), new IntPtr(1)); SendMessage(t.Handle, WM_KEYUP, new IntPtr(vk), new IntPtr(unchecked((int)0xC0000001))); }
+                    }
+                    finally { if (shift) keybd_event(0x10, 0, 2, UIntPtr.Zero); }
+                }
+            }
+            catch (Exception ex) { CatLog.Event("télécommande", "clavier fenêtre : " + ex.Message); }
+            finally { Injecting = false; curClient = null; }
+        }
+        [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, int flags, UIntPtr extra);
 
         Control capWin;
         static Control Deepest(Control c, Point p)
