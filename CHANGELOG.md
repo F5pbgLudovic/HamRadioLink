@@ -1,5 +1,8 @@
 ﻿# Historique des versions
 
+## 1.74 — 2026-12-09
+- FTdx10 : la touche FT8/FT4... recouvrait la dernière case des modes. La grille des modes (15 modes sur 2 rangées) garde maintenant 8 colonnes identiques (NoStretch) : les cases de RTTY-U à DATA-FM-N rétrécissent et FT8/FT4... occupe la 16e case, à la même taille. Vérifié à la compilation seulement, pas encore regardé à l'écran.
+
 ## 1.73 — 2026-12-08
 - com0com : Com0Com.ReservedNumbers lit la base des noms COM de Windows (HKLM\SYSTEM\CurrentControlSet\Control\COM Name Arbiter, valeur ComDB, un bit par port) ; FreeList / FreeNumbers n'offrent plus ces numéros. CreatePair : si setupc répond « already logged as in use », la moitié de paire créée est retirée et le message explique quoi faire. Cas d'Eric F4MGP (Windows 11 25H2, COM20 réservé, sortie « CNCA0 PortName=COM19 … Install not completed »). Non essayé chez lui.
 

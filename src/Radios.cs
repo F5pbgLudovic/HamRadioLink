@@ -377,7 +377,7 @@ namespace HamRadioLink
             // ---- bande et mode
             b.Frame("f_mode", "BANDE / MODE (VFO-A)", 10, 564, 830, 190);
             c = b.Row("band", "BANDE", 24, 590, 802, 52, 1, BANDS.Replace("GEN=11", "70=13"), "BS{v};", "", ""); c.Hint = "Manuel : BS P1 = 00 (1,8 MHz) à 11 (GEN). Touche 70 : place le VFO A au début de la bande 70 MHz autorisée en Europe (70,000 MHz). Pas de lecture : la bande allumée vient de la fréquence.";
-            b.Row("md0", "MODE", 24, 650, 802, 94, 2, MODES, "MD0{v};", "MD0;", @"^MD0(?<v>[0-9A-F]);$").Period = 1500;
+            c = b.Row("md0", "MODE", 24, 650, 802, 94, 2, MODES, "MD0{v};", "MD0;", @"^MD0(?<v>[0-9A-F]);$"); c.Period = 1500; c.NoStretch = true;   // 15 modes sur 2 rangées de 8 cases identiques : la 16e case, libre, reçoit FT8/FT4... (même taille, plus de recouvrement)
 
             // ---- molette principale
             b.Frame("f_dial", "VFO", 850, 564, 340, 406);
