@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
@@ -42,7 +43,8 @@ namespace HamRadioLink
         class Client
         {
             public TcpClient Tcp; public Stream Ns; public volatile bool Auth, Video = true, Audio, Dead, FreqPrompt; public byte[] Nonce; public string Name = "?", Who = "?";
-            public readonly Queue<byte[]> Q = new Queue<byte[]>(); public byte[] Frame; public readonly object Lk = new object(); public DateTime LastPtt = DateTime.MinValue; public string InfoSent = "";
+            public readonly Queue<byte[]> Q = new Queue<byte[]>(); public byte[] Frame; public readonly Dictionary<string, byte[]> WF = new Dictionary<string, byte[]>(); public readonly Dictionary<string, int> Sig = new Dictionary<string, int>();
+            public volatile bool Wins, Res, ResetSig; public volatile int MaxW = 1500, Qual, Level = 1, Slow, Fast, UpNeed = 10, Ok; public readonly object Lk = new object(); public DateTime LastPtt = DateTime.MinValue; public string InfoSent = "";
         }
 
         System.Windows.Forms.Timer tWd = new System.Windows.Forms.Timer(), tRender = new System.Windows.Forms.Timer();
@@ -162,14 +164,29 @@ namespace HamRadioLink
                     byte[] m = null;
                     lock (c.Lk)
                     {
-                        while (!c.Dead && c.Q.Count == 0 && c.Frame == null) Monitor.Wait(c.Lk, 500);
+                        while (!c.Dead && c.Q.Count == 0 && c.Frame == null && c.WF.Count == 0) Monitor.Wait(c.Lk, 500);
                         if (c.Q.Count > 0) m = c.Q.Dequeue(); else if (c.Frame != null) { m = c.Frame; c.Frame = null; }
+                        else if (c.WF.Count > 0) { string k = null; foreach (string kk in c.WF.Keys) { k = kk; break; } m = c.WF[k]; c.WF.Remove(k); }
                     }
-                    if (m != null) c.Ns.Write(m, 0, m.Length);
+                    if (m != null)
+                    {
+                        long t0 = Environment.TickCount; c.Ns.Write(m, 0, m.Length);
+                        if (m[0] == (byte)'F' || m[0] == (byte)'G') Adapt(c, unchecked(Environment.TickCount - t0));
+                    }
                 }
             }
             catch { }
             Kill(c);
+        }
+
+        // débit adaptatif : le temps d'écriture de la dernière image décide du palier (descente rapide, montée lente avec hystérésis)
+        static readonly int[] LvPct = { 50, 50, 75, 100, 100 }, LvQ = { 50, 68, 68, 68, 85 };
+        void Adapt(Client c, long ms)
+        {
+            if (!c.Res || c.Qual != 0) return;
+            if (ms > 220) { c.Fast = 0; c.Ok = 0; if (++c.Slow >= 2) { c.Slow = 0; if (c.Level > 0) c.Level--; c.UpNeed = Math.Min(80, c.UpNeed * 2); } }
+            else if (ms < 40) { c.Slow = 0; if (++c.Fast >= c.UpNeed) { c.Fast = 0; if (c.Level < LvPct.Length - 1) c.Level++; } if (++c.Ok >= 100) { c.Ok = 0; c.UpNeed = 10; } }
+            else { c.Slow = 0; c.Fast = 0; }
         }
 
         static bool ReadExact(Stream s, byte[] b, int n) { int o = 0; while (o < n) { int k = s.Read(b, o, n - o); if (k <= 0) return false; o += k; } return true; }
@@ -212,6 +229,10 @@ namespace HamRadioLink
                         case 'A': c.Audio = n >= 1 && d[0] != 0; try { Ui.BeginInvoke(new Action(delegate { EnsureRx(c); })); } catch { } break;
                         case 'Y': if (n >= 1) c.FreqPrompt = (d[0] & 1) != 0; break;       // capacités du client : bit 1 = saisie de fréquence au clavier du téléphone
                         case 'Z': { string zs = Encoding.UTF8.GetString(d); try { Ui.BeginInvoke(new Action(delegate { SetFreqFromClient(c, zs); })); } catch { } } break;
+                        case 'W': c.Wins = n >= 1 && d[0] != 0; c.ResetSig = true; try { Ui.BeginInvoke(new Action(delegate { SendWinList(c); })); } catch { } break;
+                        case 'J': if (n >= 3) { int mw = (d[0] << 8) | d[1]; if (mw > 0 && mw < 200) mw = 200; c.MaxW = mw; c.Qual = Math.Min(100, (int)d[2]); c.Level = 1; c.Slow = 0; c.Fast = 0; c.UpNeed = 10; c.Res = true; c.ResetSig = true; } break;
+                        case 'N': if (c.Wins && n >= 1 + d[0] + 11) { string wid = Encoding.UTF8.GetString(d, 1, d[0]); int o = 1 + d[0]; int wact = d[o]; float wx = BitConverter.ToSingle(d, o + 1), wy = BitConverter.ToSingle(d, o + 5); int wdl = (short)(d[o + 9] << 8 | d[o + 10]); try { Ui.BeginInvoke(new Action(delegate { TouchWin(c, wid, wact, wx, wy, wdl); })); } catch { } } break;
+                        case 'B': if (c.Wins && n >= 2 + d[0]) { string wid = Encoding.UTF8.GetString(d, 1, d[0]); bool open = d[1 + d[0]] != 0; try { Ui.BeginInvoke(new Action(delegate { OpenCloseWin(wid, open); })); } catch { } } break;
                         case 'V': c.Video = n >= 1 && d[0] != 0; if (c.Video) { try { Ui.BeginInvoke(new Action(delegate { SendInfo(c); byte[] lm = lastMsg; if (lm != null) EnqFrame(c, lm); })); } catch { } } break;
                     }
                 }
@@ -235,7 +256,7 @@ namespace HamRadioLink
             sb.Append("key=").Append(key).Append('\n'); sb.Append("name=").Append(r != null && r.Def != null ? CmdServer.ModelName(r.Def) : "").Append('\n');
             sb.Append("connected=").Append(r != null && r.Connected ? 1 : 0).Append('\n');
             sb.Append("rxcard=").Append(RxAudio.CardId(key).Length > 0 ? 1 : 0).Append('\n'); sb.Append("txcard=").Append(MicRoute.CardFor(key).Length > 0 ? 1 : 0).Append('\n');
-            sb.Append("ptt=").Append(r != null && r.Def != null && r.Def.Find("ptt") != null ? 1 : 0).Append('\n'); sb.Append("keyed=").Append(Keyed ? 1 : 0).Append('\n'); sb.Append("touch5=1\n");      // capacité : ordre tactile 5 (appui long) compris
+            sb.Append("ptt=").Append(r != null && r.Def != null && r.Def.Find("ptt") != null ? 1 : 0).Append('\n'); sb.Append("keyed=").Append(Keyed ? 1 : 0).Append('\n'); sb.Append("touch5=1\nwins=1\nres=1\n");      // capacité : ordre tactile 5 (appui long) compris
             sb.Append("radios="); if (GetRadios != null) { bool first = true; foreach (string[] a in GetRadios()) { if (!first) sb.Append('|'); first = false; sb.Append(a[0]).Append(':').Append(a[1]); } }
             return sb.ToString();
         }
@@ -254,9 +275,58 @@ namespace HamRadioLink
         }
 
         // ---------------------------------------------------------------- image
+        class Enc { public byte[] Jpg; public int Sig; }
+        static byte[] Jpeg(Bitmap src, int maxW, int q)
+        {
+            Bitmap use = src, small = null;
+            if (maxW > 0 && src.Width > maxW) { int w = maxW, h = Math.Max(1, (int)Math.Round(src.Height * (double)maxW / src.Width)); small = new Bitmap(w, h, PixelFormat.Format24bppRgb); using (Graphics g = Graphics.FromImage(small)) { g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic; g.DrawImage(src, 0, 0, w, h); } use = small; }
+            try
+            {
+                using (EncoderParameters ep = new EncoderParameters(1))
+                {
+                    ep.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, (long)q);
+                    using (MemoryStream ms = new MemoryStream()) { use.Save(ms, jpgCodec, ep); return ms.ToArray(); }
+                }
+            }
+            finally { if (small != null) small.Dispose(); }
+        }
+        static int SigOf(byte[] b) { unchecked { int h = b.Length; for (int i = 0; i < b.Length; i += 3) h = h * 16777619 ^ b[i]; return h; } }
+
+        // réglage d'image d'un client : (largeur max, qualité) ; sans « J » = comportement d'origine (1500 px, qualité 68)
+        static void Setting(Client c, int realW, out int w, out int q)
+        {
+            if (!c.Res) { w = 1500; q = 68; return; }
+            int cap = c.MaxW > 0 ? Math.Min(realW, c.MaxW) : realW;
+            if (c.Qual > 0) { w = c.MaxW > 0 ? c.MaxW : 0; q = c.Qual; return; }
+            int lv = Math.Max(0, Math.Min(LvPct.Length - 1, c.Level)); w = Math.Max(200, cap * LvPct[lv] / 100); q = LvQ[lv];
+        }
+
+        // envoie une image (face ou fenêtre) à chaque client concerné, encodée une seule fois par réglage distinct
+        void Distribute(Bitmap bmp, string id, List<Client> targets)
+        {
+            Dictionary<long, Enc> cache = new Dictionary<long, Enc>();
+            foreach (Client c in targets)
+            {
+                if (c.Dead) continue; int w, q; Setting(c, bmp.Width, out w, out q); long key = (long)w * 1000 + q; Enc e;
+                if (!cache.TryGetValue(key, out e)) { e = new Enc(); e.Jpg = Jpeg(bmp, w, q); e.Sig = SigOf(e.Jpg); cache[key] = e; if (id == "" && !c.Res) { lastJpg = e.Jpg; lastMsg = Msg('F', e.Jpg); } }
+                string sk = id == "" ? "F" : "W:" + id; int old;
+                if (c.Sig.TryGetValue(sk, out old) && old == e.Sig) continue;
+                c.Sig[sk] = e.Sig;
+                if (id == "") EnqFrame(c, Msg('F', e.Jpg));
+                else { byte[] ib = Encoding.UTF8.GetBytes(id), d = new byte[1 + ib.Length + e.Jpg.Length]; d[0] = (byte)ib.Length; Buffer.BlockCopy(ib, 0, d, 1, ib.Length); Buffer.BlockCopy(e.Jpg, 0, d, 1 + ib.Length, e.Jpg.Length); byte[] m = Msg('G', d); lock (c.Lk) { c.WF[id] = m; Monitor.Pulse(c.Lk); } }
+            }
+        }
+
         void Render()
         {
-            bool want = false; lock (clients) foreach (Client c in clients) if (c.Auth && c.Video && !c.Dead) want = true; if (!want) return;
+            List<Client> vids = new List<Client>(), wins = new List<Client>();
+            lock (clients) foreach (Client c in clients) if (c.Auth && !c.Dead) { if (c.ResetSig) { c.ResetSig = false; c.Sig.Clear(); } if (c.Video) vids.Add(c); if (c.Wins) wins.Add(c); }
+            if (vids.Count > 0) RenderFace(vids);
+            if (wins.Count > 0) RenderWins(wins);
+        }
+
+        void RenderFace(List<Client> vids)
+        {
             Control pane = GetPane != null ? GetPane() : null; if (pane == null || pane.IsDisposed || !pane.IsHandleCreated || pane.Width < 100 || pane.Height < 50) return;
             using (Bitmap bmp = new Bitmap(pane.Width, pane.Height, PixelFormat.Format24bppRgb))
             {
@@ -275,18 +345,109 @@ namespace HamRadioLink
                         }
                     }
                 }
-                Bitmap use = bmp; Bitmap small = null;
-                if (bmp.Width > 1500) { int w = 1500, h = (int)Math.Round(bmp.Height * 1500.0 / bmp.Width); small = new Bitmap(w, h, PixelFormat.Format24bppRgb); using (Graphics g = Graphics.FromImage(small)) { g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic; g.DrawImage(bmp, 0, 0, w, h); } use = small; }
-                byte[] jpg; using (MemoryStream ms = new MemoryStream()) { use.Save(ms, jpgCodec, jpgParams); jpg = ms.ToArray(); }
-                if (small != null) small.Dispose();
-                if (lastJpg != null && jpg.Length == lastJpg.Length) { bool same = true; for (int i = 0; i < jpg.Length; i += 7) if (jpg[i] != lastJpg[i]) { same = false; break; } if (same) return; }
-                lastJpg = jpg; byte[] m = Msg('F', jpg); lastMsg = m; lock (clients) foreach (Client c in clients) if (c.Auth && c.Video && !c.Dead) EnqFrame(c, m);
+                Distribute(bmp, "", vids);
             }
+        }
+
+        // ---------------------------------------------------------------- fenêtres annexes (liste blanche) pour les clients qui ont activé « W »
+        [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h, IntPtr hdc, uint flags);
+        // identifiant stable d'une fenêtre autorisée ; null = jamais montrée (réglages sensibles, saisies, sondes d'émission...)
+        static string WinId(Form f)
+        {
+            if (f == null || f.IsDisposed || !f.Visible || f.WindowState == FormWindowState.Minimized || f.Width < 40 || f.Height < 40) return null;
+            string ns = f.GetType().Namespace ?? "", n = f.GetType().Name; bool root = ns == typeof(RemoteSrv).Namespace;
+            if (n == "AcomForm") return "ampli";
+            if (n == "AcomManagerForm") return "ampligest";
+            if (root && n == "MonitorForm") return "cat";
+            if (root && (n == "MenuDlg" || n == "Ftdx10MenuForm" || n == "IcomMenuForm" || n == "KwElMenuForm")) return "menu";
+            if (root && n == "MicEqForm") return "meq";
+            if (ns.EndsWith("Journal") && n == "LogbookForm") return "journal";
+            return null;
+        }
+        Dictionary<string, Form> OpenWins()
+        {
+            Dictionary<string, Form> d = new Dictionary<string, Form>();
+            foreach (Form f in Application.OpenForms.Cast<Form>().ToList()) { string id = WinId(f); if (id != null && !d.ContainsKey(id)) d[id] = f; }
+            return d;
+        }
+        string winList = ""; List<string> winIds = new List<string>();
+        string WinListText(Dictionary<string, Form> d) { StringBuilder sb = new StringBuilder(); foreach (KeyValuePair<string, Form> k in d) { if (sb.Length > 0) sb.Append('\n'); sb.Append(k.Key).Append('\t').Append(k.Value.Text.Replace('\t', ' ').Replace('\n', ' ')); } return sb.ToString(); }
+        void SendWinList(Client c) { Enq(c, Msg('L', WinListText(OpenWins()))); }
+
+        static Bitmap Shot(Form f)
+        {
+            Rectangle wr = f.Bounds; Point co = f.PointToScreen(Point.Empty); Size cs = f.ClientSize; if (cs.Width < 20 || cs.Height < 20 || wr.Width < 20 || wr.Height < 20) return null;
+            using (Bitmap full = new Bitmap(wr.Width, wr.Height, PixelFormat.Format24bppRgb))
+            {
+                using (Graphics g = Graphics.FromImage(full)) { IntPtr hdc = g.GetHdc(); try { PrintWindow(f.Handle, hdc, 2); } finally { g.ReleaseHdc(hdc); } }
+                Rectangle r = Rectangle.Intersect(new Rectangle(co.X - wr.X, co.Y - wr.Y, cs.Width, cs.Height), new Rectangle(0, 0, full.Width, full.Height)); if (r.Width < 10 || r.Height < 10) return null;
+                return full.Clone(r, PixelFormat.Format24bppRgb);
+            }
+        }
+
+        void RenderWins(List<Client> wins)
+        {
+            Dictionary<string, Form> d = OpenWins();
+            foreach (string gone in winIds.ToList()) if (!d.ContainsKey(gone))
+            {
+                byte[] m = Msg('D', gone); foreach (Client c in wins) { Enq(c, m); c.Sig.Remove("W:" + gone); lock (c.Lk) c.WF.Remove(gone); }
+            }
+            string lt = WinListText(d); bool changed = lt != winList; winList = lt; winIds = d.Keys.ToList(); if (changed) { byte[] m = Msg('L', lt); foreach (Client c in wins) Enq(c, m); }
+            foreach (KeyValuePair<string, Form> k in d)
+            {
+                Bitmap b = null; try { b = Shot(k.Value); if (b != null) Distribute(b, k.Key, wins); } catch (Exception ex) { CatLog.Event("télécommande", "fenêtre " + k.Key + " : " + ex.Message); } finally { if (b != null) b.Dispose(); }
+            }
+        }
+
+        // ouverture / fermeture demandée par un client : le journal n'est jamais fermé
+        public Func<string, bool> OpenWin;      // fourni par la fenêtre principale : « ampli », « cat »
+        void OpenCloseWin(string id, bool open)
+        {
+            try
+            {
+                if (open) { if (OpenWin != null && OpenWin(id)) CatLog.Event("télécommande", "fenêtre ouverte à distance : " + id); return; }
+                if (id == "journal") return; Form f; if (OpenWins().TryGetValue(id, out f)) { f.Close(); CatLog.Event("télécommande", "fenêtre fermée à distance : " + id); }
+            }
+            catch (Exception ex) { CatLog.Event("télécommande", "fenêtre " + id + " : " + ex.Message); }
+        }
+
+        Control capWin;
+        static Control Deepest(Control c, Point p)
+        {
+            while (true) { Control ch = c.GetChildAtPoint(p, GetChildAtPointSkip.Invisible); if (ch == null || !ch.IsHandleCreated) return c; p = new Point(p.X - ch.Left, p.Y - ch.Top); c = ch; }
+        }
+        void TouchWin(Client c, string id, int act, float nx, float ny, int delta)
+        {
+            Form f; if (!OpenWins().TryGetValue(id, out f)) return; curClient = c;
+            Point pt = new Point((int)Math.Round(nx * f.ClientSize.Width), (int)Math.Round(ny * f.ClientSize.Height));
+            try
+            {
+                Control h = capWin != null && !capWin.IsDisposed && (act == 1 || act == 2) ? capWin : Deepest(f, pt);
+                // moniteur CAT : défilement et cases seulement, jamais de saisie ni d'envoi de trame au poste
+                if (id == "cat" && (h is TextBox || (h is Button && ((Button)h).Text == "Envoyer"))) return;
+                Point sp = f.PointToScreen(pt), lp = h.PointToClient(sp);
+                switch (act)
+                {
+                    case 0: capWin = h; WPost(h, WM_LBUTTONDOWN, MK_LBUTTON, lp, sp); break;
+                    case 1: WPost(h, WM_MOUSEMOVE, MK_LBUTTON, lp, sp); break;
+                    case 2: WPost(h, WM_LBUTTONUP, 0, lp, sp); capWin = null; break;
+                    case 3: case 5: WPost(h, WM_RBUTTONDOWN, MK_RBUTTON, lp, sp); WPost(h, WM_RBUTTONUP, 0, lp, sp); break;
+                    case 4: WPost(h, WM_MOUSEWHEEL, (delta & 0xFFFF) << 16, lp, sp); break;
+                }
+            }
+            catch (Exception ex) { CatLog.Event("télécommande", "toucher fenêtre : " + ex.Message); }
+            curClient = null;
+        }
+        void WPost(Control c, int msg, int wp, Point lp, Point sp)
+        {
+            IntPtr l = msg == WM_MOUSEWHEEL ? Pack(sp.X, sp.Y) : Pack(lp.X, lp.Y);
+            Injecting = true; try { SendMessage(c.Handle, msg, new IntPtr(wp), l); } finally { Injecting = false; }
         }
 
         // ---------------------------------------------------------------- touchers rejoués sur la face avant
         [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, IntPtr l);
         const int WM_MOUSEMOVE = 0x200, WM_LBUTTONDOWN = 0x201, WM_LBUTTONUP = 0x202, WM_RBUTTONDOWN = 0x204, WM_RBUTTONUP = 0x205, WM_MOUSEWHEEL = 0x20A, MK_LBUTTON = 1, MK_RBUTTON = 2;
+        static readonly string[] WinOk = { "menu", "meqwin", "icmenu" };      // permises à un client qui a activé « W » (la fenêtre s'ouvre sur le PC et lui est renvoyée)
         static readonly string[] Blocked = { "poff", "menu", "rosmeas", "meqwin", "icmenu" };   // ouvrent une fenêtre ou une question sur le PC : refusés à distance
 
         Control freqHold; Point freqPt; bool freqForwarded;
@@ -309,10 +470,10 @@ namespace HamRadioLink
             rig.Set(ct, f.ToString()); CatLog.Event(rig.Def.Key, "télécommande : fréquence " + ct.Id + " = " + f + " Hz (clavier du téléphone)");
         }
 
-        Control Hit(Control pane, Point pt)
+        Control Hit(Control pane, Point pt, Client cl = null)
         {
             Control ch = pane.GetChildAtPoint(pt, GetChildAtPointSkip.Invisible); HW w = ch as HW; if (w == null || w.Def == null || !ch.IsHandleCreated) return null;
-            foreach (string b in Blocked) if (w.Def.Id == b) return null;
+            foreach (string b in Blocked) if (w.Def.Id == b && !(cl != null && cl.Wins && Array.IndexOf(WinOk, b) >= 0)) return null;
             return ch;
         }
         static IntPtr Pack(int x, int y) { return new IntPtr(((y & 0xFFFF) << 16) | (x & 0xFFFF)); }
@@ -330,7 +491,7 @@ namespace HamRadioLink
                 switch (act)
                 {
                     case 0:
-                        cap = Hit(pane, pt); freqHold = null;
+                        cap = Hit(pane, pt, c); freqHold = null;
                         if (cap != null && c.FreqPrompt && IsFreq(cap)) { freqHold = cap; freqPt = pt; freqForwarded = false; cap = null; }      // afficheur de fréquence : on attend de savoir si c'est un appui bref
                         else if (cap != null) Post(cap, WM_LBUTTONDOWN, MK_LBUTTON, pt, pane);
                         break;
@@ -342,16 +503,16 @@ namespace HamRadioLink
                         if (freqHold != null && !freqForwarded) { Control fh = freqHold; freqHold = null; OfferFreq(c, fh); break; }      // appui bref : le téléphone ouvre son clavier
                         freqHold = null;
                         if (cap != null && !cap.IsDisposed) Post(cap, WM_LBUTTONUP, 0, pt, pane); cap = null; break;
-                    case 3: { Control h = Hit(pane, pt); if (h != null) { Post(h, WM_RBUTTONDOWN, MK_RBUTTON, pt, pane); Post(h, WM_RBUTTONUP, 0, pt, pane); } } break;
+                    case 3: { Control h = Hit(pane, pt, c); if (h != null) { Post(h, WM_RBUTTONDOWN, MK_RBUTTON, pt, pane); Post(h, WM_RBUTTONUP, 0, pt, pane); } } break;
                     case 5:      // appui long du téléphone : flèche d'accord (coin d'une molette) = appui continu ; ailleurs = clic droit
                         {
-                            Control h = Hit(pane, pt); if (h == null) break;
+                            Control h = Hit(pane, pt, c); if (h == null) break;
                             HDial dl = h as HDial; Point lp = h.PointToClient(pane.PointToScreen(pt));
                             if (dl != null && dl.OnArrow(lp)) { cap = h; Post(cap, WM_LBUTTONDOWN, MK_LBUTTON, pt, pane); }
                             else { Post(h, WM_RBUTTONDOWN, MK_RBUTTON, pt, pane); Post(h, WM_RBUTTONUP, 0, pt, pane); }
                         }
                         break;
-                    case 4: { Control h = Hit(pane, pt); if (h != null) Post(h, WM_MOUSEWHEEL, (delta & 0xFFFF) << 16, pt, pane); } break;
+                    case 4: { Control h = Hit(pane, pt, c); if (h != null) Post(h, WM_MOUSEWHEEL, (delta & 0xFFFF) << 16, pt, pane); } break;
                 }
             }
             catch (Exception ex) { CatLog.Event("télécommande", "toucher : " + ex.Message); }

@@ -3,6 +3,12 @@
 ## 1.79 — 2026-12-09
 - FT-2000, touche BEACON : clic = de l'intervalle indiqué à 000 (arrêt) et inversement ; clic droit = intervalle de 1 à 690 s (réglage Cfg "beacon.ft2000", 10 s par défaut), affiché en petit sous le nom (Widgets.cs HBtn.BeaconBtn / BeaconAsk / BeaconApply). Non essayée sur le poste.
 
+## 1.89 — 2026-12-09
+- Serveur de télécommande, deux ajouts compatibles (les anciens clients, dont l'application Android, ne changent pas) : l'info I annonce « wins=1 » et « res=1 ».
+- Fenêtres annexes (client « W » 1/0) : le serveur envoie « L » (liste id<TAB>titre), « G » (idLen, id, JPEG), « D » (fenêtre fermée). Le client envoie « N » (idLen, id, 11 octets d'un toucher « T ») et « B » (idLen, id, 1 ouvrir / 0 fermer). Liste blanche : ampli, ampligest, cat (moniteur CAT : défilement et cases seulement, ni saisie ni envoi), menu, meq, journal (jamais fermé à distance). OFF, ROS (balayage) restent refusés ; menu et MicEq passent pour un client qui a activé « W ».
+- Résolution adaptative (client « J » : largeur max short BE, 0 = réelle ; qualité 1 octet, 0 = auto) : un encodage par réglage distinct ; en auto, 5 paliers (50/50, 50/68, 75/68, 100/68, 100/85 % de largeur/qualité) pilotés par le temps d'écriture de la dernière image, départ bas, descente rapide, montée lente avec hystérésis. Sans « J » : 1500 px, qualité 68 comme avant. Les images « G » suivent le même réglage.
+- Essayé avec un client de test sur la copie bt-wf --virtual (ouverture / fermeture / molette du moniteur CAT, J auto et 800 px). Jamais essayé avec un vrai client WebHamRadioLink ni une vraie liaison lente.
+
 ## 1.88 — 2026-12-09
 - Publication groupée 1.75 à 1.88 (voir sections dessous). Derniers changements : FT-2000 A/B et clic VFO = FT2/FT3 + VS (Rig.cs Set) ; BEACON 1-240 s ; fenêtres de saisie non bloquantes (Prompt.Ask avec propriétaire, boucle DoEvents) ; MainForm.OnClosing ferme les autres fenêtres sauf namespace Journal ; AcomModel.For = modèle choisi, journal CAT « modèle annoncé » (cas ACOM 500S affiché 1400S dès l'émission, cause réelle non établie).
 
