@@ -51,7 +51,7 @@ namespace HamRadioLink
 
     public class MainForm : Form
     {
-        public const string Version = "1.90";
+        public const string Version = "1.91";
         const int DesignW = 1860, DesignH = 938; const double Ratio = DesignW / (double)DesignH;
         readonly List<RadioDef> radios = Radios.All(); RadioDef cur; Rig rig = new Rig();      // cur / rig / widgets = poste ACTIF (plusieurs postes peuvent être connectés en même temps)
         readonly Panel stage = new Panel(); readonly ToolTip tip = new ToolTip(), tipLink = new ToolTip();
@@ -1212,7 +1212,7 @@ namespace HamRadioLink
             int w = Cfg.GetInt("w", 0); if (w < MinW) w = (int)Math.Round(DesignW * T.Dpi / 96f * 0.9);
             Size nc = new Size(Width - ClientSize.Width, Height - ClientSize.Height); MinimumSize = new Size(nc.Width + MinW, nc.Height + (int)Math.Round(MinW / Ratio));
             if (WindowState == FormWindowState.Normal) { ClientSize = FitClient(w); CenterToScreen(); }   // fenêtre déjà agrandie (plein écran) : on ne la remet pas à la taille d'origine, sinon la zone utile ne suit plus la fenêtre
-            UpdateCiv(); Relayout(); StartServer(); AutoConnect();
+            UpdateCiv(); Relayout(); StartServer(); AutoConnect(); StartupProgs.RunAtStart();
         }
         // verrou général : tout le programme est bloqué sauf la touche Lock (rouge quand verrouillé)
         public static bool AppLocked; Btn btnLock;

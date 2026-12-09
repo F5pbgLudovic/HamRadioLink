@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Drawing;
 using System.IO;
 using System.Text;
@@ -50,8 +51,8 @@ namespace HamRadioLink
             this.rig = rig; this.lockCount = lockCount;
             Text = "Paramètres"; BackColor = T.Bg; ForeColor = T.Text; Font = new Font("Segoe UI", 9f); ClientSize = new Size(880, 580); StartPosition = FormStartPosition.CenterParent; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false; ShowInTaskbar = false;
             ListBox menu = new ListBox(); menu.SetBounds(0, 0, 250, 580); menu.BackColor = Color.FromArgb(14, 18, 26); menu.ForeColor = T.Text; menu.BorderStyle = BorderStyle.None; menu.Font = new Font("Segoe UI Semibold", 10f); menu.ItemHeight = 28; menu.IntegralHeight = false; Controls.Add(menu);
-            foreach (string s in new string[] { "  Couleurs de l'interface", "  Vumètres", "  Réglage molette souris", "  Verrous", "  Commande manuelle", "  Réinitialiser les verrous", "  Journal des commandes", "  Réglages des ports", "  Micro vers le poste", "  Bouton TUNE", "  Alerte ROS", "  Mise à jour", "  Réglage S-mètre puissance et Pmax", "  Réglage autres S-mètres", "  Réglage Width / CONT / RF PWR", "  Touche FT8/FT4", "  Look des boutons", "  Gestion interface Bluetooth", "  Fenêtres survolées" }) menu.Items.Add(s);
-            menu.SelectedIndexChanged += delegate { page.AutoScroll = false; page.AutoScrollMinSize = Size.Empty; page.AutoScrollPosition = Point.Empty; switch (menu.SelectedIndex) { case 7: PortsPage(); break; case 8: MicPage(); break; case 9: TunePage(); break; case 10: RosPage(); break; case 11: UpdatePage(); break; case 12: ScalePage(); break; case 13: OtherScalePage(); break; case 14: KnobScalePage(); break; case 15: Ft8Page(); break; case 16: LookPage(); break; case 17: BtPage(); break; case 18: TipsPage(); break; case 1: Meters(); break; case 2: Wheel(); break; case 3: Locks(); break; case 4: Manual(); break; case 5: ResetLocks(); break; case 6: LogPage(); break; default: Colors(); break; } };
+            foreach (string s in new string[] { "  Couleurs de l'interface", "  Vumètres", "  Réglage molette souris", "  Verrous", "  Commande manuelle", "  Réinitialiser les verrous", "  Journal des commandes", "  Réglages des ports", "  Micro vers le poste", "  Bouton TUNE", "  Alerte ROS", "  Mise à jour", "  Réglage S-mètre puissance et Pmax", "  Réglage autres S-mètres", "  Réglage Width / CONT / RF PWR", "  Touche FT8/FT4", "  Look des boutons", "  Gestion interface Bluetooth", "  Fenêtres survolées", "  Programmes au démarrage" }) menu.Items.Add(s);
+            menu.SelectedIndexChanged += delegate { page.AutoScroll = false; page.AutoScrollMinSize = Size.Empty; page.AutoScrollPosition = Point.Empty; switch (menu.SelectedIndex) { case 7: PortsPage(); break; case 8: MicPage(); break; case 9: TunePage(); break; case 10: RosPage(); break; case 11: UpdatePage(); break; case 12: ScalePage(); break; case 13: OtherScalePage(); break; case 14: KnobScalePage(); break; case 15: Ft8Page(); break; case 16: LookPage(); break; case 17: BtPage(); break; case 18: TipsPage(); break; case 19: StartPage(); break; case 1: Meters(); break; case 2: Wheel(); break; case 3: Locks(); break; case 4: Manual(); break; case 5: ResetLocks(); break; case 6: LogPage(); break; default: Colors(); break; } };
             FormClosed += delegate { Cfg.Save(); };
             page.SetBounds(260, 0, 620, 580); Controls.Add(page); menu.SelectedIndex = 0;
         }
@@ -81,6 +82,33 @@ namespace HamRadioLink
             page.Controls.Clear(); Head("Fenêtres survolées", "Petites fenêtres d'aide qui s'ouvrent quand la souris reste sur le débit ou sur les bits d'arrêt de la liaison série.");
             CheckBox c = new CheckBox(); c.Text = "Afficher les fenêtres d'aide au survol (débit, bits d'arrêt)"; c.SetBounds(6, 100, 580, 24); c.ForeColor = T.Text; c.Checked = Cfg.GetBool("tips", true); page.Controls.Add(c);
             c.CheckedChanged += delegate { Cfg.SetBool("tips", c.Checked); Cfg.Save(); if (TipsChanged != null) TipsChanged(); };
+        }
+        // Programmes au démarrage : lancés en même temps que HamRadioLink (cases cochées), dans l'ordre de la liste
+        void StartPage()
+        {
+            page.Controls.Clear(); Head("Programmes au démarrage", "Programmes lancés en même temps que HamRadioLink (cochés = lancés). Un programme déjà ouvert n'est pas relancé. Rien n'est lancé sur le poste virtuel de test.");
+            List<StartupProgs.Item> items = StartupProgs.Load();
+            CheckedListBox lb = new CheckedListBox(); lb.SetBounds(6, 100, 590, 300); lb.BackColor = T.Panel2; lb.ForeColor = T.Text; lb.BorderStyle = BorderStyle.FixedSingle; lb.CheckOnClick = true; lb.HorizontalScrollbar = true; page.Controls.Add(lb);
+            Label info = Lbl("", 6, 404, 590); info.ForeColor = T.Amber;
+            Action fill = delegate { lb.Items.Clear(); foreach (StartupProgs.Item it in items) lb.Items.Add(StartupProgs.Name(it.Path) + "   —   " + it.Path, it.On); };
+            Action save = delegate { StartupProgs.Save(items); };
+            fill();
+            lb.ItemCheck += delegate(object s, ItemCheckEventArgs e) { if (e.Index >= 0 && e.Index < items.Count) { items[e.Index].On = e.NewValue == CheckState.Checked; save(); } };
+            Button bAdd = Mk("Ajouter un programme…", 6, 432, 180), bSug = Mk("Raccourcis proposés…", 192, 432, 180), bDel = Mk("Retirer", 378, 432, 100), bNow = Mk("Lancer maintenant", 484, 432, 112);
+            bAdd.Click += delegate
+            {
+                using (OpenFileDialog d = new OpenFileDialog()) { d.Title = "Programme à lancer"; d.Filter = "Programmes et raccourcis|*.exe;*.lnk;*.bat;*.cmd|Tous les fichiers|*.*"; d.DereferenceLinks = false; if (d.ShowDialog(this) != DialogResult.OK) return; if (!items.Any(x => string.Equals(x.Path, d.FileName, StringComparison.OrdinalIgnoreCase))) { StartupProgs.Item it = new StartupProgs.Item(); it.Path = d.FileName; items.Add(it); save(); fill(); } }
+            };
+            bSug.Click += delegate
+            {
+                Cursor = Cursors.WaitCursor; List<string> sc; try { sc = StartupProgs.Shortcuts(); } finally { Cursor = Cursors.Default; }
+                using (ShortcutPicker pk = new ShortcutPicker(sc)) { if (pk.ShowDialog(this) != DialogResult.OK) return; foreach (string p in pk.Picked) if (!items.Any(x => string.Equals(x.Path, p, StringComparison.OrdinalIgnoreCase))) { StartupProgs.Item it = new StartupProgs.Item(); it.Path = p; items.Add(it); } save(); fill(); }
+            };
+            bDel.Click += delegate { int i = lb.SelectedIndex; if (i < 0 || i >= items.Count) return; items.RemoveAt(i); save(); fill(); };
+            bNow.Click += delegate { StartupProgs.LaunchNow(items.Where(x => x.On).ToList()); info.Text = "Lancement des programmes cochés…"; };
+            Lbl("Délai entre deux programmes (secondes) :", 6, 474, 300);
+            NumericUpDown dl = new NumericUpDown(); dl.SetBounds(310, 472, 60, 24); dl.Minimum = 0; dl.Maximum = 120; dl.Value = StartupProgs.Delay; dl.BackColor = T.Panel2; dl.ForeColor = T.Text; page.Controls.Add(dl);
+            dl.ValueChanged += delegate { StartupProgs.Delay = (int)dl.Value; };
         }
         void BtPage()
         {

@@ -3,6 +3,9 @@
 ## 1.79 — 2026-12-09
 - FT-2000, touche BEACON : clic = de l'intervalle indiqué à 000 (arrêt) et inversement ; clic droit = intervalle de 1 à 690 s (réglage Cfg "beacon.ft2000", 10 s par défaut), affiché en petit sous le nom (Widgets.cs HBtn.BeaconBtn / BeaconAsk / BeaconApply). Non essayée sur le poste.
 
+## 1.91 — 2026-12-09
+- Paramètres (roue dentée) > « Programmes au démarrage » (après Fenêtres survolées) : liste de programmes lancés en même temps que HamRadioLink (cases à cocher, dans l'ordre de la liste). Boutons : Ajouter un programme (exe, raccourci, bat), Raccourcis proposés (bureau + menu Démarrer, avec filtre et sélection multiple), Retirer, Lancer maintenant ; délai entre deux programmes (2 s par défaut). Un exe déjà ouvert n'est pas relancé ; rien n'est lancé sur la copie de test (--virtual). Réglages Cfg startup.n / startup.i.path / startup.i.on / startup.delay ; src\Startup.cs. Compilé ; page non regardée à l'écran, lancement réel non essayé.
+
 ## 1.90 — 2026-12-09
 - Télécommande : « B » [journal][1] ouvre le journal sur le PC (jamais l'assistant de premier démarrage) ; nouvelle fenêtre « qso » (fiche de contact) ; clavier « X » [idLen][id][touche spéciale 1 octet][texte UTF-8] rejoué sur le contrôle qui a le focus (texte = WM_CHAR ; spéciales : 1 Entrée, 2 Tab, 3 Retour arrière, 4 Suppr, 5-8 flèches G/D/H/B, 9 Début, 10 Fin, 11-12 page haut/bas, 13 Maj+Tab), accepté seulement pour « journal » et « qso », jamais pour le moniteur CAT. Compilé ; ouverture du journal et frappes non essayées (journal non configuré sur la copie de test).
 
