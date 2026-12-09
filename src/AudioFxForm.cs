@@ -1,4 +1,7 @@
 using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
@@ -39,10 +42,12 @@ namespace HamRadioLink
             rTx = new RadioButton { Text = "Émission (micro vers le poste)", Left = 14, Top = 10, Width = 240, Checked = true }; rRx = new RadioButton { Text = "Réception (son du poste sur le PC)", Left = 270, Top = 10, Width = 260 };
             Controls.Add(rTx); Controls.Add(rRx); rTx.CheckedChanged += delegate { if (!loading && rTx.Checked) Pick(true); }; rRx.CheckedChanged += delegate { if (!loading && rRx.Checked) Pick(false); };
             cEq = new CheckBox { Text = "Égaliseur actif", Left = 14, Top = 38, Width = 160, ForeColor = Color.White, Font = new Font(Font, FontStyle.Bold) }; Controls.Add(cEq);
-            presets = new ComboBox { Left = 400, Top = 36, Width = 190, DropDownStyle = ComboBoxStyle.DropDownList, BackColor = Edit, ForeColor = Txt, FlatStyle = FlatStyle.Flat };
-            presets.Items.Add("Préréglage…"); foreach (string p in PresetNames) presets.Items.Add(p); presets.SelectedIndex = 0; Controls.Add(presets);
-            Button flat = Flat("À plat", 600, 35, 70, 24); flat.Click += delegate { Apply(Presets[0]); }; Controls.Add(flat);
-            presets.SelectedIndexChanged += delegate { int k = presets.SelectedIndex - 1; if (k >= 0) { Apply(Presets[k]); presets.SelectedIndex = 0; } };
+            presets = new ComboBox { Left = 180, Top = 36, Width = 210, DropDownStyle = ComboBoxStyle.DropDownList, BackColor = Edit, ForeColor = Txt, FlatStyle = FlatStyle.Flat };
+            Controls.Add(presets); FillPresets();
+            Button flat = Flat("À plat", 396, 35, 56, 24); flat.Click += delegate { Apply(Presets[0]); }; Controls.Add(flat);
+            Button add = Flat("Enregistrer…", 458, 35, 100, 24); add.Click += delegate { AddPreset(); }; Controls.Add(add);
+            Button del = Flat("Supprimer…", 564, 35, 96, 24); del.Click += delegate { DeletePresetMenu(del); }; Controls.Add(del);
+            presets.SelectedIndexChanged += delegate { int k = presets.SelectedIndex - 1; if (k >= 0) { Apply(k < Presets.Length ? Presets[k] : UserGains(k - Presets.Length)); presets.SelectedIndex = 0; } };
             plot = new Plot(this) { Left = 10, Top = 68, Width = 740, Height = 200 }; Controls.Add(plot);
 
             Panel pb = new Panel { Left = 10, Top = 274, Width = 740, Height = 190, BackColor = Pan }; Controls.Add(pb);
@@ -89,6 +94,49 @@ namespace HamRadioLink
         static void SetN(NumericUpDown n, double v) { n.Value = (decimal)Math.Max((double)n.Minimum, Math.Min((double)n.Maximum, v)); }
         void Changed(int i, double g) { cur.G[i] = g; lv[i].Text = Db(g); Push(); }
         void Pc() { if (loading) return; cur.Thr = (double)nThr.Value; cur.Ratio = (double)nRatio.Value; cur.Makeup = (double)nMake.Value; cur.Ceil = (double)nCeil.Value; cur.Att = (double)nAtt.Value; cur.Rel = (double)nRel.Value; cur.GThr = (double)nGThr.Value; cur.GRange = (double)nGRange.Value; cur.GAtt = (double)nGAtt.Value; cur.GHold = (double)nGHold.Value; cur.GRel = (double)nGRel.Value; Push(); }
+        // préréglages de l'utilisateur : 10 au maximum, nom libre, communs à l'émission et à la réception (settings.ini : fxpre.n, fxpre.<i>.nom, fxpre.<i>.g)
+        const int MaxUser = 10;
+        static List<KeyValuePair<string, double[]>> UserPresets()
+        {
+            List<KeyValuePair<string, double[]>> l = new List<KeyValuePair<string, double[]>>(); int n = Math.Min(MaxUser, Cfg.GetInt("fxpre.n", 0));
+            for (int i = 0; i < n; i++)
+            {
+                string nom = Cfg.Get("fxpre." + i + ".nom", ""); string[] v = Cfg.Get("fxpre." + i + ".g", "").Split(','); double[] g = new double[10]; bool ok = nom.Length > 0 && v.Length == 10;
+                for (int k = 0; ok && k < 10; k++) ok = double.TryParse(v[k], NumberStyles.Float, CultureInfo.InvariantCulture, out g[k]);
+                if (ok) l.Add(new KeyValuePair<string, double[]>(nom, g));
+            }
+            return l;
+        }
+        static void SaveUser(List<KeyValuePair<string, double[]>> l)
+        {
+            Cfg.RemovePrefix("fxpre."); Cfg.SetInt("fxpre.n", l.Count);
+            for (int i = 0; i < l.Count; i++) { Cfg.Set("fxpre." + i + ".nom", l[i].Key); Cfg.Set("fxpre." + i + ".g", string.Join(",", l[i].Value.Select(x => x.ToString("0.0", CultureInfo.InvariantCulture)))); }
+            Cfg.Save();
+        }
+        static double[] UserGains(int i) { List<KeyValuePair<string, double[]>> l = UserPresets(); return i >= 0 && i < l.Count ? l[i].Value : Presets[0]; }
+        void FillPresets()
+        {
+            presets.Items.Clear(); presets.Items.Add("Préréglage…"); foreach (string p in PresetNames) presets.Items.Add(p);
+            foreach (KeyValuePair<string, double[]> u in UserPresets()) presets.Items.Add(u.Key); presets.SelectedIndex = 0;
+        }
+        void AddPreset()
+        {
+            List<KeyValuePair<string, double[]>> l = UserPresets();
+            string nom = Prompt.Ask("Nom du préréglage (24 caractères au plus) :", "Enregistrer le préréglage", "", this); if (nom == null) return;
+            nom = nom.Trim(); if (nom.Length == 0) return; if (nom.Length > 24) nom = nom.Substring(0, 24);
+            int at = l.FindIndex(u => string.Equals(u.Key, nom, StringComparison.CurrentCultureIgnoreCase));
+            if (at < 0 && l.Count >= MaxUser) { MessageBox.Show(this, "10 préréglages au maximum : supprimez-en un d'abord (bouton Supprimer…), ou reprenez le nom d'un préréglage existant pour le remplacer.", "Préréglages", MessageBoxButtons.OK, MessageBoxIcon.Information); return; }
+            double[] g = (double[])cur.G.Clone(); KeyValuePair<string, double[]> kv = new KeyValuePair<string, double[]>(nom, g);
+            if (at >= 0) l[at] = kv; else l.Add(kv);
+            SaveUser(l); FillPresets(); status.Text = "Préréglage « " + nom + " » enregistré (" + l.Count + " sur " + MaxUser + ").";
+        }
+        void DeletePresetMenu(Control anchor)
+        {
+            List<KeyValuePair<string, double[]>> l = UserPresets(); ContextMenuStrip m = new ContextMenuStrip();
+            if (l.Count == 0) { m.Items.Add("Aucun préréglage personnel").Enabled = false; }
+            for (int i = 0; i < l.Count; i++) { string nom = l[i].Key; m.Items.Add("Supprimer « " + nom + " »", null, delegate { List<KeyValuePair<string, double[]>> c = UserPresets(); c.RemoveAll(u => u.Key == nom); SaveUser(c); FillPresets(); status.Text = "Préréglage « " + nom + " » supprimé."; }); }
+            m.Show(anchor, new Point(0, anchor.Height));
+        }
         void Apply(double[] g) { loading = true; for (int i = 0; i < 10; i++) { cur.G[i] = g[i]; tb[i].Value = (int)Math.Round(g[i] * 10); lv[i].Text = Db(g[i]); } loading = false; Push(); }
         // l'instantané modifié devient celui du fil audio ; un enregistrement sur disque suit 0,8 s après le dernier geste
         void Push() { FxSet s = FxCfg.Clone(cur); FxCfg.Store(tx, s); plot.Invalidate(); saveT.Stop(); saveT.Start(); }

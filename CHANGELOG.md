@@ -3,6 +3,9 @@
 ## 1.79 — 2026-12-09
 - FT-2000, touche BEACON : clic = de l'intervalle indiqué à 000 (arrêt) et inversement ; clic droit = intervalle de 1 à 690 s (réglage Cfg "beacon.ft2000", 10 s par défaut), affiché en petit sous le nom (Widgets.cs HBtn.BeaconBtn / BeaconAsk / BeaconApply). Non essayée sur le poste.
 
+## 1.94 — 2026-12-09
+- Égaliseur audio 10 bandes (clic droit PTT / volume AF) : bouton « Enregistrer… » = nom libre (24 caractères) donné au réglage des 10 bandes, 10 préréglages personnels au maximum (même nom = remplacé), bouton « Supprimer… » (menu des préréglages personnels). Ils s'ajoutent à la fin de la liste « Préréglage… », après les 6 d'origine, communs à l'émission et à la réception (settings.ini : fxpre.n, fxpre.<i>.nom, fxpre.<i>.g). Compilé, fenêtre non regardée à l'écran.
+
 ## 1.93 — 2026-12-09
 - Télécommande : TOUTES les fenêtres visibles de HamRadioLink sont diffusées aux clients « W » : fenêtres WinForms (ids connus ampli, ampligest, cat, menu, meq, journal, qso ; « j:<Type> » pour le journal ; « f:<Type> » pour les autres, y compris réglages et affichage) et fenêtres natives (Ouvrir / Enregistrer sous / dossier, boîtes de message : id « n:<classe>:<titre> »). La liste noire de la 1.92 est supprimée. Souris rejouée sur la fenêtre fille la plus profonde, clavier sur la fenêtre au focus (Entrée, Tab, flèches traitées comme dans un dialogue), fermeture par « B » 0 (jamais le journal). Un client ne peut OUVRIR que l'ampli, le moniteur CAT et le journal : jamais un sélecteur de fichier. Le moniteur CAT reste sans saisie. Essayé : moniteur CAT et liste sans fenêtre parasite sur la copie virtuelle ; boîtes de message et sélecteurs de fichier NON essayés (peuvent ne pas réagir à la souris rejouée).
 
