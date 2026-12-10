@@ -51,7 +51,7 @@ namespace HamRadioLink
 
     public class MainForm : Form
     {
-        public const string Version = "1.95";
+        public const string Version = "1.97";
         const int DesignW = 1860, DesignH = 938; const double Ratio = DesignW / (double)DesignH;
         readonly List<RadioDef> radios = Radios.All(); RadioDef cur; Rig rig = new Rig();      // cur / rig / widgets = poste ACTIF (plusieurs postes peuvent être connectés en même temps)
         readonly Panel stage = new Panel(); readonly ToolTip tip = new ToolTip(), tipLink = new ToolTip();
@@ -1349,6 +1349,7 @@ namespace HamRadioLink
                 if (cmdSrv2 != null) a += "\nServeur 2 (" + Cfg.Get("srv2.radio", "?") + ") : port " + cmdSrv2.Port + " — " + cmdSrv2.Clients + " logiciel(s) connecté(s), " + cmdSrv2.Commands + " commande(s).";
                 return a;
             };
+            ServerDlg.RemState = delegate { return RemoteState(); };
             ServerDlg.TciState = delegate { return tciHost == null ? "Serveur TCI arrêté." : "Serveur TCI : port " + tciHost.Port + " — " + tciHost.ClientCount + " logiciel(s) connecté(s), " + tciHost.Commands + " commande(s)."; };
             ServerDlg.First = sess.Count > 0 ? sess[0].Def.Key : ""; ServerDlg.Others = new List<string[]>(); ServerDlg.AllRadios = new List<string[]>(); foreach (RadioDef rd in radios) ServerDlg.AllRadios.Add(new string[] { rd.Key, CmdServer.ModelName(rd) });
             foreach (Sess z in sess) ServerDlg.Others.Add(new string[] { z.Def.Key, CmdServer.ModelName(z.Def) });

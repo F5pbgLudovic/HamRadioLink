@@ -27,6 +27,95 @@ namespace HamRadioLink
             catch { }
             return l.Count > 0 ? string.Join(" / ", l.ToArray()) : "(aucune)";
         }
+        Label lbTest; public static Func<string> RemState;
+        static List<string> LocalIpList()
+        {
+            List<string> l = new List<string>();
+            try
+            {
+                foreach (System.Net.NetworkInformation.NetworkInterface ni in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces())
+                {
+                    if (ni.OperationalStatus != System.Net.NetworkInformation.OperationalStatus.Up || ni.NetworkInterfaceType == System.Net.NetworkInformation.NetworkInterfaceType.Loopback || ni.NetworkInterfaceType == System.Net.NetworkInformation.NetworkInterfaceType.Tunnel) continue;
+                    foreach (System.Net.NetworkInformation.UnicastIPAddressInformation ua in ni.GetIPProperties().UnicastAddresses)
+                        if (ua.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && !ua.Address.ToString().StartsWith("169.254.") && !l.Contains(ua.Address.ToString())) l.Add(ua.Address.ToString());
+                }
+            }
+            catch { }
+            return l;
+        }
+        // connexion TCP d'essai (rien n'est envoyé : le serveur voit une connexion qui se ferme)
+        static bool Probe(string ip, int port, int ms)
+        {
+            try
+            {
+                using (System.Net.Sockets.TcpClient c = new System.Net.Sockets.TcpClient())
+                {
+                    IAsyncResult ar = c.BeginConnect(ip, port, null, null);
+                    if (!ar.AsyncWaitHandle.WaitOne(ms)) return false;
+                    c.EndConnect(ar); return c.Connected;
+                }
+            }
+            catch { return false; }
+        }
+        // cherche, pour chaque adresse de ce PC, quel port (saisi, enregistré ou habituel) répond : renvoie le texte des réglages à saisir
+        static string RunTest(int portClear, int portTls, string ddns)
+        {
+            List<int> pc = new List<int>(), pt = new List<int>(); int[] a1 = { portClear, Cfg.GetInt("remote.port", 7820), 7820 }, a2 = { portTls, Cfg.GetInt("remote.tlsport", 7822), 7822 };
+            foreach (int p in a1) if (p >= 1024 && p <= 65535 && !pc.Contains(p)) pc.Add(p);
+            foreach (int p in a2) if (p >= 1024 && p <= 65535 && !pt.Contains(p) && !pc.Contains(p)) pt.Add(p);
+            List<string> ips = LocalIpList(); ips.Insert(0, "127.0.0.1");
+            Dictionary<string, bool> res = new Dictionary<string, bool>(); List<System.Threading.Thread> th = new List<System.Threading.Thread>(); object lk = new object();
+            foreach (string ip in ips)
+                foreach (int p in Concat(pc, pt))
+                {
+                    string kip = ip; int kp = p; System.Threading.Thread t = new System.Threading.Thread(delegate () { bool ok = Probe(kip, kp, 800); lock (lk) res[kip + ":" + kp] = ok; }); t.IsBackground = true; t.Start(); th.Add(t);
+                }
+            string pub = ""; System.Threading.Thread tp = new System.Threading.Thread(delegate () { try { System.Net.ServicePointManager.SecurityProtocol = (System.Net.SecurityProtocolType)(3072 | 768 | 192); using (System.Net.WebClient w = new System.Net.WebClient()) pub = w.DownloadString("https://api.ipify.org/").Trim(); } catch { } }); tp.IsBackground = true; tp.Start();
+            foreach (System.Threading.Thread t in th) t.Join(); tp.Join(6000);
+            System.Text.StringBuilder sb = new System.Text.StringBuilder(); string st = RemState != null ? RemState() : ""; if (st.Length > 0) sb.AppendLine(st);
+            Func<int, string, bool> up = delegate (int p, string ip) { bool v; lock (lk) return res.TryGetValue(ip + ":" + p, out v) && v; };
+            // ports qui répondent, par type : le port saisi d'abord
+            int clearOk = 0, tlsOk = 0; foreach (int p in Concat(pc, pt)) if (up(p, "127.0.0.1")) { if (p == portClear) clearOk = p; else if (p == portTls) tlsOk = p; }
+            if (clearOk == 0) foreach (int p in pc) if (up(p, "127.0.0.1")) { clearOk = p; break; }
+            if (tlsOk == 0) foreach (int p in pt) if (up(p, "127.0.0.1")) { tlsOk = p; break; }
+            if (clearOk == 0 && tlsOk == 0) { sb.AppendLine("Aucun port ne répond sur ce PC (essayés : " + string.Join(", ", ToStr(Concat(pc, pt))) + "). Cochez « Télécommande Android », choisissez un mot de passe, cliquez OK, rouvrez cette fenêtre et refaites le test."); return sb.ToString(); }
+            string lanAddr = ""; foreach (string ip in ips) if (ip != "127.0.0.1") { lanAddr = ip; break; }
+            if (clearOk > 0)
+            {
+                sb.AppendLine("PhoneHamRadioLink (téléphone, même Wi-Fi) : adresse " + JoinOk(ips, clearOk, up) + ", port " + clearOk + (clearOk != portClear ? "   ← le port saisi (" + portClear + ") ne répond pas" : "") + ", sans TLS, identifiant vide, mot de passe ci-dessus.");
+                if (lanAddr.Length > 0 && !up(clearOk, lanAddr)) sb.AppendLine("   ⚠ Le port répond sur ce PC mais pas sur " + lanAddr + " : pare-feu Windows (autorisez HamRadioLink en réseau privé).");
+            }
+            else sb.AppendLine("PhoneHamRadioLink : liaison en clair absente (port " + portClear + " ne répond pas ; « TLS seulement » ou télécommande arrêtée).");
+            if (tlsOk > 0)
+            {
+                sb.AppendLine("WebHamRadioLink (PC distant) : adresse " + JoinOk(ips, tlsOk, up) + (pub.Length > 0 ? " en réseau local, ou " + (ddns.Length > 0 ? ddns : pub) + " par Internet" : "") + ", port " + tlsOk + (tlsOk != portTls ? "   ← le port TLS saisi (" + portTls + ") ne répond pas" : "") + ", case TLS cochée.");
+            }
+            else sb.AppendLine("WebHamRadioLink : port TLS " + portTls + " ne répond pas (cochez « Accès par Internet chiffré (TLS) », OK, puis refaites le test).");
+            if (pub.Length > 0)
+            {
+                sb.AppendLine("Adresse publique de la box : " + pub + (tlsOk > 0 ? " — redirigez sur la box le port TCP " + tlsOk + " vers " + (lanAddr.Length > 0 ? lanAddr : "ce PC") + "." : ""));
+                if (tlsOk > 0) sb.AppendLine("   Depuis le réseau local, le test par l'adresse publique " + (Probe(pub, tlsOk, 1500) ? "répond : la redirection fonctionne." : "ne répond pas : normal sur beaucoup de box ; le vrai test se fait depuis la 4G."));
+            }
+            else sb.AppendLine("Adresse publique : introuvable (pas d'accès Internet ?).");
+            if (ddns.Length > 0)
+            {
+                try
+                {
+                    System.Net.IPAddress[] da = System.Net.Dns.GetHostAddresses(ddns); string s = da.Length > 0 ? da[0].ToString() : "";
+                    sb.AppendLine("Nom « " + ddns + " » : " + (s.Length == 0 ? "aucune adresse" : s + (pub.Length > 0 ? (s == pub ? " = adresse publique ✔" : " ≠ adresse publique " + pub + " ✘ (mettre à jour le DDNS)") : "")));
+                }
+                catch { sb.AppendLine("Nom « " + ddns + " » : introuvable (DNS)."); }
+            }
+            return sb.ToString();
+        }
+        static List<int> Concat(List<int> a, List<int> b) { List<int> l = new List<int>(a); foreach (int x in b) if (!l.Contains(x)) l.Add(x); return l; }
+        static string[] ToStr(List<int> l) { string[] s = new string[l.Count]; for (int i = 0; i < s.Length; i++) s[i] = l[i].ToString(); return s; }
+        static string JoinOk(List<string> ips, int port, Func<int, string, bool> up)
+        {
+            List<string> l = new List<string>(); foreach (string ip in ips) if (ip != "127.0.0.1" && up(port, ip)) l.Add(ip);
+            if (l.Count == 0) foreach (string ip in ips) if (ip != "127.0.0.1") l.Add(ip);
+            return l.Count > 0 ? string.Join(" ou ", l.ToArray()) : "127.0.0.1 (ce PC seulement)";
+        }
         public ServerDlg()
         {
             Text = "Serveur de commande"; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = MinimizeBox = false; StartPosition = FormStartPosition.CenterParent; BackColor = T.Panel; ClientSize = new Size(620, 610); ShowInTaskbar = false; cut[0] = Controls.Count;
@@ -68,8 +157,16 @@ namespace HamRadioLink
             chTlsOnly = new CheckBox(); chTlsOnly.Text = "TLS seulement (ne pas ouvrir la liaison en clair : l'application Android n'y accède plus)"; chTlsOnly.SetBounds(34, 642, 570, 24); chTlsOnly.ForeColor = T.Text; chTlsOnly.BackColor = Color.Transparent; chTlsOnly.Checked = Cfg.GetBool("remote.tlsonly", false); Controls.Add(chTlsOnly);
             Label lfp = new Label(); string fp = Cfg.Get("remote.fp", ""); lfp.Text = "Empreinte du certificat (SHA-256) à comparer lors de la 1re connexion de WebHamRadioLink :\n" + (fp.Length > 0 ? fp : "(créée au premier démarrage du serveur TLS)"); lfp.SetBounds(34, 670, 570, 40); lfp.ForeColor = T.Cyan; lfp.BackColor = Color.Transparent; lfp.Font = new Font("Consolas", 8f); Controls.Add(lfp);
             Label lrn = new Label(); lrn.Text = "Le téléphone voit le poste affiché dans HamRadioLink (fenêtre ouverte, non réduite). Réception : carte son du poste (clic droit sur le volume AF). Émission : carte son d'émission du poste (clic droit sur PTT). Le PTT est relâché si la liaison tombe."; lrn.SetBounds(34, 712, 560, 48); lrn.ForeColor = T.Dim; lrn.BackColor = Color.Transparent; Controls.Add(lrn);
+            Btn btTest = new Btn(); btTest.Text = "Tester et trouver les réglages (PhoneHamRadioLink / WebHamRadioLink)"; btTest.SetBounds(34, 772, 460, 28); Controls.Add(btTest);
+            lbTest = new Label(); lbTest.Text = "Teste les adresses IP de ce PC et les ports (celui saisi, puis les ports habituels 7820 / 7822) pour dire quoi saisir dans les applications. Le serveur doit être actif (case cochée, puis OK)."; lbTest.SetBounds(34, 806, 570, 190); lbTest.ForeColor = T.Cyan; lbTest.BackColor = Color.Transparent; Controls.Add(lbTest);
+            btTest.Click += delegate
+            {
+                int p1, p2; if (!int.TryParse(tbRemPort.Text.Trim(), out p1)) p1 = 7820; if (!int.TryParse(tbTlsPort.Text.Trim(), out p2)) p2 = 7822; string ddns = tbNoHost.Text.Trim();
+                lbTest.Text = "Test en cours…"; btTest.Enabled = false;
+                System.Threading.ThreadPool.QueueUserWorkItem(delegate { string r; try { r = RunTest(p1, p2, ddns); } catch (Exception ex) { r = "Test impossible : " + ex.Message; } try { BeginInvoke((MethodInvoker)delegate { lbTest.Text = r; btTest.Enabled = true; }); } catch { } });
+            };
             cut[3] = Controls.Count;
-            chNoip = new CheckBox(); chNoip.Text = "Nom DDNS (service au choix) pour joindre le poste depuis la 4G : HamRadioLink tient le nom à jour"; chNoip.SetBounds(14, 766, 592, 24); chNoip.ForeColor = T.Text; chNoip.BackColor = Color.Transparent; chNoip.Checked = Cfg.GetBool("noip.on", false); Controls.Add(chNoip);
+            chNoip =new CheckBox(); chNoip.Text = "Nom DDNS (service au choix) pour joindre le poste depuis la 4G : HamRadioLink tient le nom à jour"; chNoip.SetBounds(14, 766, 592, 24); chNoip.ForeColor = T.Text; chNoip.BackColor = Color.Transparent; chNoip.Checked = Cfg.GetBool("noip.on", false); Controls.Add(chNoip);
             Label lnh = new Label(); lnh.Text = "Nom d'hôte"; lnh.SetBounds(34, 798, 90, 24); lnh.ForeColor = T.Dim; lnh.BackColor = Color.Transparent; Controls.Add(lnh);
             tbNoHost = new TextBox(); tbNoHost.SetBounds(128, 796, 300, 24); tbNoHost.BackColor = T.Panel2; tbNoHost.ForeColor = T.Text; tbNoHost.BorderStyle = BorderStyle.FixedSingle; tbNoHost.Text = Cfg.Get("noip.host", ""); Controls.Add(tbNoHost);
             Label lsv = new Label(); lsv.Text = "Service"; lsv.SetBounds(440, 798, 56, 24); lsv.ForeColor = T.Dim; lsv.BackColor = Color.Transparent; Controls.Add(lsv);

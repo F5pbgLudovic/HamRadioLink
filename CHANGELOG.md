@@ -1,5 +1,9 @@
 ﻿# Historique des versions
 
+## 1.97 — 2026-12-10 (regroupe 1.96)
+- Serveur de commande > onglet Android / Web : bouton « Tester et trouver les réglages » en bas. Il essaie les adresses IP de ce PC avec le port saisi puis 7820 / 7822, et indique quoi saisir dans PhoneHamRadioLink (adresse, port, sans TLS) et WebHamRadioLink (adresse ou nom DDNS, port TLS), l'adresse publique, la redirection de port et la cohérence du nom DDNS.
+- Télécommande : découverte sur le réseau local. Un client non connecté envoie « HRL? » en diffusion UDP au port 7823 ; HamRadioLink répond « HRL1, port clair, port TLS, nom du PC » (aucun secret). Le client n'a plus à scanner les adresses.
+
 ## 1.79 — 2026-12-09
 - FT-2000, touche BEACON : clic = de l'intervalle indiqué à 000 (arrêt) et inversement ; clic droit = intervalle de 1 à 690 s (réglage Cfg "beacon.ft2000", 10 s par défaut), affiché en petit sous le nom (Widgets.cs HBtn.BeaconBtn / BeaconAsk / BeaconApply). Non essayée sur le poste.
 

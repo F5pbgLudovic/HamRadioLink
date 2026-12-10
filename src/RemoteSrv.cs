@@ -67,7 +67,38 @@ namespace HamRadioLink
             tRender.Interval = 120; tRender.Tick += delegate { try { Render(); } catch (Exception ex) { CatLog.Event("télécommande", "image : " + ex.Message); } }; tRender.Start();
             if (ls != null) { Thread t = new Thread(delegate() { AcceptLoop(ls, false); }); t.IsBackground = true; t.Start(); }
             if (lsTls != null) { Thread t2 = new Thread(delegate() { AcceptLoop(lsTls, true); }); t2.IsBackground = true; t2.Start(); }
+            StartDisco();
             CatLog.Event("télécommande", "serveur en écoute : " + (ls != null ? "port " + Port + " (en clair)" : "") + (lsTls != null ? " port " + TlsPort + " (TLS, empreinte " + Fingerprint + ")" : ""));
+        }
+
+        // ---------------------------------------------------------------- découverte sur le réseau local (UDP)
+        // Un client (PhoneHamRadioLink, WebHamRadioLink) qui n'est pas connecté envoie « HRL? » en diffusion UDP au port DiscoPort ; chaque HamRadioLink répond en direct « HRL1<TAB>port clair<TAB>port TLS<TAB>nom du PC ».
+        // Aucun secret n'est donné (ni mot de passe, ni identifiant) ; le client ne trouve que ce qui répond, il lui reste à s'identifier comme d'habitude.
+        public const int DiscoPort = 7823; System.Net.Sockets.UdpClient udp;
+        void StartDisco()
+        {
+            try
+            {
+                udp = new System.Net.Sockets.UdpClient(AddressFamily.InterNetwork); udp.ExclusiveAddressUse = false; udp.Client.SetSocketOption(System.Net.Sockets.SocketOptionLevel.Socket, System.Net.Sockets.SocketOptionName.ReuseAddress, true);
+                udp.Client.Bind(new IPEndPoint(IPAddress.Any, DiscoPort));
+                Thread t = new Thread(delegate()
+                {
+                    while (run)
+                    {
+                        try
+                        {
+                            IPEndPoint from = new IPEndPoint(IPAddress.Any, 0); byte[] q = udp.Receive(ref from);
+                            if (Encoding.ASCII.GetString(q, 0, Math.Min(q.Length, 8)).StartsWith("HRL?"))
+                            {
+                                byte[] a = Encoding.UTF8.GetBytes("HRL1	" + Port + "	" + TlsPort + "	" + Environment.MachineName); udp.Send(a, a.Length, from);
+                            }
+                        }
+                        catch { if (!run) return; Thread.Sleep(50); }
+                    }
+                });
+                t.IsBackground = true; t.Start();
+            }
+            catch (Exception ex) { udp = null; CatLog.Event("télécommande", "découverte UDP impossible : " + ex.Message); }
         }
 
         public int Clients { get { lock (clients) { int n = 0; foreach (Client c in clients) if (c.Auth) n++; return n; } } }
@@ -75,7 +106,7 @@ namespace HamRadioLink
         public void Dispose()
         {
             run = false; if (Instance == this) Instance = null; try { tWd.Stop(); tRender.Stop(); } catch { }
-            try { if (ls != null) ls.Stop(); } catch { } try { if (lsTls != null) lsTls.Stop(); } catch { }
+            try { if (ls != null) ls.Stop(); } catch { } try { if (lsTls != null) lsTls.Stop(); } catch { } try { if (udp != null) udp.Close(); } catch { }
             ReleasePtt("serveur arrêté");
             lock (clients) { foreach (Client c in clients) Kill0(c); clients.Clear(); }
             StopRx(); StopTx();
