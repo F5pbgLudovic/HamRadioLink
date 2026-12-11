@@ -840,7 +840,7 @@ namespace HamRadioLink
                 else code = Rig.G90Modes[bi];
                 m = ""; if (!string.IsNullOrEmpty(code)) foreach (Item it in mc.ItemList) if (it.Match(code)) m = it.Label;
             }
-            string vs = St("vs"); bool sl = vs == (Fid == "fa" ? "0" : "1") || (vs == null && Fid == "fa"); if (g90) sl = bi == selI; bool t = Rig.Tx && sl;
+            string vs = St("vs"); bool sl = vs == (Fid == "fa" ? "0" : "1") || (vs == null && Fid == "fa"); if (g90) sl = bi == selI; bool t = Rig.Tx && sl; if (Rig.Def.Key == "ft2000" && (Fid == "fa" || Fid == "fb") && St("split") != null) t = Rig.Tx && (St("split") == "1") == (Fid == "fb"); if (Rig.Def.Key == "ft2000" && (Fid == "fa" || Fid == "fb") && St("split") != null) sl = (St("split") == "1") == (Fid == "fb");   // FT-2000 : le rouge d'émission est sur le VFO d'émission (FT0 = A, FT1 = B), pas sur le VFO sélectionné en réception
             double sv = 0; { string sx = Fid == "fb" ? St("sm1") : null; int svi; Ctl sc1 = Rig.Def.Find("sm1"); if (sx != null && sc1 != null && int.TryParse(sx, out svi)) sv = Math.Max(0, Math.Min(1, svi / (double)(sc1.Max > 0 ? sc1.Max : 255))); } string ss = Fid == "fb" && BigMeterCfg.On(Rig.Def) && Rig.Def.Find("sm1") != null ? BigMeterCfg.SText(Rig, "sm1") : ""; if (f != freq || m != mode || sl != sel || t != tx || ss != subS || Math.Abs(sv - subV) > 0.004) { freq = f; mode = m; sel = sl; tx = t; subS = ss; subV = sv; Invalidate(); }
         }
         void Calc()
@@ -852,7 +852,7 @@ namespace HamRadioLink
         }
         protected override void Draw(Graphics g)
         {
-            g.Clear(Parent != null ? Parent.BackColor : T.Panel); Calc(); string lab = Def.Label; if (Rig != null && Rig.Def != null && Rig.Def.Key == "g90" && (Fid == "fa" || Fid == "fb")) lab = Fid == "fa" ? "VFO A" : "VFO B"; Color acc = Accent(T.Amber); float k = T.Scale; if (sel && Rig != null && Rig.Def != null && (Rig.Def.Key == "g90" || Rig.Def.Key == "ftdx101" || Rig.Def.Key == "ftx1") && (Fid == "fa" || Fid == "fb")) acc = T.Amber;   // G90 : le VFO sélectionné, A ou B, est toujours cerclé de jaune
+            g.Clear(Parent != null ? Parent.BackColor : T.Panel); Calc(); string lab = Def.Label; if (Rig != null && Rig.Def != null && Rig.Def.Key == "g90" && (Fid == "fa" || Fid == "fb")) lab = Fid == "fa" ? "VFO A" : "VFO B"; Color acc = Accent(T.Amber); float k = T.Scale; if (sel && Rig != null && Rig.Def != null && (Fid == "fa" || Fid == "fb")) acc = T.Amber;   // le VFO sélectionné, A ou B, est toujours cerclé de jaune (tous les postes)
             RectangleF r = new RectangleF(0.5f, 0.5f, Width - 2, Height - 2); Color border = tx ? T.Red : (sel ? acc : T.Edge); bool oled = Def.Fmt == "oled"; if (oled) border = tx ? T.Red : Color.FromArgb(sel ? 200 : 120, 90, 30);
             using (GraphicsPath p = T.Round(r, 8 * k))
             {
@@ -890,7 +890,7 @@ namespace HamRadioLink
         {
             if (!Ready) return; if (Rig.Def.Key == "g90" && e.Button == MouseButtons.Left && (Fid == "fa" || Fid == "fb")) { int bi2 = Fid == "fa" ? 0 : 1; if (bi2 != (Rig.G90B ? 1 : 0)) { Rig.Raw(bi2 == 0 ? "0700;" : "0701;"); Rig.G90B = bi2 == 1; Rig.G90SwapTick = Environment.TickCount; Invalidate(); return; } }   // G90 : un clic dans la case du VFO l'active
             Ctl vs = Rig.Def.Find("vs"); if (vs != null && St("vs") != (Fid == "fa" ? "0" : "1")) { Rig.Set(vs, Fid == "fa" ? "0" : "1"); if (e.Button == MouseButtons.Left) return; }   // un clic qui change de VFO ne fait que changer de VFO (sinon le chiffre cliqué était aussi incrémenté : saut de fréquence)
-            int h = Hit(e.Location); if (h >= 0 && e.Button == MouseButtons.Left) Bump(h, e.Y < cell[h].Top + cell[h].Height / 2 ? 1 : -1); else if (h < 0 && e.Button == MouseButtons.Left) Keypad();      // clic hors des chiffres : clavier à l'écran
+            int h = Hit(e.Location); if (h >= 0 && e.Button == MouseButtons.Left) Bump(h, e.Y < cell[h].Top + cell[h].Height / 2 ? 1 : -1); else if (h >= 0 && e.Button == MouseButtons.Right) Keypad();      // clavier à l'écran : clic droit ou double clic SUR les chiffres seulement (un clic à côté ne fait plus rien)
         }
         protected override void Wheel(MouseEventArgs e) { int h = Hit(e.Location); if (h < 0) h = 4; Bump(h, e.Delta > 0 ? 1 : -1); }
         internal void TestClick() { Down(new MouseEventArgs(MouseButtons.Left, 1, cell[0].X + 2, cell[0].Y + 2, 0)); }
@@ -900,7 +900,7 @@ namespace HamRadioLink
             long max = Rig.Def != null ? Rig.Def.MaxFreq : 60000000; if (nf < 30000) nf = 30000; if (nf > max) nf = max;
             if (nf != freq) { freq = nf; Invalidate(); Rig.Set(Def, nf.ToString()); }
         }
-        protected override void DblClick(MouseEventArgs e) { Keypad(); }
+        protected override void DblClick(MouseEventArgs e) { if (Hit(e.Location) >= 0) Keypad(); }
         void Keypad()
         {
             if (!Ready) return; double? k = FreqPad.Ask(FindForm(), Def.Label, freq / 1000.0); if (!k.HasValue) return;

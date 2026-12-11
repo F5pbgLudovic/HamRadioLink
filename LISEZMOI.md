@@ -5,7 +5,7 @@ Projet indépendant : il ne dépend d aucun autre logiciel de pilotage de poste.
 Télécommande à distance (Serveur > Télécommande Android) : application Android [PhoneHamRadioLink](https://github.com/F5pbgLudovic/PhoneHamRadioLink) et programme Windows [WebHamRadioLink](https://github.com/F5pbgLudovic/WebHamRadioLink), en réseau local ou par Internet chiffré (TLS).
 Même philosophie et même aspect que IC7760Link. Postes disponibles : **Yaesu** FT-2000, FTdx5000 (face avant complète), FTdx10, FT-450D, FT-710, FT-891, FT-950, FT-991A, FTdx101D/MP, FTdx3000 et **Kenwood** TS-480HX/SAT, TS-890S. Voir plus bas pour les Icom, Xiegu, Kenwood, Elecraft et les anciens Yaesu. Un **journal de trafic** est intégré (bouton LOG, voir `AIDE.md`).
 
-Nouveauté 1.97 : bouton « Tester et trouver les réglages » (Serveur de commande > Android / Web) et découverte du serveur par le réseau pour PhoneHamRadioLink / WebHamRadioLink.
+Nouveauté 1.98 : menus détaillés (colonne « Signification » : FTdx101, FT-891, FT-710, FTdx1200, FTdx3000, FTX-1), touche FT8/FT4 (mode numérique sur VFO A, vérification des réglages toutes les x minutes, pas de LSB), limitation du TX BPF à 50-3000 (FT-2000), étalonnage Width / CONT de 50 Hz en 50 Hz, contour jaune du VFO sélectionné, fenêtres rouvertes à leur dernière taille et position.
 
 Nouveauté 1.94 : égaliseur 10 bandes, 10 préréglages personnels nommés.
 

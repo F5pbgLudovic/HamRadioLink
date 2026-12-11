@@ -83,6 +83,7 @@ namespace HamRadioLink
         {
             string m = ""; if (val != null) foreach (KeyValuePair<string, string> c in Choices(defs, n, d)) if (SameNum(c.Key, val)) { m = c.Value.Trim().TrimEnd(',', ';').Trim(); break; }
             if (Key.StartsWith("ftdx5000")) { string f = Ftdx5000MenuDesc.Of(n); return f.Length == 0 ? m : (m.Length > 0 ? f + "  ▶ " + m : f); }   // FTdx5000 : fonction du menu d'après le manuel d'opération, suivie de la valeur en cours
+            if (Key == "ftdx101" || Key == "ft891" || Key == "ft710" || Key == "ftdx1200" || Key == "ftdx3000" || Key == "ftx1") { string f = Key == "ftdx101" ? Ftdx101MenuDesc.Of(n) : Key == "ft891" ? Ft891MenuDesc.Of(n) : Key == "ft710" ? Ft710MenuDesc.Of(n) : Key == "ftdx1200" ? Ftdx1200MenuDesc.Of(n) : Key == "ftdx3000" ? Ftdx3000MenuDesc.Of(n) : Ftx1MenuDesc.Of(n); return f.Length == 0 ? m : (m.Length > 0 ? f + "  ▶ " + m : f); }   // FTdx101 : fonction détaillée du menu (manuel d'utilisation), suivie de la valeur en cours
             return m;
         }
 

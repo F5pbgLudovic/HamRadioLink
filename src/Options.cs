@@ -300,18 +300,26 @@ namespace HamRadioLink
         }
         void Ft8Page()
         {
-            page.Controls.Clear(); Head("Touche FT8/FT4", "Touche « FT8/FT4 ... » du poste. Cochez ce qu'elle modifie ; au second clic, chaque fonction cochée retrouve son état et sa valeur d'avant. Seuls les réglages que possède le poste connecté sont listés.");
+            page.Controls.Clear(); Head("Touche FT8/FT4", "Touche « FT8/FT4 ... » du poste. Cochez ce qu'elle modifie ; au second clic, chaque fonction cochée retrouve son état et sa valeur d'avant. Seuls les réglages que possède le poste connecté sont listés. Si la touche était active à l'arrêt du programme, ses réglages sont vérifiés au démarrage, puis à l'intervalle choisi ; un réglage qui a changé est remis.");
             string rk0 = rig != null && rig.Def != null ? rig.Def.Key : "ft2000";
             string[][] all = { new[] { "md0", "VFO principal en USB" }, new[] { "txbpf", "TX BPF le plus large" }, new[] { "width", "WIDTH au maximum" }, new[] { "shift", "SHIFT à zéro" }, new[] { "notch", "NOTCH désactivé" }, new[] { "cont", "CONTOUR désactivé" }, new[] { "clarrx", "CLAR RX désactivé" }, new[] { "clartx", "CLAR TX désactivé" }, new[] { "dnf", "DNF désactivé" }, new[] { "dnr", "DNR désactivé" }, new[] { "extgnd", "EXT-GND PA désactivé (sortie PTT vers l'ampli)" }, new[] { "proc", "PROC désactivé" }, new[] { "meq", "MIC EQ désactivé" } };
             List<string[]> it = new List<string[]>();
             foreach (string[] a in all) if (rig == null || rig.Def == null || rig.Def.Find(a[0]) != null) it.Add(a);
-            int sp = it.Count > 11 ? 28 : 34;
+            int sp = it.Count > 11 ? 26 : 34, y0 = 104;
+            if (rig != null && rig.Def != null && rig.Def.Find("vs") != null)
+            {
+                string kv = "ft8w.vfoa." + rk0; CheckBox va = new CheckBox(); va.Text = "Mode numérique sur VFO A (si le poste est sur le VFO B, retour automatique sur le VFO A)"; va.SetBounds(6, 100, 640, 24); va.ForeColor = T.Text; va.Checked = Cfg.GetBool(kv, false); page.Controls.Add(va);
+                va.CheckedChanged += delegate { Cfg.SetBool(kv, va.Checked); Cfg.Save(); }; y0 = 128;
+            }
+            { string kc = "ft8w.chk." + rk0; Lbl("Vérifier les réglages toutes les", 6, y0 + 4, 230); NumericUpDown nc = Num(0m, 240m, 1m, 0, Cfg.GetInt(kc, 5), 238, y0 + 2, 60); Lbl("minutes (0 = jamais)", 304, y0 + 4, 200);
+              nc.ValueChanged += delegate { Cfg.SetInt(kc, (int)nc.Value); Cfg.Save(); }; y0 += 30; }
+            y0 -= 104 - 104;
             for (int i = 0; i < it.Count; i++)
             {
-                string k = Rig.Ft8Key(rk0, it[i][0]); bool dflt = Rig.Ft8Def(rk0, it[i][0]); CheckBox cb = new CheckBox(); cb.Text = it[i][1]; cb.SetBounds(6, 104 + sp * i, 580, 24); cb.ForeColor = T.Text; cb.Checked = Cfg.GetBool(k, dflt); page.Controls.Add(cb);
+                string k = Rig.Ft8Key(rk0, it[i][0]); bool dflt = Rig.Ft8Def(rk0, it[i][0]); CheckBox cb = new CheckBox(); cb.Text = it[i][1]; cb.SetBounds(6, y0 + sp * i, 580, 24); cb.ForeColor = T.Text; cb.Checked = Cfg.GetBool(k, dflt); page.Controls.Add(cb);
                 cb.CheckedChanged += delegate { Cfg.SetBool(k, cb.Checked); Cfg.Save(); };
             }
-            Button bd = Mk("Config par défaut", 6, 104 + sp * it.Count + 6, 220);
+            Button bd = Mk("Config par défaut", 6, y0 + sp * it.Count + 6, 220);
             bd.Click += delegate { foreach (string[] x in it) Cfg.SetBool(Rig.Ft8Key(rk0, x[0]), Rig.Ft8Def(rk0, x[0])); Cfg.Save(); Ft8Page(); };
         }
         NumericUpDown Num(decimal min, decimal max, decimal step, int dec, decimal val, int x, int y, int w)
@@ -392,6 +400,7 @@ namespace HamRadioLink
                 };
                 c.Click += delegate { MeterCal.SavePoints(key, id, new List<double[]>()); show(); }; show(); y += 40;
             }
+            { Ctl tb = rig.Def.Find("txbpf"); if (rig.Def.Key == "ft2000" && tb != null) { CheckBox lim = new CheckBox(); lim.Text = "Limiter le TX BPF à 50-3000 en USB / LSB (sans la touche FT8/FT4)"; lim.SetBounds(6, y + 4, 584, 24); lim.ForeColor = T.Text; lim.Checked = Cfg.GetBool("txbpf.lim." + key, false); page.Controls.Add(lim); Label lh = Lbl("Coché : la position 50-4000 disparaît du TX BPF en USB et LSB tant que la touche FT8/FT4 est éteinte, et si le poste était sur 50-4000 il repasse automatiquement sur 50-3000.", 6, y + 30, 584); lh.Height = 40; lh.ForeColor = T.Dim; lim.CheckedChanged += delegate { Cfg.SetBool("txbpf.lim." + key, lim.Checked); Cfg.Save(); rig.TxbpfLimit(); }; y += 78; } }
             Label h = Lbl("Width SSB (USB, LSB, DATA-U, DATA-L) et Width CW (CW-U, CW-L) ont chacun leur étalonnage ; en AM et FM le WIDTH est inactif et sa valeur n'est pas affichée. Width CW d'origine : minimum du bouton = 25 Hz, milieu = 300 Hz, maximum = 2000 Hz (à étalonner). Width SSB d'origine : position 1 = 200 Hz, 16 = 2400 Hz, 31 = 4000 Hz (droites entre ces points, jamais au-delà de 4000 Hz). CONT d'origine : position 1 = 100 Hz, 20 = 2000 Hz, 40 = 4000 Hz (valeurs supposées, à étalonner). RF PWR : tant qu'il n'est pas étalonné, la valeur brute du poste est affichée en W ; une fois étalonné, la pleine échelle du bouton est la puissance max.", 6, y + 8, 584); h.Height = 140; h.ForeColor = T.Dim;
         }
         void RosPage()

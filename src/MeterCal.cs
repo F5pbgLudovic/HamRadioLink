@@ -428,8 +428,8 @@ namespace HamRadioLink
         public KnobCalDlg(Rig r, string knob)
         {
             rig = r; key = r.Def.Key; id = knob; unit = IsHz ? "Hz" : "W"; ctl = r.Def.Find(knob == "width" || knob == "widthcw" ? "width" : knob == "contf" ? "contf" : "pwr");
-            // WIDTH : un point tous les 100 Hz de 200 à 4000 Hz (« Passer » saute ceux qu'on ne veut pas relever)
-            if (id == "width") { for (int hz = 200; hz <= 4000; hz += 100) steps.Add(hz); } else if (id == "widthcw") { foreach (int hz in new int[] { 25, 50, 100, 150, 200, 250, 300, 400, 500, 600, 800, 1000, 1200, 1500, 1800, 2000 }) steps.Add(hz); } else if (id == "contf") { steps.Add(100); steps.Add(2000); steps.Add(4000); } else foreach (int w in MeterCal.Steps(MeterCal.PMax(key))) steps.Add(w);
+            // WIDTH et CONT : un point tous les 50 Hz (« Passer » saute les valeurs que le poste n'a pas)
+            if (id == "width") { for (int hz = 200; hz <= 4000; hz += 50) steps.Add(hz); } else if (id == "widthcw") { steps.Add(25); for (int hz = 50; hz <= 2000; hz += 50) steps.Add(hz); } else if (id == "contf") { for (int hz = 100; hz <= 4000; hz += 50) steps.Add(hz); } else foreach (int w in MeterCal.Steps(MeterCal.PMax(key))) steps.Add(w);
             Text = "Étalonnage " + Title(id) + " — " + CmdServer.ModelName(r.Def); FormBorderStyle = FormBorderStyle.FixedDialog; StartPosition = FormStartPosition.CenterParent; MaximizeBox = false; MinimizeBox = false; ShowInTaskbar = false;
             BackColor = T.Panel; ForeColor = T.Text; ClientSize = new Size(600, 330); Font = new Font("Segoe UI", 10f);
             lbl = new Label(); lbl.SetBounds(14, 10, 572, 100); lbl.Font = new Font("Segoe UI", 11f, FontStyle.Bold); Controls.Add(lbl);
@@ -448,6 +448,7 @@ namespace HamRadioLink
             double t = steps[idx];
             lbl.Text = "Étape " + (idx + 1) + " / " + steps.Count + "\n" + (id == "widthcw" ? "Passez le poste en CW (CW-U ou CW-L). Réglez le bouton WIDTH du poste pour que l'afficheur indique " + steps[idx] + " Hz, puis cliquez OK, ou « Passer » si le poste n'a pas cette valeur. Les valeurs intermédiaires sont interpolées." : id == "width"
                 ? "Réglez le bouton WIDTH du poste pour que l'afficheur indique " + t + " Hz" + (t == 200 && r0.Key == "ftdx10" ? " (un FTdx10 ne descend pas sous 300 Hz : passez cette étape)" : "") + ". Puis cliquez OK, ou « Passer » si le poste n'a pas cette valeur. Les valeurs intermédiaires sont interpolées, la largeur ne dépasse jamais 4000 Hz."
+                : id == "contf" ? "Réglez le bouton CONT du poste pour que l'afficheur indique " + t + " Hz, puis cliquez OK, ou « Passer » si le poste n'a pas cette valeur. Les valeurs intermédiaires sont interpolées."
                 : "Réglez le bouton RF PWR du poste sur " + t + " W (lecture sur l'afficheur du poste), puis cliquez OK. Pas d'émission nécessaire.");
             Refresh2(); List2();
         }
@@ -455,7 +456,7 @@ namespace HamRadioLink
         void List2()
         {
             StringBuilder sb = new StringBuilder(got.Count == 0 ? "Aucun point pour l'instant." : "Points relevés : ");
-            foreach (double[] p in got) sb.Append("valeur " + p[0].ToString("0") + " = " + p[1].ToString("0") + " " + unit + "   "); pts.Text = sb.ToString();
+            if (got.Count > 6) sb.Append("… (" + got.Count + " points) … "); for (int i = Math.Max(0, got.Count - 6); i < got.Count; i++) sb.Append("valeur " + got[i][0].ToString("0") + " = " + got[i][1].ToString("0") + " " + unit + "   "); pts.Text = sb.ToString();
         }
         void Take()
         {

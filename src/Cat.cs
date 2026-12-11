@@ -117,7 +117,9 @@ namespace HamRadioLink
             }
         }
         Item[] items; string itemsSrc;
-        public Item[] ItemList { get { if (items == null || itemsSrc != Items) { items = Item.ParseList(Items); itemsSrc = Items; } return items; } }
+        public Func<Item, bool> ItemHidden;   // cellules masquées (ex. TX BPF 50-4000 du FT-2000 en USB/LSB hors FT8/FT4)
+        public Item[] ItemList { get { if (items == null || itemsSrc != Items) { items = Item.ParseList(Items); itemsSrc = Items; } if (ItemHidden == null) return items; List<Item> l = new List<Item>(); foreach (Item i in items) if (!ItemHidden(i)) l.Add(i); return l.ToArray(); } }
+        public Item[] AllItems { get { return Item.ParseList(Items); } }
         public void ResetCat() { if (!Custom) { FontPct = DFontPct; ColOn = DColOn; ColOff = ""; Fns = ""; } Set = DSet; Read = DRead; Parse = DParse; Items = DItems; OnVal = DOnVal; OffVal = DOffVal; Min = DMin; Max = DMax; Label = DLabel; if (DFmt != null) Fmt = DFmt; }
         public void ResetPos() { X = DX; Y = DY; W = DW; H = DH; Z = 0; }
         public bool IsOn(string v) { if (v == null) return false; foreach (string s in OnVal.Split('|')) if (s == v) return true; return false; }
