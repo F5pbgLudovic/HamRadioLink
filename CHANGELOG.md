@@ -1,5 +1,16 @@
 ﻿# Historique des versions
 
+## 1.99 — 2026-12-12
+
+- DX Cluster, fenêtre de configuration refaite : quatre listes déroulantes sur une même liste de clusters (cluster actif, second cluster connecté en même temps, secours 1, secours 2) ; voyant devant chacune (gris déconnecté, vert connecté, rouge refus ou perte, raison au survol) ; boutons Connecter, Déconnecter, Ajouter, Modifier, Supprimer, Tester ; reconnexion automatique toutes les 15 à 90 s (pas de 15).
+- DX Cluster : 10 clusters publics fournis d'office (F4IAA, W3LPL, VE7CC, K1TTT, NC7J, AE5E, HamQTH, DXFun, WA9PIE, DXSpots), toujours présents dans les listes, non supprimables (login modifiable).
+- DX Cluster : deux clusters connectés ensemble ; en bas du journal un bouton par cluster connecté (aucun bouton si aucun cluster), clic = défilement de ce cluster (liseré rouge = celui affiché), clic droit = menu. Connecter et Déconnecter demandent lequel quand il y en a deux. Au redémarrage les mêmes clusters sont reconnectés (sauf déconnexion voulue). Un cluster ne peut pas être choisi deux fois.
+- DX Cluster : les secours servent indifféremment aux deux clusters (un secours déjà pris par l'autre est sauté) ; quand tous les clusters échouent, l'attente entre deux tours double (jusqu'à 10 min) au lieu de harceler les serveurs.
+- DX Cluster : bouton « Rechercher de nouveaux clusters... » (annuaire public de clusters telnet, test de connexion, seuls les joignables sont proposés ; jamais automatique), bouton « Tester... » (chaque cluster répond-il encore ? rien n'est envoyé), case « Recherche automatique » (essai des autres clusters de la liste si le cluster et ses secours sont injoignables).
+- DX Cluster : filtre des spots selon le continent (EU, NA, SA, AS, AF, OC, AN) et/ou le pays DXCC de l'expéditeur du spot (seulement les Européens, seulement les USA… ; les stations spottées restent de n'importe où), dans la configuration et par clic droit sur la réglette ; appliqué aussi au bargraphe d'activité des bandes.
+- DX Cluster : le texte d'état en bas de la réglette n'est plus coupé (hauteur selon le texte).
+- Envoi aux logs en ligne : quand un service rejette un contact en citant l'indicatif (invalide, inconnu…), l'indicatif est noté dans `data\rejets\indicatifs-rejetes-<service>-<date>.txt` (séparés par des virgules, sans doublon) pour informer le gestionnaire du service. QRZ.com, HRDLog.net, HamQTH, World Radio League, eQSL ; pas Club Log (réponse par lot).
+
 ## 1.98 — 2026-12-11
 
 - Toutes les fenêtres du logiciel (Moniteur CAT, spectre, alertes, serveur…) se rouvrent à la taille et sur l'écran de leur dernière fermeture (WinPlace.cs, clés wp.*).

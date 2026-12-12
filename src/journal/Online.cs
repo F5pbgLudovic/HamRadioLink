@@ -118,6 +118,32 @@ namespace HamRadioLink.Journal
             return Adif.Export(c);
         }
         public static readonly HashSet<int> Refused = new HashSet<int>();   // 1.13 : QSO refusés par le service lors du dernier envoi (marqués No)
+        // Comptes rendus des indicatifs rejetés : quand l'erreur d'un service dit que l'indicatif du contact est refusé (invalide, inconnu, interdit…),
+        // l'indicatif est ajouté à data\\rejets\\indicatifs-rejetes-<service>-<date>.txt (indicatifs séparés par des virgules, sans doublon),
+        // pour informer le gestionnaire du service de log à distance.
+        static readonly object rejLock = new object();
+        public static bool IsCallReject(string reason)
+        {
+            if (string.IsNullOrEmpty(reason)) return false;
+            if (Regex.IsMatch(reason, "(?i)station.?call|your call|my.?call|operator|logbook|api.?key|password|duplicate|no such user|not authori")) return false;
+            return Regex.IsMatch(reason, "(?i)call\\s*sign|\\bcall\\b|indicatif");
+        }
+        public static void Reject(string service, Qso q, string reason)
+        {
+            try
+            {
+                string call = (q == null ? "" : q.S("COL_CALL") ?? "").Trim().ToUpperInvariant(); if (call.Length == 0 || !IsCallReject(reason)) return;
+                string dir = Path.Combine(App.DataDir, "rejets"); string svc = Regex.Replace(service, "[^A-Za-z0-9]+", "-").Trim('-');
+                string f = Path.Combine(dir, "indicatifs-rejetes-" + svc + "-" + DateTime.Now.ToString("yyyy-MM-dd") + ".txt");
+                lock (rejLock)
+                {
+                    Directory.CreateDirectory(dir); List<string> l = new List<string>();
+                    if (File.Exists(f)) foreach (string c in File.ReadAllText(f).Split(new[] { ',', '\r', '\n', ' ' }, StringSplitOptions.RemoveEmptyEntries)) l.Add(c);
+                    if (!l.Contains(call)) { l.Add(call); File.WriteAllText(f, string.Join(",", l.ToArray()), new UTF8Encoding(false)); }
+                }
+            }
+            catch { }
+        }
         static string OneAdif(List<Qso> q) { return ExportOnline(q); }
 
         public static string UploadQrz(List<Qso> qsos)
@@ -130,9 +156,9 @@ namespace HamRadioLink.Journal
                 {
                     string adif = OneAdif(new List<Qso> { q }); adif = adif.Substring(adif.IndexOf("<EOH>") + 5).Trim();
                     string r = Http("https://logbook.qrz.com/api", Tr.T("KEY=") + Enc(key) + "&ACTION=INSERT&ADIF=" + Enc(adif));
-                    if (r.Contains("RESULT=OK")) ok++; else if (r.Contains("duplicate")) dup++; else { msg = r; Refused.Add(q.Id); }
+                    if (r.Contains("RESULT=OK")) ok++; else if (r.Contains("duplicate")) dup++; else { msg = r; Refused.Add(q.Id); Reject("QRZ.com", q, r); }
                 }
-                catch (Exception ex) { msg = ex.Message; Refused.Add(q.Id); }   // 1.13
+                catch (Exception ex) { msg = ex.Message; Refused.Add(q.Id); Reject("QRZ.com", q, ex.Message); }   // 1.13
             }
             if (ok + dup == 0 && msg.Length > 0) throw new Exception(Tr.T("QRZ Logbook : ") + msg);
             return Tr.T("QRZ Logbook : ") + ok + " envoyés, " + dup + Tr.T(" déjà présents.");
@@ -206,7 +232,7 @@ namespace HamRadioLink.Journal
                     if (r.IndexOf("<error", StringComparison.OrdinalIgnoreCase) >= 0 || r.IndexOf("Error", StringComparison.OrdinalIgnoreCase) >= 0 && r.IndexOf("<insert", StringComparison.OrdinalIgnoreCase) < 0) throw new Exception(Tr.T("HRDLog.net : ") + Regex.Replace(r, "<[^>]+>", " ").Trim());
                     ok++;
                 }
-                catch (Exception ex) { bad++; Refused.Add(q.Id); if (first == null) first = ex.Message; }   // 1.13 : un contact refusé n arrête pas l envoi, il sera marqué No
+                catch (Exception ex) { bad++; Refused.Add(q.Id); Reject("HRDLog.net", q, ex.Message); if (first == null) first = ex.Message; }   // 1.13 : un contact refusé n arrête pas l envoi, il sera marqué No
             }
             if (ok + dup == 0 && bad > 0) throw new Exception(first);
             return Tr.T("HRDLog.net : ") + ok + " envoyés, " + dup + Tr.T(" déjà présents.") + (bad > 0 ? " " + bad + Tr.T(" refusé(s).") : "");
@@ -236,7 +262,7 @@ namespace HamRadioLink.Journal
             {
                 string r = Http("https://www.hamqth.com/qso_realtime.php", "u=" + Enc(u) + "&p=" + Enc(p) + "&prg=HamRadioLink&cmd=insert&adif=" + Enc(AdifBody(q)), 30000);
                 if (r.IndexOf("QSO OK", StringComparison.OrdinalIgnoreCase) >= 0 || r.IndexOf("inserted", StringComparison.OrdinalIgnoreCase) >= 0 || r.IndexOf("updated", StringComparison.OrdinalIgnoreCase) >= 0) ok++;   // HamQTH répond « QSO inserted » (la doc annonçait « QSO OK »)
-                else if (r.IndexOf("Forbidden", StringComparison.OrdinalIgnoreCase) < 0 && r.IndexOf("Access denied", StringComparison.OrdinalIgnoreCase) < 0 && r.IndexOf("Internal error", StringComparison.OrdinalIgnoreCase) < 0 && r.IndexOf("password", StringComparison.OrdinalIgnoreCase) < 0 && r.IndexOf("user", StringComparison.OrdinalIgnoreCase) < 0 && r.Trim().Length > 0) { rej++; Refused.Add(q.Id); }   // tout refus de ce QSO (déjà présent, bande inconnue…) : on continue ; seules les erreurs d'accès arrêtent   // doublon, bande inconnue ou champ manquant : on continue
+                else if (r.IndexOf("Forbidden", StringComparison.OrdinalIgnoreCase) < 0 && r.IndexOf("Access denied", StringComparison.OrdinalIgnoreCase) < 0 && r.IndexOf("Internal error", StringComparison.OrdinalIgnoreCase) < 0 && r.IndexOf("password", StringComparison.OrdinalIgnoreCase) < 0 && r.IndexOf("user", StringComparison.OrdinalIgnoreCase) < 0 && r.Trim().Length > 0) { rej++; Refused.Add(q.Id); Reject("HamQTH", q, r); }   // tout refus de ce QSO (déjà présent, bande inconnue…) : on continue ; seules les erreurs d'accès arrêtent   // doublon, bande inconnue ou champ manquant : on continue
                 else throw new Exception(Tr.T("HamQTH : ") + Regex.Replace(r, "<[^>]+>", " ").Trim());
             }
             return Tr.T("HamQTH : ") + ok + " envoyés" + (rej > 0 ? ", " + rej + Tr.T(" refusés par HamQTH (doublons ou fiches incomplètes).") : ".");
@@ -334,7 +360,7 @@ namespace HamRadioLink.Journal
                     if (code == 409 && tr < 3) { System.Threading.Thread.Sleep(5000); continue; }   // journal verrouillé un instant
                     if (code >= 500 && tr < 2) { System.Threading.Thread.Sleep(5000); continue; }
                     if (code == 404 || code == 422 && r.Contains("LOGBOOK_REQUIRED")) throw new Exception(Tr.T("World Radio League : ") + code + " " + Regex.Replace(r, "\\s+", " ").Trim());
-                    bad++; Refused.Add(q.Id); lastErr = code + " " + Regex.Replace(r, "\\s+", " ").Trim(); break;
+                    bad++; Refused.Add(q.Id); lastErr = code + " " + Regex.Replace(r, "\\s+", " ").Trim(); Reject("World Radio League", q, lastErr); break;
                 }
                 System.Threading.Thread.Sleep(1100);   // 60 écritures par minute au plus
             }
@@ -388,7 +414,7 @@ namespace HamRadioLink.Journal
                     if (r.IndexOf("Result: ", StringComparison.OrdinalIgnoreCase) < 0 && r.IndexOf("Error", StringComparison.OrdinalIgnoreCase) >= 0) throw new Exception(Tr.T("eQSL (") + q.S("COL_CALL") + ") : " + Regex.Replace(r, "<[^>]+>", " ").Trim());
                     Match m = Regex.Match(r, Tr.T("Result:[^<]*"), RegexOptions.IgnoreCase); last = m.Success ? m.Value : ""; sent++;
                 }
-                catch (Exception ex) { bad++; Refused.Add(q.Id); if (first == null) first = ex.Message; }   // 1.13 : un contact refusé n arrête pas l envoi, il sera marqué No
+                catch (Exception ex) { bad++; Refused.Add(q.Id); Reject("eQSL", q, ex.Message); if (first == null) first = ex.Message; }   // 1.13 : un contact refusé n arrête pas l envoi, il sera marqué No
             }
             if (sent == 0 && bad > 0) throw new Exception(first);
             return Tr.T("eQSL : ") + sent + " envoyé(s)" + (last.Length > 0 ? " (" + last + ")" : "") + (bad > 0 ? ", " + bad + Tr.T(" refusé(s) (1er : ") + first + ")" : "") + ".";

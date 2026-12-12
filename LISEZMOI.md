@@ -1,9 +1,11 @@
-﻿# HamRadioLink 1.64 — télécommande de postes radio
+﻿# HamRadioLink 1.99 — télécommande de postes radio
 
 Programme Windows portable (un seul .exe, rien à installer) qui reproduit la face avant d'un poste radio et le pilote par CAT, comme si on était devant.
 Projet indépendant : il ne dépend d aucun autre logiciel de pilotage de poste.
 Télécommande à distance (Serveur > Télécommande Android) : application Android [PhoneHamRadioLink](https://github.com/F5pbgLudovic/PhoneHamRadioLink) et programme Windows [WebHamRadioLink](https://github.com/F5pbgLudovic/WebHamRadioLink), en réseau local ou par Internet chiffré (TLS).
 Même philosophie et même aspect que IC7760Link. Postes disponibles : **Yaesu** FT-2000, FTdx5000 (face avant complète), FTdx10, FT-450D, FT-710, FT-891, FT-950, FT-991A, FTdx101D/MP, FTdx3000 et **Kenwood** TS-480HX/SAT, TS-890S. Voir plus bas pour les Icom, Xiegu, Kenwood, Elecraft et les anciens Yaesu. Un **journal de trafic** est intégré (bouton LOG, voir `AIDE.md`).
+
+Nouveauté 1.99 : DX Cluster — configuration refaite (cluster actif, second cluster en simultané, deux secours, voyants, 10 clusters fournis, recherche de nouveaux clusters et test), filtre des spots par continent / pays de l'expéditeur, reconnexion des mêmes clusters au démarrage ; envoi en ligne : compte rendu des indicatifs rejetés.
 
 Nouveauté 1.98 : menus détaillés (colonne « Signification » : FTdx101, FT-891, FT-710, FTdx1200, FTdx3000, FTX-1), touche FT8/FT4 (mode numérique sur VFO A, vérification des réglages toutes les x minutes, pas de LSB), limitation du TX BPF à 50-3000 (FT-2000), étalonnage Width / CONT de 50 Hz en 50 Hz, contour jaune du VFO sélectionné, fenêtres rouvertes à leur dernière taille et position.
 
