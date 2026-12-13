@@ -1054,6 +1054,21 @@ namespace HamRadioLink
         }
     }
 
+    // Case à cocher du thème sombre : la case standard restait blanche (coche invisible) ; ici case foncée, coche verte bien visible
+    public class DarkCheck : CheckBox
+    {
+        public DarkCheck() { SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true); }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics; g.Clear(Parent != null ? Parent.BackColor : T.Panel); g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            int s = Math.Max(12, Math.Min(Height - 6, 18)); Rectangle r = new Rectangle(1, (Height - s) / 2, s, s);
+            using (SolidBrush b = new SolidBrush(T.Panel2)) g.FillRectangle(b, r);
+            using (Pen p = new Pen(Checked ? T.Green : T.Dim, 1.6f)) g.DrawRectangle(p, r);
+            if (Checked) using (Pen p = new Pen(T.Green, Math.Max(2f, s / 6f))) { p.StartCap = p.EndCap = System.Drawing.Drawing2D.LineCap.Round; g.DrawLines(p, new[] { new PointF(r.X + s * 0.2f, r.Y + s * 0.55f), new PointF(r.X + s * 0.42f, r.Y + s * 0.78f), new PointF(r.X + s * 0.82f, r.Y + s * 0.24f) }); }
+            TextRenderer.DrawText(g, Text, Font, new Rectangle(s + 6, 0, Width - s - 6, Height), ForeColor, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPrefix);
+        }
+    }
+
     public class DarkCombo : ComboBox
     {
         public DarkCombo()

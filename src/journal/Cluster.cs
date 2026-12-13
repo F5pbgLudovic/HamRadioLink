@@ -80,6 +80,13 @@ namespace HamRadioLink.Journal
             get { string k = App.Cfg.Get("cl.spd", ""); if (k != spKey) { spKey = k; HashSet<int> h = new HashSet<int>(); foreach (string x in k.Split(',')) { int n; if (int.TryParse(x, out n)) h.Add(n); } spCountries = h; } return spCountries; }
         }
         public static void SetSpCountries(IEnumerable<int> l) { List<string> t = new List<string>(); foreach (int n in l) t.Add(n.ToString()); App.Cfg.Set("cl.spd", string.Join(",", t.ToArray())); HamRadioLink.Cfg.Save(); Hub.ClusterChanged(); }
+        // Noms des pays choisis dont le continent n'est pas coché (ceux d'un continent coché sont déjà inclus), triés.
+        public static List<string> SpCountryNames()
+        {
+            List<string> pn = new List<string>();
+            foreach (int dx in SpCountries) { Country pc = null; foreach (Country x in Countries.All) if (x.Dxcc == dx && !x.Deleted) { pc = x; break; } if (pc != null && !(pc.Cont != null && SpotterCont(pc.Cont.ToUpperInvariant()))) pn.Add(pc.Name); }
+            pn.Sort(StringComparer.CurrentCultureIgnoreCase); return pn;
+        }
         static bool ContFilterOn() { foreach (string c in Conts) if (!SpotterCont(c)) return true; return SpCountries.Count > 0; }
         static void ContOf(Spot s)
         {
@@ -423,6 +430,9 @@ namespace HamRadioLink.Journal
             m.Items.Add(new ToolStripSeparator());
             ToolStripMenuItem sub = new ToolStripMenuItem(Tr.T("Spots envoyés par des stations de…"));
             string[] cn = { Tr.T("Europe (EU)"), Tr.T("Amérique du Nord (NA)"), Tr.T("Amérique du Sud (SA)"), Tr.T("Asie (AS)"), Tr.T("Afrique (AF)"), Tr.T("Océanie (OC)"), Tr.T("Antarctique (AN)") };
+            // Pays choisis, sur une seule ligne, juste avant les continents ; un pays déjà couvert par un continent coché n'y figure plus.
+            List<string> pn = DxCluster.SpCountryNames();
+            if (pn.Count > 0) { sub.DropDownItems.Add(string.Join(" - ", pn.ToArray()), null, delegate { using (CountryPickForm f = new CountryPickForm()) f.ShowDialog(FindForm()); }); sub.DropDownItems.Add(new ToolStripSeparator()); }
             for (int i = 0; i < DxCluster.Conts.Length; i++) { string k = DxCluster.Conts[i]; ToolStripMenuItem ci = new ToolStripMenuItem(cn[i]) { Checked = DxCluster.SpotterCont(k), CheckOnClick = true }; ci.Click += delegate { DxCluster.SetSpotterCont(k, ci.Checked); }; sub.DropDownItems.Add(ci); }
             sub.DropDownItems.Add(new ToolStripSeparator()); sub.DropDownItems.Add(Tr.T("Europe seulement"), null, delegate { foreach (string k in DxCluster.Conts) DxCluster.SetSpotterCont(k, k == "EU"); }); sub.DropDownItems.Add(Tr.T("Tous les continents"), null, delegate { foreach (string k in DxCluster.Conts) DxCluster.SetSpotterCont(k, true); });
             sub.DropDownItems.Add(new ToolStripSeparator()); sub.DropDownItems.Add(Tr.T("Choisir des pays (USA…)…") + (DxCluster.SpCountries.Count > 0 ? "  [" + DxCluster.SpCountries.Count + "]" : ""), null, delegate { using (CountryPickForm f = new CountryPickForm()) f.ShowDialog(FindForm()); });
@@ -674,12 +684,12 @@ namespace HamRadioLink.Journal
         }
         List<ClusterDef> defs; readonly ComboBox[] cb = new ComboBox[4]; readonly Dot[] dot = new Dot[4]; readonly int[] prev = new int[4]; readonly ToolTip tip = new ToolTip { ShowAlways = true, AutoPopDelay = 20000, InitialDelay = 200 };
         int lastRow; bool loading;
-        Label status; CheckBox cAuto, cReco, cSearch, cStrip, cFrames, cVa, cVb; ComboBox cSec; Button bConn, bDisc;
+        Label status, lCty; CheckBox cAuto, cReco, cSearch, cStrip, cFrames, cVa, cVb; ComboBox cSec; Button bConn, bDisc;
         static readonly string[] Cap = { "Cluster actif :", "Second cluster (simultané) :", "Cluster de secours 1 :", "Cluster de secours 2 :" };
         static readonly string[] Key = { "cl.sel", "cl.sel2", "cl.rescue1", "cl.rescue2" };
         public ClusterForm()
         {
-            Text = Tr.T("Configuration : DX Cluster"); ClientSize = new Size(640, 540); StartPosition = FormStartPosition.CenterParent; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false; Font = Ui.Normal; Icon = Ui.AppIcon;
+            Text = Tr.T("Configuration : DX Cluster"); ClientSize = new Size(640, 566); StartPosition = FormStartPosition.CenterParent; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false; Font = Ui.Normal; Icon = Ui.AppIcon;
             defs = DxCluster.Load();
             for (int r = 0; r < 4; r++)
             {
@@ -704,7 +714,7 @@ namespace HamRadioLink.Journal
             Ui.Btn(this, Tr.T("Ajouter..."), 506, 80, 122, 28, (s, e) => Edit(null));
             Ui.Btn(this, Tr.T("Modifier..."), 506, 114, 122, 28, (s, e) => { ClusterDef d = Picked(); if (d != null) Edit(d); });
             Ui.Btn(this, Tr.T("Supprimer"), 506, 148, 122, 28, (s, e) => Remove());
-            Ui.Btn(this, Tr.T("Tester..."), 506, 182, 122, 28, (s, e) => { using (ClusterTestForm f = new ClusterTestForm(defs)) f.ShowDialog(this); });
+            Ui.Btn(this, Tr.T("Tester..."), 506, 182, 122, 28, (s, e) => { using (ClusterTestForm f = new ClusterTestForm(defs, delegate { DxCluster.Save(defs); FillCombos(null, null); Stat(); })) f.ShowDialog(this); });
             cAuto = Ui.Chk(this, Tr.T("Connexion automatique au démarrage du journal"), 12, 232, 500); cAuto.Checked = DxCluster.AutoConnect;
             cReco = Ui.Chk(this, Tr.T("Reconnexion automatique toutes les"), 12, 260, 300); cReco.Checked = DxCluster.AutoReconnect;
             cSec = new ComboBox { Left = 316, Top = 258, Width = 70, DropDownStyle = ComboBoxStyle.DropDownList }; Controls.Add(cSec); for (int v = 15; v <= 90; v += 15) cSec.Items.Add(v + " s"); cSec.SelectedIndex = DxCluster.ReconSec / 15 - 1;
@@ -716,11 +726,12 @@ namespace HamRadioLink.Journal
             cSearch = Ui.Chk(this, Tr.T("Recherche automatique : si le cluster et ses secours sont injoignables, essayer les autres clusters de la liste"), 12, 372, 620); cSearch.Checked = DxCluster.AutoSearch;
             // Filtre des spots : continents (cases) et pays (fenêtre) des stations qui postent les spots
             Ui.Lbl(this, Tr.T("Afficher les spots envoyés par des stations de (l'expéditeur du spot, pas la station spottée) :"), 12, 404).Width = 480;
-            Ui.Btn(this, Tr.T("Pays..."), 506, 398, 122, 28, (s, e) => { using (CountryPickForm f = new CountryPickForm()) f.ShowDialog(this); });
+            lCty = Ui.Lbl(this, "", 12, 430); lCty.AutoSize = false; lCty.Width = 616; lCty.Height = 20; CtyLine();
+            Ui.Btn(this, Tr.T("Pays..."), 506, 398, 122, 28, (s, e) => { using (CountryPickForm f = new CountryPickForm()) f.ShowDialog(this); CtyLine(); });
             string[] cn = { Tr.T("Europe"), Tr.T("Am. Nord"), Tr.T("Am. Sud"), Tr.T("Asie"), Tr.T("Afrique"), Tr.T("Océanie"), Tr.T("Antarct.") };
-            for (int i = 0; i < DxCluster.Conts.Length; i++) { string k = DxCluster.Conts[i]; CheckBox cc = Ui.Chk(this, cn[i], 12 + i * 88, 430, 88); cc.Checked = DxCluster.SpotterCont(k); cc.CheckedChanged += delegate { DxCluster.SetSpotterCont(k, cc.Checked); }; }
-            status = Ui.Lbl(this, "", 12, 462, 616); status.Height = 34;
-            Ui.Btn(this, "OK", 460, 502, 80, 28, (s, e) => { Apply(); Close(); }); Ui.Btn(this, Tr.T("Annuler"), 548, 502, 80, 28, (s, e) => Close());
+            for (int i = 0; i < DxCluster.Conts.Length; i++) { string k = DxCluster.Conts[i]; CheckBox cc = Ui.Chk(this, cn[i], 12 + i * 88, 454, 88); cc.Checked = DxCluster.SpotterCont(k); cc.CheckedChanged += delegate { DxCluster.SetSpotterCont(k, cc.Checked); CtyLine(); }; }
+            status = Ui.Lbl(this, "", 12, 488, 616); status.Height = 34;
+            Ui.Btn(this, "OK", 460, 528, 80, 28, (s, e) => { Apply(); Close(); }); Ui.Btn(this, Tr.T("Annuler"), 548, 528, 80, 28, (s, e) => Close());
             DxCluster.Changed += Stat; Disposed += delegate { DxCluster.Changed -= Stat; tip.Dispose(); }; Stat();
         }
         // Fenêtre « lequel ? » : 0 = cluster actif, 1 = second cluster, 2 = les deux, -1 = annulé
@@ -771,6 +782,8 @@ namespace HamRadioLink.Journal
             loading = false; SaveRows();
         }
         void SaveRows() { for (int r = 0; r < 4; r++) App.Cfg.Set(Key[r], Name(r)); HamRadioLink.Cfg.Save(); }
+        // Ligne des pays choisis (hors continents cochés), juste avant les cases des continents
+        void CtyLine() { List<string> n = DxCluster.SpCountryNames(); lCty.Text = n.Count == 0 ? "" : string.Join(" - ", n.ToArray()); }
         void Stat()
         {
             for (int r = 0; r < 4; r++)
@@ -855,31 +868,66 @@ namespace HamRadioLink.Journal
     }
 
     // Fenêtre « Tester » : vérifie que chaque cluster enregistré répond encore (connexion puis invite ; rien n'est envoyé au cluster).
+    // Un cluster qui ne répond pas est comparé au test précédent (depuis quand il est muet : il est peut-être en maintenance).
+    // Les clusters cochés peuvent être supprimés (sauf ceux fournis d'office).
     class ClusterTestForm : Form
     {
-        readonly List<ClusterDef> defs; readonly ListView lv; readonly Button bGo; int running;
-        public ClusterTestForm(List<ClusterDef> defs)
+        readonly List<ClusterDef> defs; readonly Action changed; readonly ListView lv; readonly Button bGo, bDel; int running; List<ClusterDef> snap = new List<ClusterDef>();
+        public ClusterTestForm(List<ClusterDef> defs, Action changed)
         {
-            this.defs = new List<ClusterDef>(defs); Text = Tr.T("Tester les clusters"); ClientSize = new Size(640, 430); StartPosition = FormStartPosition.CenterParent; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false; Font = Ui.Normal; Icon = Ui.AppIcon;
-            lv = new ListView { Left = 12, Top = 12, Width = 616, Height = 366, View = View.Details, FullRowSelect = true, GridLines = true }; Controls.Add(lv);
-            lv.Columns.Add(Tr.T("Cluster"), 110); lv.Columns.Add(Tr.T("Adresse"), 200); lv.Columns.Add(Tr.T("Résultat"), 290);
-            bGo = Ui.Btn(this, Tr.T("Tester"), 440, 390, 90, 28, (s, e) => Go()); Ui.Btn(this, Tr.T("Fermer"), 538, 390, 90, 28, (s, e) => Close());
+            this.defs = defs; this.changed = changed; Text = Tr.T("Tester les clusters"); ClientSize = new Size(1040, 430); StartPosition = FormStartPosition.CenterParent; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false; Font = Ui.Normal; Icon = Ui.AppIcon;
+            lv = new ListView { Left = 12, Top = 12, Width = 1016, Height = 366, View = View.Details, FullRowSelect = true, GridLines = true, CheckBoxes = true }; Controls.Add(lv);
+            lv.Columns.Add(Tr.T("Cluster"), 110); lv.Columns.Add(Tr.T("Adresse"), 200); lv.Columns.Add(Tr.T("Résultat"), 670);
+            bDel = Ui.Btn(this, Tr.T("Supprimer"), 12, 390, 120, 28, (s, e) => Del());
+            bGo = Ui.Btn(this, Tr.T("Tester"), 840, 390, 90, 28, (s, e) => Go()); Ui.Btn(this, Tr.T("Fermer"), 938, 390, 90, 28, (s, e) => Close());
             Shown += delegate { Go(); };
+        }
+        static string K(string kind, string name) { StringBuilder b = new StringBuilder("cl." + kind + "."); foreach (char c in name) b.Append(char.IsLetterOrDigit(c) ? c : '_'); return b.ToString(); }
+        static string Ago(TimeSpan t)
+        {
+            if (t.TotalMinutes < 1) return Tr.T("moins d'une minute");
+            if (t.TotalHours < 1) return (int)t.TotalMinutes + " min";
+            if (t.TotalDays < 1) return (int)t.TotalHours + " h " + t.Minutes.ToString("00") + " min";
+            return (int)t.TotalDays + " j " + t.Hours + " h";
+        }
+        static bool Stamp(string key, out DateTime d) { return DateTime.TryParseExact(App.Cfg.Get(key, ""), "yyyyMMddHHmmss", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out d); }
+        static string Now() { return DateTime.UtcNow.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture); }
+        // Texte du résultat, et mise à jour de la mémoire des tests (dernier succès, premier échec de la série en cours)
+        static string Report(string name, string r)
+        {
+            DateTime ok, bad; bool hasOk = Stamp(K("lastok", name), out ok), hasBad = Stamp(K("firstfail", name), out bad);
+            if (r == null) { App.Cfg.Set(K("lastok", name), Now()); App.Cfg.Set(K("firstfail", name), ""); HamRadioLink.Cfg.Save(); return hasBad ? Tr.T("répond : fonctionnel (muet pendant ") + Ago(DateTime.UtcNow - bad) + Tr.T(" avant ce test)") : Tr.T("répond : fonctionnel"); }
+            string t;
+            if (hasBad) t = Tr.T("ne répond pas depuis ") + Ago(DateTime.UtcNow - bad) + Tr.T(" (1er échec constaté le ") + bad.ToLocalTime().ToString("dd/MM HH:mm") + ")";
+            else { App.Cfg.Set(K("firstfail", name), Now()); HamRadioLink.Cfg.Save(); t = Tr.T("ne répond pas (aucun test précédent ; répondait ") + (hasOk ? Tr.T("il y a ") + Ago(DateTime.UtcNow - ok) : Tr.T("jamais constaté")) + ")"; }
+            return t + " : " + r;
         }
         void Go()
         {
-            if (running > 0) return; lv.Items.Clear(); bGo.Enabled = false;
-            foreach (ClusterDef d in defs) { ListViewItem it = new ListViewItem(new[] { d.Name, d.Host + ":" + d.Port, Tr.T("test en cours…") }); it.ForeColor = SystemColors.GrayText; lv.Items.Add(it); }
-            running = defs.Count;
-            for (int i = 0; i < defs.Count; i++)
+            if (running > 0) return; lv.Items.Clear(); bGo.Enabled = bDel.Enabled = false; snap = new List<ClusterDef>(defs);
+            foreach (ClusterDef d in snap) { ListViewItem it = new ListViewItem(new[] { d.Name, d.Host + ":" + d.Port, Tr.T("test en cours…") }); it.ForeColor = SystemColors.GrayText; lv.Items.Add(it); }
+            running = snap.Count; if (running == 0) { bGo.Enabled = bDel.Enabled = true; return; }
+            for (int i = 0; i < snap.Count; i++)
             {
-                int k = i; ClusterDef d = defs[i];
+                int k = i; ClusterDef d = snap[i];
                 ThreadPool.QueueUserWorkItem(delegate
                 {
                     string r = DxCluster.Probe(d);
-                    try { BeginInvoke((Action)delegate { if (IsDisposed) return; ListViewItem it = lv.Items[k]; it.SubItems[2].Text = r == null ? Tr.T("répond : fonctionnel") : Tr.T("ne répond pas : ") + r; it.ForeColor = r == null ? Color.FromArgb(0, 140, 40) : Color.FromArgb(200, 40, 30); if (--running == 0) bGo.Enabled = true; }); } catch { }
+                    try { BeginInvoke((Action)delegate { if (IsDisposed) return; ListViewItem it = lv.Items[k]; it.SubItems[2].Text = Report(d.Name, r); it.ForeColor = r == null ? Color.FromArgb(0, 140, 40) : Color.FromArgb(200, 40, 30); if (--running == 0) bGo.Enabled = bDel.Enabled = true; }); } catch { }
                 });
             }
+        }
+        void Del()
+        {
+            List<ClusterDef> del = new List<ClusterDef>(); bool locked = false;
+            foreach (ListViewItem it in lv.CheckedItems) { ClusterDef d = snap[it.Index]; if (DxCluster.IsBuiltin(d.Name)) locked = true; else del.Add(d); }
+            if (del.Count == 0) { MessageBox.Show(this, locked ? Tr.T("Les clusters fournis d'office ne peuvent pas être supprimés.") : Tr.T("Cochez d'abord les clusters à supprimer.")); return; }
+            List<string> nm = new List<string>(); foreach (ClusterDef d in del) nm.Add(d.Name);
+            if (MessageBox.Show(this, Tr.T("Supprimer de la liste : ") + string.Join(", ", nm.ToArray()) + " ?" + (locked ? "\n" + Tr.T("(les clusters fournis d'office cochés sont conservés)") : ""), Tr.T("Supprimer"), MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            foreach (ClusterDef d in del) { defs.Remove(d); App.Cfg.Set(K("lastok", d.Name), ""); App.Cfg.Set(K("firstfail", d.Name), ""); }
+            HamRadioLink.Cfg.Save(); changed();
+            for (int i = lv.Items.Count - 1; i >= 0; i--) if (del.Contains(snap[i])) lv.Items.RemoveAt(i);
+            snap = new List<ClusterDef>(snap.FindAll(x => !del.Contains(x)));
         }
     }
 

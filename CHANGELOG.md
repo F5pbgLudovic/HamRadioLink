@@ -1,5 +1,12 @@
 ﻿# Historique des versions
 
+## 2.00 — 2026-12-13
+
+- Journal, Outils > Services en ligne : ligne du bas fixe (« Service en ligne : » Ajouter / Supprimer, OK, Annuler), seul le haut défile. Ajouter crée un service en ligne personnel : nom, adresse http(s), POST ou PUT, corps formulaire / JSON / fichier ADIF joint / texte brut, balises {CALL} {USER} {PASS} {KEY} {ADIF} {COUNT} {VERSION} (adresse, corps, en-têtes), authentification aucune / Basic / jeton Bearer / clé dans un en-tête, indicatif, identifiant, mot de passe, clé API, réponse de succès et d'échec, QSO par envoi, pause. Modifier règle chaque service ajouté ; seuls ces services se suppriment. Coche par service pour afficher la colonne « nom sent » (décochée au départ, derrière les colonnes existantes) ; menus d'envoi et de marquage ; non essayé sur un vrai service.
+- DX Cluster, configuration : les pays choisis (hors continents cochés) sur une ligne séparés par « - » avant les cases de continents (et dans le menu clic droit de la réglette).
+- DX Cluster, fenêtre « Tester » : élargie, cases et bouton Supprimer (jamais les clusters fournis), durée depuis laquelle un cluster ne répond pas d'après le test précédent.
+- Cases RTS / DTR de la liaison COM : coche verte visible (elles restaient blanches) et effet immédiat sur la liaison ouverte du poste affiché.
+
 ## 1.99 — 2026-12-12
 
 - DX Cluster, fenêtre de configuration refaite : quatre listes déroulantes sur une même liste de clusters (cluster actif, second cluster connecté en même temps, secours 1, secours 2) ; voyant devant chacune (gris déconnecté, vert connecté, rouge refus ou perte, raison au survol) ; boutons Connecter, Déconnecter, Ajouter, Modifier, Supprimer, Tester ; reconnexion automatique toutes les 15 à 90 s (pas de 15).

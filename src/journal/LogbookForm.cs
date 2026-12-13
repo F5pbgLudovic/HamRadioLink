@@ -32,7 +32,7 @@ namespace HamRadioLink.Journal
 
         static List<ColDef> AllCols()
         {
-            return new List<ColDef> {
+            List<ColDef> all = new List<ColDef> {
                 new ColDef(Tr.T("QSO date"), "COL_TIME_ON", 90, true), new ColDef(Tr.T("Time on"), "COL_TIME_ON", 80, true), new ColDef("Call", "COL_CALL", 110, true), new ColDef("Locator", "COL_GRIDSQUARE", 70, true),
                 new ColDef("Name", "COL_NAME", 130, true), new ColDef("QTH", "COL_QTH", 90, true), new ColDef("Freq", "COL_FREQ", 90, true, true), new ColDef("Mode", "COL_MODE", 60, true),
                 new ColDef("Distance", "COL_DISTANCE", 70, true, true), new ColDef("Sent", "COL_RST_SENT", 50, true), new ColDef("Rcvd", "COL_RST_RCVD", 50, true),
@@ -43,6 +43,17 @@ namespace HamRadioLink.Journal
                 new ColDef(Tr.T("eQSL rcvd"), "COL_EQSL_QSL_RCVD", 80, false), new ColDef(Tr.T("QSL via"), "COL_QSL_VIA", 80, false), new ColDef("Station", "COL_STATION_CALLSIGN", 90, false), new ColDef("Operator", "COL_OPERATOR", 90, false),
                 new ColDef("Prefix", "COL_PFX", 60, false), new ColDef("Contest", "COL_CONTEST_ID", 90, false), new ColDef("Notes", "COL_NOTES", 200, false), new ColDef("E-mail", "COL_EMAIL", 150, false),
                 new ColDef("Power", "COL_TX_PWR", 50, false, true), new ColDef("Satellite", "COL_SAT_NAME", 80, false), new ColDef("Rig", "COL_MY_RIG", 100, false) };
+            all.AddRange(CustomCols()); return all;
+        }
+        static IEnumerable<ColDef> CustomCols() { foreach (CustomSvc cs in CustomSvcs.All()) if (cs.ShowCol) yield return new ColDef(cs.ColTitle, cs.ColSql, 90, true); }
+        // Colonne d'un service ajouté : affichée une seule fois à sa création (ensuite le choix de l'utilisateur prévaut)
+        void ShowNewCustom() { foreach (ColDef c in cols) if (c.Sql.StartsWith("COL_OSV")) { string k = "osv." + c.Sql.Substring(7, c.Sql.Length - 7 - 6) + ".shown"; if (App.Cfg.Get(k, "") != "1") { c.Visible = true; App.Cfg.Set(k, "1"); } } }
+        // Après Ajouter / Supprimer dans « Services en ligne » : colonnes des services ajoutés remises à jour, nouvelles colonnes derrière les existantes
+        internal void SyncCustomCols()
+        {
+            List<CustomSvc> all = CustomSvcs.All(); cols.RemoveAll(c => c.Sql.StartsWith("COL_OSV") && !all.Exists(x => x.ShowCol && x.ColSql == c.Sql));
+            foreach (CustomSvc x in all) { if (!x.ShowCol) { App.Cfg.Set("osv." + x.Id + ".shown", ""); continue; } ColDef c = cols.Find(d => d.Sql == x.ColSql); if (c == null) cols.Add(new ColDef(x.ColTitle, x.ColSql, 90, true)); else c.Title = x.ColTitle; }
+            ShowNewCustom(); BuildGridColumns(); grid.RowCount = 0; grid.RowCount = (int)Math.Min(total, int.MaxValue); SaveCols();
         }
 
         // fin contour gris métal (environ 1 mm) pour repérer le bord de la fenêtre au moment de la déplacer
@@ -73,6 +84,7 @@ namespace HamRadioLink.Journal
                 foreach (ColDef c in cols) if (!re.Contains(c)) re.Add(c);
                 cols = re;
             }
+            ShowNewCustom();
             foreach (string kv in App.Cfg.Get("lb.colw", "").Split(new char[] { ';' }, StringSplitOptions.RemoveEmptyEntries)) { int q = kv.LastIndexOf('='), wv; if (q > 0 && int.TryParse(kv.Substring(q + 1), out wv)) foreach (ColDef c in cols) if (c.Title == kv.Substring(0, q)) c.Width = Math.Min(2000, Math.Max(20, wv)); }   // largeurs mémorisées (à 100 % de zoom)
 
             MenuStrip ms = new ClickMenuStrip();
@@ -89,7 +101,7 @@ namespace HamRadioLink.Journal
                 foreach (LogRef lg in App.Logs.ToArray()) { LogRef x = lg; ToolStripMenuItem mi = new ToolStripMenuItem(Tr.T("Masquer le journal") + " " + x.Name); mi.Tag = "hidelog"; mi.Checked = x.Hidden; mi.Click += (a, b) => HideLog(x, !x.Hidden); view.DropDownItems.Add(mi); }
             };
             ToolStripMenuItem logb = M("Logbook", M("Awards tracking...", (s, e) => ShowAwards(0)), M("Statistics...", (s, e) => Stats()), M("Find duplicates...", (s, e) => FindDupes()), M(Tr.T("QSL à envoyer (filtre)"), (s, e) => SetFilter("COL_QSL_SENT='Y' AND COL_QSL_RCVD<>'Y'")), M("Backup (ADIF)...", (s, e) => ExportAdif(true)), M("Update countries from QRZ/HamQTH data", (s, e) => UpdateFromCountries()), new ToolStripSeparator(), M(Tr.T("Mise à jour Base de données des Pays"), (s, e) => UpdateCountryDb()));
-            ToolStripMenuItem tools = M("Tools", M(Tr.T("Vérifier les distances"), (s, e) => CheckDistances()), M("Online services...", (s, e) => { if (onlineFrm != null && !onlineFrm.IsDisposed) { onlineFrm.Activate(); return; } onlineFrm = new OnlineForm(); Ui.CenterOn(onlineFrm, this); onlineFrm.Show(this); }), M(Tr.T("Envoi automatique..."), (s, e) => AutoSend.ShowDialog(this)), M(Tr.T("Envoyer à tous les logs en ligne..."), (s, e) => SendAllOnline()), M(Tr.T("Exporter pour LoTW (fichier à importer à la main)..."), (s, e) => ExportLotw()),
+            ToolStripMenuItem tools = M("Tools", M(Tr.T("Vérifier les distances"), (s, e) => CheckDistances()), M("Online services...", (s, e) => { if (onlineFrm != null && !onlineFrm.IsDisposed) { onlineFrm.Activate(); return; } onlineFrm = new OnlineForm(); onlineFrm.FormClosed += (a, b) => { try { SyncCustomCols(); } catch { } }; Ui.CenterOn(onlineFrm, this); onlineFrm.Show(this); }), M(Tr.T("Envoi automatique..."), (s, e) => AutoSend.ShowDialog(this)), M(Tr.T("Envoyer à tous les logs en ligne..."), (s, e) => SendAllOnline()), M(Tr.T("Exporter pour LoTW (fichier à importer à la main)..."), (s, e) => ExportLotw()),
                 new ToolStripSeparator(), M("Upload selection to QRZ.com Logbook", (s, e) => SendAllOnline("qrz")),
                 M("Upload selection to Club Log", (s, e) => SendAllOnline("clublog")), M("Upload selection to eQSL.cc", (s, e) => SendAllOnline("eqsl")), M("Upload selection to LoTW (TQSL)", (s, e) => SendAllOnline("lotw")), M("Upload selection to HRDLog.net", (s, e) => SendAllOnline("hrdlog")), M("Upload selection to QRZCQ.com", (s, e) => SendAllOnline("qrzcq")), M("Upload selection to HamQTH", (s, e) => SendAllOnline("hamqth")), M("Upload selection to World Radio League", (s, e) => SendAllOnline("wrl")),
                 new ToolStripSeparator(), M(Tr.T("Vérifier les doublons"), (s, e) => CheckDuplicates()),
@@ -133,11 +145,11 @@ namespace HamRadioLink.Journal
                 m.Items.Add(Tr.T("Exporter la sélection (ADIF)..."), null, (a, b) => ExportAdif(false, true)); m.Items.Add(Tr.T("Exporter la sélection pour LoTW..."), null, (a, b) => ExportLotw());
                 ToolStripMenuItem snd = new ToolStripMenuItem(Tr.T("Envoyer la sélection à"));
                 snd.DropDownItems.Add("QRZ.com", null, (a, b) => SendAllOnline("qrz")); snd.DropDownItems.Add(Tr.T("Club Log"), null, (a, b) => SendAllOnline("clublog"));
-                snd.DropDownItems.Add("eQSL.cc", null, (a, b) => SendAllOnline("eqsl")); snd.DropDownItems.Add(Tr.T("LoTW (TQSL)"), null, (a, b) => SendAllOnline("lotw")); snd.DropDownItems.Add("HRDLog.net", null, (a, b) => SendAllOnline("hrdlog")); snd.DropDownItems.Add("QRZCQ.com", null, (a, b) => SendAllOnline("qrzcq")); snd.DropDownItems.Add("HamQTH", null, (a, b) => SendAllOnline("hamqth")); snd.DropDownItems.Add("World Radio League", null, (a, b) => SendAllOnline("wrl"));
+                snd.DropDownItems.Add("eQSL.cc", null, (a, b) => SendAllOnline("eqsl")); snd.DropDownItems.Add(Tr.T("LoTW (TQSL)"), null, (a, b) => SendAllOnline("lotw")); snd.DropDownItems.Add("HRDLog.net", null, (a, b) => SendAllOnline("hrdlog")); snd.DropDownItems.Add("QRZCQ.com", null, (a, b) => SendAllOnline("qrzcq")); snd.DropDownItems.Add("HamQTH", null, (a, b) => SendAllOnline("hamqth")); snd.DropDownItems.Add("World Radio League", null, (a, b) => SendAllOnline("wrl")); foreach (CustomSvc cs in CustomSvcs.All()) { string ck = cs.SentKey; snd.DropDownItems.Add(cs.Name, null, (a, b) => SendAllOnline(ck)); }
                 snd.DropDownItems.Add(new ToolStripSeparator()); snd.DropDownItems.Add(Tr.T("Tous les logs en ligne..."), null, (a, b) => SendAllOnline());
                 m.Items.Add(snd);
                 m.Items.Add(new ToolStripSeparator());
-                string[] ks = { "qrz", "clublog", "eqsl", "lotw", "hrdlog", "qrzcq", "hamqth", "wrl", "all" }, ns = { "QRZ.com", Tr.T("Club Log"), "eQSL.cc", "LoTW", "HRDLog.net", "QRZCQ.com", "HamQTH", "World Radio League", Tr.T("Tous les services") };
+                List<string> ksl = new List<string> { "qrz", "clublog", "eqsl", "lotw", "hrdlog", "qrzcq", "hamqth", "wrl" }, nsl = new List<string> { "QRZ.com", Tr.T("Club Log"), "eQSL.cc", "LoTW", "HRDLog.net", "QRZCQ.com", "HamQTH", "World Radio League" }; foreach (CustomSvc cs in CustomSvcs.All()) { ksl.Add(cs.SentKey); nsl.Add(cs.Name); } ksl.Add("all"); nsl.Add(Tr.T("Tous les services")); string[] ks = ksl.ToArray(), ns = nsl.ToArray();
                 ToolStripMenuItem yes = new ToolStripMenuItem(Tr.T("Marquer la sélection comme envoyée à")), no = new ToolStripMenuItem(Tr.T("Marquer la sélection comme NON envoyée à"));
                 for (int i = 0; i < ks.Length; i++) { string k = ks[i]; yes.DropDownItems.Add(ns[i], null, (a, b) => MarkSent(k, true)); no.DropDownItems.Add(ns[i], null, (a, b) => MarkSent(k, false)); }
                 m.Items.Add(yes); m.Items.Add(no);
@@ -781,6 +793,7 @@ namespace HamRadioLink.Journal
         {
             Qso q = RowQso(e.RowIndex); if (q == null) { e.Value = ""; return; }
             ColDef c = grid.Columns[e.ColumnIndex].Tag as ColDef; if (c == null) return; DateTime d;
+            if (c.Sql.StartsWith("COL_OSV")) { e.Value = SentState.IsSent("osv" + c.Sql.Substring(7, c.Sql.Length - 13), q.Id) ? "Yes" : "No"; return; }
             switch (c.Title)
             {
                 case "QSO date": e.Value = DateTime.TryParse(q.S("COL_TIME_ON"), CultureInfo.InvariantCulture, DateTimeStyles.None, out d) ? d.ToString("dd/MM/yyyy") : ""; break;
@@ -1130,11 +1143,12 @@ namespace HamRadioLink.Journal
             try
             {
                 List<int> ids = new List<int>(); foreach (Qso q in sel) ids.Add(q.Id); List<string> dbk = new List<string>();
-                foreach (string k in svc == "all" ? new[] { "qrz", "clublog", "eqsl", "lotw", "hrdlog", "qrzcq", "hamqth", "wrl" } : new[] { svc })
+                List<string> allk = new List<string> { "qrz", "clublog", "eqsl", "lotw", "hrdlog", "qrzcq", "hamqth", "wrl" }; foreach (CustomSvc cs in CustomSvcs.All()) allk.Add(cs.SentKey);
+                foreach (string k in svc == "all" ? allk.ToArray() : new[] { svc })
                 {
                     if (k == "qrz") { if (sent) QrzState.Mark(ids); else SentState.Unmark("qrz", ids); }
                     else if (k == "clublog") { if (sent) ClubLogState.Mark(ids); else SentState.Unmark("clublog", ids); }
-                    else if (k == "hrdlog" || k == "qrzcq" || k == "hamqth" || k == "wrl") { if (sent) SentState.Mark(k, ids); else SentState.Unmark(k, ids); }
+                    else if (k == "hrdlog" || k == "qrzcq" || k == "hamqth" || k == "wrl" || k.StartsWith("osv")) { if (sent) SentState.Mark(k, ids); else SentState.Unmark(k, ids); }
                     else dbk.Add(k);
                 }
                 if (dbk.Count == 0) { RefreshKeep(); return; }
@@ -1179,6 +1193,7 @@ namespace HamRadioLink.Journal
             if (only != null && only != "wrl") { } else if (App.Cfg.Get("wrl.key", "").Length > 0) sv.Add(new SendSvc { Key = "wrl", Name = "World Radio League", Fn = Online.UploadWrl, Batch = 10, Mark = "wrl" }); else skipped.Add("World Radio League");
             if (only != null && only != "eqsl") { } else if (App.Cfg.Get("eqsl.user", "").Length > 0) sv.Add(new SendSvc { Key = "eqsl", Name = "eQSL.cc", Fn = Online.UploadEqsl, Batch = 1, Mark = "eqsl" }); else skipped.Add("eQSL");
             if (only != null && only != "lotw") { } else if (File.Exists(App.Cfg.Get("lotw.tqsl", Tr.T("C:\\Program Files (x86)\\TrustedQSL\\tqsl.exe"))) && App.Cfg.Get("lotw.location", "").Length > 0) sv.Add(new SendSvc { Key = "lotw", Name = Tr.T("LoTW (TQSL)"), Fn = Online.UploadLotw, Batch = 100, Mark = "lotw" }); else skipped.Add("LoTW");
+            foreach (CustomSvc cs in CustomSvcs.All()) { CustomSvc c = cs; if (only != null && only != c.SentKey) continue; if (c.Url.Length > 0) sv.Add(new SendSvc { Key = c.SentKey, Name = c.Name, Fn = delegate(List<Qso> q) { return CustomSvcs.Upload(c, q); }, Batch = c.Batch, PauseMs = c.Pause * 1000, Mark = c.SentKey }); else skipped.Add(c.Name); }
             if (auto) foreach (SendSvc x in sv) if (x.Key == "qrz") x.OnFail = null;
             return sv;
         }
@@ -1196,7 +1211,7 @@ namespace HamRadioLink.Journal
             if (ids.Count == 0) return;
             if (s.Mark == "clublog") { ClubLogState.Mark(ids); return; }
             if (s.Mark == "qrz") { QrzState.Mark(ids); return; }
-            if (s.Mark == "hrdlog" || s.Mark == "qrzcq" || s.Mark == "hamqth" || s.Mark == "wrl") { SentState.Mark(s.Mark, ids); return; }
+            if (s.Mark == "hrdlog" || s.Mark == "qrzcq" || s.Mark == "hamqth" || s.Mark == "wrl" || s.Mark.StartsWith("osv")) { SentState.Mark(s.Mark, ids); return; }
             string fld = s.Mark == "eqsl" ? "COL_EQSL_QSL_SENT" : "COL_LOTW_QSL_SENT", dt = s.Mark == "eqsl" ? "COL_EQSL_QSLSDATE" : "COL_LOTW_QSLSDATE"; List<string> sid = new List<string>(); foreach (int i in ids) sid.Add(i.ToString());
             App.Db.Exec("UPDATE " + App.Log.TableRef() + " SET " + fld + "='Y'," + dt + Tr.T("=NOW() WHERE COL_PRIMARY_KEY IN (") + string.Join(",", sid.ToArray()) + ")");
         }

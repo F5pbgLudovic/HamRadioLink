@@ -51,12 +51,13 @@ namespace HamRadioLink
 
     public class MainForm : Form
     {
-        public const string Version = "1.99";
+        public const string Version = "2.00";
         const int DesignW = 1860, DesignH = 938; const double Ratio = DesignW / (double)DesignH;
         readonly List<RadioDef> radios = Radios.All(); RadioDef cur; Rig rig = new Rig();      // cur / rig / widgets = poste ACTIF (plusieurs postes peuvent être connectés en même temps)
         readonly Panel stage = new Panel(); readonly ToolTip tip = new ToolTip(), tipLink = new ToolTip();
         List<HW> widgets = new List<HW>(); readonly Dictionary<Control, Rectangle> hdr = new Dictionary<Control, Rectangle>(); readonly Dictionary<Control, float> hdrPt = new Dictionary<Control, float>();
         readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
+        readonly Dictionary<Rig, SerialLink> serials = new Dictionary<Rig, SerialLink>();   // liaison COM ouverte de chaque poste (pour changer RTS / DTR en direct)
         DarkCombo cbRadio, cbView, cbIface, cbPort, cbBaud, cbStop; TextBox tbHost, tbPort, tbCiv; Label lbCiv; CheckBox chkRts, chkDtr;
         Btn btnAlert, btnOpt, btnExp, btnConnect, btnMon, btnHelp, btnDefLayout, btnOk, btnUndo, btnRedo, btnReset, btnAdd, btnAlign, btnSMeter; List<string> undo = new List<string>(); string lastSnap = "", baseSnap = ""; Label lbRos, lbStatus, lbClock, lbHint, lbLink, lbRadio, lbView;
         MonitorForm monitor; int lastVer = -1, lastFull; bool loading = true;
@@ -111,7 +112,7 @@ namespace HamRadioLink
         DarkCombo Cmb(int x, int y, int w, params string[] items) { DarkCombo c = new DarkCombo(); foreach (string s in items) c.Items.Add(s); return Add(c, x, y, w, 26, 9f); }
         Btn Bt(string t, int x, int y, int w, int h, Action a) { Btn b = new Btn(); b.Text = t; b.Click += delegate { if (b.LastButton != MouseButtons.Right) a(); }; return Add(b, x, y, w, h, 9f); }
         TextBox Tb(int x, int y, int w) { TextBox t = new TextBox(); t.BackColor = T.Panel2; t.ForeColor = T.Text; t.BorderStyle = BorderStyle.FixedSingle; return Add(t, x, y, w, 24, 9f); }
-        CheckBox Chk(string t, int x, int y, int w) { CheckBox c = new CheckBox(); c.Text = t; c.ForeColor = T.Text; c.BackColor = Color.Transparent; c.FlatStyle = FlatStyle.Flat; return Add(c, x, y, w, 24, 9f); }
+        CheckBox Chk(string t, int x, int y, int w) { CheckBox c = new DarkCheck(); c.Text = t; c.ForeColor = T.Text; c.BackColor = Color.Transparent; return Add(c, x, y, w, 24, 9f); }
 
         void BuildHeader()
         {
@@ -147,6 +148,8 @@ namespace HamRadioLink
             AcomHub.Changed = delegate { try { if (IsHandleCreated && !IsDisposed) BeginInvoke((Action)delegate { UpdateAmpBtn(); }); } catch { } };
             cbPort = Cmb(1110, 42, 138); cbBaud = Cmb(1256, 42, 100, "4800", "9600", "19200", "38400", "57600", "115200"); cbStop = Cmb(1364, 42, 56, "1", "2"); cbStop.SelectedIndex = 0; tipLink.SetToolTip(cbBaud, "Débit de la liaison série (bauds) : utilisez le débit le plus haut que permet le poste. Il doit être identique au réglage du poste (menu CAT RATE) ; en cas d'erreurs de lecture, baissez-le des deux côtés."); tipLink.SetToolTip(cbStop, "Bits d'arrêt (stop bits) de la liaison série : 1 ou 2. Généralement 1 bit d'arrêt (8 bits de données, sans parité) ; ne passer à 2 que si le poste l'exige (certains Yaesu).");
             chkRts = Chk("RTS", 1430, 42, 62); chkDtr = Chk("DTR", 1494, 42, 62); chkRts.Checked = true;
+            EventHandler lines = (s, e) => { SerialLink sl; if (rig != null && serials.TryGetValue(rig, out sl) && sl.IsOpen) sl.SetLines(chkRts.Checked, chkDtr.Checked); };   // clic sur RTS / DTR : agit tout de suite sur la liaison COM ouverte du poste affiché (pas au simple changement de poste)
+            chkRts.Click += lines; chkDtr.Click += lines;
             btnKns = Bt("Réglages LAN…", 1110, 42, 250, 24, delegate { OpenKns(false); }); btnKns.Visible = false;
             tbHost = Tb(1110, 42, 250); tbPort = Tb(1372, 42, 90); tbHost.Text = "127.0.0.1"; tbPort.Text = "4532";
             lbCiv = Lab("CI-V hex", 1560, 44, 62, 22, 9f, T.Dim, false); tbCiv = Tb(1624, 42, 44); lbCiv.Visible = tbCiv.Visible = false;
@@ -899,7 +902,7 @@ namespace HamRadioLink
         {
             if (ic != null && cur != null && cur.Key == "ic7760") { IcConnect(); return; }
             if (rig.Link != null) { bool lostRig = !rig.Connected && rig.Status.StartsWith("Plus de réponse"); rig.Disconnect(); act.Port = null; act.Shares = false; btnConnect.Checked = false; btnConnect.Text = "CONNECTER"; UpdateSessUi(); if (!lostRig) return; }
-            ILink link; int i = cbIface.SelectedIndex;
+            ILink link; int i = cbIface.SelectedIndex; SerialLink serialLink = null;
             if (cur.Tci && (i == 0 || i == 1)) { Warn("Ce poste se commande en TCI : choisissez « TCI » (serveur d'ExpertSDR3 ou de Thetis) ou « Poste virtuel » dans Liaison.", "Liaison"); return; }
             if (!cur.Tci && i == 3) { Warn("La liaison TCI ne sert qu'au « Poste commandé en TCI » (liste Radio). Pour un autre poste, choisissez Port COM, CAT sur TCP ou Poste virtuel.", "Liaison"); return; }
             try
@@ -908,7 +911,7 @@ namespace HamRadioLink
                 {
                     if (cbPort.Text.Length == 0) { Warn("Choisissez un port COM.", "Liaison"); return; }
                     int baud; if (!int.TryParse(cbBaud.Text, out baud)) { Warn("Vitesse invalide.", "Liaison"); return; }
-                    link = new SerialLink(cbPort.Text, baud, cbStop.SelectedIndex == 1 ? 2 : 1, chkRts.Checked, chkDtr.Checked);
+                    serialLink = new SerialLink(cbPort.Text, baud, cbStop.SelectedIndex == 1 ? 2 : 1, chkRts.Checked, chkDtr.Checked); link = serialLink;
                 }
                 else if (i == 1)
                 {
@@ -952,6 +955,7 @@ namespace HamRadioLink
             }
             catch (Exception ex) { Warn(ex.Message, "Liaison"); return; }
             string err; Cursor = Cursors.WaitCursor; bool ok = rig.Connect(cur, link, out err); Cursor = Cursors.Default; Ts890Net.Pending = null;
+            if (ok) { if (serialLink != null) serials[rig] = serialLink; else serials.Remove(rig); }
             if (!ok) { Warn("Connexion impossible : " + err, "Liaison", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
             act.Port = i == 0 ? cbPort.Text : (i == 4 && Ts890Net.CatCom ? Ts890Net.Com : null); btnConnect.Checked = true; btnConnect.Text = "DÉCONNECTER"; Pin(cur.Key); UpdateSessUi();
             Cfg.SetInt("iface", i); Cfg.Set("port", cbPort.Text); Cfg.Set("baud." + cur.Key, cbBaud.Text); Cfg.Set("host", tbHost.Text); Cfg.Set("tcpport." + i, tbPort.Text); Cfg.SetInt("stop." + cur.Key, cbStop.SelectedIndex); Cfg.SetBool("rts", chkRts.Checked); Cfg.SetBool("dtr", chkDtr.Checked);

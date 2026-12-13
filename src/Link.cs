@@ -24,7 +24,7 @@ namespace HamRadioLink
     // ------------------------------------------------------------------ port COM (CAT direct)
     public class SerialLink : ILink
     {
-        readonly string port; readonly int baud, stop; readonly bool rts, dtr; SerialPort sp;
+        readonly string port; readonly int baud, stop; bool rts, dtr; SerialPort sp;
         public event Action<string> Data;
         public string Port { get { return port; } }
         public string Name { get { return port + " " + baud + " bauds"; } }
@@ -44,6 +44,9 @@ namespace HamRadioLink
             catch (Exception ex) { err = ex.Message; try { if (sp != null) sp.Dispose(); } catch { } sp = null; return false; }
         }
         public void Close() { try { if (sp != null) { sp.Close(); sp.Dispose(); } } catch { } sp = null; }
+        public bool IsOpen { get { SerialPort p = sp; return p != null && p.IsOpen; } }
+        // Change RTS / DTR tout de suite, sans fermer la liaison (cases RTS / DTR de la fenêtre principale)
+        public void SetLines(bool r, bool d) { rts = r; dtr = d; try { SerialPort p = sp; if (p != null && p.IsOpen) { p.RtsEnable = r; p.DtrEnable = d; } } catch { } }
         public void Send(string s) { SerialPort p = sp; if (p == null) return; try { p.Write(s); } catch { } }
     }
 

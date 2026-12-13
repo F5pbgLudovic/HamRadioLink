@@ -43,7 +43,7 @@ namespace HamRadioLink.Journal
             }
         }
 
-        static string Enc(string s)
+        internal static string Enc(string s)
         {
             s = s ?? ""; if (s.Length <= 20000) return Uri.EscapeDataString(s);
             StringBuilder sb = new StringBuilder(); int i = 0;   // Uri.EscapeDataString refuse plus de ~65 000 caractères : on découpe (sans couper une paire de substitution)
@@ -195,7 +195,7 @@ namespace HamRadioLink.Journal
             return Tr.T("Club Log : ") + ok + " envoyés, " + dup + Tr.T(" déjà présents.");
         }
 
-        static string JEsc(string s) { return s.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "\\r").Replace("\n", "\\n").Replace("\t", "\\t"); }
+        internal static string JEsc(string s) { return s.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "\\r").Replace("\n", "\\n").Replace("\t", "\\t"); }
 
         static string HttpBearer(string url, string json, string token, out int code)
         {
@@ -458,30 +458,63 @@ namespace HamRadioLink.Journal
     {
         readonly Dictionary<string, TextBox> t = new Dictionary<string, TextBox>();
         ComboBox cLook; CheckBox kNoCom;
+        readonly Panel body = new Panel { Dock = DockStyle.Fill, AutoScroll = true }, foot = new Panel { Dock = DockStyle.Bottom, Height = 46 };
+        readonly Dictionary<string, string> pend = new Dictionary<string, string>(); string pendLook; bool pendNoCom; bool hasPend;
         public OnlineForm()
         {
             AutoScaleMode = AutoScaleMode.None; Text = Tr.T("Online services"); Size = new Size(560, 560); StartPosition = FormStartPosition.CenterParent; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false; Font = Ui.Normal;
-            int y = 12;
-            Ui.Lbl(this, Tr.T("Recherche d'indicatif :"), 12, y); cLook = Ui.Combo(this, 160, y - 2, 120, new[] { "HamQTH", "QRZ.com", Tr.T("(aucune)") }); cLook.Text = App.Cfg.Get("lookup.service", "HamQTH"); y += 30;
+            Controls.Add(body); Controls.Add(foot);   // le bas de la fenêtre (services ajoutés, OK, Annuler) reste toujours visible ; seul le haut défile
+            Ui.Lbl(foot, Tr.T("Service en ligne :"), 12, 9); Button bAdd = null; bAdd = Ui.Btn(foot, Tr.T("Ajouter"), 138, 8, 80, 28, (s, e) => AddSvc()); Ui.Btn(foot, Tr.T("Supprimer"), bAdd.Right + 6, 8, 90, 28, (s, e) => DelSvc());
+            Button ok = Ui.Btn(foot, "OK", 360, 8, 80, 28, (s, e) => Save()); Ui.Btn(foot, Tr.T("Annuler"), 450, 8, 80, 28, (s, e) => { DialogResult = DialogResult.Cancel; Close(); }); AcceptButton = ok;
+            int h = Build(); ClientSize = new Size(560, Math.Min(h + 46, Screen.PrimaryScreen.WorkingArea.Height - 80));
+        }
+        // Remplit la zone qui défile ; renvoie sa hauteur. Les saisies non validées sont conservées d'une reconstruction à l'autre.
+        int Build()
+        {
+            if (t.Count > 0) { hasPend = true; pend.Clear(); foreach (KeyValuePair<string, TextBox> kv in t) pend[kv.Key] = kv.Value.Text; pendLook = cLook.Text; pendNoCom = kNoCom.Checked; }
+            body.Controls.Clear(); t.Clear(); int y = 12;
+            Ui.Lbl(body, Tr.T("Recherche d'indicatif :"), 12, y); cLook = Ui.Combo(body, 160, y - 2, 120, new[] { "HamQTH", "QRZ.com", Tr.T("(aucune)") }); cLook.Text = pendLook ?? App.Cfg.Get("lookup.service", "HamQTH"); y += 30;
             Row(Tr.T("Identifiant :"), "lookup.user", ref y, false); Row(Tr.T("Mot de passe :"), "lookup.pass", ref y, true); y += 6;
-            Ui.Lbl(this, Tr.T("QRZ.com Logbook"), 12, y); y += 22; Row(Tr.T("Clé API :"), "qrzlog.key", ref y, true); y += 6;
-            Ui.Lbl(this, Tr.T("Club Log"), 12, y); y += 22; Row(Tr.T("Indicatif :"), "clublog.call", ref y, false); Row(Tr.T("Jeton (cl_…) :"), "clublog.token", ref y, true);
-            Ui.Btn(this, Tr.T("Demander un jeton"), 160, y - 2, 200, 26, (s, e) => { try { System.Diagnostics.Process.Start("https://clublog.org/edituser.php?tab=api"); } catch (Exception ex) { MessageBox.Show(ex.Message); } });
-            Ui.Btn(this, Tr.T("Aide"), 370, y - 2, 80, 26, (s, e) => ShowHelp(Tr.T("Pour envoyer vos QSO vers Club Log, il faut un jeton personnel :\n\n1. Cliquez sur « Demander un jeton » : la page de Club Log s'ouvre dans votre navigateur (connectez-vous à votre compte si besoin).\n2. Dans « Label », tapez un nom pour reconnaître ce jeton, par exemple HamRadioLink (le nom est libre).\n3. Cliquez sur « Create token ».\n4. Le jeton (il commence par cl_) s'affiche UNE SEULE FOIS : copiez-le tout de suite avec le bouton de copie, sans espace en trop.\n5. Collez-le ici dans le champ « Jeton », vérifiez votre indicatif, puis cliquez sur OK.\n\nLe jeton se traite comme un mot de passe : ne le montrez à personne. Un jeton inutilisé pendant 6 mois est supprimé par Club Log ; il suffit alors d'en créer un nouveau."))); y += 32;
-            Ui.Lbl(this, Tr.T("HRDLog.net (code d'envoi reçu par e-mail)"), 12, y); y += 22; Row(Tr.T("Indicatif :"), "hrdlog.call", ref y, false); Row(Tr.T("Code d'envoi :"), "hrdlog.code", ref y, true); y += 6;
-            Ui.Lbl(this, "QRZCQ.com", 12, y); y += 22; Row(Tr.T("Indicatif :"), "qrzcq.call", ref y, false); Row(Tr.T("Clé API :"), "qrzcq.key", ref y, true);
-            Ui.Btn(this, Tr.T("Aide"), 160, y - 2, 80, 26, (s, e) => ShowHelp(Tr.T("Pour envoyer vos QSO vers QRZCQ.com, il faut votre clé API :\n\n1. Connectez-vous à votre compte sur qrzcq.com dans votre navigateur.\n2. Cliquez sur l'onglet \"Manage\" en haut à droite de la page.\n3. Repérez la clé API (API Key) et copiez-la, sans espace en trop.\n4. Collez-la ici dans le champ \"Clé API\", vérifiez votre indicatif, puis cliquez sur OK.\n\nLa clé se traite comme un mot de passe : ne la montrez à personne. QRZCQ n'accepte pas plus d'un envoi par minute : le programme attend tout seul entre deux envois."))); y += 32;
-            Ui.Lbl(this, "HamQTH", 12, y); y += 22; Row(Tr.T("Identifiant :"), "hamqth.user", ref y, false); Row(Tr.T("Mot de passe :"), "hamqth.pass", ref y, true); y += 6;
-            Ui.Lbl(this, "World Radio League", 12, y); y += 22; Row(Tr.T("Clé API :"), "wrl.key", ref y, true);
+            Ui.Lbl(body, Tr.T("QRZ.com Logbook"), 12, y); y += 22; Row(Tr.T("Clé API :"), "qrzlog.key", ref y, true); y += 6;
+            Ui.Lbl(body, Tr.T("Club Log"), 12, y); y += 22; Row(Tr.T("Indicatif :"), "clublog.call", ref y, false); Row(Tr.T("Jeton (cl_…) :"), "clublog.token", ref y, true);
+            Ui.Btn(body, Tr.T("Demander un jeton"), 160, y - 2, 200, 26, (s, e) => { try { System.Diagnostics.Process.Start("https://clublog.org/edituser.php?tab=api"); } catch (Exception ex) { MessageBox.Show(ex.Message); } });
+            Ui.Btn(body, Tr.T("Aide"), 370, y - 2, 80, 26, (s, e) => ShowHelp(Tr.T("Pour envoyer vos QSO vers Club Log, il faut un jeton personnel :\n\n1. Cliquez sur « Demander un jeton » : la page de Club Log s'ouvre dans votre navigateur (connectez-vous à votre compte si besoin).\n2. Dans « Label », tapez un nom pour reconnaître ce jeton, par exemple HamRadioLink (le nom est libre).\n3. Cliquez sur « Create token ».\n4. Le jeton (il commence par cl_) s'affiche UNE SEULE FOIS : copiez-le tout de suite avec le bouton de copie, sans espace en trop.\n5. Collez-le ici dans le champ « Jeton », vérifiez votre indicatif, puis cliquez sur OK.\n\nLe jeton se traite comme un mot de passe : ne le montrez à personne. Un jeton inutilisé pendant 6 mois est supprimé par Club Log ; il suffit alors d'en créer un nouveau."))); y += 32;
+            Ui.Lbl(body, Tr.T("HRDLog.net (code d'envoi reçu par e-mail)"), 12, y); y += 22; Row(Tr.T("Indicatif :"), "hrdlog.call", ref y, false); Row(Tr.T("Code d'envoi :"), "hrdlog.code", ref y, true); y += 6;
+            Ui.Lbl(body, "QRZCQ.com", 12, y); y += 22; Row(Tr.T("Indicatif :"), "qrzcq.call", ref y, false); Row(Tr.T("Clé API :"), "qrzcq.key", ref y, true);
+            Ui.Btn(body, Tr.T("Aide"), 160, y - 2, 80, 26, (s, e) => ShowHelp(Tr.T("Pour envoyer vos QSO vers QRZCQ.com, il faut votre clé API :\n\n1. Connectez-vous à votre compte sur qrzcq.com dans votre navigateur.\n2. Cliquez sur l'onglet \"Manage\" en haut à droite de la page.\n3. Repérez la clé API (API Key) et copiez-la, sans espace en trop.\n4. Collez-la ici dans le champ \"Clé API\", vérifiez votre indicatif, puis cliquez sur OK.\n\nLa clé se traite comme un mot de passe : ne la montrez à personne. QRZCQ n'accepte pas plus d'un envoi par minute : le programme attend tout seul entre deux envois."))); y += 32;
+            Ui.Lbl(body, "HamQTH", 12, y); y += 22; Row(Tr.T("Identifiant :"), "hamqth.user", ref y, false); Row(Tr.T("Mot de passe :"), "hamqth.pass", ref y, true); y += 6;
+            Ui.Lbl(body, "World Radio League", 12, y); y += 22; Row(Tr.T("Clé API :"), "wrl.key", ref y, true);
             Row(Tr.T("Journal (facultatif) :"), "wrl.logbook", ref y, false);
-            Ui.Btn(this, Tr.T("Mes journaux"), 160, y - 2, 160, 26, (s, e) => PickWrl());
-            Ui.Btn(this, Tr.T("Demander une clé"), 326, y - 2, 164, 26, (s, e) => { try { System.Diagnostics.Process.Start("https://app.worldradioleague.com/integration/"); } catch (Exception ex) { MessageBox.Show(ex.Message); } });
-            Ui.Btn(this, Tr.T("Aide"), 496, y - 2, 56, 26, (s, e) => ShowHelp(Tr.T("Pour envoyer vos QSO vers World Radio League, il faut une clé API :\n\n1. Cliquez sur « Demander une clé » : la page de WRL s'ouvre dans votre navigateur (connectez-vous à votre compte).\n2. Ouvrez « Integrations », rubrique « Developer API », puis cliquez sur « Generate API key ».\n3. La clé (elle commence par wrl_live_) n'est affichée QU'UNE SEULE FOIS : copiez-la tout de suite, sans espace en trop.\n4. Collez-la ici dans le champ « Clé API », puis cliquez sur OK.\n\nLa clé se traite comme un mot de passe : ne la montrez à personne. Les QSO sont envoyés sous forme de fichier ADIF ; les doublons sont ignorés par le service."))); y += 32;
-            Ui.Lbl(this, "eQSL.cc", 12, y); y += 22; Row(Tr.T("Identifiant :"), "eqsl.user", ref y, false); Row(Tr.T("Mot de passe :"), "eqsl.pass", ref y, true); y += 6;
-            Ui.Lbl(this, Tr.T("LoTW (TQSL)"), 12, y); y += 22; Row(Tr.T("tqsl.exe :"), "lotw.tqsl", ref y, false); Row(Tr.T("Station Location :"), "lotw.location", ref y, false);
-            y += 6; kNoCom = Ui.Chk(this, Tr.T("Ne pas transmettre les commentaires"), 12, y, 520); kNoCom.Checked = App.Cfg.GetBool("online.nocomment", false); y += 30;   // valable pour tous les envois en ligne
-            Button ok = Ui.Btn(this, "OK", 360, y + 8, 80, 28, (s, e) => Save()); Ui.Btn(this, Tr.T("Annuler"), 450, y + 8, 80, 28, (s, e) => { DialogResult = DialogResult.Cancel; Close(); });
-            ClientSize = new Size(560, Math.Min(y + 50, Screen.PrimaryScreen.WorkingArea.Height - 80)); AutoScroll = true; AutoScrollMinSize = new Size(0, y + 50); AcceptButton = ok;
+            Ui.Btn(body, Tr.T("Mes journaux"), 160, y - 2, 160, 26, (s, e) => PickWrl());
+            Ui.Btn(body, Tr.T("Demander une clé"), 326, y - 2, 164, 26, (s, e) => { try { System.Diagnostics.Process.Start("https://app.worldradioleague.com/integration/"); } catch (Exception ex) { MessageBox.Show(ex.Message); } });
+            Ui.Btn(body, Tr.T("Aide"), 496, y - 2, 56, 26, (s, e) => ShowHelp(Tr.T("Pour envoyer vos QSO vers World Radio League, il faut une clé API :\n\n1. Cliquez sur « Demander une clé » : la page de WRL s'ouvre dans votre navigateur (connectez-vous à votre compte).\n2. Ouvrez « Integrations », rubrique « Developer API », puis cliquez sur « Generate API key ».\n3. La clé (elle commence par wrl_live_) n'est affichée QU'UNE SEULE FOIS : copiez-la tout de suite, sans espace en trop.\n4. Collez-la ici dans le champ « Clé API », puis cliquez sur OK.\n\nLa clé se traite comme un mot de passe : ne la montrez à personne. Les QSO sont envoyés sous forme de fichier ADIF ; les doublons sont ignorés par le service."))); y += 32;
+            Ui.Lbl(body, "eQSL.cc", 12, y); y += 22; Row(Tr.T("Identifiant :"), "eqsl.user", ref y, false); Row(Tr.T("Mot de passe :"), "eqsl.pass", ref y, true); y += 6;
+            Ui.Lbl(body, Tr.T("LoTW (TQSL)"), 12, y); y += 22; Row(Tr.T("tqsl.exe :"), "lotw.tqsl", ref y, false); Row(Tr.T("Station Location :"), "lotw.location", ref y, false);
+            foreach (CustomSvc cs in CustomSvcs.All())
+            {
+                CustomSvc c = cs; Ui.Lbl(body, c.Name, 12, y); Ui.Lbl(body, Tr.T("(service ajouté)"), 12 + TextRenderer.MeasureText(c.Name, Ui.Normal).Width + 14, y); y += 22;
+                Ui.Lbl(body, Tr.T("Adresse :"), 24, y); Ui.Lbl(body, c.Url, 160, y, 380); Ui.Btn(body, Tr.T("Modifier"), 160, y + 22, 100, 26, (s, e) => EditSvc(c)); y += 58;
+            }
+            y += 6; kNoCom = Ui.Chk(body, Tr.T("Ne pas transmettre les commentaires"), 12, y, 520); kNoCom.Checked = hasPend ? pendNoCom : App.Cfg.GetBool("online.nocomment", false); y += 30;   // valable pour tous les envois en ligne
+            body.AutoScrollMinSize = new Size(0, y); return y;
+        }
+        void Rebuild() { Build(); }
+        void AddSvc() { using (CustomSvcForm f = new CustomSvcForm(null)) { if (f.ShowDialog(this) == DialogResult.OK) Rebuild(); } }
+        void EditSvc(CustomSvc c) { using (CustomSvcForm f = new CustomSvcForm(c)) { if (f.ShowDialog(this) == DialogResult.OK) Rebuild(); } }
+        // Seuls les services ajoutés par l'utilisateur se suppriment ; ceux fournis avec le programme restent.
+        void DelSvc()
+        {
+            List<CustomSvc> l = CustomSvcs.All();
+            if (l.Count == 0) { MessageBox.Show(this, Tr.T("Aucun service ajouté par vous : les services fournis avec le programme ne peuvent pas être supprimés."), Text); return; }
+            using (Form f = new Form { Text = Tr.T("Supprimer un service en ligne"), ClientSize = new Size(400, 130), StartPosition = FormStartPosition.CenterParent, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, Font = Ui.Normal })
+            {
+                Ui.Lbl(f, Tr.T("Service à supprimer :"), 12, 14); List<string> nm = new List<string>(); foreach (CustomSvc c in l) nm.Add(c.Name); ComboBox cb = Ui.Combo(f, 160, 12, 228, nm); cb.SelectedIndex = 0;
+                Ui.Lbl(f, Tr.T("Ses réglages et sa colonne dans le journal disparaissent (les QSO ne sont pas touchés)."), 12, 44, 376).Height = 36;
+                Button ok = Ui.Btn(f, Tr.T("Supprimer"), 210, 88, 90, 28, (s, e) => f.DialogResult = DialogResult.OK); Ui.Btn(f, Tr.T("Annuler"), 308, 88, 80, 28, (s, e) => f.DialogResult = DialogResult.Cancel); f.CancelButton = null;
+                if (f.ShowDialog(this) != DialogResult.OK) return;
+                CustomSvc d = l[cb.SelectedIndex]; if (!Ui.Ask(this, Tr.T("Supprimer le service « ") + d.Name + Tr.T(" » ?"))) return;
+                CustomSvcs.Remove(d.Id); Rebuild();
+            }
         }
         // Liste les journaux (logbooks) du compte World Radio League et remplit le champ « Journal » avec celui choisi.
         void PickWrl()
@@ -511,7 +544,7 @@ namespace HamRadioLink.Journal
         }
         void Row(string label, string key, ref int y, bool pw)
         {
-            Ui.Lbl(this, label, 24, y); TextBox b = Ui.Txt(this, 160, y - 2, 360); b.Text = App.Cfg.Get(key, key == "lotw.tqsl" ? Tr.T("C:\\Program Files (x86)\\TrustedQSL\\tqsl.exe") : ""); b.UseSystemPasswordChar = pw; t[key] = b; y += 28;
+            Ui.Lbl(body, label, 24, y); TextBox b = Ui.Txt(body, 160, y - 2, 360); b.Text = hasPend && pend.ContainsKey(key) ? pend[key] : App.Cfg.Get(key, key == "lotw.tqsl" ? Tr.T("C:\\Program Files (x86)\\TrustedQSL\\tqsl.exe") : ""); b.UseSystemPasswordChar = pw; t[key] = b; y += 28;
         }
         void Save() { App.Cfg.Set("online.nocomment", kNoCom.Checked ? "1" : "0"); App.Cfg.Set("lookup.service", cLook.Text); foreach (KeyValuePair<string, TextBox> kv in t) App.Cfg.Set(kv.Key, kv.Value.Text.Trim()); App.Cfg.Save(); DialogResult = DialogResult.OK; Close(); }
     }
