@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -133,7 +133,7 @@ namespace HamRadioLink.Journal
             catch { }
             TcpListener l = new TcpListener(IPAddress.Loopback, 0); l.Start(); port = ((IPEndPoint)l.LocalEndpoint).Port; l.Stop();
             Directory.CreateDirectory(ProfileDir);
-            ProcessStartInfo psi = new ProcessStartInfo(FindEdge(), "--remote-debugging-port=" + port + " --remote-allow-origins=* --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows --no-first-run --user-data-dir=\"" + ProfileDir + "\" \"" + url + "\"") { UseShellExecute = false };
+            ProcessStartInfo psi = new ProcessStartInfo(FindEdge(), "--remote-debugging-port=" + port + " --remote-allow-origins=* --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows --no-first-run --user-data-dir=\"" + ProfileDir + "\" \"" + url + "\"") { UseShellExecute = true };   // sans héritage des handles : sinon Edge garde ouverts les ports d écoute de HamRadioLink (7809…) après sa fermeture
             edge = Process.Start(psi);
             for (int i = 0; i < 40; i++) { if (EdgeAlive()) { Log(Tr.T("Edge ouvert : connectez-vous à QRZ, puis cliquez sur « Nettoyer la liste Incoming ».")); return; } Thread.Sleep(250); }
             throw new Exception(Tr.T("Edge n'a pas répondu."));

@@ -400,6 +400,24 @@ namespace HamRadioLink.Journal
             throw new Exception(Tr.T("World Radio League : le traitement de l'import dépasse 3 minutes ; vérifiez sur le site."));
         }
 
+        // HamQSO : envoi UDP à sens unique (un datagramme ADIF par QSO) vers udp.hamqso.app, sur le port personnel affiché dans l'appli HamQSO. Le serveur ne répond jamais : pas de confirmation d'arrivée. 30 QSO par minute au plus.
+        public static string UploadHamqso(List<Qso> qsos)
+        {
+            string host = App.Cfg.Get("hamqso.host", "").Trim(); if (host.Length == 0) host = "udp.hamqso.app"; int port;
+            if (!int.TryParse(App.Cfg.Get("hamqso.port", "").Trim(), out port) || port < 1 || port > 65535) throw new Exception(Tr.T("HamQSO : port à renseigner (Outils > Online services ; il est affiché dans l'appli HamQSO)."));
+            Refused.Clear(); int ok = 0;
+            using (System.Net.Sockets.UdpClient u = new System.Net.Sockets.UdpClient())
+            {
+                u.Connect(host, port);
+                foreach (Qso q in qsos)
+                {
+                    byte[] b = Encoding.UTF8.GetBytes(AdifBody(q)); u.Send(b, b.Length); ok++;
+                    System.Threading.Thread.Sleep(2100);   // 30 QSO par minute et par port au plus
+                }
+            }
+            return Tr.T("HamQSO : ") + ok + Tr.T(" envoyés (UDP : pas de confirmation d'arrivée ; l'état est dans l'appli HamQSO).");
+        }
+
         public static string UploadEqsl(List<Qso> qsos)
         {
             string u = App.Cfg.Get("eqsl.user", ""), p = App.Cfg.Get("eqsl.pass", ""); if (u.Length == 0) throw new Exception(Tr.T("eQSL : identifiant et mot de passe à renseigner."));
@@ -489,6 +507,8 @@ namespace HamRadioLink.Journal
             Ui.Btn(body, Tr.T("Demander une clé"), 326, y - 2, 164, 26, (s, e) => { try { System.Diagnostics.Process.Start("https://app.worldradioleague.com/integration/"); } catch (Exception ex) { MessageBox.Show(ex.Message); } });
             Ui.Btn(body, Tr.T("Aide"), 496, y - 2, 56, 26, (s, e) => ShowHelp(Tr.T("Pour envoyer vos QSO vers World Radio League, il faut une clé API :\n\n1. Cliquez sur « Demander une clé » : la page de WRL s'ouvre dans votre navigateur (connectez-vous à votre compte).\n2. Ouvrez « Integrations », rubrique « Developer API », puis cliquez sur « Generate API key ».\n3. La clé (elle commence par wrl_live_) n'est affichée QU'UNE SEULE FOIS : copiez-la tout de suite, sans espace en trop.\n4. Collez-la ici dans le champ « Clé API », puis cliquez sur OK.\n\nLa clé se traite comme un mot de passe : ne la montrez à personne. Les QSO sont envoyés sous forme de fichier ADIF ; les doublons sont ignorés par le service."))); y += 32;
             Ui.Lbl(body, "eQSL.cc", 12, y); y += 22; Row(Tr.T("Identifiant :"), "eqsl.user", ref y, false); Row(Tr.T("Mot de passe :"), "eqsl.pass", ref y, true); y += 6;
+            Ui.Lbl(body, "HamQSO", 12, y); y += 22; Row(Tr.T("Port personnel :"), "hamqso.port", ref y, false); Row(Tr.T("Adresse (facultatif) :"), "hamqso.host", ref y, false);
+            Ui.Btn(body, Tr.T("Aide"), 160, y - 2, 80, 26, (s, e) => ShowHelp(Tr.T("Pour envoyer vos QSO vers HamQSO :\n\n1. Dans l'appli HamQSO : Profil, « Station et log », « Recevoir d'autres logiciels », puis activez « Recevoir les QSO d'autres logiciels ».\n2. L'appli affiche votre adresse (udp.hamqso.app) et votre PORT personnel : recopiez le port ici.\n3. Laissez « Adresse » vide, sauf si l'appli indique autre chose.\n\nLe port se traite comme un mot de passe : celui qui le connaît peut envoyer des QSO sous votre indicatif. Si vous changez de port dans l'appli (« Changer de port »), recopiez le nouveau port ici : l'ancien est refusé. L'indicatif de la station (STATION_CALLSIGN) de chaque QSO doit être le vôtre (les /P et préfixes sont acceptés), sinon HamQSO le refuse. L'envoi est en UDP : le serveur ne répond jamais, donc aucune confirmation ; les refus (doublon, indicatif…) s'affichent dans l'appli HamQSO. Maximum 30 QSO par minute : le programme espace les envois."))); y += 32;
             Ui.Lbl(body, Tr.T("LoTW (TQSL)"), 12, y); y += 22; Row(Tr.T("tqsl.exe :"), "lotw.tqsl", ref y, false); Row(Tr.T("Station Location :"), "lotw.location", ref y, false);
             foreach (CustomSvc cs in CustomSvcs.All())
             {

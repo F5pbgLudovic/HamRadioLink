@@ -51,7 +51,7 @@ namespace HamRadioLink
 
     public class MainForm : Form
     {
-        public const string Version = "2.00";
+        public const string Version = "2.01";
         const int DesignW = 1860, DesignH = 938; const double Ratio = DesignW / (double)DesignH;
         readonly List<RadioDef> radios = Radios.All(); RadioDef cur; Rig rig = new Rig();      // cur / rig / widgets = poste ACTIF (plusieurs postes peuvent être connectés en même temps)
         readonly Panel stage = new Panel(); readonly ToolTip tip = new ToolTip(), tipLink = new ToolTip();
@@ -1267,7 +1267,9 @@ namespace HamRadioLink
         bool ServerBound(string key) { return (Cfg.GetBool("srv.on", false) && Cfg.Get("srv.radio", "") == key) || (Cfg.GetBool("srv2.on", false) && Cfg.Get("srv2.radio", "") == key); }
         // Télécommande Android (src\RemoteSrv.cs) : serveur Wi-Fi qui envoie la face avant du poste affiché + le son, et reçoit touchers, PTT et micro du téléphone
         RemoteSrv remote;
-        void StartRemote()
+        void StartRemote() { StartRemote(0); }
+        // port encore tenu par l'ancienne instance qui se ferme (mise à jour, arrêt/marche) : nouvelle tentative chaque seconde pendant 15 s avant d'avertir
+        void StartRemote(int attempt)
         {
             if (remote != null) { try { remote.Dispose(); } catch { } remote = null; }
             if (!Cfg.GetBool("remote.on", false)) return;
@@ -1281,7 +1283,11 @@ namespace HamRadioLink
                 r.OpenWin = delegate(string id) { if (id == "ampli") { AcomHub.ShowPanel(this, ManageAmp); return true; } if (id == "cat") { ShowMonitor(); return true; } if (id == "journal") { Journal.App.Init(); if (!Journal.App.Cfg.GetBool("setup.done", false) && Journal.App.Cfg.Get("db.host", "").Length == 0) return false; ShowLog(); return true; } return false; };
                 remote = r;
             }
-            catch (Exception ex) { MessageBox.Show(this, "Télécommande Android impossible : " + ex.Message + "\n\n(un autre programme occupe-t-il déjà ce port ?)", "Télécommande Android", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+            catch (Exception ex)
+            {
+                if (attempt < 15 && !IsDisposed) { System.Windows.Forms.Timer rt = new System.Windows.Forms.Timer(); rt.Interval = 1000; rt.Tick += delegate { rt.Stop(); rt.Dispose(); if (!IsDisposed && remote == null) StartRemote(attempt + 1); }; rt.Start(); return; }
+                MessageBox.Show(this, "Télécommande Android impossible : " + ex.Message + "\n\n(un autre programme occupe-t-il déjà ce port ?)", "Télécommande Android", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
         }
         public string RemoteState() { return remote == null ? "Télécommande Android arrêtée." : "Télécommande Android : " + (remote.Port > 0 ? "port " + remote.Port : "") + (remote.TlsPort > 0 ? " TLS " + remote.TlsPort : "") + " — " + remote.Clients + " téléphone(s) connecté(s)" + (RemoteSrv.Keyed ? ", ÉMISSION en cours" : "") + "."; }
         void StartServer()
@@ -1310,7 +1316,7 @@ namespace HamRadioLink
             {
                 if (cmdSrv != null) { try { cmdSrv.Dispose(); } catch { } cmdSrv = null; } if (cmdSrv2 != null) { try { cmdSrv2.Dispose(); } catch { } cmdSrv2 = null; }
                 if (attempt < 15 && !IsDisposed) { System.Windows.Forms.Timer rt = new System.Windows.Forms.Timer(); rt.Interval = 1000; rt.Tick += delegate { rt.Stop(); rt.Dispose(); if (!IsDisposed) CmdServersUp(attempt + 1); }; rt.Start(); return; }
-                string who = PortOwners(); MessageBox.Show(this, "Serveur de commande impossible : " + ex.Message + (who.Length > 0 ? "\nN" + who : "") + "\nN(un autre programme occupe-t-il déjà ce port ?)", "Serveur de commande", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                string who = PortOwners(); MessageBox.Show(this, "Serveur de commande impossible : " + ex.Message + (who.Length > 0 ? "\n" + who : "") + "\n(un autre programme occupe-t-il déjà ce port ?)", "Serveur de commande", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
         }
         // serveur TCI (TciHost) : pilote le poste du premier serveur ; un port occupé est signalé sans bloquer les autres serveurs

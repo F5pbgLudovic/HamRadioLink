@@ -1,5 +1,11 @@
 ﻿# Historique des versions
 
+## 2.01 — 2026-12-14
+
+- Journal, Outils > Services en ligne : service **HamQSO** après eQSL (UDP à sens unique, un paquet ADIF par QSO vers udp.hamqso.app sur le port personnel de l'appli HamQSO, sans clé ni mot de passe, aucune confirmation d'arrivée, 30 QSO par minute au plus), bouton Aide, colonne « HamQSO sent », menus d'envoi et de marquage ; non essayé sur un vrai compte.
+- Télécommande Android : nouvelle tentative chaque seconde pendant 15 s si le port est encore tenu par l'ancienne instance.
+- Nettoyage QRZ : l'Edge lancé ne garde plus les ports d'écoute de HamRadioLink ouverts après sa fermeture (message « Serveur de commande impossible »). Texte de ce message corrigé.
+
 ## 2.00 — 2026-12-13
 
 - Journal, Outils > Services en ligne : ligne du bas fixe (« Service en ligne : » Ajouter / Supprimer, OK, Annuler), seul le haut défile. Ajouter crée un service en ligne personnel : nom, adresse http(s), POST ou PUT, corps formulaire / JSON / fichier ADIF joint / texte brut, balises {CALL} {USER} {PASS} {KEY} {ADIF} {COUNT} {VERSION} (adresse, corps, en-têtes), authentification aucune / Basic / jeton Bearer / clé dans un en-tête, indicatif, identifiant, mot de passe, clé API, réponse de succès et d'échec, QSO par envoi, pause. Modifier règle chaque service ajouté ; seuls ces services se suppriment. Coche par service pour afficher la colonne « nom sent » (décochée au départ, derrière les colonnes existantes) ; menus d'envoi et de marquage ; non essayé sur un vrai service.
