@@ -1,5 +1,10 @@
 ﻿# Historique des versions
 
+## 2.02 — 2026-12-14
+
+- Journal, clic droit : « Sélectionner 4500 contacts vers le passé » à partir du contact cliqué (compris), puis l'affichage se place sur la dernière ligne sélectionnée, au milieu.
+- Journal, Aide > Rechercher une rubrique... : index des menus et mots-clés, liste resserrée à chaque frappe, Entrée ou double-clic ouvre la rubrique ; non essayé à l'écran.
+
 ## 2.01 — 2026-12-14
 
 - Journal, Outils > Services en ligne : service **HamQSO** après eQSL (UDP à sens unique, un paquet ADIF par QSO vers udp.hamqso.app sur le port personnel de l'appli HamQSO, sans clé ni mot de passe, aucune confirmation d'arrivée, 30 QSO par minute au plus), bouton Aide, colonne « HamQSO sent », menus d'envoi et de marquage ; non essayé sur un vrai compte.

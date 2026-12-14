@@ -110,7 +110,8 @@ namespace HamRadioLink.Journal
             ToolStripMenuItem conf = M(Tr.T("Configuration"), M("Langue / Language...", (s, e) => Ui.ShowFree(new LangForm(), this)), M(Tr.T("Station..."), (s, e) => Ui.ShowFree(new StationForm(), this)), M(Tr.T("DX Cluster..."), (s, e) => Ui.ShowFree(new ClusterForm(), this)), M(Tr.T("Importer / partager..."), (s, e) => OpenSetup()), M(Tr.T("Sauvegarde (ADIF)..."), (s, e) => ExportAdif(true)), M(Tr.T("Base..."), (s, e) => OpenDb()), M(Tr.T("Ports..."), (s, e) => { using (PortsForm f = new PortsForm()) f.ShowDialog(this); }));
             ToolStripMenuItem themes = M(Tr.T("Thèmes")); BuildThemeMenu(themes);
             ToolStripMenuItem rotor = M(Tr.T("Rotor")); rotor.Click += (s, e) => { if (rotorWin == null || rotorWin.IsDisposed) { rotorWin = new RotorForm(() => { List<Qso> sl = Selected(); return sl.Count > 0 ? sl[0] : null; }); Ui.CenterOn(rotorWin, this); rotorWin.Show(this); } else { rotorWin.RefreshSel(); rotorWin.Activate(); } };
-            ToolStripMenuItem help = M("Help", M("About", (s, e) => MessageBox.Show(this, Tr.T("HamRadioLink ") + App.Version + "\r\nJournal MariaDB.", "About")));
+            ToolStripMenuItem hs = M(Tr.T("Rechercher une rubrique..."), (s, e) => { if (helpSearch != null && !helpSearch.IsDisposed) { helpSearch.Activate(); return; } helpSearch = new HelpSearchForm(menuStrip); helpSearch.Show(this); }); hs.Tag = "helpsearch";
+            ToolStripMenuItem help = M("Help", hs, new ToolStripSeparator(), M("About", (s, e) => MessageBox.Show(this, Tr.T("HamRadioLink ") + App.Version + "\r\nJournal MariaDB.", "About")));
             ms.Items.AddRange(new ToolStripItem[] { file, edit, view, logb, tools, conf, themes, rotor, help });
             MainMenuStrip = ms; menuStrip = ms;
 
@@ -140,9 +141,9 @@ namespace HamRadioLink.Journal
             grid.ColumnHeaderMouseClick += (s, e) => { if (colDrag.Dragged || colDrag.Active) return; SortBy(e.ColumnIndex); };
             grid.CellMouseDown += (s, e) =>
             {
-                if (e.Button != MouseButtons.Right || e.RowIndex < 0) return;
+                if (e.Button != MouseButtons.Right || e.RowIndex < 0) return; rcRow = e.RowIndex;
                 if (!grid.Rows[e.RowIndex].Selected) { grid.ClearSelection(); grid.Rows[e.RowIndex].Selected = true; grid.CurrentCell = grid[Math.Max(0, e.ColumnIndex), e.RowIndex]; }
-                ContextMenuStrip m = new ContextMenuStrip(); m.Items.Add(Tr.T("Supprimer le contact"), null, (a, b) => DeleteSelected()); m.Items.Add(new ToolStripSeparator()); m.Items.Add(Tr.T("Envoyer sur le cluster..."), null, (a, b) => { List<Qso> sl = Selected(); if (sl.Count > 0) SpotForm.ForQso(this, sl[0]); }); m.Items.Add(new ToolStripSeparator());
+                ContextMenuStrip m = new ContextMenuStrip(); m.Items.Add(Tr.T("Sélectionner 4500 contacts vers le passé"), null, (a, b) => SelectPast(4500)); m.Items.Add(new ToolStripSeparator()); m.Items.Add(Tr.T("Supprimer le contact"), null, (a, b) => DeleteSelected()); m.Items.Add(new ToolStripSeparator()); m.Items.Add(Tr.T("Envoyer sur le cluster..."), null, (a, b) => { List<Qso> sl = Selected(); if (sl.Count > 0) SpotForm.ForQso(this, sl[0]); }); m.Items.Add(new ToolStripSeparator());
                 m.Items.Add(Tr.T("Exporter la sélection (ADIF)..."), null, (a, b) => ExportAdif(false, true)); m.Items.Add(Tr.T("Exporter la sélection pour LoTW..."), null, (a, b) => ExportLotw());
                 ToolStripMenuItem snd = new ToolStripMenuItem(Tr.T("Envoyer la sélection à"));
                 snd.DropDownItems.Add("QRZ.com", null, (a, b) => SendAllOnline("qrz")); snd.DropDownItems.Add(Tr.T("Club Log"), null, (a, b) => SendAllOnline("clublog"));
@@ -346,7 +347,7 @@ namespace HamRadioLink.Journal
             }, () => ReloadKeep());
         }
 
-        MenuStrip menuStrip; ToolStrip toolStrip;
+        MenuStrip menuStrip; ToolStrip toolStrip; HelpSearchForm helpSearch;
         StatusStrip statusBar; LogTabs logTabs;
 
         // ---------- onglets : plusieurs journaux ----------
@@ -820,6 +821,21 @@ namespace HamRadioLink.Journal
         {
             if (e.RowIndex < 0 || grid.Rows[e.RowIndex].Selected) return;
             e.CellStyle.BackColor = (e.RowIndex % 2 == 1) ? Theme.Get("lb.grid.alt") : Theme.Get("lb.grid.back");
+        }
+
+        int rcRow = -1;
+        // Clic droit : sélectionne n contacts en remontant le temps à partir du contact cliqué (lui compris), quel que soit le sens du tri par date
+        void SelectPast(int n)
+        {
+            int c = rcRow >= 0 && rcRow < grid.RowCount ? rcRow : (grid.CurrentCell != null ? grid.CurrentCell.RowIndex : -1); int cnt = grid.RowCount; if (c < 0 || cnt == 0) return;
+            Qso a = RowQso(0), z = RowQso(cnt - 1); if (a == null || z == null) return;
+            bool newestFirst = string.CompareOrdinal(a.S("COL_QSO_DATE") + a.S("COL_TIME_ON"), z.S("COL_QSO_DATE") + z.S("COL_TIME_ON")) >= 0;
+            int from = newestFirst ? c : Math.Max(0, c - n + 1), to = newestFirst ? Math.Min(cnt - 1, c + n - 1) : c;
+            Cursor = Cursors.WaitCursor; grid.SuspendLayout();
+            try { grid.ClearSelection(); for (int i = from; i <= to; i++) grid.Rows[i].Selected = true; }
+            finally { grid.ResumeLayout(); Cursor = Cursors.Default; }
+            int end = newestFirst ? to : from, vis = Math.Max(1, grid.DisplayedRowCount(false));   // on se place sur la dernière ligne sélectionnée, au milieu de l'affichage : on voit la moitié des contacts restants du passé
+            try { grid.FirstDisplayedScrollingRowIndex = Math.Max(0, Math.Min(end - vis / 2, cnt - 1)); } catch { }
         }
 
         List<Qso> Selected()
