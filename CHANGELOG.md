@@ -1,5 +1,9 @@
 ﻿# Historique des versions
 
+## 2.03 — 2026-12-14
+
+- Outils > Services en ligne : le « Port personnel » de HamQSO est masqué (points) comme un mot de passe.
+
 ## 2.02 — 2026-12-14
 
 - Journal, clic droit : « Sélectionner 4500 contacts vers le passé » à partir du contact cliqué (compris), puis l'affichage se place sur la dernière ligne sélectionnée, au milieu.
