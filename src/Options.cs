@@ -575,6 +575,7 @@ namespace HamRadioLink
         {
             StringBuilder sb = new StringBuilder(); string k = r.Key;
             sb.AppendLine("# HamRadioLink " + MainForm.Version + " - poste seul " + k + " - " + DateTime.Now.ToString("yyyy-MM-dd HH:mm")); sb.AppendLine("[[rig:" + k + "]]");
+            if (r.Portrait) sb.AppendLine("[[rigportrait:1]]");
             if (r.BaseKey != null) { sb.AppendLine("[[rigclone:" + r.BaseKey + "]]"); sb.AppendLine("[[rigname:" + UserRadios.CleanName(r.Name) + "]]"); }   // 2.04 : poste créé par copie
             foreach (string kind in rigKinds)
             {
@@ -595,7 +596,7 @@ namespace HamRadioLink
         {
             string k = RigOf(text); if (k.Length == 0 || k != Path.GetFileName(k) || k.IndexOfAny(new[] { '/', '\\', ':' }) >= 0) return 0;
             string cbase = CloneBase(text); bool clone = cbase.Length > 0;
-            if (clone) { if (!k.StartsWith("u-") || cbase.StartsWith("u-") || Radios.ByKey(cbase) == null) return 0; UserRadios.Add(k, cbase, CloneName(text).Length > 0 ? CloneName(text) : k); }   // 2.04 : le fichier crée (ou remplace) un poste copié
+            if (clone) { if (!k.StartsWith("u-") || cbase.StartsWith("u-") || Radios.ByKey(cbase) == null) return 0; UserRadios.Add(k, cbase, CloneName(text).Length > 0 ? CloneName(text) : k); if (text.Contains("[[rigportrait:1]]")) UserRadios.SetPortrait(k, true); }   // 2.04 : le fichier crée (ou remplace) un poste copié
             Dictionary<string, StringBuilder> files = new Dictionary<string, StringBuilder>(); StringBuilder cfg = null, cur = null;
             foreach (string raw in text.Replace("\r\n", "\n").Split('\n'))
             {
@@ -620,6 +621,34 @@ namespace HamRadioLink
             Cfg.Save(); return c;
         }
 
+        // 2.05 : « Importer un poste dans un nouveau poste » : le fichier d'un poste (officiel, ou copie d'une autre personne) crée un NOUVEAU poste « u-… » sans toucher à rien d'existant ; portrait = vue smartphone (face tournée d'un quart de tour). Retourne null si réussi, sinon le message d'erreur.
+        public static string ImportAsNew(string text, string name, bool portrait)
+        {
+            string k = RigOf(text); if (k.Length == 0 || k != Path.GetFileName(k) || k.IndexOfAny(new[] { '/', '\\', ':' }) >= 0) return "Ce fichier n'est pas la sauvegarde d'un seul poste.";
+            string cbase = CloneBase(text); string bs = cbase.Length > 0 ? cbase : k; RadioDef b0 = null; try { b0 = Radios.ByKey(bs); } catch { }
+            if (b0 == null || bs.StartsWith("u-") || b0.BaseKey != null) return "Le poste d'origine « " + bs + " » de ce fichier n'existe pas dans cette version du logiciel.";
+            name = UserRadios.CleanName(name); if (name.Length == 0) return "Nom vide.";
+            foreach (RadioDef r in Radios.All()) if (string.Equals(r.Name, name, StringComparison.OrdinalIgnoreCase)) return "Un poste porte déjà ce nom.";
+            Dictionary<string, StringBuilder> files = new Dictionary<string, StringBuilder>(); StringBuilder cfg = null, cur = null;
+            foreach (string raw in text.Replace("\r\n", "\n").Split('\n'))
+            {
+                string l = raw.TrimEnd();
+                if (l.StartsWith("[[") && l.EndsWith("]]"))
+                {
+                    string n = l.Substring(2, l.Length - 4); cur = null;
+                    if (n.StartsWith("rigfile:")) { string kind = n.Substring(8); if (Array.IndexOf(rigKinds, kind) >= 0) { cur = new StringBuilder(); files[kind] = cur; } }
+                    else if (n == "rigcfg") { cfg = new StringBuilder(); cur = cfg; }
+                }
+                else if (cur != null && l.Length > 0 && l[0] != '#') cur.AppendLine(l);
+            }
+            string nk = UserRadios.NewKey(name); UserRadios.Add(nk, bs, name);
+            foreach (string kind in rigKinds) { if (!files.ContainsKey(kind)) continue; try { File.WriteAllText(Path.Combine(Cfg.Dir, nk + "." + kind + ".ini"), files[kind].ToString().Replace("\n", "\r\n"), Encoding.UTF8); } catch { } }
+            if (cfg != null) foreach (string line in cfg.ToString().Replace("\r\n", "\n").Split('\n')) { int i = line.IndexOf('='); if (i <= 0) continue; string nn = UserRadios.Rename(line.Substring(0, i).Trim(), k, nk); if (nn != null) Cfg.Set(nn, line.Substring(i + 1)); }
+            Cfg.Save();
+            bool already = text.Contains("[[rigportrait:1]]"); if (already) UserRadios.SetPortrait(nk, true);
+            if (portrait && !already) { UserRadios.SetPortrait(nk, true); RadioDef d = Radios.ByKey(nk); if (d != null) { d.LoadUser(); UserRadios.Portrait(d); d.SaveLayout(); d.SaveCustom(); d.SaveCat(); } }
+            return null;
+        }
         public static int Import(string text) { return Import(text, true, true, true); }
         // écrit les fichiers (app) et garde les réglages / le menu du poste en attente (appliqués à la prochaine connexion, ou tout de suite par ApplyPending) ; retourne le nombre de blocs
         public static int Import(string text, bool app, bool radio, bool menu)
@@ -697,9 +726,10 @@ namespace HamRadioLink
             Label l2 = new Label(); l2.SetBounds(12, 140, 396, 34); l2.ForeColor = T.Dim; l2.Text = "Un seul poste (" + CmdServer.ModelName(cur) + ") : sa disposition, ses commandes et ses réglages d'affichage, sans toucher au reste du logiciel."; Controls.Add(l2);
             Button b4 = B("Exporter ce poste…", 12, 178, 196), b5 = B("Importer un poste…", 214, 178, 194);
             b4.Click += delegate { ExportRig(); }; b5.Click += delegate { ImportRig(); };
+            Button b8 = B("Importer un poste dans un nouveau poste…", 12, 258, 396); b8.Click += delegate { ImportNew(); };
             Button b6 = B("Copier ce poste sous un nouveau nom…", 12, 218, 242), b7 = B("Supprimer cette copie", 260, 218, 148); b6.Click += delegate { CopyRig(); }; b7.Click += delegate { DeleteCopy(); }; b7.Enabled = cur.BaseKey != null; b6.Enabled = cur.Key != "ic7760";
-            Label l3 = new Label(); l3.SetBounds(12, 256, 396, 48); l3.ForeColor = T.Dim; l3.Text = "Copie : nouveau poste dans la liste, avec TOUT de celui-ci (face, commandes, réglages annexes, paramètres). « Exporter ce poste » donne ensuite un fichier à envoyer pour l'intégrer à la liste officielle."; Controls.Add(l3);
-            status = new Label(); status.SetBounds(12, 308, 396, 24); status.ForeColor = T.Dim; Controls.Add(status); ClientSize = new Size(420, 336);
+            Label l3 = new Label(); l3.SetBounds(12, 298, 396, 48); l3.ForeColor = T.Dim; l3.Text = "Copie : nouveau poste dans la liste, avec TOUT de celui-ci (face, commandes, réglages annexes, paramètres). « Exporter ce poste » donne ensuite un fichier à envoyer pour l'intégrer à la liste officielle."; Controls.Add(l3);
+            status = new Label(); status.SetBounds(12, 350, 396, 24); status.ForeColor = T.Dim; Controls.Add(status); ClientSize = new Size(420, 378);
         }
         void ExportRig()
         {
@@ -729,6 +759,23 @@ namespace HamRadioLink
                 string nm = CmdServer.ModelName(rd) + " (" + k + ")";
                 if (MessageBox.Show(this, "ATTENTION — ce fichier est la sauvegarde du poste :\n\n        " + nm + "\n\nSa disposition, ses commandes et ses réglages d'affichage vont ÉCRASER la configuration actuelle de ce poste (le poste est déterminé par le fichier, pas par la fenêtre en cours). Le reste du logiciel n'est pas touché. Le logiciel redémarre.\n\nContinuer ?", "Importer un poste", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK) return;
                 if (Backup.ImportRig(txt) == 0) { MessageBox.Show(this, "Rien à restaurer dans ce fichier.", "Importer"); return; }
+                Imported = true; DialogResult = DialogResult.OK; Close();
+            }
+        }
+        // 2.05 : crée un NOUVEAU poste à partir d'un fichier de poste (de quelqu'un d'autre), en paysage (même vue) ou en portrait (vue smartphone)
+        void ImportNew()
+        {
+            using (OpenFileDialog d = new OpenFileDialog())
+            {
+                d.Filter = "Poste HamRadioLink (*.ini)|*.ini|Tous les fichiers|*.*"; if (d.ShowDialog(this) != DialogResult.OK) return;
+                string txt; try { txt = File.ReadAllText(d.FileName, Encoding.UTF8); } catch (Exception ex) { MessageBox.Show(this, ex.Message, "Erreur"); return; }
+                string k = Backup.RigOf(txt); if (k.Length == 0) { MessageBox.Show(this, "Ce fichier n'est pas la sauvegarde d'un seul poste (créé par « Exporter ce poste… »).", "Importer dans un nouveau poste"); return; }
+                string def = Backup.CloneName(txt); if (def.Length == 0) { RadioDef rd = null; try { rd = Radios.ByKey(k); } catch { } def = (rd != null ? rd.Name : k) + " (importé)"; }
+                string nm = HamRadioLink.Journal.Ui.Prompt(this, "Nom du nouveau poste :", def); nm = nm == null ? "" : UserRadios.CleanName(nm); if (nm.Length == 0) return;
+                DialogResult r = MessageBox.Show(this, "Format du nouveau poste « " + nm + " » :\n\n• Oui = PAYSAGE : la même vue que le fichier.\n• Non = PORTRAIT (vue smartphone) : un écran étroit au centre de la fenêtre ; mêmes touches, mêmes proportions, textes horizontaux, réduites et rangées pour que tout rentre. Vous les réorganisez ensuite en vue config.\n• Annuler = ne rien créer.", "Importer dans un nouveau poste", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+                if (r == DialogResult.Cancel) return;
+                string err = Backup.ImportAsNew(txt, nm, r == DialogResult.No); if (err != null) { MessageBox.Show(this, err, "Importer dans un nouveau poste"); return; }
+                MessageBox.Show(this, "Poste « " + nm + " » créé. Le logiciel redémarre : choisissez-le ensuite dans la liste des postes.", "Importer dans un nouveau poste");
                 Imported = true; DialogResult = DialogResult.OK; Close();
             }
         }

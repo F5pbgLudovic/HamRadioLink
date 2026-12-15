@@ -159,8 +159,15 @@ namespace HamRadioLink
         protected internal float UseScale() { float o = T.Scale; T.Scale = Scale; return o; }
         int mode, edge; Point p0; Rectangle r0; const int Grid = 4;      // mode 1 = déplacer, 3 = redimensionner (edge : 1 gauche, 2 haut, 4 droite, 8 bas)
         bool KeepRatio { get { return Def.K == Kind.Meter || Def.K == Kind.Gauge; } }      // un vu-mètre garde ses proportions quand on change sa taille
-        int EdgeAt(Point p) { int b = (int)Math.Round(7 * (Scale > 0 ? Scale : 1f)); b = Math.Max(5, b); int m = 0; if (p.X <= b) m |= 1; if (p.X >= Width - b) m |= 4; if (p.Y <= b) m |= 2; if (p.Y >= Height - b) m |= 8; if (p.X > Width - 14 && p.Y > Height - 14) m = 12; return m; }
+        int EdgeAt(Point p) { int b = (int)Math.Round(7 * (Scale > 0 ? Scale : 1f)); b = Math.Max(5, b); int m = 0; if (p.X <= b) m |= 1; if (p.X >= base.Width - b) m |= 4; if (p.Y <= b) m |= 2; if (p.Y >= base.Height - b) m |= 8; if (p.X > base.Width - 14 && p.Y > base.Height - 14) m = 12; return m; }
         static Cursor EdgeCursor(int m) { switch (m) { case 1: case 4: return Cursors.SizeWE; case 2: case 8: return Cursors.SizeNS; case 5: case 10: return Cursors.SizeNESW; case 3: case 12: return m == 3 ? Cursors.SizeNWSE : Cursors.SizeNWSE; case 6: case 9: return Cursors.SizeNESW; default: return Cursors.SizeAll; } }
+        // pivotement (Def.Rot, vue config) : le dessin et la souris travaillent dans le repère « logique » (largeur et hauteur échangées pour 90° / 270°) ; Width / Height / ClientRectangle y renvoient donc la taille logique
+        int RotN { get { return Def != null ? Def.Rot & 3 : 0; } }
+        public new int Width { get { return (RotN & 1) != 0 ? base.Height : base.Width; } set { if ((RotN & 1) != 0) base.Height = value; else base.Width = value; } }
+        public new int Height { get { return (RotN & 1) != 0 ? base.Width : base.Height; } set { if ((RotN & 1) != 0) base.Width = value; else base.Height = value; } }
+        public new Rectangle ClientRectangle { get { return new Rectangle(0, 0, Width, Height); } }
+        Point Unrot(Point p) { int dw = base.Width, dh = base.Height; switch (RotN) { case 1: return new Point(p.Y, dw - p.X); case 2: return new Point(dw - p.X, dh - p.Y); case 3: return new Point(dh - p.Y, p.X); } return p; }
+        MouseEventArgs Unrot(MouseEventArgs e) { if (RotN == 0 || Edit) return e; Point q = Unrot(e.Location); return new MouseEventArgs(e.Button, e.Clicks, q.X, q.Y, e.Delta); }
         protected HW() { SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true); }
         public abstract void Sync();
         protected abstract void Draw(Graphics g);
@@ -181,29 +188,34 @@ namespace HamRadioLink
         void PaintInner(PaintEventArgs e)
         {
             Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
-            Draw(g);
-                        if (locked && !Edit && Lockable) using (GraphicsPath lp = T.Round(new RectangleF(0.5f, 0.5f, Width - 2, Height - 2), 5 * T.Scale))
+            if (RotN != 0)
+            {
+                int dw = base.Width, dh = base.Height; GraphicsState gs = g.Save(); g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+                switch (RotN) { case 1: g.TranslateTransform(dw, 0); g.RotateTransform(90); break; case 2: g.TranslateTransform(dw, dh); g.RotateTransform(180); break; default: g.TranslateTransform(0, dh); g.RotateTransform(270); break; }
+                Draw(g); g.Restore(gs);
+            }
+            else Draw(g);                        if (locked && !Edit && Lockable) using (GraphicsPath lp = T.Round(new RectangleF(0.5f, 0.5f, base.Width - 2, base.Height - 2), 5 * T.Scale))
             {
                 using (Brush gb = new SolidBrush(Color.FromArgb(VeilAlpha, T.Veil))) g.FillPath(gb, lp);      // voile de couleur (rouge foncé par défaut) : élément désactivé
                 using (Pen pen = new Pen(T.Lock, 2f)) g.DrawPath(pen, lp);
             }
             if (Edit)
             {
-                using (Pen p = new Pen(Color.FromArgb(220, 255, 200, 40), 1.5f)) { p.DashStyle = DashStyle.Dash; g.DrawRectangle(p, 1, 1, Width - 3, Height - 3); }
-                using (Brush b = new SolidBrush(Color.FromArgb(230, 255, 200, 40))) g.FillRectangle(b, Width - 10, Height - 10, 9, 9);
+                using (Pen p = new Pen(Color.FromArgb(220, 255, 200, 40), 1.5f)) { p.DashStyle = DashStyle.Dash; g.DrawRectangle(p, 1, 1, base.Width - 3, base.Height - 3); }
+                using (Brush b = new SolidBrush(Color.FromArgb(230, 255, 200, 40))) g.FillRectangle(b, base.Width - 10, base.Height - 10, 9, 9);
                 if (Def.HasCat && Def.Dirty) using (Brush b = new SolidBrush(Color.FromArgb(230, 70, 224, 112))) g.FillEllipse(b, 3, 3, 8, 8);
-                if (AlignSet != null && AlignSet.Contains(Def)) using (Pen p = new Pen(Color.FromArgb(240, 60, 220, 255), 2.5f)) g.DrawRectangle(p, 2, 2, Width - 5, Height - 5);
-                if (Selected != null && Selected == Def) using (Pen p = new Pen(Color.FromArgb(255, 255, 255, 255), 2f)) g.DrawRectangle(p, 3, 3, Width - 7, Height - 7);      // élément sélectionné (touche Suppr pour le supprimer)
+                if (AlignSet != null && AlignSet.Contains(Def)) using (Pen p = new Pen(Color.FromArgb(240, 60, 220, 255), 2.5f)) g.DrawRectangle(p, 2, 2, base.Width - 5, base.Height - 5);
+                if (Selected != null && Selected == Def) using (Pen p = new Pen(Color.FromArgb(255, 255, 255, 255), 2f)) g.DrawRectangle(p, 3, 3, base.Width - 7, base.Height - 7);      // élément sélectionné (touche Suppr pour le supprimer)
                 // placement d'un nouvel élément : la section qui l'accueillera est entourée en cyan, l'élément en cours de pose en vert
-                if (PlaceFrame != null && PlaceFrame == Def) using (Pen p = new Pen(Color.FromArgb(240, 60, 220, 255), 3f)) g.DrawRectangle(p, 2, 2, Width - 5, Height - 5);
-                if (PlaceNew != null && PlaceNew == Def) using (Pen p = new Pen(Color.FromArgb(255, 70, 224, 112), 3f)) g.DrawRectangle(p, 1, 1, Width - 3, Height - 3);
+                if (PlaceFrame != null && PlaceFrame == Def) using (Pen p = new Pen(Color.FromArgb(240, 60, 220, 255), 3f)) g.DrawRectangle(p, 2, 2, base.Width - 5, base.Height - 5);
+                if (PlaceNew != null && PlaceNew == Def) using (Pen p = new Pen(Color.FromArgb(255, 70, 224, 112), 3f)) g.DrawRectangle(p, 1, 1, base.Width - 3, base.Height - 3);
             }
         }
         public static Ctl PlaceFrame, PlaceNew, Selected; public static HashSet<Ctl> AlignSet; public static Action SelectedChanged;      // vue config, pose d'un élément ajouté (voir MainForm.StartPlace)
         public static int SnapV(int v) { return Snap(v); }
         public Func<HW, Point, bool> RowDown; bool fdOn; public Action<HW> FrameStart; public Action<HW, int, int> FrameDelta;      // une zone déplacée emporte ce qu'elle contient (Alt = la zone seule)      // vue config : clic sur une rangée de cases (voir MainForm.RowTouched)
         public void StartDrag() { mode = 1; p0 = Control.MousePosition; r0 = new Rectangle(Def.X, Def.Y, Def.W, Def.H); Capture = true; BringToFront(); }
-        protected sealed override void OnMouseDown(MouseEventArgs e) { float o = UseScale(); try { DownInner(e); } finally { T.Scale = o; } }
+        protected sealed override void OnMouseDown(MouseEventArgs e) { float o = UseScale(); try { DownInner(Unrot(e)); } finally { T.Scale = o; } }
         void DownInner(MouseEventArgs e)
         {
             if (Touched != null) Touched(this);
@@ -216,7 +228,7 @@ namespace HamRadioLink
             if (locked && Lockable) return;
             Down(e); base.OnMouseDown(e);
         }
-        protected sealed override void OnMouseMove(MouseEventArgs e) { float o = UseScale(); try { MoveInner(e); } finally { T.Scale = o; } }
+        protected sealed override void OnMouseMove(MouseEventArgs e) { float o = UseScale(); try { MoveInner(Unrot(e)); } finally { T.Scale = o; } }
         void MoveInner(MouseEventArgs e)
         {
             if (Edit)
@@ -256,7 +268,7 @@ namespace HamRadioLink
             Def.X = x; Def.Y = Math.Max(HeaderH, y); Def.W = w; Def.H = h;
         }
         static int Snap(int v) { return (int)Math.Round(v / (double)Grid) * Grid; }
-        protected sealed override void OnMouseUp(MouseEventArgs e) { float o = UseScale(); try { UpInner(e); } finally { T.Scale = o; } }
+        protected sealed override void OnMouseUp(MouseEventArgs e) { float o = UseScale(); try { UpInner(Unrot(e)); } finally { T.Scale = o; } }
         void UpInner(MouseEventArgs e)
         {
             if (Edit)
@@ -281,8 +293,8 @@ namespace HamRadioLink
             if (locked && Lockable && !(DropOnRight && e.Button == MouseButtons.Right && !CtrlHeld)) return;
             Up(e); base.OnMouseUp(e);
         }
-        protected sealed override void OnMouseWheel(MouseEventArgs e) { float o = UseScale(); try { if (!Edit && !(locked && Lockable)) Wheel(e); base.OnMouseWheel(e); } finally { T.Scale = o; } }
-        protected sealed override void OnMouseDoubleClick(MouseEventArgs e) { float o = UseScale(); try { if (Edit && e.Button == MouseButtons.Left && RequestEdit != null && mode == 0) { mode = 0; RequestEdit(this); return; } if (!Edit && !(locked && Lockable)) DblClick(e); base.OnMouseDoubleClick(e); } finally { T.Scale = o; } }
+        protected sealed override void OnMouseWheel(MouseEventArgs e) { float o = UseScale(); try { if (!Edit && !(locked && Lockable)) Wheel(Unrot(e)); base.OnMouseWheel(e); } finally { T.Scale = o; } }
+        protected sealed override void OnMouseDoubleClick(MouseEventArgs e) { float o = UseScale(); try { if (Edit && e.Button == MouseButtons.Left && RequestEdit != null && mode == 0) { mode = 0; RequestEdit(this); return; } if (!Edit && !(locked && Lockable)) DblClick(Unrot(e)); base.OnMouseDoubleClick(e); } finally { T.Scale = o; } }
         protected sealed override void OnMouseLeave(EventArgs e) { float o = UseScale(); try { Leaving(); base.OnMouseLeave(e); } finally { T.Scale = o; } }
         protected Color Accent(Color def) { return T.Acc(Def.Accent, def); }
         protected float FS(float pt) { return pt * Math.Max(40, Math.Min(300, Def.FontPct)) / 100f; }      // taille du texte réglée par l'utilisateur (éléments ajoutés)

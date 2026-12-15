@@ -88,6 +88,7 @@ namespace HamRadioLink
         public string Outer = "";                      // bouton à deux commandes (face FTdx5000 F9PK) : identifiant de la commande réglée par l'anneau extérieur
         public string Tail, Tail2, TailOf;             // HRow maitre : Tail = touche rangee dans la case libre (meme taille, meme ecart), Tail2 = grande case sur 2 colonnes x toutes les rangees a droite ; TailOf = touche placee par ce maitre
         public bool NoStretch;                         // HRow : la dernière rangée incomplète garde la largeur des autres cases (la case libre reçoit une autre touche, ex. FT8/FT4)
+        public int Rot;                                // pivotement de l'élément en vue config : 0, 1, 2, 3 = 0°, 90°, 180°, 270° (W et H sont la taille affichée)
         public int X, Y, W, H;                         // position et taille actuelles (unités de conception)
         public int DX, DY, DW, DH;                     // position par défaut
         // --- commandes (valeurs actuelles et valeurs par défaut)
@@ -106,6 +107,7 @@ namespace HamRadioLink
         public string Hint = "";                       // texte d'aide affiché dans l'éditeur
         public string Accent = "";                     // "amber", "cyan", "red", "green", "blue"
         public bool Dirty { get { return Set != DSet || Read != DRead || Parse != DParse || Items != DItems || OnVal != DOnVal || OffVal != DOffVal || Min != DMin || Max != DMax; } }
+        public bool CanRot { get { return !Row && K != Kind.Frame && TailOf == null && string.IsNullOrEmpty(Tail) && string.IsNullOrEmpty(Tail2); } }   // rangées de cases, zones et touches placées par un maître ne pivotent pas (leur boîte seule peut tourner)
         public bool HasCat { get { return !Local && K != Kind.Frame && K != Kind.Text; } }
         Regex re; string reSrc;
         public Regex Rx
@@ -122,7 +124,7 @@ namespace HamRadioLink
         public Item[] ItemList { get { if (items == null || itemsSrc != Items) { items = Item.ParseList(Items); itemsSrc = Items; } if (ItemHidden == null) return items; List<Item> l = new List<Item>(); foreach (Item i in items) if (!ItemHidden(i)) l.Add(i); return l.ToArray(); } }
         public Item[] AllItems { get { return Item.ParseList(Items); } }
         public void ResetCat() { if (!Custom) { FontPct = DFontPct; ColOn = DColOn; ColOff = ""; Fns = ""; } Set = DSet; Read = DRead; Parse = DParse; Items = DItems; OnVal = DOnVal; OffVal = DOffVal; Min = DMin; Max = DMax; Label = DLabel; if (DFmt != null) Fmt = DFmt; }
-        public void ResetPos() { X = DX; Y = DY; W = DW; H = DH; Z = 0; }
+        public void ResetPos() { X = DX; Y = DY; W = DW; H = DH; Z = 0; Rot = 0; }
         public bool IsOn(string v) { if (v == null) return false; foreach (string s in OnVal.Split('|')) if (s == v) return true; return false; }
         public string OnSend { get { return OnVal.Split('|')[0]; } }
         public string OffSend { get { return OffVal.Split('|')[0]; } }
@@ -182,7 +184,7 @@ namespace HamRadioLink
     // Une radio : liste de ses éléments et paramètres de liaison
     public class RadioDef
     {
-        public string BaseKey; public string Key, Name, Catalog, CivCat, IdCmd = "ID;", IdAnswer = "", CatExtra = ""; public int Civ = -1; public bool Bin, Stop2, Tci; public LM Leg; public int DefBaud = 38400, FreqDigits = 9; public long MaxFreq = 75000000;
+        public string BaseKey; public bool Portrait; public string Key, Name, Catalog, CivCat, IdCmd = "ID;", IdAnswer = "", CatExtra = ""; public int Civ = -1; public bool Bin, Stop2, Tci; public LM Leg; public int DefBaud = 38400, FreqDigits = 9; public long MaxFreq = 75000000;
         public string Init = "AI0;";                   // envoyé à la connexion
         public List<Ctl> C = new List<Ctl>(); public List<string> Notes = new List<string>();
         public string IdValue { get { string a = IdAnswer ?? ""; if (a.StartsWith("ID")) a = a.Substring(2); else if (a.StartsWith("1900")) a = a.Substring(4); return a.TrimEnd(';'); } }
@@ -250,7 +252,7 @@ namespace HamRadioLink
                     foreach (string line in File.ReadAllLines(F("layout"), Encoding.UTF8))
                     {
                         string[] p = line.Split('\t'); if (p.Length < 5) continue; Ctl c = Find(p[0]); if (c == null) continue;
-                        int x, y, w, h; if (int.TryParse(p[1], out x) && int.TryParse(p[2], out y) && int.TryParse(p[3], out w) && int.TryParse(p[4], out h)) { c.X = x; c.Y = y; c.W = Math.Max(20, w); c.H = Math.Max(14, h); int zz; if (p.Length > 5 && int.TryParse(p[5], out zz)) c.Z = zz; }
+                        int x, y, w, h; if (int.TryParse(p[1], out x) && int.TryParse(p[2], out y) && int.TryParse(p[3], out w) && int.TryParse(p[4], out h)) { c.X = x; c.Y = y; c.W = Math.Max(20, w); c.H = Math.Max(14, h); int zz; if (p.Length > 5 && int.TryParse(p[5], out zz)) c.Z = zz; int rr; if (p.Length > 6 && int.TryParse(p[6], out rr)) c.Rot = ((rr % 4) + 4) % 4; }
                     }
             }
             catch { }
@@ -279,7 +281,7 @@ namespace HamRadioLink
             try
             {
                 StringBuilder sb = new StringBuilder();
-                foreach (Ctl c in C) if (c.X != c.DX || c.Y != c.DY || c.W != c.DW || c.H != c.DH || c.Z != 0) sb.AppendLine(c.Id + "\t" + c.X + "\t" + c.Y + "\t" + c.W + "\t" + c.H + "\t" + c.Z);
+                foreach (Ctl c in C) if (c.X != c.DX || c.Y != c.DY || c.W != c.DW || c.H != c.DH || c.Z != 0 || c.Rot != 0) sb.AppendLine(c.Id + "\t" + c.X + "\t" + c.Y + "\t" + c.W + "\t" + c.H + "\t" + c.Z + "\t" + c.Rot);
                 if (sb.Length == 0) { if (File.Exists(F("layout"))) File.Delete(F("layout")); } else File.WriteAllText(F("layout"), sb.ToString(), Encoding.UTF8);
             }
             catch { }

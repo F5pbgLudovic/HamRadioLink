@@ -62,7 +62,7 @@ namespace HamRadioLink
             {
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "share") { ShareTest(); ShareCfgTest(); throw new OperationCanceledException(); }   // essai rapide du partage seul
                 YLegLink.NoDelay = true; CatLog.On = false;
-                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "copy") { CopyTest(); throw new OperationCanceledException(); }   // 2.04 : poste créé par copie
+                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "copy") { CopyTest(); RotTest(); throw new OperationCanceledException(); }   // 2.04 : poste créé par copie
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "kns") { Ts890Test.Run(Check); throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "acom") { AcomTest.Run(Check); throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "ptt") { PttTimeoutTest(); throw new OperationCanceledException(); }
@@ -84,7 +84,7 @@ namespace HamRadioLink
                 Templates(); CivCodec(); Y5Codec(); int nCiv = 0; string onlyR = Environment.GetEnvironmentVariable("HRL_RADIO");   // essai de postes précis (liste séparée par des virgules)
                 foreach (RadioDef d in Radios.All()) { if (onlyR != null && ("," + onlyR + ",").IndexOf("," + d.Key + ",") < 0) continue; foreach (string nt in d.Notes) sb.AppendLine("NOTE " + d.Key + " : " + nt); Definitions(d); Roundtrip(d); if (d.Civ >= 0) CivChecks(d, ++nCiv); else if (d.Bin) Y5Checks(d); else if (d.Leg != null) LegChecks(d); else if (d.Tci) TciChecks(d); else { StateMapping(d); EndToEnd(d); } Persistence(d); LockChecks(d); }
                 if (onlyR != null) throw new OperationCanceledException();
-                CustomTest(); CopyTest(); Strictness();
+                CustomTest(); CopyTest(); RotTest(); Strictness();
                 Editors();
                 DeadReads(); MenuBackup(); UpdateChecks(); AlertChecks(); RosRestoreChecks(); ScaleChecks(); foreach (RadioDef d in Radios.All()) { PickChecks(d); RosChecks(d); }
                 ShareTest(); ShareCfgTest(); ServerTest(); Com0ComTest(); CatLogTest(); PttTimeoutTest();
@@ -470,6 +470,30 @@ namespace HamRadioLink
             Check(Backup.ImportRig(dump.Replace("[[rig:" + key + "]]", "[[rig:ftdx10]]")) == 0, "copie de poste : un fichier ne peut pas écraser un poste officiel");
             UserRadios.Remove(key); d.RemoveCustoms(); d.SaveCustom(); Cfg.Remove("cal.ftdx10.zzcopie"); Cfg.Remove("ftdx10.zzvol"); Cfg.Remove("zzautre.x"); Cfg.Save();
             Info("postes créés par copie : copie, export, import, suppression vérifiés");
+        }
+        // 2.05 : pivotement des éléments (enregistré / rechargé) et import dans un nouveau poste en paysage / portrait
+        static void RotTest()
+        {
+            RadioDef d = Radios.ByKey("ftdx10"); d.LoadUser(); Ctl c = d.Find("af") ?? d.Find("fa"); int w0 = c.W, h0 = c.H;
+            c.Rot = 1; c.W = h0; c.H = w0; d.SaveLayout(); RadioDef e = Radios.ByKey("ftdx10"); e.LoadUser(); Ctl c2 = e.Find(c.Id);
+            Check(c2 != null && c2.Rot == 1 && c2.W == h0 && c2.H == w0, "pivotement : enregistré et rechargé");
+            c.ResetPos(); d.SaveLayout(); RadioDef f = Radios.ByKey("ftdx10"); f.LoadUser(); Check(f.Find(c.Id).Rot == 0 && !File.Exists(Path.Combine(Cfg.Dir, "ftdx10.layout.ini")), "pivotement : Réinit remet à zéro");
+            string dump = Backup.DumpRig(f); Cfg.Set("cal.ftdx10.zzimp", "3");
+            string dump2 = Backup.DumpRig(f).Replace("[[rigcfg]]", "[[rigcfg]]\ncal.ftdx10.zzimp=3");
+            Check(Backup.ImportAsNew(dump, "Essai Paysage", false) == null, "import nouveau poste : paysage créé");
+            Check(Backup.ImportAsNew(dump2, "Essai Portrait", true) == null, "import nouveau poste : portrait créé");
+            Check(Backup.ImportAsNew(dump, "essai paysage", false) != null, "import nouveau poste : nom déjà pris refusé");
+            string kl = null, kp = null; foreach (RadioDef r in Radios.All()) { if (r.Name == "Essai Paysage") kl = r.Key; if (r.Name == "Essai Portrait") kp = r.Key; }
+            Check(kl != null && kp != null && Cfg.Get("cal." + kp + ".zzimp", "") == "3" && Cfg.Get("cal.ftdx10.zzimp", "") == "3", "import nouveau poste : réglages repris sous la nouvelle clé");
+            if (kl != null && kp != null)
+            {
+                RadioDef L = Radios.ByKey(kl); L.LoadUser(); RadioDef P = Radios.ByKey(kp); P.LoadUser(); bool same = L.C.Count == f.C.Count && P.C.Count == f.C.Count; int rot = 0; bool fit = true; string bad = "";
+                foreach (Ctl q in L.C) { Ctl o = f.Find(q.Id); if (o == null || o.X != q.X || o.Y != q.Y || o.W != q.W || o.H != q.H || q.Rot != 0) same = false; }
+                foreach (Ctl q in P.C) if (!q.Removed && q.TailOf == null && !q.Hidden) { if (q.Rot != 0) rot++; if (q.X < (1860 - UserRadios.PhoneW) / 2 - 1 || q.Y < HW.HeaderH || q.X + q.W > (1860 + UserRadios.PhoneW) / 2 + 1 || q.Y + q.H > 980) { fit = false; bad += q.Id + "(" + q.X + "," + q.Y + "," + q.W + "," + q.H + ") "; } }
+                Check(P.Portrait && !L.Portrait && Backup.DumpRig(P).Contains("[[rigportrait:1]]") && !Backup.DumpRig(L).Contains("rigportrait"), "import portrait : poste marqué portrait (envoi au téléphone dans la longueur), exporté"); Check(same, "import paysage : même vue que l'original"); Check(fit && rot == 0, "import portrait : tout dans l'écran smartphone, rien de pivoté (" + rot + ") " + bad);
+            }
+            UserRadios.Remove(kl ?? "u-x1"); UserRadios.Remove(kp ?? "u-x2"); Cfg.Remove("cal.ftdx10.zzimp"); Cfg.Save();
+            Info("pivotement et import dans un nouveau poste vérifiés");
         }
         static void CustomTest()
         {

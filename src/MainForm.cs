@@ -51,7 +51,7 @@ namespace HamRadioLink
 
     public class MainForm : Form
     {
-        public const string Version = "2.04";
+        public const string Version = "2.05";
         const int DesignW = 1860, DesignH = 938; const double Ratio = DesignW / (double)DesignH;
         readonly List<RadioDef> radios = Radios.All(); RadioDef cur; Rig rig = new Rig();      // cur / rig / widgets = poste ACTIF (plusieurs postes peuvent être connectés en même temps)
         readonly Panel stage = new Panel(); readonly ToolTip tip = new ToolTip(), tipLink = new ToolTip();
@@ -59,7 +59,7 @@ namespace HamRadioLink
         readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
         readonly Dictionary<Rig, SerialLink> serials = new Dictionary<Rig, SerialLink>();   // liaison COM ouverte de chaque poste (pour changer RTS / DTR en direct)
         DarkCombo cbRadio, cbView, cbIface, cbPort, cbBaud, cbStop; TextBox tbHost, tbPort, tbCiv; Label lbCiv; CheckBox chkRts, chkDtr;
-        Btn btnAlert, btnOpt, btnExp, btnConnect, btnMon, btnHelp, btnDefLayout, btnOk, btnUndo, btnRedo, btnReset, btnAdd, btnAlign, btnSMeter; List<string> undo = new List<string>(); string lastSnap = "", baseSnap = ""; Label lbRos, lbStatus, lbClock, lbHint, lbLink, lbRadio, lbView;
+        Btn btnAlert, btnOpt, btnExp, btnConnect, btnMon, btnHelp, btnDefLayout, btnOk, btnUndo, btnRedo, btnReset, btnAdd, btnAlign, btnSMeter, btnRot, btnEditHelp; List<string> undo = new List<string>(); string lastSnap = "", baseSnap = ""; Label lbRos, lbStatus, lbClock, lbHint, lbLink, lbRadio, lbView;
         MonitorForm monitor; int lastVer = -1, lastFull; bool loading = true;
         IC7760.MainForm ic;
         // un poste ouvert = une session : son moteur (Rig), sa face avant (panneau) et ses éléments
@@ -128,7 +128,7 @@ namespace HamRadioLink
                 SetView(cbView.SelectedIndex == 1);
             };
             btnSplitV = Bt("", 508, 25, 36, 26, delegate { SetSplit(split == 1 ? 0 : 1); }); btnSplitH = Bt("", 550, 25, 36, 26, delegate { SetSplit(split == 2 ? 0 : 2); }); btnSplitV.Icon = 1; btnSplitH.Icon = 2; btnSplitV.Visible = btnSplitH.Visible = false;
-            btnAdd = Bt("Ajouter", 250, 25, 90, 26, AddElement); btnAdd.Visible = false; btnOk = Bt("Valider", 346, 25, 90, 26, ValidateView); btnOk.Accent = T.Green; btnUndo = Bt("Retour arrière", 442, 25, 130, 26, UndoMove); btnRedo = Bt("Retour avant", 0, 25, 120, 26, RedoMove); btnRedo.Visible = false; btnReset = Bt("Réinit", 578, 25, 80, 26, ResetAll); btnReset.Accent = T.Red; btnDefLayout = btnReset; btnAlign = Bt("Aligner", 664, 25, 80, 26, AlignAll); btnSMeter = Bt("S-mètre", 750, 25, 80, 26, AddBigMeter); btnOk.Visible = btnUndo.Visible = btnReset.Visible = btnAlign.Visible = btnSMeter.Visible = false;
+            btnAdd = Bt("Ajouter", 250, 25, 90, 26, AddElement); btnAdd.Visible = false; btnOk = Bt("Valider", 346, 25, 90, 26, ValidateView); btnOk.Accent = T.Green; btnUndo = Bt("Retour arrière", 442, 25, 130, 26, UndoMove); btnRedo = Bt("Retour avant", 0, 25, 120, 26, RedoMove); btnRedo.Visible = false; btnReset = Bt("Réinit", 578, 25, 80, 26, ResetAll); btnReset.Accent = T.Red; btnDefLayout = btnReset; btnAlign = Bt("Aligner", 664, 25, 80, 26, AlignAll); btnSMeter = Bt("S-mètre", 750, 25, 80, 26, AddBigMeter); btnRot = Bt("Pivoter 90°", 836, 25, 110, 26, RotateSel); btnEditHelp = Bt("Aide", 952, 25, 70, 26, ShowEditHelp); btnRot.Visible = btnEditHelp.Visible = false; btnOk.Visible = btnUndo.Visible = btnReset.Visible = btnAlign.Visible = btnSMeter.Visible = false;
             HW.SelectedChanged = ShowSelInfo;
             lbHint = Lab("Clic = choisir (Suppr) · glisser = déplacer · coin = taille · clic droit = CAT", 840, 25, 400, 26, 9f, T.Amber, false); lbHint.Visible = false;
             btnMon = Bt("Moniteur CAT", 384, 0, 130, 26, ShowMonitor); btnHelp = Bt("?", 522, 0, 34, 26, ShowHelp); btnAlert = Bt("", 562, 0, 26, 26, ShowAlerts); btnAlert.Icon = 3; btnAlert.Accent = T.Red; btnOpt = Bt("\u2699", 592, 0, 34, 26, ShowOptions); btnExp = Bt("\u21C5", 632, 0, 34, 26, ShowExport);
@@ -265,8 +265,7 @@ namespace HamRadioLink
                 }
                 btnSplitV.Visible = btnSplitH.Visible = multi;
                 if (multi) { hdr[btnSplitV] = new Rectangle(246, 25, 36, 26); hdr[btnSplitH] = new Rectangle(288, 25, 36, 26); btnSplitV.Checked = split == 1; btnSplitH.Checked = split == 2; btnSplitV.Invalidate(); btnSplitH.Invalidate(); }
-                int ex = x; hdr[btnAdd] = new Rectangle(ex, 25, 90, 26); ex += 96; hdr[btnOk] = new Rectangle(ex, 25, 90, 26); ex += 96; hdr[btnUndo] = new Rectangle(ex, 25, 130, 26); ex += 136; hdr[btnRedo] = new Rectangle(ex, 25, 120, 26); ex += 126; hdr[btnReset] = new Rectangle(ex, 25, 80, 26); ex += 86; hdr[btnAlign] = new Rectangle(ex, 25, 80, 26); ex += 86; hdr[btnSMeter] = new Rectangle(ex, 25, 80, 26); ex += 86;
-                hdr[lbHint] = new Rectangle(ex, 25, Math.Max(160, 1540 - ex), 26);
+                int ex = x; hdr[btnAdd] = new Rectangle(ex, 25, 90, 26); ex += 96; hdr[btnOk] = new Rectangle(ex, 25, 90, 26); ex += 96; hdr[btnUndo] = new Rectangle(ex, 25, 130, 26); ex += 136; hdr[btnRedo] = new Rectangle(ex, 25, 120, 26); ex += 126; hdr[btnReset] = new Rectangle(ex, 25, 80, 26); ex += 86; hdr[btnAlign] = new Rectangle(ex, 25, 80, 26); ex += 86; hdr[btnSMeter] = new Rectangle(ex, 25, 80, 26); ex += 86; hdr[btnRot] = new Rectangle(ex, 25, 110, 26); ex += 116; hdr[btnEditHelp] = new Rectangle(ex, 25, 70, 26); ex += 76;
                 Relayout();
             }
             finally { updSess = false; }
@@ -697,7 +696,7 @@ namespace HamRadioLink
         }        // ---- vue config : déplacements en attente (Valider / Retour arrière / Réinit)
         string Snap()
         {
-            StringBuilder sb = new StringBuilder(); foreach (Ctl c in cur.C) sb.Append(c.Id).Append(':').Append(c.X).Append(',').Append(c.Y).Append(',').Append(c.W).Append(',').Append(c.H).Append(',').Append(c.Removed ? 1 : 0).Append(',').Append(c.Z).Append(';');
+            StringBuilder sb = new StringBuilder(); foreach (Ctl c in cur.C) sb.Append(c.Id).Append(':').Append(c.X).Append(',').Append(c.Y).Append(',').Append(c.W).Append(',').Append(c.H).Append(',').Append(c.Removed ? 1 : 0).Append(',').Append(c.Z).Append(',').Append(c.Rot).Append(';');
             sb.Append('\u0002').Append(string.Join("\u0003", cur.CustomLines())).Append('\u0004').Append(CatPart()); return sb.ToString();
         }
         // réglages des éléments d'origine modifiés (commande, nom, taille du texte, couleurs…) : pris dans l'historique Retour arrière / Retour avant
@@ -738,7 +737,7 @@ namespace HamRadioLink
             foreach (string it in parts[0].Split(';'))
             {
                 int k = it.IndexOf(':'); if (k < 0) continue; Ctl c = cur.Find(it.Substring(0, k)); if (c == null) continue; string[] p = it.Substring(k + 1).Split(',');
-                int x, y, w, h; if (p.Length >= 4 && int.TryParse(p[0], out x) && int.TryParse(p[1], out y) && int.TryParse(p[2], out w) && int.TryParse(p[3], out h)) { c.X = x; c.Y = y; c.W = w; c.H = h; if (p.Length > 4 && c.Removed != (p[4] == "1")) { c.Removed = p[4] == "1"; rebuild = true; } int zi; if (p.Length > 5 && int.TryParse(p[5], out zi) && c.Z != zi) { c.Z = zi; rebuild = true; } }
+                int x, y, w, h; if (p.Length >= 4 && int.TryParse(p[0], out x) && int.TryParse(p[1], out y) && int.TryParse(p[2], out w) && int.TryParse(p[3], out h)) { c.X = x; c.Y = y; c.W = w; c.H = h; if (p.Length > 4 && c.Removed != (p[4] == "1")) { c.Removed = p[4] == "1"; rebuild = true; } int zi; if (p.Length > 5 && int.TryParse(p[5], out zi) && c.Z != zi) { c.Z = zi; rebuild = true; } int ri; if (p.Length > 6 && int.TryParse(p[6], out ri) && c.Rot != ri) { c.Rot = ri; rebuild = true; } }
             }
             if (rebuild || catDiff) { BuildRadio(); if (catDiff) { cur.SaveCat(); rig.V.Clear(); LocalDefaults(); UpdateTips(); } rig.Version++; } else foreach (HW w in widgets) w.ApplyBounds();
         }
@@ -818,8 +817,43 @@ namespace HamRadioLink
                 return false;
             }
         }
-        void AlignAll()
+        // « Pivoter 90° » (vue config) : l'élément sélectionné (ou le groupe) tourne d'un quart de tour autour de son centre, texte et dessin compris ; quatre clics = retour à l'origine
+        void RotateSel()
         {
+            List<Ctl> l = new List<Ctl>(); if ((gMode == 4 || gMode == 2) && gSel.Count > 0) l.AddRange(gSel); else if (HW.Selected != null) l.Add(HW.Selected);
+            if (l.Count == 0) { lbStatus.Text = "Pivoter : cliquez d'abord sur un élément (ou tracez une zone) puis sur « Pivoter 90° »."; return; }
+            int n = 0;
+            foreach (Ctl c in l)
+            {
+                HW w = widgets.Find(delegate(HW q) { return q.Def == c; }); if (w == null || !c.CanRot || w is HRow) continue;
+                int cx = c.X + c.W / 2, cy = c.Y + c.H / 2, nw = c.H, nh = c.W; c.W = nw; c.H = nh; c.X = Math.Max(0, Math.Min(1860 - nw, cx - nw / 2)); c.Y = Math.Max(HW.HeaderH, Math.Min(980 - nh, cy - nh / 2)); c.Rot = (c.Rot + 1) & 3; n++;
+            }
+            if (n == 0) { lbStatus.Text = "Pivoter : les zones et les rangées de cases ne tournent pas (cliquez sur une rangée pour l'éclater en cases, puis faites tourner les cases)."; return; }
+            foreach (HW w in widgets) { w.ApplyBounds(); w.Invalidate(); }
+            Staged(); lbStatus.Text = n + " élément(s) pivoté(s) de 90° (4 clics = position d'origine). « Retour arrière » annule.";
+        }
+        // fenêtre d'aide de la vue config : toutes les commandes d'édition
+        void ShowEditHelp()
+        {
+            using (Form f = new Form())
+            {
+                f.Text = "Aide — vue config"; f.StartPosition = FormStartPosition.CenterParent; f.ClientSize = new Size(760, 640); f.BackColor = T.Panel; f.ForeColor = T.Text; f.Font = new Font("Segoe UI", 9.5f); f.ShowIcon = false; f.MinimizeBox = false; f.MaximizeBox = true;
+                TextBox tb = new TextBox(); tb.Multiline = true; tb.ReadOnly = true; tb.ScrollBars = ScrollBars.Vertical; tb.Dock = DockStyle.Fill; tb.BackColor = T.Bg; tb.ForeColor = T.Text; tb.BorderStyle = BorderStyle.None; tb.Font = new Font("Segoe UI", 10f);
+                tb.Text = EditHelpText.Replace("\n", "\r\n"); f.Controls.Add(tb); tb.Select(0, 0); f.ShowDialog(this);
+            }
+        }
+        const string EditHelpText =
+            "VUE CONFIG : COMMENT MODIFIER LA FACE D'UN POSTE\n\n" +
+            "CHOISIR\n• Clic sur un élément : il est sélectionné (cadre blanc). Un clic sur une rangée de cases (bandes, modes…) l'éclate en cases indépendantes.\n• Tirer la souris dans le vide (bouton gauche maintenu) : trace une zone ; tous les éléments qu'elle contient sont sélectionnés (cadre bleu), puis un menu propose : déplacer, copier, premier plan, arrière-plan, supprimer, aligner.\n• Ctrl + A : tout sélectionner.\n\n" +
+            "DÉPLACER\n• Tirer l'élément à la souris (la grille est de 4 unités).\n• Flèches du clavier : 1 unité ; Maj + flèche : 10 unités.\n• Une zone (cadre) emporte avec elle ce qu'elle contient ; Alt enfoncé = la zone seule.\n\n" +
+            "REDIMENSIONNER\n• Tirer un bord ou un coin (le petit carré jaune en bas à droite). Un vu-mètre garde ses proportions.\n\n" +
+            "PIVOTER\n• « Pivoter 90° » : l'élément sélectionné (ou le groupe) tourne d'un quart de tour, avec son texte et son dessin ; largeur et hauteur s'échangent autour du centre. Quatre clics = retour à l'origine. Les zones et les rangées de cases ne tournent pas (éclatez d'abord la rangée).\n• Sert à construire une face « smartphone » (portrait) à partir d'une face « paysage ».\n\n" +
+            "ALIGNER\n• « Aligner » : tracez la zone à aligner, puis choisissez l'élément de référence et le type d'alignement (gauche, droite, haut, bas, centres, répartition).\n\n" +
+            "AJOUTER, COPIER, SUPPRIMER\n• « Ajouter » : nouvelle touche, curseur, voyant, texte, vu-mètre… puis clic pour la poser.\n• « S-mètre » : ajoute / affiche le grand S-mètre à aiguille.\n• Ctrl + C copier, Ctrl + X couper, Ctrl + V coller (la copie suit la souris, un clic la pose).\n• Suppr : supprime l'élément sélectionné (un élément d'origine est seulement retiré de la face : Retour arrière ou Réinit le rend).\n• Ctrl + PgHaut / PgBas : premier plan / arrière-plan.\n\n" +
+            "COMMANDES CAT\n• Clic droit (ou double-clic) sur un élément : éditeur de la commande (envoi, lecture, réponse, nom, taille du texte, couleurs). Une pastille verte marque un élément dont la commande a été modifiée.\n\n" +
+            "ANNULER, ENREGISTRER\n• « Retour arrière » (Ctrl + Z) / « Retour avant » (Ctrl + Y) : défont et refont les modifications.\n• « Valider » : enregistre la face. « Réinit » : tout remet par défaut, comme à l'installation (annulable tant que vous restez en vue config).\n• Quitter la vue config avec des modifications non enregistrées : le programme demande d'enregistrer ou d'abandonner.\n\n" +
+            "ÉCHANGER SA FACE\n• Bouton ⇅ (export / import) : « Exporter ce poste… » enregistre la face et les réglages ; « Copier ce poste sous un nouveau nom… » et « Importer un poste dans un nouveau poste… » créent un poste à part (au choix en paysage ou en portrait).";
+        void AlignAll()        {
             if (alStage != 0) { AlignEnd(); return; }
             if (placing != null) PlaceEnd(false);
             alStage = 1; alDrag = false; alFilter = new AlignFilter(this); Application.AddMessageFilter(alFilter); Cursor = Cursors.Cross;
@@ -874,7 +908,7 @@ namespace HamRadioLink
         {
             if (HW.Edit && !edit && !Settle()) { loading = true; cbView.SelectedIndex = 1; loading = false; return; }
             if (HW.Edit && !edit) cur.SaveCat();
-            if (edit && split != 0) { split = 0; Relayout(); } HW.Edit = edit; GroupInstall(edit); btnAdd.Visible = btnOk.Visible = btnUndo.Visible = btnReset.Visible = btnRedo.Visible = btnAlign.Visible = btnSMeter.Visible = lbHint.Visible = edit; UpdateIface(); UpdateSessUi(); UpdateTips();   // en vue config, les cases de postes à droite de « Vue » cèdent la place aux commandes de la vue config (Ajouter…) ; en sortant, tout revient
+            if (edit && split != 0) { split = 0; Relayout(); } HW.Edit = edit; GroupInstall(edit); btnAdd.Visible = btnOk.Visible = btnUndo.Visible = btnReset.Visible = btnRedo.Visible = btnAlign.Visible = btnSMeter.Visible = btnRot.Visible = btnEditHelp.Visible = edit; UpdateIface(); UpdateSessUi(); UpdateTips();   // en vue config, les cases de postes à droite de « Vue » cèdent la place aux commandes de la vue config (Ajouter…) ; en sortant, tout revient
             if (edit) { undo.Clear(); redo.Clear(); baseSnap = lastSnap = Snap(); ViewButtons(); AutoSplitAll(); }
             foreach (HW w in widgets) { if (w.Def.Hidden) w.Visible = edit; w.Invalidate(); } ApplyBigMeter(); Cursor = Cursors.Default;
         }
@@ -1277,7 +1311,7 @@ namespace HamRadioLink
             try
             {
                 RemoteSrv r = new RemoteSrv(this, Cfg.GetInt("remote.port", 7820), pw, Cfg.Get("remote.user", ""), Cfg.GetBool("remote.tls", false) ? Cfg.GetInt("remote.tlsport", 7822) : 0, Cfg.GetBool("remote.tlsonly", false));
-                r.GetPane = delegate { return act != null ? act.Pane : null; }; r.GetRig = delegate { return rig; }; r.GetKey = delegate { return cur != null ? cur.Key : ""; };
+                r.GetPane = delegate { return act != null ? act.Pane : null; }; r.GetRig = delegate { return rig; }; r.GetKey = delegate { return cur != null ? cur.Key : ""; }; r.GetPortrait = delegate { return cur != null && cur.Portrait; };
                 r.GetRadios = delegate { List<string[]> l = new List<string[]>(); foreach (Sess z in sess) l.Add(new string[] { z.Def.Key, CmdServer.ModelName(z.Def) }); return l; };
                 r.Switch = delegate(string k) { Sess x = sess.Find(delegate(Sess y) { return y.Def.Key == k; }); if (x != null && x != act) Activate(x); };
                 r.OpenWin = delegate(string id) { if (id == "ampli") { AcomHub.ShowPanel(this, ManageAmp); return true; } if (id == "cat") { ShowMonitor(); return true; } if (id == "journal") { Journal.App.Init(); if (!Journal.App.Cfg.GetBool("setup.done", false) && Journal.App.Cfg.Get("db.host", "").Length == 0) return false; ShowLog(); return true; } return false; };

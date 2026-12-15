@@ -34,7 +34,7 @@ namespace HamRadioLink
         public static RemoteSrv Instance;
         public class Entry { public string Label; public bool Checked, Enabled = true; public Action Run; }
 
-        public Control Ui; public Func<Control> GetPane; public Func<Rig> GetRig; public Func<List<string[]>> GetRadios; public Func<string> GetKey; public Action<string> Switch;
+        public Control Ui; public Func<Control> GetPane; public Func<Rig> GetRig; public Func<List<string[]>> GetRadios; public Func<string> GetKey; public Func<bool> GetPortrait; public Action<string> Switch;
         public readonly int Port; public int Commands;
         readonly string pw, user; TcpListener ls, lsTls; X509Certificate2 cert; public readonly int TlsPort; volatile bool run = true;
         public static string Fingerprint = "";        // empreinte SHA-256 du certificat TLS (à comparer à la première connexion du client Windows)
@@ -378,8 +378,19 @@ namespace HamRadioLink
                         }
                     }
                 }
-                Distribute(bmp, "", vids);
+                Rectangle cr = FaceCrop(pane);
+                if (cr.Width == pane.Width && cr.Height == pane.Height) Distribute(bmp, "", vids);
+                else using (Bitmap cb = bmp.Clone(cr, bmp.PixelFormat)) Distribute(cb, "", vids);
             }
+        }
+        // 2.05 : poste en vue smartphone = seul l'écran étroit (rectangle englobant des éléments) part vers le téléphone, qui l'affiche dans la longueur
+        Rectangle FaceCrop(Control pane)
+        {
+            Rectangle full = new Rectangle(0, 0, pane.Width, pane.Height);
+            Rectangle u = Rectangle.Empty; foreach (Control c in pane.Controls) { if (!c.Visible || c.Width < 1 || c.Height < 1) continue; u = u.IsEmpty ? c.Bounds : Rectangle.Union(u, c.Bounds); }
+            if (u.IsEmpty) return full;
+            bool tall = u.Height > u.Width * 1.25; if (!tall && !(GetPortrait != null && GetPortrait())) return full;   // poste marqué smartphone, ou face plus haute que large (créée à la main)
+            u.Inflate(6, 6); u.Intersect(full); return u.Width < 40 || u.Height < 40 ? full : u;
         }
 
         // ---------------------------------------------------------------- fenêtres annexes (liste blanche) pour les clients qui ont activé « W »
@@ -593,7 +604,7 @@ namespace HamRadioLink
         void Touch(Client c, int act, float nx, float ny, int delta)
         {
             Control pane = GetPane != null ? GetPane() : null; if (pane == null || pane.Width < 10) return; curClient = c;
-            Point pt = new Point((int)Math.Round(nx * pane.Width), (int)Math.Round(ny * pane.Height));
+            Rectangle fc = FaceCrop(pane); Point pt = new Point(fc.X + (int)Math.Round(nx * fc.Width), fc.Y + (int)Math.Round(ny * fc.Height));
             try
             {
                 switch (act)
