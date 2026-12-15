@@ -271,7 +271,9 @@ namespace HamRadioLink
             p.H += delta; p.DH += delta;
         }
         public static List<RadioDef> All() { List<RadioDef> l = Base(); foreach (IM m in IcomModels()) l.Add(Icom(m)); l.AddRange(Y5All()); l.AddRange(LegAll()); l.Add(TciDef()); l.Sort(delegate(RadioDef a, RadioDef b) { return NatCmp(a.Name, b.Name); });
-            foreach (RadioDef x in l) Harmonize(x); return l; }
+            foreach (RadioDef x in l) Harmonize(x);
+            if (UserRadios.Any) { l.AddRange(UserRadios.Build()); l.Sort(delegate(RadioDef a, RadioDef b) { return NatCmp(a.Name, b.Name); }); }   // 2.04 : postes créés par copie
+            return l; }
         // ordre alphabétique « naturel » : marque, puis lettres, puis numéros dans l'ordre des nombres (IC-705 avant IC-7000, FT-450D avant FT-2000)
         public static int NatCmp(string a, string b)
         {
@@ -287,8 +289,8 @@ namespace HamRadioLink
             }
             return (a.Length - i).CompareTo(b.Length - j);
         }
-        public static RadioDef ByKey(string k) { RadioDef x = ByKey0(k); if (x != null) Harmonize(x); return x; }
-        static RadioDef ByKey0(string k) { RadioDef i = IcomByKey(k); if (i != null) return i; i = Y5ByKey(k); if (i != null) return i; i = LegByKey(k); if (i != null) return i; if (k == "tci") return TciDef(); foreach (RadioDef r in Base()) if (r.Key == k) return r; return null; }
+        public static RadioDef ByKey(string k) { RadioDef x = ByKey0(k); if (x != null && x.BaseKey == null) Harmonize(x); return x; }   // une copie de poste est déjà complétée (avec la clé de l'original)
+        static RadioDef ByKey0(string k) { RadioDef i = IcomByKey(k); if (i != null) return i; i = Y5ByKey(k); if (i != null) return i; i = LegByKey(k); if (i != null) return i; if (k == "tci") return TciDef(); foreach (RadioDef r in Base()) if (r.Key == k) return r; return k != null && k.StartsWith("u-") ? UserRadios.Make(k) : null; }
 
         const string BANDS = "1.8=00,3.5=01,5=02,7=03,10=04,14=05,18=06,21=07,24.5=08,28=09,50=10,GEN=11";
         public static readonly long[] BandLo = { 1800000, 3500000, 5250000, 7000000, 10100000, 14000000, 18068000, 21000000, 24890000, 28000000, 50000000 };

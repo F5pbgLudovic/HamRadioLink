@@ -575,21 +575,27 @@ namespace HamRadioLink
         {
             StringBuilder sb = new StringBuilder(); string k = r.Key;
             sb.AppendLine("# HamRadioLink " + MainForm.Version + " - poste seul " + k + " - " + DateTime.Now.ToString("yyyy-MM-dd HH:mm")); sb.AppendLine("[[rig:" + k + "]]");
+            if (r.BaseKey != null) { sb.AppendLine("[[rigclone:" + r.BaseKey + "]]"); sb.AppendLine("[[rigname:" + UserRadios.CleanName(r.Name) + "]]"); }   // 2.04 : poste créé par copie
             foreach (string kind in rigKinds)
             {
                 string f = Path.Combine(Cfg.Dir, k + "." + kind + ".ini"); if (!File.Exists(f)) continue;
                 sb.AppendLine("[[rigfile:" + kind + "]]"); foreach (string l in File.ReadAllLines(f, Encoding.UTF8)) if (l.Trim().Length > 0) sb.AppendLine(l);
             }
             sb.AppendLine("[[rigcfg]]");
-            foreach (string line in Cfg.Dump().Replace("\r\n", "\n").Split('\n')) foreach (string p in rigPrefixes) if (line.StartsWith(p + k + ".", StringComparison.Ordinal)) sb.AppendLine(line);
+            if (r.BaseKey != null) { foreach (KeyValuePair<string, string> kv in UserRadios.CfgOf(k)) sb.AppendLine(kv.Key + "=" + kv.Value); }   // copie : TOUS les réglages du poste (annexes, paramètres)
+            else foreach (string line in Cfg.Dump().Replace("\r\n", "\n").Split('\n')) foreach (string p in rigPrefixes) if (line.StartsWith(p + k + ".", StringComparison.Ordinal)) sb.AppendLine(line);
             return sb.ToString();
         }
+        public static string CloneBase(string text) { System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(text, @"^\[\[rigclone:([^\]]+)\]\]", System.Text.RegularExpressions.RegexOptions.Multiline); return m.Success ? m.Groups[1].Value.Trim() : ""; }
+        public static string CloneName(string text) { System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(text, @"^\[\[rigname:([^\]]+)\]\]", System.Text.RegularExpressions.RegexOptions.Multiline); return m.Success ? UserRadios.CleanName(m.Groups[1].Value) : ""; }
         // Poste d'un fichier « poste seul » (vide si ce n'en est pas un)
         public static string RigOf(string text) { System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(text, @"^\[\[rig:([^\]]+)\]\]", System.Text.RegularExpressions.RegexOptions.Multiline); return m.Success ? m.Groups[1].Value.Trim() : ""; }
         // Restaure ce seul poste ; retourne le nombre de blocs écrits (0 = fichier sans rien d'utile). Le reste de la configuration n'est pas touché.
         public static int ImportRig(string text)
         {
             string k = RigOf(text); if (k.Length == 0 || k != Path.GetFileName(k) || k.IndexOfAny(new[] { '/', '\\', ':' }) >= 0) return 0;
+            string cbase = CloneBase(text); bool clone = cbase.Length > 0;
+            if (clone) { if (!k.StartsWith("u-") || cbase.StartsWith("u-") || Radios.ByKey(cbase) == null) return 0; UserRadios.Add(k, cbase, CloneName(text).Length > 0 ? CloneName(text) : k); }   // 2.04 : le fichier crée (ou remplace) un poste copié
             Dictionary<string, StringBuilder> files = new Dictionary<string, StringBuilder>(); StringBuilder cfg = null, cur = null;
             foreach (string raw in text.Replace("\r\n", "\n").Split('\n'))
             {
@@ -608,8 +614,9 @@ namespace HamRadioLink
                 string f = Path.Combine(Cfg.Dir, k + "." + kind + ".ini");
                 try { if (files.ContainsKey(kind)) { File.WriteAllText(f, files[kind].ToString().Replace("\n", "\r\n"), Encoding.UTF8); c++; } else if (File.Exists(f)) File.Delete(f); } catch { }
             }
+            if (clone) foreach (KeyValuePair<string, string> kv in UserRadios.CfgOf(k)) Cfg.Remove(kv.Key);
             foreach (string p in rigPrefixes) Cfg.RemovePrefix(p + k + ".");
-            if (cfg != null) foreach (string line in cfg.ToString().Replace("\r\n", "\n").Split('\n')) { int i = line.IndexOf('='); if (i <= 0) continue; string key = line.Substring(0, i).Trim(); foreach (string p in rigPrefixes) if (key.StartsWith(p + k + ".", StringComparison.Ordinal)) { Cfg.Set(key, line.Substring(i + 1)); c++; } }
+            if (cfg != null) foreach (string line in cfg.ToString().Replace("\r\n", "\n").Split('\n')) { int i = line.IndexOf('='); if (i <= 0) continue; string key = line.Substring(0, i).Trim(); if (clone && UserRadios.Rename(key, k, k) != null) { Cfg.Set(key, line.Substring(i + 1)); c++; continue; } foreach (string p in rigPrefixes) if (key.StartsWith(p + k + ".", StringComparison.Ordinal)) { Cfg.Set(key, line.Substring(i + 1)); c++; } }
             Cfg.Save(); return c;
         }
 
@@ -690,7 +697,9 @@ namespace HamRadioLink
             Label l2 = new Label(); l2.SetBounds(12, 140, 396, 34); l2.ForeColor = T.Dim; l2.Text = "Un seul poste (" + CmdServer.ModelName(cur) + ") : sa disposition, ses commandes et ses réglages d'affichage, sans toucher au reste du logiciel."; Controls.Add(l2);
             Button b4 = B("Exporter ce poste…", 12, 178, 196), b5 = B("Importer un poste…", 214, 178, 194);
             b4.Click += delegate { ExportRig(); }; b5.Click += delegate { ImportRig(); };
-            status = new Label(); status.SetBounds(12, 220, 396, 24); status.ForeColor = T.Dim; Controls.Add(status); ClientSize = new Size(420, 248);
+            Button b6 = B("Copier ce poste sous un nouveau nom…", 12, 218, 242), b7 = B("Supprimer cette copie", 260, 218, 148); b6.Click += delegate { CopyRig(); }; b7.Click += delegate { DeleteCopy(); }; b7.Enabled = cur.BaseKey != null; b6.Enabled = cur.Key != "ic7760";
+            Label l3 = new Label(); l3.SetBounds(12, 256, 396, 48); l3.ForeColor = T.Dim; l3.Text = "Copie : nouveau poste dans la liste, avec TOUT de celui-ci (face, commandes, réglages annexes, paramètres). « Exporter ce poste » donne ensuite un fichier à envoyer pour l'intégrer à la liste officielle."; Controls.Add(l3);
+            status = new Label(); status.SetBounds(12, 308, 396, 24); status.ForeColor = T.Dim; Controls.Add(status); ClientSize = new Size(420, 336);
         }
         void ExportRig()
         {
@@ -709,12 +718,37 @@ namespace HamRadioLink
                 string txt; try { txt = File.ReadAllText(d.FileName, Encoding.UTF8); } catch (Exception ex) { MessageBox.Show(this, ex.Message, "Erreur"); return; }
                 string k = Backup.RigOf(txt); if (k.Length == 0) { MessageBox.Show(this, "Ce fichier n'est pas une sauvegarde d'un seul poste (utilisez « Importer… » pour une sauvegarde complète).", "Importer"); return; }
                 RadioDef rd = null; try { rd = Radios.ByKey(k); } catch { }
+                string cbase = Backup.CloneBase(txt); bool newClone = rd == null && cbase.Length > 0 && k.StartsWith("u-") && !cbase.StartsWith("u-") && Radios.ByKey(cbase) != null;
+                if (newClone)
+                {
+                    if (MessageBox.Show(this, "Ce fichier crée le nouveau poste « " + Backup.CloneName(txt) + " » (copie de « " + cbase + " »), avec sa face, ses commandes et ses réglages. Le logiciel redémarre.\n\nContinuer ?", "Importer un poste", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+                    if (Backup.ImportRig(txt) == 0) { MessageBox.Show(this, "Rien à restaurer dans ce fichier.", "Importer"); return; }
+                    Imported = true; DialogResult = DialogResult.OK; Close(); return;
+                }
                 if (rd == null) { MessageBox.Show(this, "Le poste « " + k + " » de ce fichier n'existe pas dans cette version du logiciel : import impossible.", "Importer un poste"); return; }
                 string nm = CmdServer.ModelName(rd) + " (" + k + ")";
                 if (MessageBox.Show(this, "ATTENTION — ce fichier est la sauvegarde du poste :\n\n        " + nm + "\n\nSa disposition, ses commandes et ses réglages d'affichage vont ÉCRASER la configuration actuelle de ce poste (le poste est déterminé par le fichier, pas par la fenêtre en cours). Le reste du logiciel n'est pas touché. Le logiciel redémarre.\n\nContinuer ?", "Importer un poste", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK) return;
                 if (Backup.ImportRig(txt) == 0) { MessageBox.Show(this, "Rien à restaurer dans ce fichier.", "Importer"); return; }
                 Imported = true; DialogResult = DialogResult.OK; Close();
             }
+        }
+        // 2.04 : nouveau poste = copie complète du poste affiché (fichiers + tous les réglages dont le nom contient sa clé)
+        void CopyRig()
+        {
+            string baseKey = cur.BaseKey ?? cur.Key;
+            string nm = HamRadioLink.Journal.Ui.Prompt(this, "Nom du nouveau poste (copie complète de « " + CmdServer.ModelName(cur) + " » : face, commandes CAT, réglages annexes et paramètres) :", cur.Name + " (copie)");
+            nm = nm == null ? "" : UserRadios.CleanName(nm); if (nm.Length == 0) return;
+            foreach (RadioDef r in Radios.All()) if (string.Equals(r.Name, nm, StringComparison.OrdinalIgnoreCase)) { MessageBox.Show(this, "Un poste porte déjà ce nom : choisissez-en un autre.", "Copier ce poste"); return; }
+            try { cur.SaveLayout(); cur.SaveCustom(); cur.SaveCat(); } catch { }
+            string key = UserRadios.NewKey(nm); UserRadios.Add(key, baseKey, nm); UserRadios.CopyAll(cur.Key, key);
+            MessageBox.Show(this, "Poste « " + nm + " » créé. Le logiciel redémarre : choisissez-le ensuite dans la liste des postes.", "Copier ce poste");
+            Imported = true; DialogResult = DialogResult.OK; Close();
+        }
+        void DeleteCopy()
+        {
+            if (cur.BaseKey == null) return;
+            if (MessageBox.Show(this, "Supprimer le poste « " + cur.Name + " » ?\n\nSa face, ses commandes et tous ses réglages seront effacés (le poste d'origine n'est pas touché). Le logiciel redémarre.", "Supprimer cette copie", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK) return;
+            UserRadios.Remove(cur.Key); Imported = true; DialogResult = DialogResult.OK; Close();
         }
         bool HasMenuPart() { return Backup.HasMenu(cur); }
         Button B(string t, int x, int y, int w) { Button b = new Button(); b.Text = t; b.SetBounds(x, y, w, 34); b.FlatStyle = FlatStyle.Flat; b.BackColor = T.Panel2; b.ForeColor = T.Text; b.FlatAppearance.BorderColor = T.Edge; Controls.Add(b); return b; }

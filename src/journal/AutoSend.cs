@@ -125,11 +125,11 @@ namespace HamRadioLink.Journal
             if (sv.Count == 0) { App.Cfg.Set("auto.status", DateTime.Now.ToString("dd/MM HH:mm") + Tr.T(" : aucun service coché et réglé")); App.Cfg.Save(); nextTry = DateTime.UtcNow.AddMinutes(5); return; }
             foreach (SendSvc x in sv) { string k = x.Key; x.Skip = q => LogbookForm.IsSentTo(k, q); }
             long maxId = 0; foreach (Qso q in L) if (q.Id > maxId) maxId = q.Id;
-            if (!SendAllForm.TryAcquire()) return;   // un envoi manuel (ou un autre) est en cours : l'envoi automatique est simplement décalé, il sera retenté au prochain passage (15 s)
+            // 2.04 : l'envoi automatique ne attend plus la fin d'un envoi manuel (5000 QSO = des heures) : il est PRIORITAIRE, l'envoi manuel se met en pause entre deux lots (SendAllForm.Wire / AutoWaiting)
             busy = true; LogbookForm o = owner; bool quit = wait;
             Thread th = new Thread(delegate()
             {
-                string err = null; int sent = 0;
+                string err = null; int sent = 0; Interlocked.Increment(ref SendAllForm.AutoWaiting);
                 try
                 {
                     foreach (SendSvc s in sv)
@@ -139,7 +139,7 @@ namespace HamRadioLink.Journal
                         {
                             if (i > 0) { int pause = s.PauseMs; if (i % SendAllForm.SessionSize == 0) pause = Math.Max(pause, SendAllForm.SessionPauseMs); if (quit && pause > 10000) { err = s.Name + Tr.T(" : reste à envoyer (reprise au prochain démarrage)"); break; } Thread.Sleep(pause); }
                             List<Qso> part = mine.GetRange(i, Math.Min(bsz, mine.Count - i)); SendSvc ss = s;
-                            try { s.Fn(part); }
+                            try { lock (SendAllForm.Wire) { s.Fn(part); } }
                             catch (Exception ex) { err = s.Name + " : " + ex.Message; break; }
                             sent += part.Count;
                             try { o.Invoke(new Action(() => o.MarkSentTo(ss, part))); } catch { err = err ?? Tr.T("marquage impossible"); break; }
@@ -147,8 +147,9 @@ namespace HamRadioLink.Journal
                     }
                 }
                 catch (Exception ex) { err = ex.Message; }
+                finally { Interlocked.Decrement(ref SendAllForm.AutoWaiting); }
                 string e2 = err; int n = sent;
-                try { o.BeginInvoke(new Action(() => Done(e2, n, maxId, wk, sk))); } catch { busy = false; SendAllForm.Release(); }
+                try { o.BeginInvoke(new Action(() => Done(e2, n, maxId, wk, sk))); } catch { busy = false; }
             });
             th.IsBackground = true; th.Name = "envoi-auto"; th.Start();
             if (wait) { DateTime t0 = DateTime.UtcNow; while (busy && (DateTime.UtcNow - t0).TotalSeconds < 25) { Application.DoEvents(); Thread.Sleep(50); } }
@@ -156,7 +157,7 @@ namespace HamRadioLink.Journal
 
         static void Done(string err, int sent, long maxId, string wk, string sk)
         {
-            busy = false; SendAllForm.Release();
+            busy = false;
             try
             {
                 string now = DateTime.Now.ToString("dd/MM/yyyy HH:mm");

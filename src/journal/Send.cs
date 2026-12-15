@@ -86,6 +86,8 @@ namespace HamRadioLink.Journal
         public static bool TryAcquire() { lock (gate) { if (gateBusy) return false; gateBusy = true; return true; } }
         public static void Release() { lock (gate) gateBusy = false; }
         public static bool InUse { get { lock (gate) return gateBusy; } }
+        // 2.04 : un seul lot à la fois vers les services (Wire) ; l'envoi automatique des contacts qui arrivent est prioritaire : l'envoi manuel (ex. 5000 QSO) attend entre deux lots tant que AutoWaiting > 0, puis reprend
+        public static readonly object Wire = new object(); public static int AutoWaiting;
         public const int SessionSize = 100, SessionPauseMs = 3000;   // envoi par sessions de 100 QSO, 3 s de pause entre deux sessions
         void Run()
         {
@@ -109,7 +111,9 @@ namespace HamRadioLink.Journal
                         if (cancel) break;
                     }
                     List<Qso> part = mine.GetRange(i, Math.Min(bsz, mine.Count - i));
-                    try { string m = s.Fn(part); s.Done.AddRange(part); if (s.Key == "wrl") foreach (Qso rq in part) if (Online.Refused.Contains(rq.Id)) s.Bad++; Say(m); List<Qso> pp = part; Post(delegate { Action<SendSvc, List<Qso>> bd = BatchDone; if (bd != null) bd(sv, pp); }); }
+                    bool waited = false; while (Thread.VolatileRead(ref AutoWaiting) > 0 && !cancel) { if (!waited) { waited = true; Say(s.Name + " : pause, envoi automatique d'un contact qui vient d'arriver"); } Thread.Sleep(200); }
+                    if (cancel) break;
+                    try { string m; int badNow = 0; lock (Wire) { m = s.Fn(part); if (s.Key == "wrl") foreach (Qso rq in part) if (Online.Refused.Contains(rq.Id)) badNow++; } s.Done.AddRange(part); s.Bad += badNow; Say(m); List<Qso> pp = part; Post(delegate { Action<SendSvc, List<Qso>> bd = BatchDone; if (bd != null) bd(sv, pp); }); }
                     catch (Exception ex) { s.Failed = true; Say(s.Name + " : ERREUR : " + ex.Message); string em = ex.Message; List<Qso> rest = mine.GetRange(i, mine.Count - i); Post(delegate { Action<SendSvc, string, List<Qso>> h = sv.OnFail; if (h != null) h(sv, em, rest); }); break; }
                     int n = s.Done.Count; Post(delegate { if (!IsDisposed) { sv.Bar.Value = Math.Min(sv.Bar.Maximum, n); sv.Lbl.Text = sv.Name + " : " + (n - sv.Bad) + " / " + mine.Count + (sv.Bad > 0 ? " (" + sv.Bad + " refusés)" : ""); sv.Lbl.Cursor = sv.Bad > 0 ? Cursors.Hand : Cursors.Default; } });
                 }

@@ -1,5 +1,10 @@
 ﻿# Historique des versions
 
+## 2.04 — 2026-12-15
+
+- Journal, envoi aux services en ligne : l'envoi automatique d'un contact qui arrive n'attend plus la fin d'un envoi manuel (ex. 5000 QSO). Un seul lot à la fois vers les services, l'envoi automatique est prioritaire : l'export manuel se met en pause entre deux lots (message dans la fenêtre d'envoi), puis reprend.
+- Fenêtre Export / import d'un poste : **Copier ce poste sous un nouveau nom…** (copie complète : face, commandes CAT, disposition, commandes ajoutées, réglages annexes, paramètres ; redémarrage), **Supprimer cette copie** ; l'export d'une copie contient tous ses réglages et l'import d'un tel fichier recrée le poste (clé « u- », jamais un poste officiel écrasé). Non essayé à l'écran.
+
 ## 2.03 — 2026-12-14
 
 - Outils > Services en ligne : le « Port personnel » de HamQSO est masqué (points) comme un mot de passe.

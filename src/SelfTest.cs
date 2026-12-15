@@ -62,6 +62,7 @@ namespace HamRadioLink
             {
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "share") { ShareTest(); ShareCfgTest(); throw new OperationCanceledException(); }   // essai rapide du partage seul
                 YLegLink.NoDelay = true; CatLog.On = false;
+                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "copy") { CopyTest(); throw new OperationCanceledException(); }   // 2.04 : poste créé par copie
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "kns") { Ts890Test.Run(Check); throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "acom") { AcomTest.Run(Check); throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "ptt") { PttTimeoutTest(); throw new OperationCanceledException(); }
@@ -83,7 +84,7 @@ namespace HamRadioLink
                 Templates(); CivCodec(); Y5Codec(); int nCiv = 0; string onlyR = Environment.GetEnvironmentVariable("HRL_RADIO");   // essai de postes précis (liste séparée par des virgules)
                 foreach (RadioDef d in Radios.All()) { if (onlyR != null && ("," + onlyR + ",").IndexOf("," + d.Key + ",") < 0) continue; foreach (string nt in d.Notes) sb.AppendLine("NOTE " + d.Key + " : " + nt); Definitions(d); Roundtrip(d); if (d.Civ >= 0) CivChecks(d, ++nCiv); else if (d.Bin) Y5Checks(d); else if (d.Leg != null) LegChecks(d); else if (d.Tci) TciChecks(d); else { StateMapping(d); EndToEnd(d); } Persistence(d); LockChecks(d); }
                 if (onlyR != null) throw new OperationCanceledException();
-                CustomTest(); Strictness();
+                CustomTest(); CopyTest(); Strictness();
                 Editors();
                 DeadReads(); MenuBackup(); UpdateChecks(); AlertChecks(); RosRestoreChecks(); ScaleChecks(); foreach (RadioDef d in Radios.All()) { PickChecks(d); RosChecks(d); }
                 ShareTest(); ShareCfgTest(); ServerTest(); Com0ComTest(); CatLogTest(); PttTimeoutTest();
@@ -452,6 +453,24 @@ namespace HamRadioLink
         }
 
         // ---- éléments ajoutés par l'utilisateur : enregistrement, rechargement, suppression
+        // ---- 2.04 : poste créé par copie (fichiers + tous les réglages annexes), export / import, suppression
+        static void CopyTest()
+        {
+            RadioDef d = Radios.ByKey("ftdx10"); d.LoadUser();
+            Ctl c = new Ctl(); c.K = Kind.Toggle; c.Custom = true; c.Id = d.NewId(); c.Label = "Copie"; c.X = 40; c.Y = 140; c.W = 110; c.H = 40; c.Set = "NB0{v};"; c.Read = "NB0;"; c.Parse = @"^NB0(?<v>[012]);$"; c.OnVal = "1|2"; c.OffVal = "0"; d.AddCtl(c); d.SaveCustom();
+            Cfg.Set("cal.ftdx10.zzcopie", "5"); Cfg.Set("ftdx10.zzvol", "7"); Cfg.Set("zzautre.x", "1");
+            string key = UserRadios.NewKey("Mon Poste Essai"); UserRadios.Add(key, "ftdx10", "Mon Poste Essai"); UserRadios.CopyAll("ftdx10", key);
+            Check(Cfg.Get("cal." + key + ".zzcopie", "") == "5" && Cfg.Get(key + ".zzvol", "") == "7" && Cfg.Get("zzautre." + key, "") == "" && Cfg.Get("zzautre.x", "") == "1", "copie de poste : réglages annexes copiés, les autres non");
+            RadioDef n = Radios.ByKey(key); Check(n != null && n.Key == key && n.Name == "Mon Poste Essai" && n.BaseKey == "ftdx10" && n.C.Count > 10, "copie de poste : poste créé à partir de l'original");
+            if (n != null) { n.LoadUser(); Check(n.Find(c.Id) != null, "copie de poste : commande ajoutée reprise"); }
+            bool inAll = false; foreach (RadioDef r in Radios.All()) if (r.Key == key) inAll = true; Check(inAll, "copie de poste : présent dans la liste des postes");
+            string dump = n != null ? Backup.DumpRig(n) : ""; Check(dump.Contains("[[rigclone:ftdx10]]") && dump.Contains("cal." + key + ".zzcopie=5") && dump.Contains(key + ".zzvol=7") && dump.Contains("[[rigname:Mon Poste Essai]]"), "copie de poste : export complet");
+            UserRadios.Remove(key); Check(Radios.ByKey(key) == null && Cfg.Get(key + ".zzvol", "") == "" && !File.Exists(Path.Combine(Cfg.Dir, key + ".custom.ini")), "copie de poste : supprimée avec ses réglages");
+            Check(Backup.ImportRig(dump) > 0 && Radios.ByKey(key) != null && Cfg.Get(key + ".zzvol", "") == "7", "copie de poste : import du fichier recrée le poste");
+            Check(Backup.ImportRig(dump.Replace("[[rig:" + key + "]]", "[[rig:ftdx10]]")) == 0, "copie de poste : un fichier ne peut pas écraser un poste officiel");
+            UserRadios.Remove(key); d.RemoveCustoms(); d.SaveCustom(); Cfg.Remove("cal.ftdx10.zzcopie"); Cfg.Remove("ftdx10.zzvol"); Cfg.Remove("zzautre.x"); Cfg.Save();
+            Info("postes créés par copie : copie, export, import, suppression vérifiés");
+        }
         static void CustomTest()
         {
             RadioDef d = Radios.ByKey("ftdx10"); d.LoadUser(); int n0 = d.C.Count;

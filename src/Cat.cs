@@ -31,6 +31,7 @@ namespace HamRadioLink
             }
             catch { }
         }
+        public static void Remove(string k) { lock (d) d.Remove(k); }   // 2.04
         public static int CountPrefix(string pre) { int n = 0; lock (d) foreach (KeyValuePair<string, string> kv in d) if (kv.Key.StartsWith(pre, StringComparison.Ordinal) && kv.Value == "1") n++; return n; }
         public static int RemovePrefix(string pre) { List<string> k = new List<string>(); lock (d) { foreach (string x in d.Keys) if (x.StartsWith(pre, StringComparison.Ordinal)) k.Add(x); foreach (string x in k) d.Remove(x); } return k.Count; }
         public static void Save()
@@ -181,7 +182,7 @@ namespace HamRadioLink
     // Une radio : liste de ses éléments et paramètres de liaison
     public class RadioDef
     {
-        public string Key, Name, Catalog, CivCat, IdCmd = "ID;", IdAnswer = "", CatExtra = ""; public int Civ = -1; public bool Bin, Stop2, Tci; public LM Leg; public int DefBaud = 38400, FreqDigits = 9; public long MaxFreq = 75000000;
+        public string BaseKey; public string Key, Name, Catalog, CivCat, IdCmd = "ID;", IdAnswer = "", CatExtra = ""; public int Civ = -1; public bool Bin, Stop2, Tci; public LM Leg; public int DefBaud = 38400, FreqDigits = 9; public long MaxFreq = 75000000;
         public string Init = "AI0;";                   // envoyé à la connexion
         public List<Ctl> C = new List<Ctl>(); public List<string> Notes = new List<string>();
         public string IdValue { get { string a = IdAnswer ?? ""; if (a.StartsWith("ID")) a = a.Substring(2); else if (a.StartsWith("1900")) a = a.Substring(4); return a.TrimEnd(';'); } }
