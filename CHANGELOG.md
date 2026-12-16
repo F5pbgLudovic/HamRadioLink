@@ -1,5 +1,10 @@
 # Historique des versions
 
+## 2.08 — 2026-12-16
+
+- Nouveau poste en dur **FTx1 Portable** (liste des postes, juste après Yaesu FTX-1) : face smartphone (portrait) du FTX-1 avec touches de bande, de mode et de VFO, et deux touches ajoutées : **ANT 1/2** (à côté de SPLIT ; réglage de menu « HF ANT SELECT », manuel CAT FTX-1 2508-C) et **T-CALL** (à côté de MÉMOIRES). Mémoires, menu, VOX et égaliseur du micro se comportent comme ceux du FTX-1.
+- Touche **T-CALL** (FTX-1 et FTx1 Portable) : salve de **1750 Hz** (ouverture de certains relais) jouée sur la carte son d'émission du poste ; le poste n'a pas de commande CAT pour son T-CALL. Clic droit : émission par **PTT (CAT)** ou **VOX du poste**, durée (0,5 à 3 s), niveau (5 à 60 %, 15 % par défaut). Non essayée en émission réelle ; ANT 1/2 non essayée sur un vrai poste.
+
 ## 2.07 — 2026-12-16
 
 - Fenêtre **Mémoires** : bandeau « Chargement des mémoires en cours, patientez… » pendant la lecture ; lecture **une seule fois par lancement** de HamRadioLink et par poste, la liste réapparaît aussitôt à la réouverture dans la même session (« Relire les mémoires » force la relecture ; fermer pendant la lecture n'enregistre rien).

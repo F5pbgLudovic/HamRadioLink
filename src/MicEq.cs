@@ -23,7 +23,7 @@ namespace HamRadioLink
         // FTdx101 : EX0303 03..20, TX BPF EX010110, -10..+10 (manuel CAT 2205-J table 2) ; FTX-1 : EX0304 02..19, TX BPF EX010112 (manuel CAT 2507-B table 3) ; FT-710 : EX0303 02..19, TX BPF EX010113 (manuel CAT 2212-B)
         static string pfx = "EX0303", bpfAddr = "EX010112"; static int eqOff = 2, gMin = -20, wMin = 1;
         // une copie de poste (clé « u-… ») se comporte comme son poste d'origine
-        static string Base(string key) { if (key != null && key.StartsWith("u-")) { RadioDef d = Radios.ByKey(key); if (d != null && d.BaseKey != null) return d.BaseKey; } return key; }
+        static string Base(string key) { key = Radios.Fam(key); if (key != null && key.StartsWith("u-")) { RadioDef d = Radios.ByKey(key); if (d != null && d.BaseKey != null) return d.BaseKey; } return key; }
         public static bool Supports(string key) { key = Base(key); return key == "ftdx10" || key == "ftdx101" || key == "ftx1" || key == "ft710" || key == "ftdx5000" || key == "ftdx5000-f9pk" || key == "ft2000"; }
         static bool x5; static int exBase = 151;   // FT-2000 : menus EX 125 à 133 (PROC éteint) et 134 à 142 (PROC allumé), « MIC EQUALIZER » / « SPEECH PROCESSOR EQUALIZER » (manuel CAT), gain -20 à +10, TX BPF = EX085 ;
         // sur le FT-2000 il n'y a pas de touche d'activation : l'égaliseur est actif dès qu'une bande a une fréquence (pas « off »)

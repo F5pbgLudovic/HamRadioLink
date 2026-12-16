@@ -46,7 +46,7 @@ namespace HamRadioLink
         // verrou (clic droit sur un bouton ou un potentiomètre ; Ctrl + clic droit pour un choix) : bloque l'action, mémorisé par poste
         bool locked; public bool Locked { get { return locked; } set { if (locked != value) { locked = value; Invalidate(); } } }
         // FT-991A DF5DP : sur CTCSS ENC, FREQ CTCSS et CODE DCS, le clic droit ouvre la liste de toutes les valeurs au lieu de verrouiller
-        bool DropOnRight { get { return Def.K == Kind.Choice && Rig != null && Rig.Def != null && ((Rig.Def.Key == "ft991a-df5dp" && (Def.Id == "ctcss" || Def.Id == "ctone" || Def.Id == "dcsc")) || (Rig.Def.Key == "ftx1" && Def.Id == "md1")); } }   // FTX-1 : MODE SUB, clic droit = liste déroulante des modes
+        bool DropOnRight { get { return Def.K == Kind.Choice && Rig != null && Rig.Def != null && ((Rig.Def.Key == "ft991a-df5dp" && (Def.Id == "ctcss" || Def.Id == "ctone" || Def.Id == "dcsc")) || (Radios.Fam(Rig.Def.Key) == "ftx1" && Def.Id == "md1")); } }   // FTX-1 : MODE SUB, clic droit = liste déroulante des modes
         protected bool StepLike { get { return Def.K == Kind.Choice && (Def.Id == "step" || Def.Id == "scopem"); } }   // bouton PAS : clic gauche = valeur suivante, clic droit = précédente, Ctrl + clic droit = verrou
         protected bool LeftDrop { get { return Def.K == Kind.Choice && Def.Id == "md1" && Rig != null && Rig.Def != null && Rig.Def.Key == "ftdx10"; } }   // mode du second VFO : clic gauche = liste déroulante
         bool Lockable { get { return Def.K == Kind.Toggle || Def.K == Kind.Action || Def.K == Kind.Knob || Def.K == Kind.Choice || Def.K == Kind.Chain || Def.K == Kind.Dsp || Def.K == Kind.Freq || Def.K == Kind.Dial; } }
@@ -111,6 +111,24 @@ namespace HamRadioLink
             }
             RemoteSrv.Popup(mn, this, p);
         }
+        void TCallMenu(Point p)
+        {
+            ContextMenuStrip mn = new ContextMenuStrip(); mn.BackColor = T.Panel2; mn.ForeColor = T.Text;
+            ToolStripMenuItem t = new ToolStripMenuItem("T-CALL : tonalité de 1750 Hz par la carte son d'émission"); t.Enabled = false; mn.Items.Add(t); mn.Items.Add(new ToolStripSeparator());
+            ToolStripMenuItem pt = new ToolStripMenuItem("Émission : PTT par CAT"), vx = new ToolStripMenuItem("Émission : VOX du poste (tonalité seule)"); pt.Checked = !TCall.Vox; vx.Checked = TCall.Vox;
+            pt.Click += delegate { TCall.SetVox(false); }; vx.Click += delegate { TCall.SetVox(true); }; mn.Items.Add(pt); mn.Items.Add(vx); mn.Items.Add(new ToolStripSeparator());
+            foreach (int ms in new[] { 500, 1000, 1500, 2000, 3000 })
+            {
+                int m2 = ms; ToolStripMenuItem it = new ToolStripMenuItem("Durée : " + (ms / 1000.0).ToString("0.0") + " s"); it.Checked = TCall.Ms == ms; it.Click += delegate { TCall.SetMs(m2); }; mn.Items.Add(it);
+            }
+            mn.Items.Add(new ToolStripSeparator());
+            foreach (int lv in new[] { 5, 10, 15, 25, 40, 60 })
+            {
+                int l2 = lv; ToolStripMenuItem it = new ToolStripMenuItem("Niveau : " + lv + " %"); it.Checked = TCall.Level == lv; it.Click += delegate { TCall.SetLevel(l2); }; mn.Items.Add(it);
+            }
+            MicRoute.AddItems(mn);
+            RemoteSrv.Popup(mn, this, p);
+        }
         void PttMenu(Point p)
         {
             ContextMenuStrip mn = new ContextMenuStrip(); mn.BackColor = T.Panel2; mn.ForeColor = T.Text;
@@ -129,7 +147,7 @@ namespace HamRadioLink
         }
         // FTdx10 : source audio du VOX (menu EX030405 « VOX SELECT » : 0 = micro, 1 = data)
         // menu du poste qui choisit la source audio du VOX (0 micro, 1 data) : FT-2000 148, FTdx10 03-04-05, FT-991A 142 (manuel CAT), FTdx5000 174, FTdx3000 180
-        public static string VoxEx(string key) { switch (key) { case "ft2000": return "EX148"; case "ftdx10": return "EX030405"; case "ft991a": case "ft991a-df5dp": return "EX142"; case "ftx1": return "EX030510"; case "ftdx5000": case "ftdx5000-f9pk": return "EX175"; case "ftdx3000": return "EX180"; } return null; }
+        public static string VoxEx(string key) { switch (Radios.Fam(key)) { case "ft2000": return "EX148"; case "ftdx10": return "EX030405"; case "ft991a": case "ft991a-df5dp": return "EX142"; case "ftx1": return "EX030510"; case "ftdx5000": case "ftdx5000-f9pk": return "EX175"; case "ftdx3000": return "EX180"; } return null; }
         void VoxMenu(Point p)
         {
             ContextMenuStrip mn = new ContextMenuStrip(); mn.BackColor = T.Panel2; mn.ForeColor = T.Text;
@@ -285,6 +303,7 @@ namespace HamRadioLink
             if ((Def.Id == "os" || Def.Id == "ctcss") && e.Button == MouseButtons.Right && Rig != null && Rig.Def != null && Rig.Def.Key == "ftdx5000-f9pk" && !NoSave && !CtrlHeld) { if (Def.Id == "os") RptMenu(e.Location); else CtcssMenu(e.Location); return; }   // clic droit : valeur du décalage / tonalités CTCSS normalisées
             if (Def.Id == "dim" && e.Button == MouseButtons.Right && Rig != null && Rig.Def != null && Rig.Def.Key == "ftdx5000-f9pk" && !NoSave && !CtrlHeld) { DimMenu(e.Location); return; }   // clic droit sur DIM : valeur de luminosité 0 à 15 (menus 008 à 011)
             if ((Def.Id == "classa" || Def.Id == "split") && e.Button == MouseButtons.Right && Rig != null && Rig.Def != null && Rig.Def.Key == "ftdx5000-f9pk" && !NoSave && !CtrlHeld) { F9ValueMenu(e.Location, Def.Id == "classa"); return; }   // clic droit : niveau BIAS de la classe A (menu 169) / écart du Quick Split (menu 037)
+            if (Def.Id == "tcall" && e.Button == MouseButtons.Right && Rig != null && Rig.Def != null && !NoSave && !CtrlHeld) { TCallMenu(e.Location); return; }   // clic droit sur T-CALL : PTT ou VOX, durée, niveau
             if ((Def.Id == "ptt" || Def.Id == "mox") && Def.K == Kind.Toggle && e.Button == MouseButtons.Right && Rig != null && Rig.Def != null && !NoSave && !CtrlHeld) { PttMenu(e.Location); return; }
             if (Def.Id == "notch" && Def.K == Kind.Toggle && e.Button == MouseButtons.Right && Rig != null && Rig.Def != null && Rig.Def.Key == "ftdx10" && !NoSave && !CtrlHeld) { (this as HBtn).NotchAsync(true); return; }   // clic droit sur NOTCH : largeur du notch large / étroit (Ctrl + clic droit : verrou)
             if (Def.Id == "vox" && Def.K == Kind.Toggle && e.Button == MouseButtons.Right && Rig != null && Rig.Def != null && VoxEx(Rig.Def.Key) != null && !NoSave && !CtrlHeld) { VoxMenu(e.Location); return; }   // clic droit sur VOX : VOX micro / VOX data (Ctrl + clic droit : verrou)      // clic droit sur PTT : délai de sécurité (Ctrl + clic droit : verrou)
@@ -397,8 +416,8 @@ namespace HamRadioLink
             }) { IsBackground = true }.Start();
         }
         Action tuneCb;
-        protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); tuneCb = delegate { Invalidate(); }; TuneMic.Changed += tuneCb; }
-        protected override void OnHandleDestroyed(EventArgs e) { if (tuneCb != null) TuneMic.Changed -= tuneCb; tuneCb = null; base.OnHandleDestroyed(e); }
+        protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); tuneCb = delegate { Invalidate(); }; TuneMic.Changed += tuneCb; TCall.Changed += tuneCb; }
+        protected override void OnHandleDestroyed(EventArgs e) { if (tuneCb != null) { TuneMic.Changed -= tuneCb; TCall.Changed -= tuneCb; } tuneCb = null; base.OnHandleDestroyed(e); }
         protected override void Leaving() { hot = false; down = false; Invalidate(); }
         protected override void OnMouseEnter(EventArgs e) { hot = true; Invalidate(); base.OnMouseEnter(e); }
         // liste longue (CTCSS, DCS…) : fenêtre avec ascenseur et molette, au lieu d'un menu qui ne défile pas bien
@@ -459,6 +478,7 @@ namespace HamRadioLink
             if (!was || !inside || e.Button != MouseButtons.Left) return;
             if (Rig.Def != null && Rig.Def.Key == "ftdx5000-f9pk" && F9Long(Environment.TickCount - downAt)) { Invalidate(); return; }
             if (Def.Id == "tunemic") { TuneMic.Toggle(Rig); Invalidate(); return; }
+            if (Def.Id == "tcall") { TCall.Toggle(Rig); Invalidate(); return; }   // FTX-1 : T-CALL, salve de 1750 Hz par la carte son
             if (ScopeBtn.Is(Def.Id)) { ScopeBtn.Click(Rig, Def.Id); Invalidate(); return; }   // touches sous le waterfall des Xiegu (IcScopeUi.cs)
             if (Def.Id == "wfwin" && Rig != null && Rig.Def != null) { ScopeForm.Open(Rig); Invalidate(); return; }   // TS-890S : waterfall dans une fenêtre (la face n'a plus de place)
             if (Def.Id == "rosmeas") { RosSweep.Open(Rig, FindForm()); Invalidate(); return; }
@@ -479,13 +499,13 @@ namespace HamRadioLink
         // touche PTT : pendant une émission lancée par la touche avec un délai de sécurité, le compte à rebours remplace le nom
         // FT-2000 : état de la touche PROC = 0 rien, 1 MIC EQ seul, 2 MIC EQ + PROC (autres postes : 0)
         int F20Eq() { if (Rig == null || Rig.Def == null || Rig.Def.Key != "ft2000") return 0; string v = Rig.Get("proc"); return v == "2" ? 1 : v == "1" ? 2 : 0; }
-        string Lbl() { if (ScopeBtn.Is(Def.Id)) return ScopeBtn.Label(Rig, Def.Id, Def.Label); if (Def.Id == "tunemic" && TuneMic.ActiveFor(Rig)) return "● TUNE  " + TuneMic.Left; if ((Def.Id == "ptt" || Def.Id == "mox") && Def.K == Kind.Toggle && Ready && Rig.PttByButton && Rig.IsOn(Def)) { int l = Rig.PttLeft; if (l >= 0) return "\u25CF TX  " + (l / 60) + ":" + (l % 60).ToString("00"); } return Def.Label + (NotchBtn && notchW != null ? (notchW == "1" ? " LARGE" : " ÉTROIT") : ""); }
+        string Lbl() { if (ScopeBtn.Is(Def.Id)) return ScopeBtn.Label(Rig, Def.Id, Def.Label); if (Def.Id == "tunemic" && TuneMic.ActiveFor(Rig)) return "● TUNE  " + TuneMic.Left; if (Def.Id == "tcall" && TCall.ActiveFor(Rig)) return "● T-CALL"; if ((Def.Id == "ptt" || Def.Id == "mox") && Def.K == Kind.Toggle && Ready && Rig.PttByButton && Rig.IsOn(Def)) { int l = Rig.PttLeft; if (l >= 0) return "\u25CF TX  " + (l / 60) + ":" + (l % 60).ToString("00"); } return Def.Label + (NotchBtn && notchW != null ? (notchW == "1" ? " LARGE" : " ÉTROIT") : ""); }
         int Cur(Item[] it) { string v = St(Def.Id); for (int i = 0; i < it.Length; i++) if (it[i].Match(v ?? "\u0001")) return i; return -1; }
         protected override void Draw(Graphics g)
         {
             g.Clear(Parent != null ? Parent.BackColor : T.Panel);
             bool lk = Locked && !HW.Edit; bool on = Ready && Def.K == Kind.Toggle && Rig.IsOn(Def); bool flashing = Def.K == Kind.Action && Environment.TickCount - flash < 180;
-            bool tmx = Def.Id == "tunemic"; if (tmx) on = TuneMic.ActiveFor(Rig); if (ScopeBtn.Is(Def.Id)) on = ScopeBtn.On(Rig, Def.Id);
+            bool tmx = Def.Id == "tunemic"; if (tmx) on = TuneMic.ActiveFor(Rig); if (Def.Id == "tcall") on = TCall.ActiveFor(Rig); if (ScopeBtn.Is(Def.Id)) on = ScopeBtn.On(Rig, Def.Id);
             Color acc = Accent(T.Amber);
             RectangleF r = Def.TailOf != null ? new RectangleF(0.5f, 0.5f, Width - 1, Height - 1) : new RectangleF(0.5f, 0.5f, Width - 2, Height - 2);   // touche rangee dans une grille (FTX-1 : FT8/FT4, MODE SUB) : meme trace que les cases de la grille, a leur pixel pres
             Color top = on || flashing ? ControlPaint.Light(T.OnBg, 0.12f) : Color.FromArgb(46, 55, 70), bot = on || flashing ? T.OnBg : Color.FromArgb(28, 34, 45);
@@ -494,7 +514,7 @@ namespace HamRadioLink
                 Color pc = on ? Color.FromArgb(T.Red.R * 80 / 100, T.Red.G * 55 / 100, T.Red.B * 55 / 100) : Color.FromArgb(T.Green.R * 40 / 100, T.Green.G * 60 / 100, T.Green.B * 45 / 100);
                 top = ControlPaint.Light(pc, 0.12f); bot = ControlPaint.Dark(pc, 0.12f);
             }
-            if ((Def.Id == "ft8w" || Def.Id == "ft8") && on) { Color pc = Color.FromArgb(T.Red.R * 80 / 100, T.Red.G * 55 / 100, T.Red.B * 55 / 100); top = ControlPaint.Light(pc, 0.12f); bot = ControlPaint.Dark(pc, 0.12f); }   // FT8 du FT-2000 : toute la case rouge quand il est validé
+            if ((Def.Id == "ft8w" || Def.Id == "ft8" || Def.Id == "tcall") && on) { Color pc = Color.FromArgb(T.Red.R * 80 / 100, T.Red.G * 55 / 100, T.Red.B * 55 / 100); top = ControlPaint.Light(pc, 0.12f); bot = ControlPaint.Dark(pc, 0.12f); }   // FT8 du FT-2000 : toute la case rouge quand il est validé
             if (tmx) { Color pc = on ? TuneMic.ColOn : TuneMic.ColOff; top = ControlPaint.Light(pc, 0.12f); bot = ControlPaint.Dark(pc, 0.12f); }
             if (Def.Id == "calltone") { top = Color.FromArgb(112, 66, 8); bot = Color.FromArgb(62, 34, 2); }
             bool lookb = Look.On(this) && Def.Id != "ptt" && !tmx && Def.Id != "calltone" && Def.Id != "ft8w" && Def.Id != "ft8";   // look acier : touches plates bleu ardoise, actives bleu nuit à contour orange

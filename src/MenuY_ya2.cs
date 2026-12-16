@@ -10,10 +10,11 @@ namespace HamRadioLink
     // Jamais essayé sur un vrai poste.
     public static class MenuY2
     {
-        public static bool Has(string key) { return key == "ftdx101" || key == "ftdx1200" || key == "ftx1"; }
-        public static string[] Table(string key) { return key == "ftdx101" ? T101 : key == "ftdx1200" ? T1200 : key == "ftx1" ? TX1 : null; }
+        public static bool Has(string key) { key = Radios.Fam(key); return key == "ftdx101" || key == "ftdx1200" || key == "ftx1"; }
+        public static string[] Table(string key) { key = Radios.Fam(key); return key == "ftdx101" ? T101 : key == "ftdx1200" ? T1200 : key == "ftx1" ? TX1 : null; }
         public static string Pre(string key, int n)
         {
+            key = Radios.Fam(key);
             if (key == "ftdx101") return n >= 1 && n <= P101.Length ? P101[n - 1] : "EX999999";
             if (key == "ftx1") return n >= 1 && n <= PX1.Length ? PX1[n - 1] : "EX999999";
             return "EX" + n.ToString("000");

@@ -39,7 +39,7 @@ namespace HamRadioLink
                 {
                     int under = 0; foreach (Ctl m in d.C) if (m.K == Kind.Meter && m.X + m.W / 2 >= bm.X && m.X + m.W / 2 <= bm.X + bm.W && m.Y + m.H / 2 >= bm.Y && m.Y + m.H / 2 <= bm.Y + bm.H) under++;
                     bool forced = Radios.BigForce(d.Key) && !Radios.BigOk(d);   // S-mètre à aiguille imposé à tous les postes : un seul vumètre (S) ou aucun s'il n'a pas de lecture du S-mètre
-                    Check(under >= 2 || d.Key == "ftdx5000" || forced || d.Key == "ic78" || d.Key == "k2" || d.Key == "g90", d.Key + " : le grand S-mètre recouvre " + under + " vumètre(s) à barres (au moins 3 attendus)");
+                    Check(under >= 2 || d.Key == "ftdx5000" || forced || d.Key == "ic78" || d.Key == "k2" || d.Key == "g90" || d.Key == Radios.Ftx1pKey, d.Key + " : le grand S-mètre recouvre " + under + " vumètre(s) à barres (au moins 3 attendus)");
                     Ctl mc = d.Find("meter"); if (mc != null) foreach (Item it in mc.ItemList) Check(HBigMeter.HasImage(it.Label), d.Key + " : METER « " + it.Label + " » n'a pas d'image de S-mètre");
                 }
                 // touche MENU : propre au FTdx10, ou menu EX du poste ; jamais deux

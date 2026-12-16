@@ -98,7 +98,7 @@ namespace HamRadioLink
         public int Min, Max = 255, DMin, DMax = 255, Step = 1, Mid = int.MinValue;   // Mid : valeur du milieu d'un bouton à point milieu (WIDTH du FTdx101) ;   // curseur (Step : pas des valeurs envoyées)
         public string DFmt; public string Fmt = "raw";                     // affichage : raw, pct, sgn, hz, wpm, pitch10, pitch50, w
         public int Rows = 1;                           // choix en ligne : nombre de rangées
-        public bool Row, Local, TxOnly, NoPoll, Hidden, Ghost, Custom, Removed; public string Fns = ""; public int Z, Look; public Kind? OrigK;      // OrigK : genre d'origine d'un élément converti par l'éditeur (pour l'annuler)
+        public bool Row, Local, TxOnly, NoPoll, Hidden, Ghost, Custom, Removed, DRemoved; public string Fns = ""; public int Z, Look; public Kind? OrigK;      // OrigK : genre d'origine d'un élément converti par l'éditeur (pour l'annuler)
          public int FontPct = 100, DFontPct = 100;      // Look : vu-mètre ajouté, 0 selon le réglage général, 1 barres, 2 aiguille
               // Z : plan (0 = ordre d'origine ; plus grand = devant, plus petit = derrière)
          public string DColOn = "", ColOn = "", ColOff = "", Share = "", Fn = "", Cond = "", Thr = ""; public int Blink;      // voyant : condition de déclenchement, seuil, 0 fixe / 1 lent / 2 rapide   // Share : case issue d'une rangée éclatée = identifiant de la rangée d'origine (qui continue de lire le poste et d'appliquer ses règles)   // aspect des éléments ajoutés : taille du texte (%), couleur actif / non actif (RRGGBB)
@@ -234,7 +234,7 @@ namespace HamRadioLink
         public void LoadUser()
         {
             try { SetCustomLines(File.Exists(F("custom")) ? File.ReadAllLines(F("custom"), Encoding.UTF8) : new string[0]); } catch { }
-            foreach (Ctl c in C) { c.ResetCat(); c.ResetPos(); c.Removed = false; }
+            foreach (Ctl c in C) { c.ResetCat(); c.ResetPos(); c.Removed = c.DRemoved; }
             try
             {
                 if (File.Exists(F("cat")))
@@ -268,7 +268,7 @@ namespace HamRadioLink
                     if (c.Parse != c.DParse) sb.AppendLine(c.Id + "\tParse\t" + Esc(c.Parse)); if (c.Items != c.DItems) sb.AppendLine(c.Id + "\tItems\t" + Esc(c.Items));
                     if (c.OnVal != c.DOnVal) sb.AppendLine(c.Id + "\tOnVal\t" + Esc(c.OnVal)); if (c.OffVal != c.DOffVal) sb.AppendLine(c.Id + "\tOffVal\t" + Esc(c.OffVal));
                     if (c.Min != c.DMin) sb.AppendLine(c.Id + "\tMin\t" + c.Min); if (c.Max != c.DMax) sb.AppendLine(c.Id + "\tMax\t" + c.Max);
-                    if (c.Removed && !c.Custom) sb.AppendLine(c.Id + "\tRemoved\t1");
+                    if (c.Removed && !c.Custom && !c.DRemoved) sb.AppendLine(c.Id + "\tRemoved\t1"); else if (!c.Removed && c.DRemoved) sb.AppendLine(c.Id + "\tRemoved\t0");
                     if (!c.Custom && c.FontPct != c.DFontPct) sb.AppendLine(c.Id + "\tFontPct\t" + c.FontPct); if (!c.Custom && !string.IsNullOrEmpty(c.Fns)) sb.AppendLine(c.Id + "\tFns\t" + c.Fns); if (!c.Custom && c.ColOn != c.DColOn) sb.AppendLine(c.Id + "\tColOn\t" + c.ColOn); if (!c.Custom && !string.IsNullOrEmpty(c.ColOff)) sb.AppendLine(c.Id + "\tColOff\t" + c.ColOff);
                     if (c.Label != c.DLabel) sb.AppendLine(c.Id + "\tLabel\t" + Esc(c.Label)); if (c.DFmt != null && c.Fmt != c.DFmt) sb.AppendLine(c.Id + "\tFmt\t" + Esc(c.Fmt));
                 }

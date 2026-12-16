@@ -15,7 +15,7 @@ namespace HamRadioLink
         class MProf { public int Chd, Fd; public string Tag, P7, FlagOn; public bool Ftx1; }
         static MProf Prof(string k)
         {
-            switch (k)
+            switch (Radios.Fam(k))
             {
                 case "ftx1": return new MProf { Chd = 5, Fd = 9, Tag = "plain", P7 = "1", Ftx1 = true };
                 case "ft710": return new MProf { Chd = 3, Fd = 9, Tag = "flag", P7 = "1" };
@@ -32,7 +32,7 @@ namespace HamRadioLink
 
         public MemYaesu(Rig rig, string key)
         {
-            this.key = key; pf = Prof(key) ?? Prof("ftx1"); HasName = pf.Tag != "none"; HasClar = true; NameLen = 12; MaxMHz = pf.Fd == 8 ? 99.999999 : 470;
+            this.key = Radios.Fam(key); pf = Prof(key) ?? Prof("ftx1"); HasName = pf.Tag != "none"; HasClar = true; NameLen = 12; MaxMHz = pf.Fd == 8 ? 99.999999 : 470;
             Doc = key == "ftx1" ? "manuel CAT FTX-1 (2508-C)" : key == "ft710" ? "manuel CAT FT-710 (2212-B)" : "manuel CAT du poste";
             rx = new Regex(@"^MR(?<c>\d{" + pf.Chd + @"})(?<f>\d{" + pf.Fd + @"})(?<d>[+-])(?<o>\d{4})(?<r>[01])(?<t>[01])(?<m>[0-9A-Z])(?<v>\d)(?<s>\d)(?<x>\d{2})(?<h>\d);$", RegexOptions.Compiled);
             Ctl md = rig != null && rig.Def != null ? rig.Def.Find("md0") : null;

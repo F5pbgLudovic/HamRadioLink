@@ -113,7 +113,7 @@ namespace HamRadioLink
                 c.X = c.DX = int.Parse(p[1]); c.Y = c.DY = int.Parse(p[2]); c.W = c.DW = int.Parse(p[3]); c.H = c.DH = int.Parse(p[4]);
             }
         }
-        public static void Harmonize(RadioDef r) { AddPttFrame(r); Harmonize0(r); AddTune(r); UserDefaults(r); AddMenuBtn(r); UserDefaults(r); AddFt8(r); AddBig(r); AddBigForce(r); Df5dpExtras(r); AddRosMeasure(r); AddIcScope(r); FaceTidy(r); Ftx1Fix(r); AddMemKey(r); G90Fix(r); Ftdx9000Fix(r); Ts10Fix(r); Ic706Fix(r); RocketFace(r); F9pkFace(r); }
+        public static void Harmonize(RadioDef r) { AddPttFrame(r); Harmonize0(r); AddTune(r); UserDefaults(r); AddMenuBtn(r); UserDefaults(r); AddFt8(r); AddBig(r); AddBigForce(r); Df5dpExtras(r); AddRosMeasure(r); AddIcScope(r); FaceTidy(r); Ftx1Fix(r); AddMemKey(r); AddTCall(r); G90Fix(r); Ftdx9000Fix(r); Ts10Fix(r); Ic706Fix(r); RocketFace(r); F9pkFace(r); }
         // S-mètre à aiguille pour tous les postes qui ont un S-mètre et au moins deux mesures d'émission (Po, SWR, ALC, COMP, Id, Vdd) : posé sur le S-mètre et les vumètres du même quadrant (comme sur le FTdx10)
         public static bool BigOk(RadioDef r)
         {
@@ -123,7 +123,7 @@ namespace HamRadioLink
         }
         // Demande de l'utilisateur (2026-12-03) : S-mètre à aiguille du FT-2000 sur TOUS les postes qui ont un S-mètre à barres (les barres restent derrière, clic droit pour y revenir).
         // Sont exclus les postes déjà réglés par l'utilisateur et qui servent de référence : FT-2000, FTdx10, FTX-1, Xiegu G90 (et le FT-991A DF5DP). Un cadre « S-MÈTRE » est ajouté sous la face si la place manque.
-        internal static bool BigForce(string key) { return " ft2000 ftdx10 ftx1 g90 ft991a-df5dp ftdx5000-f9pk ".IndexOf(" " + key + " ") < 0; }
+        internal static bool BigForce(string key) { return " ft2000 ftdx10 ftx1 ftx1p g90 ft991a-df5dp ftdx5000-f9pk ".IndexOf(" " + key + " ") < 0; }
         static void AddBigForce(RadioDef r)
         {
             if (!BigForce(r.Key)) return;
@@ -235,6 +235,18 @@ namespace HamRadioLink
             t.DSet = t.DRead = t.DParse = t.DItems = ""; t.DOnVal = "1"; t.DOffVal = "0";
             t.Tip = "Tonalité de 1500 Hz sur la carte son d'émission du poste, avec PTT (ou VOX). Réglages : Paramètres ⚙ > Bouton TUNE."; r.C.Add(t);
         }
+        // FTX-1 : touche T-CALL (locale, sans commande CAT : le poste n'en a pas) à droite de MÉMOIRES si la place est libre, sinon dans un coin libre ; salve de 1750 Hz par la carte son (TCall.cs)
+        static void AddTCall(RadioDef r)
+        {
+            if (r.Key != "ftx1" || r.Find("tcall") != null) return;
+            Ctl ml = r.Find("memlist"); int w = ml != null ? Math.Max(60, ml.W) : 100, h = ml != null ? ml.H : 40, px = -1, py = -1;
+            if (ml != null && !ml.Hidden && TuneFree(r, ml.X + ml.W + 6, ml.Y, w, h)) { px = ml.X + ml.W + 6; py = ml.Y; }
+            for (int y = 980 - h - 6; px < 0 && y >= 124; y -= 6) for (int x = 1860 - w - 6; x >= 6; x -= 6) if (TuneFree(r, x, y, w, h)) { px = x; py = y; break; }
+            if (px < 0) { px = 1860 - w - 6; py = 980 - h - 6; }
+            Ctl t = new Ctl(); t.K = Kind.Action; t.Id = "tcall"; t.Label = t.DLabel = "T-CALL"; t.Local = true; t.X = t.DX = px; t.Y = t.DY = py; t.W = t.DW = w; t.H = t.DH = h;
+            t.DSet = t.DRead = t.DParse = t.DItems = ""; t.DOnVal = "1"; t.DOffVal = "0";
+            t.Tip = "T-CALL : salve de 1750 Hz (ouverture de certains relais) jouée sur la carte son d'émission du poste, avec PTT par CAT ou VOX du poste. Clic droit : PTT / VOX, durée, niveau."; r.C.Add(t);
+        }
         static bool TuneFree(RadioDef r, int x, int y, int w, int h)
         {
             foreach (Ctl c in r.C) if (c.K != Kind.Frame && !c.Hidden && x < c.X + c.W + 2 && x + w + 2 > c.X && y < c.Y + c.H + 2 && y + h + 2 > c.Y) return false;
@@ -273,7 +285,7 @@ namespace HamRadioLink
         public static List<RadioDef> All() { List<RadioDef> l = Base(); foreach (IM m in IcomModels()) l.Add(Icom(m)); l.AddRange(Y5All()); l.AddRange(LegAll()); l.Add(TciDef()); l.Sort(delegate(RadioDef a, RadioDef b) { return NatCmp(a.Name, b.Name); });
             foreach (RadioDef x in l) Harmonize(x);
             if (UserRadios.Any) { l.AddRange(UserRadios.Build()); l.Sort(delegate(RadioDef a, RadioDef b) { return NatCmp(a.Name, b.Name); }); }   // 2.04 : postes créés par copie
-            return l; }
+            return WithFtx1p(l); }   // 2.08 : « FTx1 Portable » juste après le FTX-1
         // ordre alphabétique « naturel » : marque, puis lettres, puis numéros dans l'ordre des nombres (IC-705 avant IC-7000, FT-450D avant FT-2000)
         public static int NatCmp(string a, string b)
         {
@@ -289,8 +301,8 @@ namespace HamRadioLink
             }
             return (a.Length - i).CompareTo(b.Length - j);
         }
-        public static RadioDef ByKey(string k) { RadioDef x = ByKey0(k); if (x != null && x.BaseKey == null) Harmonize(x); return x; }   // une copie de poste est déjà complétée (avec la clé de l'original)
-        static RadioDef ByKey0(string k) { RadioDef i = IcomByKey(k); if (i != null) return i; i = Y5ByKey(k); if (i != null) return i; i = LegByKey(k); if (i != null) return i; if (k == "tci") return TciDef(); foreach (RadioDef r in Base()) if (r.Key == k) return r; return k != null && k.StartsWith("u-") ? UserRadios.Make(k) : null; }
+        public static RadioDef ByKey(string k) { RadioDef x = ByKey0(k); if (x != null && x.BaseKey == null && x.Key != Ftx1pKey) Harmonize(x); return x; }   // une copie de poste est déjà complétée (avec la clé de l'original)
+        static RadioDef ByKey0(string k) { RadioDef i = IcomByKey(k); if (i != null) return i; i = Y5ByKey(k); if (i != null) return i; i = LegByKey(k); if (i != null) return i; if (k == "tci") return TciDef(); if (k == Ftx1pKey) return Ftx1Portable(); foreach (RadioDef r in Base()) if (r.Key == k) return r; return k != null && k.StartsWith("u-") ? UserRadios.Make(k) : null; }
 
         const string BANDS = "1.8=00,3.5=01,5=02,7=03,10=04,14=05,18=06,21=07,24.5=08,28=09,50=10,GEN=11";
         public static readonly long[] BandLo = { 1800000, 3500000, 5250000, 7000000, 10100000, 14000000, 18068000, 21000000, 24890000, 28000000, 50000000 };

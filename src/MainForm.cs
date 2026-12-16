@@ -51,7 +51,7 @@ namespace HamRadioLink
 
     public class MainForm : Form
     {
-        public const string Version = "2.07";
+        public const string Version = "2.08";
         const int DesignW = 1860, DesignH = 938; const double Ratio = DesignW / (double)DesignH;
         readonly List<RadioDef> radios = Radios.All(); RadioDef cur; Rig rig = new Rig();      // cur / rig / widgets = poste ACTIF (plusieurs postes peuvent être connectés en même temps)
         readonly Panel stage = new Panel(); readonly ToolTip tip = new ToolTip(), tipLink = new ToolTip();
@@ -917,7 +917,7 @@ namespace HamRadioLink
         void ResetAll()
         {
             if (MessageBox.Show(this, "Tout remettre par défaut, comme à l'installation ?\n\n• toutes les positions et tailles\n• toutes les commandes CAT modifiées\n\nCette action peut être annulée par « Retour arrière » tant que vous ne quittez pas la vue config, pour " + cur.Name + ".", "Réinit", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
-            foreach (Ctl c in cur.C) { c.ResetPos(); c.ResetCat(); c.Removed = false; }
+            foreach (Ctl c in cur.C) { c.ResetPos(); c.ResetCat(); c.Removed = c.DRemoved; }
             cur.RemoveCustoms(); cur.SaveCustom(); cur.SaveLayout(); cur.SaveCat();
             foreach (Ctl c in cur.C) if (c.Local) Cfg.Set("local." + c.Id, "");
             string preReset = lastSnap; redo.Clear(); BuildRadio(); rig.V.Clear(); LocalDefaults(); rig.Version++; baseSnap = lastSnap = Snap(); undo.Add(preReset); ViewButtons();      // Retour arrière rétablit l'état d'avant la réinitialisation (à valider pour l'enregistrer)
