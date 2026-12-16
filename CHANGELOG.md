@@ -1,5 +1,12 @@
 ﻿# Historique des versions
 
+## 2.06 — 2026-12-16
+
+- Fenêtre **Mémoires** : un simple clic (ou un appui sur le téléphone) charge la mémoire dans le poste (plus de double clic) ; la liste ne clignote plus à la relecture (remplacée d'un coup, sélection et défilement conservés).
+- **Port COM fixe** : le port choisi pour chaque poste reste affiché et mémorisé même absent (poste éteint, USB débranché), jamais remplacé par celui d'un autre poste ni par un port vide ; « Actualiser la liste des ports COM » le garde ; il ne change que si vous le changez.
+- **Égaliseur du micro** (clic droit sur MIC EQ) : une copie de poste (« u-… ») se comporte comme son poste d'origine.
+- **Télécommande** (PhoneHamRadioLink 1.13) : les listes des fenêtres défilent d'un doigt (appui bref = choisir la ligne) ; les menus déroulants des organes et les listes déroulantes des fenêtres (préréglages de l'égaliseur 10 bandes) restent dans l'image, à leur place, au lieu d'une grande boîte de choix ; plus de 20 choix = petite liste du PC. Essayé sur le téléphone : égaliseur 10 bandes et préréglages ; non essayés : menus déroulants des organes, port COM avec un vrai poste éteint.
+
 ## 2.05 — 2026-12-16
 
 - 

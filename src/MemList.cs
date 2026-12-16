@@ -53,6 +53,12 @@ namespace HamRadioLink
         }
     }
 
+    // liste en double tampon : aucun clignotement quand son contenu change
+    class FlickerFreeList : ListView
+    {
+        public FlickerFreeList() { DoubleBuffered = true; SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint, true); }
+    }
+
     public class MemListForm : Form
     {
         static MemListForm inst;
@@ -76,7 +82,7 @@ namespace HamRadioLink
             bEdit = Btn("Modifier…", 206, 8, 130, AnchorStyles.Top | AnchorStyles.Left); bEdit.Click += delegate { EditSel(); };
             bNew = Btn("Nouvelle mémoire…", 344, 8, 160, AnchorStyles.Top | AnchorStyles.Left); bNew.Click += delegate { NewMem(); };
             bDel = Btn("Supprimer", 512, 8, 120, AnchorStyles.Top | AnchorStyles.Left); bDel.Click += delegate { DelSel(); };
-            lv = new ListView { Left = 8, Top = 44, Width = 984, Height = 506, View = View.Details, FullRowSelect = true, GridLines = true, MultiSelect = false, BackColor = Color.Black, ForeColor = Color.FromArgb(225, 225, 225), BorderStyle = BorderStyle.FixedSingle, HideSelection = false, Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right };
+            lv = new FlickerFreeList { Left = 8, Top = 44, Width = 984, Height = 506, View = View.Details, FullRowSelect = true, GridLines = true, MultiSelect = false, BackColor = Color.Black, ForeColor = Color.FromArgb(225, 225, 225), BorderStyle = BorderStyle.FixedSingle, HideSelection = false, Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right };
             lv.Columns.Add("Canal", 70); lv.Columns.Add("Nom", 140); lv.Columns.Add("Mode", 80); lv.Columns.Add("Fréquence (Hz)", 120, HorizontalAlignment.Right); lv.Columns.Add("Relais", 80);
             lv.Columns.Add("Tonalité", 110); lv.Columns.Add("Clarifier", 120); lv.Columns.Add("Type", 100); Controls.Add(lv);
             bSave = Btn("Enregistrer la configuration…", 8, 558, 220, AnchorStyles.Bottom | AnchorStyles.Left); bSave.Click += delegate { SaveConfig(); };
@@ -84,7 +90,8 @@ namespace HamRadioLink
             bRead = Btn("Relire les mémoires", 454, 558, 160, AnchorStyles.Bottom | AnchorStyles.Left); bRead.Click += delegate { ReadAll(); };
             Button close = Btn("Fermer", 892, 558, 100, AnchorStyles.Bottom | AnchorStyles.Right); close.Click += delegate { Close(); };
             status = new Label { Left = 622, Top = 563, Width = 262, Height = 20, Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right, ForeColor = Color.FromArgb(170, 170, 170) }; Controls.Add(status);
-            lv.DoubleClick += delegate { Recall(); }; Shown += delegate { ReadAll(); }; FormClosed += delegate { be.Stop = true; inst = null; };
+            lv.MouseClick += delegate(object s, MouseEventArgs e) { if (e.Button != MouseButtons.Left) return; ListViewItem it = lv.GetItemAt(e.X, e.Y); if (it == null) return; it.Selected = true; Recall(); };   // un simple clic (ou un appui sur le téléphone) charge la mémoire
+            Shown += delegate { ReadAll(); }; FormClosed += delegate { be.Stop = true; inst = null; };
         }
         Button Btn(string text, int x, int y, int w, AnchorStyles a)
         {
@@ -230,10 +237,10 @@ namespace HamRadioLink
         // ---- lecture de tous les canaux
         void ReadAll()
         {
-            if (th != null && th.IsAlive) return; lv.Items.Clear(); Busy(true); status.Text = "Lecture des mémoires…";
+            if (th != null && th.IsAlive) return; Busy(true); status.Text = "Lecture des mémoires…";
             th = new Thread(delegate()
             {
-                int found = 0;
+                int found = 0; List<ListViewItem> got = new List<ListViewItem>();   // la liste affichée reste en place pendant la lecture, puis est remplacée d'un coup (pas de clignotement)
                 foreach (string[] g in be.Scan())
                 {
                     int none = 0;
@@ -242,11 +249,23 @@ namespace HamRadioLink
                         MemRec r = null; try { r = be.Read(g[0], c); } catch { }
                         if (r == null) { none++; if (none >= 25 && found == 0) break; continue; }   // canal vide ou sans réponse ; 25 échecs de suite sans rien trouver : on arrête ce groupe
                         none = 0; found++; int cc = c; string gl = g[1];
-                        try { BeginInvoke(new Action(delegate { ListViewItem it = new ListViewItem(be.Cols(r)); it.Tag = r; lv.Items.Add(it); status.Text = "Lecture… " + gl + " canal " + cc.ToString("000") + " (" + found + ")"; })); } catch { }
+                        ListViewItem it = new ListViewItem(be.Cols(r)); it.Tag = r; got.Add(it); int fnd = found;
+                        try { BeginInvoke(new Action(delegate { status.Text = "Lecture… " + gl + " canal " + cc.ToString("000") + " (" + fnd + ")"; })); } catch { }
                     }
                 }
                 string fin = found + " mémoire(s) lue(s)." + (found == 0 ? " Aucune réponse exploitable : vérifiez la liaison ; format : " + be.Doc + "." : "");
-                try { BeginInvoke(new Action(delegate { status.Text = fin; Busy(false); })); } catch { }
+                try
+                {
+                    BeginInvoke(new Action(delegate
+                    {
+                        string selKey = Sel() != null ? Sel().Key : null; int top = lv.TopItem != null ? lv.TopItem.Index : 0;
+                        lv.BeginUpdate(); lv.Items.Clear(); lv.Items.AddRange(got.ToArray());
+                        if (selKey != null) foreach (ListViewItem x in lv.Items) if (((MemRec)x.Tag).Key == selKey) { x.Selected = true; break; }
+                        if (top > 0 && top < lv.Items.Count) lv.TopItem = lv.Items[top];
+                        lv.EndUpdate(); status.Text = fin; Busy(false);
+                    }));
+                }
+                catch { }
             }) { IsBackground = true }; th.Start();
         }
 

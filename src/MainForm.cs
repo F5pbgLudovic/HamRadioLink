@@ -51,7 +51,7 @@ namespace HamRadioLink
 
     public class MainForm : Form
     {
-        public const string Version = "2.05";
+        public const string Version = "2.06";
         const int DesignW = 1860, DesignH = 938; const double Ratio = DesignW / (double)DesignH;
         readonly List<RadioDef> radios = Radios.All(); RadioDef cur; Rig rig = new Rig();      // cur / rig / widgets = poste ACTIF (plusieurs postes peuvent être connectés en même temps)
         readonly Panel stage = new Panel(); readonly ToolTip tip = new ToolTip(), tipLink = new ToolTip();
@@ -74,7 +74,7 @@ namespace HamRadioLink
         void SaveLink()
         {
             if (cur == null || cbIface == null || cbIface.SelectedIndex < 0) return; string k = cur.Key, lk = "link." + k + "."; int i = cbIface.SelectedIndex;
-            Cfg.SetInt(lk + "iface", i); Cfg.Set(lk + "port", cbPort.Text); Cfg.Set(lk + "host", tbHost.Text); Cfg.Set(lk + "tcpport", tbPort.Text); Cfg.SetBool(lk + "rts", chkRts.Checked); Cfg.SetBool(lk + "dtr", chkDtr.Checked);
+            Cfg.SetInt(lk + "iface", i); if (cbPort.Text.Length > 0 || Cfg.Get(lk + "port", null) == null) Cfg.Set(lk + "port", cbPort.Text); Cfg.Set(lk + "host", tbHost.Text); Cfg.Set(lk + "tcpport", tbPort.Text); Cfg.SetBool(lk + "rts", chkRts.Checked); Cfg.SetBool(lk + "dtr", chkDtr.Checked);
             if (cbBaud.Text.Length > 0) Cfg.Set("baud." + k, cbBaud.Text); Cfg.SetInt("stop." + k, cbStop.SelectedIndex); if (cur.Civ >= 0 && tbCiv.Text.Trim().Length > 0) Cfg.Set("civ." + k, tbCiv.Text.Trim());
             Cfg.Save();
         } readonly List<Btn> ticks = new List<Btn>();
@@ -173,7 +173,9 @@ namespace HamRadioLink
             m.Items.Add(new ToolStripSeparator()); ToolStripItem d = m.Items.Add("Copier le message"); d.Click += delegate { try { Clipboard.SetText(lbStatus.Text); } catch { } };
             m.Show(Control.MousePosition);
         }
-        void RefreshPorts() { string p = cbPort.Text; cbPort.Items.Clear(); try { foreach (string s in SerialPort.GetPortNames()) cbPort.Items.Add(s); } catch { } if (p.Length > 0) cbPort.Text = p; else if (cbPort.Items.Count > 0) cbPort.SelectedIndex = 0; }
+        void RefreshPorts() { string p = cbPort.Text; cbPort.Items.Clear(); try { foreach (string s in SerialPort.GetPortNames()) cbPort.Items.Add(s); } catch { } if (p.Length > 0) SetPort(p); else if (cbPort.Items.Count > 0) cbPort.SelectedIndex = 0; }
+        // choisit un port COM ; s'il n'est pas présent (poste éteint, USB absent) il est ajouté à la liste pour ne pas être remplacé : le port ne change que si l'utilisateur le change
+        void SetPort(string p) { if (p == null || p.Length == 0) { cbPort.SelectedIndex = -1; return; } if (cbPort.Items.IndexOf(p) < 0) cbPort.Items.Add(p); cbPort.Text = p; }
         void FixIface() { int i = cbIface.SelectedIndex; if (cur != null && cur.Tci && (i == 0 || i == 1)) cbIface.SelectedIndex = 3; else if (cur != null && !cur.Tci && i == 3) cbIface.SelectedIndex = 0; }
         // la touche « Ampli » occupe la place sous « Partage » : quand le champ CI-V est affiché, la rangée port / vitesse se resserre pour lui laisser sa place
         void FitCivRow(bool civ)
@@ -282,7 +284,7 @@ namespace HamRadioLink
             string k = cur.Key, lk = "link." + k + "."; bool ol = loading; loading = true;
             int i = Cfg.GetInt(lk + "iface", Cfg.GetInt("iface", cur.Tci ? 3 : 0)); if (Cfg.GetInt("ifacev", 1) < 2) { i = i == 3 ? 2 : (i == 2 ? 0 : i); Cfg.SetInt("ifacev", 2); }
             if (i < 0 || i >= cbIface.Items.Count) i = 0; cbIface.SelectedIndex = i; UpdateIface();
-            string p = Cfg.Get(lk + "port", Cfg.Get("port", "")); if (p.Length > 0) cbPort.Text = p;
+            SetPort(Cfg.Get(lk + "port", Cfg.Get(lk + "iface", null) != null ? "" : Cfg.Get("port", "")));   // le port COM du poste reste celui mémorisé, même s'il est absent (poste éteint)
             cbBaud.Text = Cfg.Get("baud." + k, cur.DefBaud.ToString()); cbStop.SelectedIndex = Math.Max(0, Math.Min(1, Cfg.GetInt("stop." + k, cur.Stop2 ? 1 : 0)));
             chkRts.Checked = Cfg.GetBool(lk + "rts", Cfg.GetBool("rts", true)); chkDtr.Checked = Cfg.GetBool(lk + "dtr", Cfg.GetBool("dtr", false)); tbHost.Text = Cfg.Get(lk + "host", Cfg.Get("host", "127.0.0.1"));
             tbPort.Text = Cfg.Get(lk + "tcpport", Cfg.Get("tcpport." + (i == 3 ? "3" : "1"), i == 3 ? "40001" : "4533"));

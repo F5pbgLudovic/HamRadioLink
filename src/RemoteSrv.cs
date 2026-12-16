@@ -378,10 +378,37 @@ namespace HamRadioLink
                         }
                     }
                 }
+                InlineDraw(pane, bmp);
                 Rectangle cr = FaceCrop(pane);
                 if (cr.Width == pane.Width && cr.Height == pane.Height) Distribute(bmp, "", vids);
                 else using (Bitmap cb = bmp.Clone(cr, bmp.PixelFormat)) Distribute(cb, "", vids);
             }
+        }
+        // menus déroulants (liste de choix d'un organe) : le menu reste dans l'image de la face, à sa place comme sur le PC, au lieu d'une grande boîte de choix sur le téléphone
+        ContextMenuStrip inlineMenu; ToolStripItem inlineDown; bool inlineArmed, inlineSwallow;
+        public static bool PreferPc() { RemoteSrv s = Instance; return Injecting && s != null && s.curClient != null; }
+        public static bool Inline(ContextMenuStrip m, Control c, Point p)
+        {
+            RemoteSrv s = Instance; if (!Injecting || s == null || s.curClient == null) return false;
+            m.Show(c, p); s.inlineMenu = m; s.inlineDown = null; s.inlineArmed = false; s.inlineSwallow = false; m.Closed += delegate { if (s.inlineMenu == m) s.inlineMenu = null; }; return true;
+        }
+        void InlineDraw(Control pane, Bitmap bmp)
+        {
+            ContextMenuStrip m = inlineMenu; if (m == null || m.IsDisposed || !m.Visible || m.Width < 2 || m.Height < 2) return;
+            try { using (Bitmap tmp = new Bitmap(m.Width, m.Height, PixelFormat.Format24bppRgb)) { m.DrawToBitmap(tmp, new Rectangle(0, 0, m.Width, m.Height)); Point o = pane.PointToClient(m.Bounds.Location); using (Graphics g = Graphics.FromImage(bmp)) g.DrawImage(tmp, o); } } catch { }
+        }
+        // touché pendant qu'un menu est ouvert : vrai si le menu l'a traité ; un appui hors du menu le ferme
+        bool InlineTouch(Control pane, Point pt, int act)
+        {
+            ContextMenuStrip m = inlineMenu; if (m == null || m.IsDisposed || !m.Visible) { inlineMenu = null; return false; }
+            if (act == 1 || act == 3 || act == 4 || act == 5) return true;
+            Point sp = pane.PointToScreen(pt); bool inside = m.Bounds.Contains(sp);
+            if (act == 0) { inlineArmed = true; inlineDown = inside ? m.GetItemAt(m.PointToClient(sp)) : null; if (!inside) { inlineSwallow = true; m.Close(); inlineMenu = null; } return true; }
+            if (!inlineArmed) return true;      // le relâchement qui a ouvert le menu
+            inlineArmed = false; if (inlineSwallow) { inlineSwallow = false; return true; }
+            ToolStripItem it = inside ? m.GetItemAt(m.PointToClient(sp)) : null; ToolStripItem dn = inlineDown; inlineDown = null;
+            if (it != null && it == dn && it.Enabled) { m.Close(); inlineMenu = null; it.PerformClick(); }
+            return true;
         }
         // 2.05 : poste en vue smartphone = seul l'écran étroit (rectangle englobant des éléments) part vers le téléphone, qui l'affiche dans la longueur
         Rectangle FaceCrop(Control pane)
@@ -430,13 +457,13 @@ namespace HamRadioLink
         }
         static string Txt(IntPtr h) { StringBuilder sb = new StringBuilder(256); GetWindowText(h, sb, 256); return sb.ToString(); }
         static string Cls(IntPtr h) { StringBuilder sb = new StringBuilder(128); GetClassName(h, sb, 128); return sb.ToString(); }
-        static readonly string[] SkipClass = { "tooltips_class32", "IME", "MSCTFIME UI", "SysShadow", "CiceroUIWndFrame" };
+        static readonly string[] SkipClass = { "ComboLBox", "tooltips_class32", "IME", "MSCTFIME UI", "SysShadow", "CiceroUIWndFrame" };
         Dictionary<string, Win> OpenWins()
         {
             Dictionary<string, Win> d = new Dictionary<string, Win>(); uint me = (uint)Process.GetCurrentProcess().Id; IntPtr mainH = Ui != null && Ui.IsHandleCreated ? Ui.FindForm().Handle : IntPtr.Zero;
             EnumWindows(delegate(IntPtr h, IntPtr l)
             {
-                uint pid; GetWindowThreadProcessId(h, out pid); if (pid != me || h == mainH || !IsWindowVisible(h) || IsIconic(h)) return true;
+                uint pid; GetWindowThreadProcessId(h, out pid); if (pid != me || h == mainH || (inlineMenu != null && !inlineMenu.IsDisposed && inlineMenu.IsHandleCreated && h == inlineMenu.Handle) || !IsWindowVisible(h) || IsIconic(h)) return true;
                 RECT r; if (!GetWindowRect(h, out r) || r.R - r.L < 30 || r.B - r.T < 20) return true;
                 Form f = Control.FromHandle(h) as Form; string id, title = Txt(h);
                 if (f != null) { id = KnownId(f); if (id == null) return true; }
@@ -462,6 +489,27 @@ namespace HamRadioLink
             }
         }
 
+        // listes déroulantes (ComboLBox) : fenêtres à part sur le PC ; elles sont dessinées dans l'image de la fenêtre qui les porte, à leur place, et reçoivent les touchers
+        List<IntPtr> ComboPopups()
+        {
+            List<IntPtr> l = new List<IntPtr>(); uint me = (uint)Process.GetCurrentProcess().Id;
+            EnumWindows(delegate(IntPtr h, IntPtr p) { uint pid; GetWindowThreadProcessId(h, out pid); if (pid == me && IsWindowVisible(h) && Cls(h) == "ComboLBox") l.Add(h); return true; }, IntPtr.Zero);
+            return l;
+        }
+        void Overlay(Win w, Bitmap b)
+        {
+            Point co = Point.Empty; ClientToScreen(w.H, ref co);
+            foreach (IntPtr ph in ComboPopups())
+            {
+                RECT r; if (!GetWindowRect(ph, out r) || r.R - r.L < 4 || r.B - r.T < 4) continue;
+                try { using (Bitmap pb = new Bitmap(r.R - r.L, r.B - r.T, PixelFormat.Format24bppRgb)) { using (Graphics pg = Graphics.FromImage(pb)) { IntPtr hdc = pg.GetHdc(); try { PrintWindow(ph, hdc, 2); } finally { pg.ReleaseHdc(hdc); } } using (Graphics g = Graphics.FromImage(b)) g.DrawImage(pb, r.L - co.X, r.T - co.Y); } } catch { }
+            }
+        }
+        IntPtr ComboAt(Point sp)
+        {
+            foreach (IntPtr ph in ComboPopups()) { RECT r; if (GetWindowRect(ph, out r) && sp.X >= r.L && sp.X < r.R && sp.Y >= r.T && sp.Y < r.B) return ph; }
+            return IntPtr.Zero;
+        }
         void RenderWins(List<Client> wins)
         {
             Dictionary<string, Win> d = OpenWins();
@@ -472,7 +520,7 @@ namespace HamRadioLink
             string lt = WinListText(d); bool changed = lt != winList; winList = lt; winIds = d.Keys.ToList(); if (changed) { byte[] m = Msg('L', lt); foreach (Client c in wins) Enq(c, m); }
             foreach (KeyValuePair<string, Win> k in d)
             {
-                Bitmap b = null; try { b = Shot(k.Value); if (b != null) Distribute(b, k.Key, wins); } catch (Exception ex) { CatLog.Event("télécommande", "fenêtre " + k.Key + " : " + ex.Message); } finally { if (b != null) b.Dispose(); }
+                Bitmap b = null; try { b = Shot(k.Value); if (b != null) { Overlay(k.Value, b); Distribute(b, k.Key, wins); } } catch (Exception ex) { CatLog.Event("télécommande", "fenêtre " + k.Key + " : " + ex.Message); } finally { if (b != null) b.Dispose(); }
             }
         }
 
@@ -522,6 +570,9 @@ namespace HamRadioLink
         [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, int flags, UIntPtr extra);
 
         IntPtr capWin;
+        // listes (préréglages de l'égaliseur, mémoires…) : un glisser vertical d'un doigt les fait défiler comme sur un téléphone ; un appui bref sans glisser sélectionne la ligne
+        bool listDrag, listMoved; int listY, listAcc; Point listLp, listSp;
+        static int ListStep(Control c) { ListBox lb = c as ListBox; if (lb != null) return Math.Max(12, lb.ItemHeight); ListView lv = c as ListView; if (lv != null) return Math.Max(12, lv.Items.Count > 0 ? lv.Items[0].Bounds.Height : 18); return 0; }
         // fenêtre fille la plus profonde sous un point (coordonnées du client de h)
         static IntPtr DeepestH(IntPtr h, ref Point p)
         {
@@ -541,15 +592,29 @@ namespace HamRadioLink
                 Point pt = new Point((int)Math.Round(nx * (cr.R - cr.L)), (int)Math.Round(ny * (cr.B - cr.T)));
                 IntPtr h; Point lp = pt;
                 if (capWin != IntPtr.Zero && (act == 1 || act == 2)) { h = capWin; Point sp0 = pt; ClientToScreen(w.H, ref sp0); lp = sp0; ScreenToClient(h, ref lp); }
-                else h = DeepestH(w.H, ref lp);
+                else { Point s0 = pt; ClientToScreen(w.H, ref s0); IntPtr pp = ComboAt(s0); if (pp != IntPtr.Zero) { h = pp; lp = s0; ScreenToClient(h, ref lp); } else h = DeepestH(w.H, ref lp); }
                 // moniteur CAT : défilement et cases seulement, jamais de saisie ni d'envoi de trame au poste
                 if (id == "cat") { Control hc = Control.FromHandle(h); if (hc is TextBox || (hc is Button && ((Button)hc).Text == "Envoyer")) return; }
                 Point sp = pt; ClientToScreen(w.H, ref sp);
                 switch (act)
                 {
-                    case 0: capWin = h; WPost(h, WM_LBUTTONDOWN, MK_LBUTTON, lp, sp); break;
-                    case 1: WPost(h, WM_MOUSEMOVE, MK_LBUTTON, lp, sp); break;
-                    case 2: WPost(h, WM_LBUTTONUP, 0, lp, sp); capWin = IntPtr.Zero; break;
+                    case 0:
+                        capWin = h; { Control lc = Control.FromHandle(h); listDrag = ListStep(lc) > 0; }
+                        if (listDrag) { listMoved = false; listY = pt.Y; listAcc = 0; listLp = lp; listSp = sp; }
+                        else WPost(h, WM_LBUTTONDOWN, MK_LBUTTON, lp, sp);
+                        break;
+                    case 1:
+                        if (listDrag)
+                        {
+                            int step = ListStep(Control.FromHandle(h)); listAcc += listY - pt.Y; listY = pt.Y; if (Math.Abs(listAcc) > 8) listMoved = true;
+                            while (listMoved && step > 0 && Math.Abs(listAcc) >= step) { int dir = listAcc > 0 ? -1 : 1; listAcc += dir * step; WPost(h, WM_MOUSEWHEEL, (dir * 40 & 0xFFFF) << 16, lp, sp); }      // doigt vers le haut = liste vers le bas (une ligne par hauteur de ligne)
+                        }
+                        else WPost(h, WM_MOUSEMOVE, MK_LBUTTON, lp, sp);
+                        break;
+                    case 2:
+                        if (listDrag) { listDrag = false; if (!listMoved) { WPost(h, WM_LBUTTONDOWN, MK_LBUTTON, listLp, listSp); WPost(h, WM_LBUTTONUP, 0, listLp, listSp); } }
+                        else WPost(h, WM_LBUTTONUP, 0, lp, sp);
+                        capWin = IntPtr.Zero; break;
                     case 3: case 5: WPost(h, WM_RBUTTONDOWN, MK_RBUTTON, lp, sp); WPost(h, WM_RBUTTONUP, 0, lp, sp); break;
                     case 4: WPost(h, WM_MOUSEWHEEL, (delta & 0xFFFF) << 16, lp, sp); break;
                 }
@@ -607,6 +672,7 @@ namespace HamRadioLink
             Rectangle fc = FaceCrop(pane); Point pt = new Point(fc.X + (int)Math.Round(nx * fc.Width), fc.Y + (int)Math.Round(ny * fc.Height));
             try
             {
+                if (inlineMenu != null && InlineTouch(pane, pt, act)) { curClient = null; return; }
                 switch (act)
                 {
                     case 0:

@@ -448,10 +448,10 @@ namespace HamRadioLink
                 if (StepLike && e.Button == MouseButtons.Right) { Rig.Set(Def, it[cur <= 0 ? it.Length - 1 : cur - 1].Code); return; }   // sens inverse
                 if (e.Button == MouseButtons.Right || (e.Button == MouseButtons.Left && LeftDrop))
                 {
-                    if (it.Length > 20) { Item[] it2 = it; string[] lb = new string[it2.Length]; for (int q = 0; q < lb.Length; q++) lb[q] = it2[q].Label; if (RemoteSrv.Pick(lb, Cur(it), delegate(int k) { Rig.Set(Def, it2[k].Code); })) return; LongPick(it, Cur(it), e.Location); return; }
+                    if (it.Length > 20) { Item[] it2 = it; string[] lb = new string[it2.Length]; for (int q = 0; q < lb.Length; q++) lb[q] = it2[q].Label; if (!RemoteSrv.PreferPc() && RemoteSrv.Pick(lb, Cur(it), delegate(int k) { Rig.Set(Def, it2[k].Code); })) return; LongPick(it, Cur(it), e.Location); return; }
                     ContextMenuStrip m = new ContextMenuStrip(); m.BackColor = T.Panel2; m.ForeColor = T.Text; int cu = Cur(it);
                     for (int i = 0; i < it.Length; i++) { Item q = it[i]; ToolStripMenuItem mi = new ToolStripMenuItem(q.Label); mi.Checked = i == cu; mi.Click += delegate { Rig.Set(Def, q.Code); }; m.Items.Add(mi); }
-                    RemoteSrv.Popup(m, this, new Point(e.X, e.Y)); return;
+                    if (RemoteSrv.Inline(m, this, new Point(e.X, e.Y))) return; RemoteSrv.Popup(m, this, new Point(e.X, e.Y)); return;
                 }
                 int n = e.Button == MouseButtons.Right ? (cur <= 0 ? it.Length - 1 : cur - 1) : (cur + 1) % it.Length;
                 Rig.Set(Def, it[n].Code); return;
