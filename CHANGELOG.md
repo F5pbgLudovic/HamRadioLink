@@ -1,5 +1,10 @@
 # Historique des versions
 
+## 2.09 — 2026-12-16
+
+- Le poste s'appelle **Yaesu FTX-1 Portable** (comme celui du dessus, suivi de Portable).
+- **Télécommande** : le bouton « Poste » du téléphone propose, en plus des postes ouverts, le poste « jumeau » de chacun (même nom suivi de « Portable », ou l'inverse) : passage de FTX-1 à FTX-1 Portable sans ouvrir l'autre dans HamRadioLink. Aucun autre poste n'est offert ; les postes connectés restent connectés. Non essayé sur le téléphone.
+
 ## 2.08 — 2026-12-16
 
 - Nouveau poste en dur **FTx1 Portable** (liste des postes, juste après Yaesu FTX-1) : face smartphone (portrait) du FTX-1 avec touches de bande, de mode et de VFO, et deux touches ajoutées : **ANT 1/2** (à côté de SPLIT ; réglage de menu « HF ANT SELECT », manuel CAT FTX-1 2508-C) et **T-CALL** (à côté de MÉMOIRES). Mémoires, menu, VOX et égaliseur du micro se comportent comme ceux du FTX-1.

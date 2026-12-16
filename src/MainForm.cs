@@ -51,7 +51,7 @@ namespace HamRadioLink
 
     public class MainForm : Form
     {
-        public const string Version = "2.08";
+        public const string Version = "2.09";
         const int DesignW = 1860, DesignH = 938; const double Ratio = DesignW / (double)DesignH;
         readonly List<RadioDef> radios = Radios.All(); RadioDef cur; Rig rig = new Rig();      // cur / rig / widgets = poste ACTIF (plusieurs postes peuvent être connectés en même temps)
         readonly Panel stage = new Panel(); readonly ToolTip tip = new ToolTip(), tipLink = new ToolTip();
@@ -212,6 +212,12 @@ namespace HamRadioLink
             Activate(ns); if (old != ns && old.Rig.Link == null && !ServerBound(old.Def.Key) && !(old.Def.Key == "ic7760" && ic != null && ic.IsConnected)) DropSess(old);
             if (ed) { undo.Clear(); redo.Clear(); baseSnap = lastSnap = Snap(); ViewButtons(); AutoSplitAll(); }
             return true;
+        }
+        // poste « jumeau » d'un poste ouvert : même nom suivi de « Portable » (ou l'inverse) ; seul ce choix est offert au téléphone en plus des postes ouverts
+        bool PortableTwin(RadioDef w)
+        {
+            foreach (Sess z in sess.ToArray()) { string a = z.Def.Name, b = w.Name; if (b == a + " Portable" || a == b + " Portable") return true; }
+            return false;
         }
         Sess NewSess(RadioDef d) { CatLog.Event(d.Key, "poste ouvert"); Sess s = new Sess(); s.Def = d; s.Rig.Def = d; d.LoadUser(); s.Pane.BackColor = Color.Transparent; stage.Controls.Add(s.Pane); sess.Add(s); return s; }
         void DropSess(Sess s)
@@ -1314,8 +1320,8 @@ namespace HamRadioLink
             {
                 RemoteSrv r = new RemoteSrv(this, Cfg.GetInt("remote.port", 7820), pw, Cfg.Get("remote.user", ""), Cfg.GetBool("remote.tls", false) ? Cfg.GetInt("remote.tlsport", 7822) : 0, Cfg.GetBool("remote.tlsonly", false));
                 r.GetPane = delegate { return act != null ? act.Pane : null; }; r.GetRig = delegate { return rig; }; r.GetKey = delegate { return cur != null ? cur.Key : ""; }; r.GetPortrait = delegate { return cur != null && cur.Portrait; };
-                r.GetRadios = delegate { List<string[]> l = new List<string[]>(); foreach (Sess z in sess) l.Add(new string[] { z.Def.Key, CmdServer.ModelName(z.Def) }); return l; };
-                r.Switch = delegate(string k) { Sess x = sess.Find(delegate(Sess y) { return y.Def.Key == k; }); if (x != null && x != act) Activate(x); };
+                r.GetRadios = delegate { List<string[]> l = new List<string[]>(); List<string> ks = new List<string>(); foreach (Sess z in sess.ToArray()) { l.Add(new string[] { z.Def.Key, CmdServer.ModelName(z.Def) }); ks.Add(z.Def.Key); } foreach (RadioDef z in radios) if (!ks.Contains(z.Key) && PortableTwin(z)) l.Add(new string[] { z.Key, CmdServer.ModelName(z) }); return l; };   // 2.09 : postes ouverts, plus le poste « jumeau » (même nom + Portable) de chacun : le bouton Poste du téléphone passe de FTX-1 à FTX-1 Portable
+                r.Switch = delegate(string k) { Sess x = sess.Find(delegate(Sess y) { return y.Def.Key == k; }); if (x != null) { if (x != act) Activate(x); return; } RadioDef w = radios.Find(delegate(RadioDef y) { return y.Key == k; }); if (w != null && PortableTwin(w)) OpenRadio(w); };
                 r.OpenWin = delegate(string id) { if (id == "ampli") { AcomHub.ShowPanel(this, ManageAmp); return true; } if (id == "cat") { ShowMonitor(); return true; } if (id == "journal") { Journal.App.Init(); if (!Journal.App.Cfg.GetBool("setup.done", false) && Journal.App.Cfg.Get("db.host", "").Length == 0) return false; ShowLog(); return true; } return false; };
                 remote = r;
             }
