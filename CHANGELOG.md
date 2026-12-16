@@ -1,4 +1,9 @@
-﻿# Historique des versions
+# Historique des versions
+
+## 2.07 — 2026-12-16
+
+- Fenêtre **Mémoires** : bandeau « Chargement des mémoires en cours, patientez… » pendant la lecture ; lecture **une seule fois par lancement** de HamRadioLink et par poste, la liste réapparaît aussitôt à la réouverture dans la même session (« Relire les mémoires » force la relecture ; fermer pendant la lecture n'enregistre rien).
+- Sur le téléphone, un appui sur une mémoire la charge dans le poste (réaction à l'appui, le clic relâché n'étant pas produit par le tactile). Non essayé sur le téléphone après cette correction.
 
 ## 2.06 — 2026-12-16
 

@@ -62,6 +62,9 @@ namespace HamRadioLink
     public class MemListForm : Form
     {
         static MemListForm inst;
+        // mémoires déjà lues pendant cette session du logiciel (par poste) : une seule lecture au premier affichage, « Relire les mémoires » pour actualiser
+        static readonly Dictionary<string, List<MemRec>> cache = new Dictionary<string, List<MemRec>>();
+        bool reading; readonly Label wait;
         public static bool Supports(string key) { return MemBackend.Kind(key) != null; }
         public static void Open(Rig rig, Form owner)
         {
@@ -85,13 +88,22 @@ namespace HamRadioLink
             lv = new FlickerFreeList { Left = 8, Top = 44, Width = 984, Height = 506, View = View.Details, FullRowSelect = true, GridLines = true, MultiSelect = false, BackColor = Color.Black, ForeColor = Color.FromArgb(225, 225, 225), BorderStyle = BorderStyle.FixedSingle, HideSelection = false, Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right };
             lv.Columns.Add("Canal", 70); lv.Columns.Add("Nom", 140); lv.Columns.Add("Mode", 80); lv.Columns.Add("Fréquence (Hz)", 120, HorizontalAlignment.Right); lv.Columns.Add("Relais", 80);
             lv.Columns.Add("Tonalité", 110); lv.Columns.Add("Clarifier", 120); lv.Columns.Add("Type", 100); Controls.Add(lv);
+            wait = new Label { Width = 600, Height = 64, Left = lv.Left + (lv.Width - 600) / 2, Top = lv.Top + (lv.Height - 64) / 2, Anchor = AnchorStyles.None, TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Segoe UI", 15f, FontStyle.Bold), ForeColor = Color.White, BackColor = Color.FromArgb(30, 90, 160), Text = "Chargement des mémoires en cours, patientez…", Visible = false, BorderStyle = BorderStyle.FixedSingle };
+            Controls.Add(wait); wait.BringToFront();
             bSave = Btn("Enregistrer la configuration…", 8, 558, 220, AnchorStyles.Bottom | AnchorStyles.Left); bSave.Click += delegate { SaveConfig(); };
             bRest = Btn("Restaurer une configuration…", 236, 558, 210, AnchorStyles.Bottom | AnchorStyles.Left); bRest.Click += delegate { RestoreConfig(); };
             bRead = Btn("Relire les mémoires", 454, 558, 160, AnchorStyles.Bottom | AnchorStyles.Left); bRead.Click += delegate { ReadAll(); };
             Button close = Btn("Fermer", 892, 558, 100, AnchorStyles.Bottom | AnchorStyles.Right); close.Click += delegate { Close(); };
             status = new Label { Left = 622, Top = 563, Width = 262, Height = 20, Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right, ForeColor = Color.FromArgb(170, 170, 170) }; Controls.Add(status);
-            lv.MouseClick += delegate(object s, MouseEventArgs e) { if (e.Button != MouseButtons.Left) return; ListViewItem it = lv.GetItemAt(e.X, e.Y); if (it == null) return; it.Selected = true; Recall(); };   // un simple clic (ou un appui sur le téléphone) charge la mémoire
-            Shown += delegate { ReadAll(); }; FormClosed += delegate { be.Stop = true; inst = null; };
+            lv.MouseDown += delegate(object s, MouseEventArgs e) { if (e.Button != MouseButtons.Left) return; ListViewItem it = lv.GetItemAt(e.X, e.Y); if (it == null) return; it.Selected = true; BeginInvoke((Action)Recall); };   // à l'appui (le MouseClick du ListView n'arrive pas avec les touchers du téléphone)   // un simple clic (ou un appui sur le téléphone) charge la mémoire
+            Shown += delegate { if (!LoadCache()) ReadAll(); }; FormClosed += delegate { be.Stop = true; SaveCache(); inst = null; };
+        }
+        void SaveCache() { if (reading || lv.Items.Count == 0) return; List<MemRec> l = new List<MemRec>(); foreach (ListViewItem x in lv.Items) l.Add((MemRec)x.Tag); cache[key] = l; }
+        bool LoadCache()
+        {
+            List<MemRec> l; if (!cache.TryGetValue(key, out l) || l.Count == 0) return false;
+            lv.BeginUpdate(); lv.Items.Clear(); foreach (MemRec r in l) { ListViewItem it = new ListViewItem(be.Cols(r)); it.Tag = r; lv.Items.Add(it); } lv.EndUpdate();
+            status.Text = l.Count + " mémoire(s) (lues au début de la session ; « Relire les mémoires » pour actualiser)."; return true;
         }
         Button Btn(string text, int x, int y, int w, AnchorStyles a)
         {
@@ -237,7 +249,7 @@ namespace HamRadioLink
         // ---- lecture de tous les canaux
         void ReadAll()
         {
-            if (th != null && th.IsAlive) return; Busy(true); status.Text = "Lecture des mémoires…";
+            if (th != null && th.IsAlive) return; Busy(true); reading = true; wait.Visible = true; wait.BringToFront(); status.Text = "Lecture des mémoires…";
             th = new Thread(delegate()
             {
                 int found = 0; List<ListViewItem> got = new List<ListViewItem>();   // la liste affichée reste en place pendant la lecture, puis est remplacée d'un coup (pas de clignotement)
@@ -262,7 +274,7 @@ namespace HamRadioLink
                         lv.BeginUpdate(); lv.Items.Clear(); lv.Items.AddRange(got.ToArray());
                         if (selKey != null) foreach (ListViewItem x in lv.Items) if (((MemRec)x.Tag).Key == selKey) { x.Selected = true; break; }
                         if (top > 0 && top < lv.Items.Count) lv.TopItem = lv.Items[top];
-                        lv.EndUpdate(); status.Text = fin; Busy(false);
+                        lv.EndUpdate(); status.Text = fin; Busy(false); reading = false; wait.Visible = false; if (!be.Stop) SaveCache();
                     }));
                 }
                 catch { }
