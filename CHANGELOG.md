@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 2.10 — 2026-12-16
+
+- Nouveau bouton **ANT 1 / ANT 2** sur la face du **Yaesu FTX-1** classique, à droite du voyant SPLIT, sous le S-mètre (déjà présent sur le FTX-1 Portable) : menu 03-07-04 « HF ANT SELECT » (manuel CAT FTX-1 2508-C) ; il affiche **ANT 1** ou **ANT 2**, un clic bascule. Non essayé sur un vrai poste.
+- Touches à choix sans titre : la valeur est **centrée** dans toute la touche (vues FTX-1 classique et Portable).
+- **T-CALL 1750 Hz validé** en émission réelle.
+
 ## 2.09 — 2026-12-16
 
 - Le poste s'appelle **Yaesu FTX-1 Portable** (comme celui du dessus, suivi de Portable).

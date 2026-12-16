@@ -269,7 +269,7 @@ namespace HamRadioLink
             "u31\tChoice\tSUB\t1076\t288\t80\t40\tVS{v};\tVS;\t^VS(?<v>[01]);$\tSUB=1\t1\t0\t0\t255\traw\t\t1\t5000\t1\t1\t0\t\t100\t\t\tvs\t\t\t\t0\t0\t\t",
             "u34\tKnob\tCONT\t980\t804\t80\t80\tCO01{v:4};\tCO01;\t^CO01(?<v>\\\\d{4});$\t\t1\t0\t10\t3200\thz\t\t10\t2200\t0\t1\t0\t\t100\t\t\t\t\t\t\t0\t0\t\t",
             "u32\tKnob\tNOTCH\t980\t732\t80\t72\tBP01{v:3};\tBP01;\t^BP01(?<v>\\\\d{3});$\t\t1\t0\t1\t320\tx10hz\t\t1\t2200\t0\t1\t0\t\t100\t\t\t\t\t\t\t0\t0\t\t",
-            "u35\tToggle\tANT 2\t824\t260\t62\t28\tEX030704{v};\tEX030704;\t^EX030704(?<v>[01]);$\t\t1\t0\t0\t255\traw\t\t1\t5000\t1\t1\t0\tEX P1P2 P3P4 P5P6 P4 : menu 03 07 04 HF ANT SELECT, 0 = ANT1, 1 = ANT2 (manuel CAT FTX-1 2508-C, Table 3). Allume = ANT2.\t100\t\t\t\t\t\t\t0\t0\t\t"
+            "u35\tChoice\t\t824\t260\t62\t28\tEX030704{v};\tEX030704;\t^EX030704(?<v>[01]);$\tANT 1=0,ANT 2=1\t1\t0\t0\t255\traw\t\t1\t5000\t0\t1\t0\tEX P1P2 P3P4 P5P6 P4 : menu 03 07 04 HF ANT SELECT, 0 = ANT1, 1 = ANT2 (manuel CAT FTX-1 2508-C, Table 3). Le bouton affiche ANT 1 ou ANT 2 ; un clic bascule.\t100\t\t\t\t\t\t\t0\t0\t\t"
         };
     }
 }

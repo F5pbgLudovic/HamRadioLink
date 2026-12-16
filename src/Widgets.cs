@@ -547,9 +547,9 @@ namespace HamRadioLink
                         if (Def.Id == "ctcss") { int ci; string cs = Rig.Get("cn"); if (cs != null && int.TryParse(cs, out ci) && ci >= 0 && ci < HW.CtcssTones.Length) val += "  " + HW.CtcssTones[ci] + " Hz"; }
                         else if (Def.Id == "os") { long fh = 0; string fs = Rig.Get("fa"); bool b50 = fs != null && long.TryParse(fs.Trim(), out fh) && fh >= 40000000L; string rs = Rig.Get(b50 ? "rpt082" : "rpt081"); int rk; if (rs != null && int.TryParse(rs, out rk)) val += "  " + rk + " kHz"; }
                     }
-                    float lh = Height * 0.34f;
+                    float lh = string.IsNullOrEmpty(Def.Label) ? 0f : Height * 0.34f;   // sans titre : la valeur occupe toute la touche, centrée
                     using (Brush b = new SolidBrush(T.Dim)) g.DrawString(Def.Label, T.Fn("Segoe UI", 8f), b, new RectangleF(0, 2 * k, Width, lh), sf);
-                    using (Brush b = new SolidBrush(c >= 0 ? T.Text : T.Dim)) g.DrawString(val, T.Fn("Segoe UI Semibold", FS(Height > 60 * k ? 14f : 10.5f)), b, new RectangleF(2, lh, Width - 4, Height - lh - 2 * k), sf);
+                    using (Brush b = new SolidBrush(c >= 0 ? T.Text : T.Dim)) g.DrawString(val, T.Fn("Segoe UI Semibold", FS(Height > 60 * k ? 14f : 10.5f)), b, new RectangleF(2, lh, Width - 4, Height - lh - (lh > 0 ? 2 * k : 0)), sf);
                 }
                 else if (BeaconBtn)
                 {   // BEACON : nom en haut, intervalle en petit dessous (celui du poste s'il est allumé, sinon celui qui sera envoyé)

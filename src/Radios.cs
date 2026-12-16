@@ -113,7 +113,7 @@ namespace HamRadioLink
                 c.X = c.DX = int.Parse(p[1]); c.Y = c.DY = int.Parse(p[2]); c.W = c.DW = int.Parse(p[3]); c.H = c.DH = int.Parse(p[4]);
             }
         }
-        public static void Harmonize(RadioDef r) { AddPttFrame(r); Harmonize0(r); AddTune(r); UserDefaults(r); AddMenuBtn(r); UserDefaults(r); AddFt8(r); AddBig(r); AddBigForce(r); Df5dpExtras(r); AddRosMeasure(r); AddIcScope(r); FaceTidy(r); Ftx1Fix(r); AddMemKey(r); AddTCall(r); G90Fix(r); Ftdx9000Fix(r); Ts10Fix(r); Ic706Fix(r); RocketFace(r); F9pkFace(r); }
+        public static void Harmonize(RadioDef r) { AddPttFrame(r); Harmonize0(r); AddTune(r); UserDefaults(r); AddMenuBtn(r); UserDefaults(r); AddFt8(r); AddBig(r); AddBigForce(r); Df5dpExtras(r); AddRosMeasure(r); AddIcScope(r); FaceTidy(r); Ftx1Fix(r); AddMemKey(r); AddTCall(r); AddAnt(r); G90Fix(r); Ftdx9000Fix(r); Ts10Fix(r); Ic706Fix(r); RocketFace(r); F9pkFace(r); }
         // S-mètre à aiguille pour tous les postes qui ont un S-mètre et au moins deux mesures d'émission (Po, SWR, ALC, COMP, Id, Vdd) : posé sur le S-mètre et les vumètres du même quadrant (comme sur le FTdx10)
         public static bool BigOk(RadioDef r)
         {
@@ -246,6 +246,18 @@ namespace HamRadioLink
             Ctl t = new Ctl(); t.K = Kind.Action; t.Id = "tcall"; t.Label = t.DLabel = "T-CALL"; t.Local = true; t.X = t.DX = px; t.Y = t.DY = py; t.W = t.DW = w; t.H = t.DH = h;
             t.DSet = t.DRead = t.DParse = t.DItems = ""; t.DOnVal = "1"; t.DOffVal = "0";
             t.Tip = "T-CALL : salve de 1750 Hz (ouverture de certains relais) jouée sur la carte son d'émission du poste, avec PTT par CAT ou VOX du poste. Clic droit : PTT / VOX, durée, niveau."; r.C.Add(t);
+        }
+        // FTX-1 : bouton ANT 1 / ANT 2 (menu EX030704 « HF ANT SELECT », manuel CAT 2508-C) à droite du voyant SPLIT, sous le S-mètre ; un clic bascule
+        static void AddAnt(RadioDef r)
+        {
+            if (r.Key != "ftx1" || r.Find("ant") != null) return;
+            Ctl sp = r.Find("l_split"); if (sp == null || sp.Hidden) return;
+            int x = sp.X + sp.W + 6, y = sp.Y, w = Math.Max(60, sp.W), h = sp.H;
+            if (!TuneFree(r, x, y, w, h)) return;
+            Ctl t = new Ctl(); t.K = Kind.Choice; t.Id = "ant"; t.Label = t.DLabel = ""; t.X = t.DX = x; t.Y = t.DY = y; t.W = t.DW = w; t.H = t.DH = h;
+            t.Set = t.DSet = "EX030704{v};"; t.Read = t.DRead = "EX030704;"; t.Parse = t.DParse = "^EX030704(?<v>[01]);$"; t.Items = t.DItems = "ANT 1=0,ANT 2=1"; t.Period = 5000; t.Row = false; t.Rows = 1;
+            t.Tip = "Antenne HF du poste : ANT 1 ou ANT 2 (menu 03-07-04 HF ANT SELECT, réglage mémorisé dans le poste). Un clic bascule.";
+            r.C.Add(t);
         }
         static bool TuneFree(RadioDef r, int x, int y, int w, int h)
         {

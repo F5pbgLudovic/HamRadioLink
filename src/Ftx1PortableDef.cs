@@ -14,6 +14,7 @@ namespace HamRadioLink
         {
             RadioDef r = Ftx1(); Harmonize(r);
             r.Key = Ftx1pKey; r.Name = "Yaesu FTX-1 Portable"; r.Portrait = true;
+            r.C.RemoveAll(delegate(Ctl c) { return c.Id == "ant"; });   // bouton ANT du FTX-1 classique : le portable a le sien (u35, même commande)
             r.SetCustomLines(Ftx1pCustom);
             foreach (Ctl c in r.C) if (c.Custom) c.Custom = false;   // éléments du poste (pas des ajouts de la personne) : ils restent quand ses fichiers de réglages sont lus
             foreach (string line in Ftx1pCat)
