@@ -51,7 +51,7 @@ namespace HamRadioLink
 
     public class MainForm : Form
     {
-        public const string Version = "2.15";
+        public const string Version = "2.16";
         const int DesignW = 1860, DesignH = 938; const double Ratio = DesignW / (double)DesignH;
         readonly List<RadioDef> radios = Radios.All(); RadioDef cur; Rig rig = new Rig();      // cur / rig / widgets = poste ACTIF (plusieurs postes peuvent être connectés en même temps)
         readonly Panel stage = new Panel(); readonly ToolTip tip = new ToolTip(), tipLink = new ToolTip();
@@ -228,11 +228,11 @@ namespace HamRadioLink
             if (sess.Count < 2 && split != 0) split = 0; UpdateSessUi(); Relayout();
         }
         // poste « jumeau » (classique <-> Portable) : le poste quitté se déconnecte et le nouveau se connecte tout seul, avec la même liaison (même port COM)
-        bool autoRun; Sess handoverTo;
+        bool autoRun; Sess handoverTo, wantConn;   // wantConn : poste jumeau qui doit se connecter (pas encore connecté : si on repasse vite à l'autre, la connexion le suit quand même)
         bool SessConn(Sess s) { return s.Rig.Link != null || (s.Def.Key == "ic7760" && s == act && ic != null && ic.IsConnected); }   // l'IC-7760 classique se connecte par sa propre fenêtre (ic)
         void Handover(Sess old, Sess ns)
         {
-            if (autoRun || old == null || old == ns || !SessConn(old) || SessConn(ns) || Radios.Fam(old.Def.Key) != Radios.Fam(ns.Def.Key)) return;
+            if (autoRun || old == null || old == ns || !(SessConn(old) || old == wantConn) || SessConn(ns) || Radios.Fam(old.Def.Key) != Radios.Fam(ns.Def.Key)) return;
             string a = "link." + old.Def.Key + ".", b = "link." + ns.Def.Key + ".";
             foreach (string sfx in new string[] { "iface", "port", "host", "tcpport", "rts", "dtr" }) { string v = Cfg.Get(a + sfx, null); if (v != null) Cfg.Set(b + sfx, v); }
             foreach (string p in new string[] { "baud.", "stop.", "civ." }) { string v = Cfg.Get(p + old.Def.Key, null); if (v != null) Cfg.Set(p + ns.Def.Key, v); }
@@ -248,16 +248,19 @@ namespace HamRadioLink
             bool ol = loading; loading = true; cbRadio.SelectedIndex = radios.IndexOf(cur); loading = ol;
             if (s.Fresh) { s.Fresh = false; rig.V.Clear(); LocalDefaults(); BuildRadio(); }
             LoadLink(); UpdateSessUi(); UpdateIc(); Relayout(); lastVer = -1; UpdateConnColor();
-            if (handoverTo == s) { handoverTo = null; HandoverConnect(s, 4); }
+            if (handoverTo == s) { handoverTo = null; wantConn = s; HandoverLater(s, 11, 350); }
         }
         // connexion du poste jumeau : le port COM vient d'être libéré, Windows peut le garder un instant ; en cas d'échec on réessaie (4 fois, toutes les 0,7 s)
+        void HandoverLater(Sess s, int tries, int ms) { System.Windows.Forms.Timer rt = new System.Windows.Forms.Timer(); rt.Interval = ms; rt.Tick += delegate { rt.Stop(); rt.Dispose(); HandoverConnect(s, tries); }; rt.Start(); }
         void HandoverConnect(Sess s, int tries)
         {
-            if (act != s || SessConn(s)) return;
+            if (act != s) return;       // l'utilisateur est reparti ailleurs : wantConn reste, le retour vers le jumeau se reconnecte (Handover)
+            if (SessConn(s)) { if (wantConn == s) wantConn = null; return; }
             bool q0 = quiet; quiet = true; try { ToggleConnect(); } finally { quiet = q0; }
-            if (!SessConn(s) && tries > 0) { System.Windows.Forms.Timer rt = new System.Windows.Forms.Timer(); rt.Interval = 700; rt.Tick += delegate { rt.Stop(); rt.Dispose(); HandoverConnect(s, tries - 1); }; rt.Start(); }
-        }
-        void NextSess() { if (sess.Count < 2) return; GoSess(sess[(sess.IndexOf(act) + 1) % sess.Count]); }
+            if (SessConn(s)) { if (wantConn == s) wantConn = null; CatLog.Event(s.Def.Key, "poste jumeau connecté"); return; }
+            if (tries > 0) { lbStatus.Text = "Poste jumeau : la liaison n'est pas encore libre, nouvel essai… (" + tries + ")"; lbStatus.ForeColor = T.Amber; HandoverLater(s, tries - 1, 700); }
+            else { CatLog.Event(s.Def.Key, "connexion du poste jumeau impossible après plusieurs essais"); lbStatus.Text = "Connexion de " + s.Def.Name + " impossible (port COM encore tenu ?) : cliquez sur CONNECTER."; lbStatus.ForeColor = T.Amber; }
+        }        void NextSess() { if (sess.Count < 2) return; GoSess(sess[(sess.IndexOf(act) + 1) % sess.Count]); }
         void SetSplit(int mode) { split = sess.Count < 2 ? 0 : mode; UpdateSessUi(); Relayout(); }
         // une coche (☑ actif / ☐ autre) portant le nom de chaque poste ouvert, à droite de « Vue », dans toutes les vues ; un clic active le poste
         void UpdateSessUi()
@@ -1637,6 +1640,8 @@ namespace HamRadioLink
                     case "two7760": { int ix = radios.FindIndex(delegate(RadioDef r) { return r.Key == "ic7760"; }); cbRadio.SelectedIndex = ix; cbIface.SelectedIndex = 2; ToggleConnect(); } break;
                     case "twin": { Cfg.SetBool("auto." + cur.Key, true); if (rig.Link == null) { cbIface.SelectedIndex = 2; ToggleConnect(); } string tn = cur.Name.EndsWith(" Portable") ? cur.Name.Substring(0, cur.Name.Length - 9) : cur.Name + " Portable"; RadioDef tw = radios.Find(delegate(RadioDef r) { return r.Name == tn; }); StringBuilder tb = new StringBuilder(); System.Windows.Forms.Timer tq = new System.Windows.Forms.Timer(); tq.Interval = 2500; int tstep = 0; RadioDef first = cur;
                         tq.Tick += delegate { if (tstep == 0) { OpenRadio(tw); tstep = 1; return; } if (tstep == 1) { foreach (Sess z in sess) tb.AppendLine("A ic=" + (ic != null && ic.IsConnected) + " " + z.Def.Key + " auto=" + Cfg.GetBool("auto." + z.Def.Key, false) + " lien=" + (z.Rig.Link != null) + " conn=" + z.Rig.Connected + " act=" + (z == act)); OpenRadio(first); tstep = 2; return; } tq.Stop(); foreach (Sess z in sess) tb.AppendLine("B ic=" + (ic != null && ic.IsConnected) + " " + z.Def.Key + " auto=" + Cfg.GetBool("auto." + z.Def.Key, false) + " lien=" + (z.Rig.Link != null) + " conn=" + z.Rig.Connected + " act=" + (z == act)); System.IO.File.WriteAllText("twin.txt", tb.ToString()); }; tq.Start(); } break;
+                    case "twinq": { Cfg.SetBool("auto." + cur.Key, true); if (rig.Link == null) { cbIface.SelectedIndex = 2; ToggleConnect(); } string tn = cur.Name.EndsWith(" Portable") ? cur.Name.Substring(0, cur.Name.Length - 9) : cur.Name + " Portable"; RadioDef tw = radios.Find(delegate(RadioDef r) { return r.Name == tn; }); RadioDef first = cur; System.Windows.Forms.Timer tq = new System.Windows.Forms.Timer(); tq.Interval = 2500; int tstep = 0;   // essai : aller au jumeau puis revenir AVANT qu'il soit connecté
+                        tq.Tick += delegate { if (tstep == 0) { OpenRadio(tw); tq.Interval = 120; tstep = 1; return; } if (tstep == 1) { OpenRadio(first); tq.Interval = 4000; tstep = 2; return; } tq.Stop(); StringBuilder tb = new StringBuilder(); foreach (Sess z in sess) tb.AppendLine(z.Def.Key + " auto=" + Cfg.GetBool("auto." + z.Def.Key, false) + " lien=" + (z.Rig.Link != null) + " conn=" + z.Rig.Connected + " act=" + (z == act)); System.IO.File.WriteAllText("twinq.txt", tb.ToString()); }; tq.Start(); } break;
                     case "paudit": { StringBuilder pb = new StringBuilder(); foreach (string pk in new string[] { "ft2000p", "ftdx10p", "ft991ap", "ftdx5000p", "ft950p" }) { RadioDef pd = Radios.ByKey(pk), bd = Radios.ByKey(Radios.Fam(pk)); pb.Append(pk + " retires : "); foreach (Ctl c in bd.C) { Ctl q = pd.Find(c.Id); if (c.K != Kind.Frame && c.Id != null && (q == null || q.Removed) && c.HasCat) pb.Append(c.Id + "(" + c.Label + ") "); } pb.AppendLine(); } foreach (string pk2 in new string[] { "ft2000p", "ftdx10p", "ft991ap", "ftdx5000p", "ft950p" }) { RadioDef p2 = Radios.ByKey(pk2); pb.AppendLine("== " + pk2); foreach (Ctl c in p2.C) if (!c.Removed && c.HasCat && c.Id.StartsWith("u")) pb.AppendLine(c.Id + " " + c.K + " " + c.Label + " Set=" + c.Set + " Read=" + c.Read + " Items=" + c.Items); } System.IO.File.WriteAllText("paudit.txt", pb.ToString()); } break;
                     case "vsb": { System.Windows.Forms.Timer vq = new System.Windows.Forms.Timer(); vq.Interval = 800; vq.Tick += delegate { vq.Stop(); foreach (HW w in widgets) if (!w.Def.Removed && w.Def.Set == "VS{v};" && w.Def.Items.EndsWith("=1")) { rig.Set(w.Def, "1"); break; } System.Windows.Forms.Timer vq2 = new System.Windows.Forms.Timer(); vq2.Interval = 2000; vq2.Tick += delegate { vq2.Stop(); System.IO.File.WriteAllText("vsb.txt", "vs=" + rig.Get("vs") + " vsnow=" + rig.VsNow() + " fa=" + rig.Get("fa") + " fb=" + rig.Get("fb") + " split=" + rig.Get("split") + " link=" + (rig.Link != null)); }; vq2.Start(); }; vq.Start(); } break;
                     case "t5": { System.Windows.Forms.Timer q5 = new System.Windows.Forms.Timer(); q5.Interval = 800; q5.Tick += delegate { q5.Stop(); foreach (HW w in widgets) if (w.Def.Label == "5" && !w.Def.Removed) { if (Environment.GetEnvironmentVariable("T5RAW") == "1") rig.Raw("FA05357000;"); else if (w.Def.Id == "p5357") rig.Go5357(); else rig.Set(w.Def, null); break; } System.Windows.Forms.Timer q6 = new System.Windows.Forms.Timer(); q6.Interval = 7000; q6.Tick += delegate { q6.Stop(); string fw = ""; foreach (HW w in widgets) if (w.Def.Label == "5") fw += w.Def.Id + "/" + w.Def.K + "/" + w.Def.Removed + "/" + w.Def.Set + "/" + w.Visible + " "; System.IO.File.WriteAllText("t5.txt", "loading=" + rig.Loading + " fa=" + rig.Get("fa") + " md0=" + rig.Get("md0") + " found: " + fw); }; q6.Start(); }; q5.Start(); } break;

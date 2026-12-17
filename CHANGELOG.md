@@ -1,5 +1,9 @@
 # Historique des versions
 
+## 2.16 — 2026-12-18
+
+- **Permutation classique ↔ Portable** (src\MainForm.cs : Handover, HandoverLater, HandoverConnect, champ wantConn) : 1er essai de connexion du jumeau après 350 ms, 12 essais sur ~8 s (avant : 4 sur 2,8 s) ; statut visible et trace CatLog en cas d'échec ; wantConn = jumeau qui doit se connecter, ce qui permet un retour rapide au poste d'origine (avant : Handover exigeait que l'ancien soit connecté, d'où plus aucun poste connecté). Cause exacte des ratés signalés non confirmée (hypothèses : COM tenu > 2,8 s, retour rapide ; le partage de port est réglé par poste et n'est pas copié d'un jumeau à l'autre). Essayé en virtuel isolé avec l'action temporaire twinq (aller au jumeau, revenir 120 ms après).
+
 ## 2.15 — 2026-12-17
 
 - **Journal vide : ancienne base retrouvée** (src\journal\JApp.cs, FindOldData / OldDataNotice / Recover) : au démarrage, sans base réglée, recherche d'un autre dossier data (%APPDATA%\HamRadioLink, dossiers voisins, Bureau, Documents, Téléchargements) avec settings.ini contenant db.host / setup.done ou un mariadb\data ; message une fois par dossier (clé old.warned) ; Oui = Recover : fusion de settings.ini (sauvegarde settings-avant-recuperation.ini), copie des dossiers (existant différent gardé en .avant), relancer ensuite. Non essayé en réel.
