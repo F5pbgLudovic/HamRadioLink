@@ -25,7 +25,7 @@ namespace HamRadioLink
         // « Volume TX sur PC » (1.45) : seulement le son rejoué dans les haut-parleurs. REC, la diversité et les décodeurs
         // ouvrent leur propre capture de la carte : ce volume, même à 0, ne leur enlève rien.
         public volatile float Gain = 1f;
-        public volatile float Boost = 1f;   // ampli BF (0 à +20 dB, réglage au clic droit sur le volume) ; limiteur doux au-delà de 0,8
+        public volatile float Boost = 1f;   // ampli BF (0 à +100 dB, réglage au clic droit sur le volume) ; limiteur doux au-delà de 0,8
         // Problème d'ouverture ou de lecture (appelé depuis le fil audio, une fois par message différent) ; null = tout va bien.
         public event Action<string> Problem;
         public string CardName { get; private set; }

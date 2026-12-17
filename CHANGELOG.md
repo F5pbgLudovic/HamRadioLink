@@ -1,5 +1,9 @@
 # Historique des versions
 
+## 2.12 — 2026-12-17
+
+- **Ampli BF de l'écoute sur le PC** (clic droit sur le volume, ex. Xiegu G90) : menu déroulant de **0 à +100 dB** par pas de 5 (avant : 0 à +20 dB). Gain calculé en virgule flottante, limiteur doux conservé ; au-delà d'environ +40 dB le souffle domine (entrée son 16 bits). Code : src\RxAudio.cs (AmpDb, menu), src\RigMonitor.cs. Non essayé à l'oreille.
+
 ## 2.11 — 2026-12-17
 
 - **Postes « Portable » pour tous les postes** (face smartphone en portrait) : chaque poste, sauf TCI, FTdx5000 F9PK et les copies de poste, a un jumeau « … Portable », construit sur le modèle du poste « FTX-1 (importé) » (mêmes emplacements ; seulement les commandes qui existent sur le poste ; trous comblés par des commandes de la vue normale s'il y a de la place). Classés par ordre alphabétique. Clés : `<poste>-portable` (anciennes clés ftx1p, ft2000p, ftdx10p, ft991ap, ftdx5000p, ft950p conservées). Code : `src\Ftx1PortableDef.cs`, modèle `src\Ftx1Portable_data.cs` (généré, ne pas modifier à la main).

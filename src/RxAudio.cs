@@ -28,8 +28,8 @@ namespace HamRadioLink
             return Math.Max(0f, Math.Min(1f, (v - af.Min) / (float)span));
         }
         static void ApplyGain(string key, Ctl af) { RigMonitor m; lock (mons) { if (mons.TryGetValue(key, out m) && m != null) m.Gain = Active4(key) ? GainOf(key, af) : 1f; } }
-        // ampli BF : 0, +5, +10, +15, +20 dB (rx.<poste>.amp)
-        public static int AmpDb(string key) { int v; if (!int.TryParse(Cfg.Get(K(key, "amp"), "0"), out v)) v = 0; return Math.Max(0, Math.Min(20, v / 5 * 5)); }
+        // ampli BF : 0 à +100 dB par pas de 5 (rx.<poste>.amp)
+        public static int AmpDb(string key) { int v; if (!int.TryParse(Cfg.Get(K(key, "amp"), "0"), out v)) v = 0; return Math.Max(0, Math.Min(100, v / 5 * 5)); }
         static float AmpOf(string key) { return (float)Math.Pow(10, AmpDb(key) / 20.0); }
         static bool Active4(string key) { return On(key) && (Mute(key) || PcOnly(key)) && CardId(key).Length > 0; }
         // Appelée par Rig.Set pour le bouton AF : en mode « volume sur le PC », la valeur règle le volume de l'écoute et n'est PAS envoyée au poste.
@@ -62,7 +62,7 @@ namespace HamRadioLink
             mu.ToolTipText = "Met le volume AF du transceiver à 0 tant que l'écoute sur le PC est active ; le volume d'origine est rétabli à la désactivation.";
             mu.Click += delegate { Cfg.SetBool(K(key, "coupe"), !Mute(key)); Cfg.Save(); CatLog.Event(key, Mute(key) ? "réception : haut-parleur du poste coupé" : "réception : haut-parleur du poste rétabli"); Tick(rig); }; m.Items.Add(mu);
             ToolStripMenuItem amp = new ToolStripMenuItem("Ampli BF de l'écoute sur le PC : " + (AmpDb(key) == 0 ? "0 dB" : "+" + AmpDb(key) + " dB"));
-            for (int d = 0; d <= 20; d += 5)
+            for (int d = 0; d <= 100; d += 5)
             {
                 int db = d; ToolStripMenuItem it = new ToolStripMenuItem(db == 0 ? "0 dB (aucun gain)" : "+" + db + " dB"); it.Checked = AmpDb(key) == db;
                 it.Click += delegate { Cfg.Set(K(key, "amp"), db.ToString()); Cfg.Save(); CatLog.Event(key, "réception : ampli BF " + db + " dB"); lock (mons) { RigMonitor mm; if (mons.TryGetValue(key, out mm) && mm != null) mm.Boost = AmpOf(key); } };
