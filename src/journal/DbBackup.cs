@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -27,6 +27,7 @@ namespace HamRadioLink.Journal
             string m = App.Cfg.Get("bak.dump", ""); if (m.Length > 0 && File.Exists(m)) { if (dumpTool) return m; string md = Path.GetDirectoryName(m); foreach (string x in new string[] { "mariadb.exe", "mysql.exe" }) if (File.Exists(Path.Combine(md, x))) return Path.Combine(md, x); }
             List<string> dirs = new List<string>();
             try { dirs.Add(Path.Combine(Embedded.EngineDir, "bin")); } catch { }
+            if (App.Cfg.GetBool("test.nosystem", false)) { foreach (string d in dirs) foreach (string x in dumpTool ? new string[] { "mariadb-dump.exe", "mysqldump.exe" } : new string[] { "mariadb.exe", "mysql.exe" }) { try { string p = Path.Combine(d, x); if (File.Exists(p)) return p; } catch { } } return null; }   // essais : comme si aucun MariaDB n'était installé
             try
             {
                 using (Microsoft.Win32.RegistryKey svc = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services"))
@@ -58,7 +59,7 @@ namespace HamRadioLink.Journal
         public static string One(LogRef l, out bool ok, bool prune = true)
         {
             ok = false; string dump = FindDump();
-            if (dump == null) return "Outil de sauvegarde (mysqldump) introuvable : indiquez son emplacement dans la fenêtre.";
+            if (dump == null) return OneBuiltin(l, out ok, prune);   // pas de mysqldump (MariaDB intégré sans l'outil, ou aucun MariaDB installé) : sauvegarde faite par HamRadioLink lui-même
             string host, user, pass; int port; App.ServerOf(l, out host, out port, out user, out pass);
             string dir = Dir; Directory.CreateDirectory(dir);
             string name = Safe(l.Name), file = Path.Combine(dir, name + "-" + DateTime.Now.ToString("yyyy-MM-dd_HHmm") + ".sql"), cnf = Path.Combine(Path.GetTempPath(), "hrl-" + Guid.NewGuid().ToString("N") + ".cnf");
@@ -79,6 +80,52 @@ namespace HamRadioLink.Journal
             }
             catch (Exception ex) { return l.Name + " : " + ex.Message; }
             finally { try { File.Delete(cnf); } catch { } }
+        }
+
+        // Sauvegarde sans mysqldump : HamRadioLink lit lui-même les tables du journal et écrit un fichier .sql (structure + données), restaurable par « Restaurer ».
+        static string OneBuiltin(LogRef l, out bool ok, bool prune)
+        {
+            ok = false; string host, user, pass; int port; App.ServerOf(l, out host, out port, out user, out pass);
+            string dir = Dir; string name = Safe(l.Name), file = Path.Combine(dir, name + "-" + DateTime.Now.ToString("yyyy-MM-dd_HHmm") + ".sql");
+            try
+            {
+                Directory.CreateDirectory(dir);
+                using (MySqlClient c = new MySqlClient(host, port, user, pass, l.Schema))
+                using (StreamWriter w = new StreamWriter(file, false, new UTF8Encoding(false)))
+                {
+                    c.Open();
+                    try { c.Exec("START TRANSACTION WITH CONSISTENT SNAPSHOT"); } catch { }
+                    w.WriteLine("-- Sauvegarde HamRadioLink " + MainForm.Version + " (sans mysqldump) " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
+                    w.WriteLine("/*!40101 SET NAMES utf8mb4 */;\nSET FOREIGN_KEY_CHECKS=0;\nSET UNIQUE_CHECKS=0;\nSET SQL_MODE='NO_AUTO_VALUE_ON_ZERO';");
+                    MySqlResult tl = c.Query("SHOW FULL TABLES WHERE Table_type='BASE TABLE'");
+                    foreach (string[] tr in tl.Rows)
+                    {
+                        string tb = tr[0], id = MySqlClient.Ident(tb);
+                        MySqlResult cr = c.Query("SHOW CREATE TABLE " + id);
+                        w.WriteLine("\nDROP TABLE IF EXISTS " + id + ";\n" + cr.Rows[0][1] + ";");
+                        MySqlResult rs = c.Query("SELECT * FROM " + id);
+                        if (rs.Rows.Count == 0) continue;
+                        StringBuilder cols = new StringBuilder(); foreach (string cn in rs.Columns) { if (cols.Length > 0) cols.Append(','); cols.Append(MySqlClient.Ident(cn)); }
+                        for (int i = 0; i < rs.Rows.Count; i += 200)
+                        {
+                            w.Write("INSERT INTO " + id + " (" + cols + ") VALUES\n");
+                            for (int j = i; j < Math.Min(i + 200, rs.Rows.Count); j++)
+                            {
+                                w.Write(j > i ? ",\n(" : "("); string[] row = rs.Rows[j];
+                                for (int k = 0; k < row.Length; k++) { if (k > 0) w.Write(','); w.Write(MySqlClient.Quote(row[k])); }
+                                w.Write(")");
+                            }
+                            w.WriteLine(";");
+                        }
+                    }
+                    w.WriteLine("\nSET FOREIGN_KEY_CHECKS=1;\nSET UNIQUE_CHECKS=1;");
+                    try { c.Exec("COMMIT"); } catch { }
+                }
+                App.Cfg.Set("bak.last." + l.Name, DateTime.Now.Ticks.ToString()); App.Cfg.Save();
+                int del = prune ? Prune(dir, name) : 0; ok = true;
+                return l.Name + " : " + Path.GetFileName(file) + " (" + (new FileInfo(file).Length / 1024) + " Ko, sauvegarde intégrée)" + (del > 0 ? ", " + del + " ancienne(s) copie(s) supprimée(s)" : "") + ".";
+            }
+            catch (Exception ex) { try { File.Delete(file); } catch { } return l.Name + " : " + ex.Message; }
         }
 
         // ne garde que les N copies les plus récentes de ce journal
@@ -175,7 +222,7 @@ namespace HamRadioLink.Journal
             y += 36; Ui.Lbl(this, Tr.T("Dossier des sauvegardes :"), 12, y + 3, 190); tbDir = Ui.Txt(this, 210, y, 330); tbDir.Text = DbBackup.Dir;
             Ui.Btn(this, "...", 548, y - 1, 80, 26, (s, e) => { using (FolderBrowserDialog d = new FolderBrowserDialog { SelectedPath = tbDir.Text, Description = Tr.T("Dossier des sauvegardes") }) if (d.ShowDialog(this) == DialogResult.OK) tbDir.Text = d.SelectedPath; });
             y += 36; Ui.Lbl(this, Tr.T("Copies à conserver (par journal) :"), 12, y + 3, 190); tbKeep = Ui.Txt(this, 210, y, 60); tbKeep.Text = DbBackup.Keep.ToString();
-            y += 36; Ui.Lbl(this, Tr.T("Outil mysqldump :"), 12, y + 3, 190); tbDump = Ui.Txt(this, 210, y, 330); string f = DbBackup.FindDump(); tbDump.Text = App.Cfg.Get("bak.dump", "").Length > 0 ? App.Cfg.Get("bak.dump", "") : (f ?? "");
+            y += 36; Ui.Lbl(this, Tr.T("Outil mysqldump (facultatif) :"), 12, y + 3, 190); tbDump = Ui.Txt(this, 210, y, 330); string f = DbBackup.FindDump(); tbDump.Text = App.Cfg.Get("bak.dump", "").Length > 0 ? App.Cfg.Get("bak.dump", "") : (f ?? "");
             Ui.Btn(this, "...", 548, y - 1, 80, 26, (s, e) => { using (OpenFileDialog d = new OpenFileDialog { Filter = "mysqldump / mariadb-dump|mysqldump.exe;mariadb-dump.exe|*.exe|*.exe" }) if (d.ShowDialog(this) == DialogResult.OK) tbDump.Text = d.FileName; });
             y += 40; auto = Ui.Chk(this, Tr.T("Sauvegarde automatique :"), 12, y, 200); auto.Checked = App.Cfg.GetBool("bak.auto", false);
             List<string> md = new List<string>(); foreach (string s in DbBackup.ModeNames) md.Add(Tr.T(s)); cbMode = Ui.Combo(this, 210, y - 3, 300, md); cbMode.DropDownStyle = ComboBoxStyle.DropDownList; cbMode.SelectedIndex = Math.Max(0, Math.Min(3, App.Cfg.GetInt("bak.mode", 1))); cbMode.Enabled = auto.Checked;

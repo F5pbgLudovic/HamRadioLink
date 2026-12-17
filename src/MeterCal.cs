@@ -313,7 +313,7 @@ namespace HamRadioLink
         {
             switch (id)
             {
-                case "swr": return "Émettez (TUNE, AM ou CW) sur une antenne ou une charge dont vous connaissez le ROS, ou lisez le ROS sur l'afficheur du poste. Saisissez le ROS réel (1.0 = adapté). Plusieurs points à des ROS différents (1.0, 2, 3…) donnent une échelle plus juste.";
+                case "swr": return "Émettez (TUNE, AM ou CW) sur une antenne ou une charge dont vous connaissez le ROS, ou lisez le ROS sur l'afficheur du poste. Saisissez le ROS réel (1.0 = adapté). Restez en émission jusqu'au clic sur « OK : relever » (la valeur n'est validée que pendant l'émission). Plusieurs points à des ROS différents (1.0, 2, 3…) donnent une échelle plus juste.";
                 case "alc": return "Émettez en parlant (ou avec un niveau de micro variable) et lisez l'ALC en % sur l'afficheur du poste. Saisissez cette valeur ; plusieurs points (par ex. 20, 50, 80 %) donnent une échelle plus juste.";
                 case "comp": return "Activez le compresseur, émettez et lisez le niveau de compression en dB sur l'afficheur du poste. Saisissez cette valeur ; plusieurs points (par ex. 5, 10, 20 dB) donnent une échelle plus juste.";
                 case "idd": return "Émettez à une puissance donnée et lisez le courant consommé (A) sur l'afficheur du poste ou sur l'alimentation. Saisissez cette valeur ; plusieurs puissances donnent une échelle plus juste.";
@@ -373,8 +373,9 @@ namespace HamRadioLink
         {
             rig = r; key = r.Def.Key; sw = r.Def.Find("swr");
             Text = "Étalonnage du ROS — " + CmdServer.ModelName(r.Def); FormBorderStyle = FormBorderStyle.FixedDialog; StartPosition = FormStartPosition.CenterParent; MaximizeBox = false; MinimizeBox = false; ShowInTaskbar = false;
-            BackColor = T.Panel; ForeColor = T.Text; ClientSize = new Size(600, 360); Font = new Font("Segoe UI", 10f);
+            BackColor = T.Panel; ForeColor = T.Text; ClientSize = new Size(600, 392); Font = new Font("Segoe UI", 10f);
             lbl = new Label(); lbl.SetBounds(14, 10, 572, 104); Controls.Add(lbl);
+            Label wn = new Label(); wn.Text = "IMPORTANT : restez en ÉMISSION jusqu'au clic sur « OK : relever ». La valeur n'est validée que si le poste émet à cet instant du clic."; wn.SetBounds(14, 334, 572, 48); wn.ForeColor = T.Red; wn.Font = new Font("Segoe UI Semibold", 10f); Controls.Add(wn);
             live = new Label(); live.SetBounds(14, 118, 572, 44); live.ForeColor = T.Dim; Controls.Add(live);
             Label l2 = new Label(); l2.Text = "ROS réel (appareil de mesure ou charge connue) :"; l2.SetBounds(14, 172, 360, 24); Controls.Add(l2);
             val = new TextBox(); val.SetBounds(380, 170, 80, 26); val.BackColor = T.Panel2; val.ForeColor = T.Text; Controls.Add(val);
@@ -403,7 +404,7 @@ namespace HamRadioLink
         {
             double real; string s = val.Text.Trim().Replace(',', '.');
             if (!double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out real) || real < 1) { MessageBox.Show(this, "Saisissez le ROS réel (1.0 ou plus).", "Étalonnage du ROS"); return; }
-            if (!rig.Tx) { MessageBox.Show(this, "Le poste n'émet pas : émettez, puis cliquez sur OK pendant l'émission.", "Étalonnage du ROS"); return; }
+            if (!rig.Tx) { MessageBox.Show(this, "Le poste n'émet pas : émettez et RESTEZ en émission, puis cliquez sur « OK : relever » pendant l'émission.", "Étalonnage du ROS"); return; }
             double sum = 0; int n = 0; DateTime end = DateTime.UtcNow.AddMilliseconds(700);
             while (DateTime.UtcNow < end) { double r = Raw(); if (r >= 0) { sum += r; n++; } Application.DoEvents(); System.Threading.Thread.Sleep(40); }
             if (n == 0 || sum / n < 1) { MessageBox.Show(this, "Lecture brute nulle : le vumètre ne bouge pas (ROS trop faible pour la lecture, ou poste non lu).", "Étalonnage du ROS"); return; }

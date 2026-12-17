@@ -57,6 +57,16 @@ namespace HamRadioLink.Journal
                   App.Cfg.Set("online.nocomment", "0"); string e0 = Online.ExportOnline(cq); App.Cfg.Set("online.nocomment", "1"); string e1 = Online.ExportOnline(cq); App.Cfg.Set("online.nocomment", sv ? "1" : "0");
                   check(e0.Contains("<COMMENT:12>texte-secret") && !e1.Contains("COMMENT") && !e1.Contains("texte-secret") && e1.Contains("note-ok") && e1.Contains("F6TEST"), "Envois en ligne : commentaire transmis par défaut, absent quand « Ne pas transmettre les commentaires » est coché"); }
                 check(App.Log.Count(PeerLog.QuickWhere("F6AB")) == 2, "Journal : recherche rapide");
+                {   // Sauvegarde sans mysqldump (2.15) : le moteur d'essai n'a pas mariadb-dump ; fichier .sql écrit par HamRadioLink puis restauré dans une autre base
+                    App.Cfg.Set("bak.dir", Path.Combine(tmp, "sauv")); bool okb; string mb = DbBackup.One(App.Logs[0], out okb, false); info("Sauvegarde : " + mb);
+                    string[] sq = Directory.Exists(Path.Combine(tmp, "sauv")) ? Directory.GetFiles(Path.Combine(tmp, "sauv"), "*.sql") : new string[0];
+                    string body = sq.Length == 1 ? File.ReadAllText(sq[0], Encoding.UTF8) : "";
+                    check(DbBackup.FindDump() == null && okb && sq.Length == 1 && body.Contains("CREATE TABLE") && body.Contains("DL1ABC") && body.Contains("F6ABC") && body.Contains("é à ç essai"), "Sauvegarde sans mysqldump : fichier .sql écrit par HamRadioLink (" + (sq.Length == 1 ? new FileInfo(sq[0]).Length + " octets" : "absent") + ")");
+                    using (MySqlClient c2 = new MySqlClient("127.0.0.1", port, "root", pass, "mysql")) { c2.Open(); c2.Exec("CREATE DATABASE IF NOT EXISTS hrlrestore"); }
+                    LogRef lr = new LogRef { Name = "RESTORE", Schema = "hrlrestore" }; bool okr = false; string mr = sq.Length == 1 ? DbBackup.Restore(lr, sq[0], out okr) : "pas de fichier"; info("Restauration : " + mr);
+                    long nr = -1; using (MySqlClient c3 = new MySqlClient("127.0.0.1", port, "root", pass, "hrlrestore")) { c3.Open(); string cnt = c3.Scalar("SELECT COUNT(*) FROM `" + c3.Scalar("SHOW TABLES") + "`"); long.TryParse(cnt, out nr); }
+                    check(okr && nr == App.Log.Count(""), "Sauvegarde sans mysqldump : restaurée dans une autre base, " + nr + " QSO retrouvés");
+                }
                 // fenêtres : construction hors écran, photographie
                 string dir = Environment.GetEnvironmentVariable("HRL_SHOTS") ?? Path.Combine(tmp, "journal-shots"); Directory.CreateDirectory(dir);
                 using (LogbookForm lb = new LogbookForm())

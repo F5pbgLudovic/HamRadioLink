@@ -4,6 +4,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Windows.Forms;
 
 namespace HamRadioLink.Journal
@@ -121,13 +122,91 @@ namespace HamRadioLink.Journal
         static bool quit;
         // Le journal vit dès le démarrage, fenêtre masquée : il reçoit les QSO des logiciels (WSJT-X…) et le cluster tourne.
         // La croix de la fenêtre la masque seulement ; le bouton LOG la rouvre.
+        // Journal vide au démarrage (aucune base réglée) : si un ancien dossier de données (réglages du journal, MariaDB intégré) existe ailleurs
+        // — programme lancé depuis un autre dossier après une mise à jour —, on le signale et on propose de l'ouvrir. Rien n'est copié ni modifié.
+        static string FindOldData()
+        {
+            string cur = ""; try { cur = Path.GetFullPath(HamRadioLink.Cfg.Dir ?? "."); } catch { }
+            List<string> cand = new List<string>(); string exe = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
+            cand.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "HamRadioLink"));
+            cand.Add(Path.Combine(exe, "data"));
+            List<string> bases = new List<string>();
+            try { string p = Path.GetDirectoryName(exe); if (!string.IsNullOrEmpty(p)) bases.Add(p); } catch { }
+            string up = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            bases.Add(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)); bases.Add(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)); bases.Add(Path.Combine(up, "Downloads"));
+            foreach (string b in bases)
+            {
+                if (string.IsNullOrEmpty(b)) continue;
+                try { cand.Add(Path.Combine(b, "data")); foreach (string d in Directory.GetDirectories(b)) { cand.Add(Path.Combine(d, "data")); try { foreach (string d2 in Directory.GetDirectories(d)) if (Path.GetFileName(d2).StartsWith("HamRadioLink", StringComparison.OrdinalIgnoreCase)) cand.Add(Path.Combine(d2, "data")); } catch { } } } catch { }
+            }
+            string best = null; DateTime bt = DateTime.MinValue;
+            foreach (string c in cand)
+            {
+                try
+                {
+                    string full = Path.GetFullPath(c); if (string.Equals(full, cur, StringComparison.OrdinalIgnoreCase)) continue;
+                    string ini = Path.Combine(full, "settings.ini"); if (!File.Exists(ini)) continue;
+                    string s = File.ReadAllText(ini, Encoding.UTF8);
+                    bool has = Regex.IsMatch(s, @"^db\.host=.+$", RegexOptions.Multiline) || Regex.IsMatch(s, @"^setup\.done=(1|true)", RegexOptions.Multiline | RegexOptions.IgnoreCase) || Directory.Exists(Path.Combine(full, "mariadb", "data"));
+                    if (!has) continue; DateTime w = File.GetLastWriteTime(ini); if (w > bt) { bt = w; best = full; }
+                }
+                catch { }
+            }
+            return best;
+        }
+        // Copie l'ancien dossier de données dans le dossier actuel : réglages fusionnés (l'ancien l'emporte ; sauvegarde settings-avant-recuperation.ini), fichiers copiés (l'existant différent est gardé en .avant).
+        static void Recover(string old, string cur, ref int n, ref int bad)
+        {
+            try
+            {
+                string oi = Path.Combine(old, "settings.ini");
+                try { string ci = Path.Combine(cur, "settings.ini"); if (File.Exists(ci)) File.Copy(ci, Path.Combine(cur, "settings-avant-recuperation.ini"), true); } catch { }
+                foreach (string line in File.ReadAllText(oi, Encoding.UTF8).Replace("\r\n", "\n").Split('\n')) { int i = line.IndexOf('='); if (i > 0 && line[0] != '#') { string k = line.Substring(0, i).Trim(); if (k != "old.warned") HamRadioLink.Cfg.Set(k, line.Substring(i + 1)); } }
+                HamRadioLink.Cfg.Save(); n++;
+            }
+            catch { bad++; }
+            foreach (string e in Directory.GetFileSystemEntries(old))
+            {
+                string nm = Path.GetFileName(e);
+                if (nm.Equals("settings.ini", StringComparison.OrdinalIgnoreCase) || nm.Equals("logs", StringComparison.OrdinalIgnoreCase) || nm.StartsWith("sauvegarde-avant-MAJ", StringComparison.OrdinalIgnoreCase) || nm.EndsWith(".avant", StringComparison.OrdinalIgnoreCase)) continue;
+                CopyTree(e, Path.Combine(cur, nm), ref n, ref bad);
+            }
+        }
+        static void CopyTree(string src, string dst, ref int n, ref int bad)
+        {
+            try
+            {
+                if (Directory.Exists(src)) { Directory.CreateDirectory(dst); foreach (string e in Directory.GetFileSystemEntries(src)) CopyTree(e, Path.Combine(dst, Path.GetFileName(e)), ref n, ref bad); return; }
+                if (File.Exists(dst)) { if (new FileInfo(dst).Length == new FileInfo(src).Length && File.GetLastWriteTimeUtc(dst) == File.GetLastWriteTimeUtc(src)) return; File.Copy(dst, dst + ".avant", true); }
+                File.Copy(src, dst, true); n++;
+            }
+            catch { bad++; }
+        }
+        static bool noticed;
+        static void OldDataNotice()
+        {
+            if (noticed) return; noticed = true;
+            try
+            {
+                string old = FindOldData(); if (old == null) return;
+                if (App.Cfg.Get("old.warned", "") == old) return;       // déjà signalé pour ce dossier
+                App.Cfg.Set("old.warned", old); App.Cfg.Save();
+                string cur = Path.GetFullPath(HamRadioLink.Cfg.Dir ?? ".");
+                string msg = Tr.T("Le journal est vide : aucune base n'est réglée dans le dossier de données actuel,\n") + cur + "\n\n" +
+                    Tr.T("Une ancienne base de données (réglages, journal, MariaDB intégré) a été retrouvée ici :\n") + old + "\n\n" +
+                    Tr.T("C'est le cas quand le programme est lancé depuis un autre dossier après une mise à jour.\n\nRécupérer cette base maintenant ? Les réglages et le journal retrouvés sont copiés ici (l'ancien dossier n'est pas modifié ; ce qui serait remplacé ici est gardé en .avant). Fermez d'abord l'ancien HamRadioLink s'il tourne encore.");
+                if (MessageBox.Show(msg, Tr.T("Journal : ancienne base retrouvée"), MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+                int n = 0, bad = 0; Recover(old, cur, ref n, ref bad);
+                MessageBox.Show(Tr.T("Récupération terminée : ") + n + Tr.T(" fichier(s) copié(s)") + (bad > 0 ? ", " + bad + Tr.T(" en erreur (fichier utilisé ?)") : "") + ".\n\n" + Tr.T("Fermez puis relancez HamRadioLink pour retrouver votre journal."), Tr.T("Journal"), MessageBoxButtons.OK, bad > 0 ? MessageBoxIcon.Warning : MessageBoxIcon.Information);
+            }            catch { }
+        }
         public static void Prepare()
         {
             try
             {
                 if (WsjtListener.Disabled || (win != null && !win.IsDisposed)) return;
                 App.Init();
-                if (!App.Cfg.GetBool("setup.done", false) && App.Cfg.Get("db.host", "").Length == 0) return;
+                if (!App.Cfg.GetBool("setup.done", false) && App.Cfg.Get("db.host", "").Length == 0) { OldDataNotice(); return; }
                 if (!Connect(null)) return;
                 Create(); DxCluster.AutoStart();
             }

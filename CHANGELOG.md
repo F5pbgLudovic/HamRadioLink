@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 2.15 — 2026-12-17
+
+- **Journal vide : ancienne base retrouvée** (src\journal\JApp.cs, FindOldData / OldDataNotice / Recover) : au démarrage, sans base réglée, recherche d'un autre dossier data (%APPDATA%\HamRadioLink, dossiers voisins, Bureau, Documents, Téléchargements) avec settings.ini contenant db.host / setup.done ou un mariadb\data ; message une fois par dossier (clé old.warned) ; Oui = Recover : fusion de settings.ini (sauvegarde settings-avant-recuperation.ini), copie des dossiers (existant différent gardé en .avant), relancer ensuite. Non essayé en réel.
+- **Sauvegarde du journal sans mysqldump** (src\journal\DbBackup.cs, OneBuiltin) : le moteur MariaDB intégré ne contient pas mariadb-dump ; si FindDump() est nul, HamRadioLink écrit lui-même le .sql (SHOW CREATE TABLE + INSERT par 200, via MySqlClient). Essayé en isolé (autotest HRL_ONLY=journal, HRL_ENGINE, test.nosystem) : sauvegarde puis restauration = 3 QSO. Les colonnes binaires ne sont pas garanties.
+- **Étalonnage du ROS** (src\MeterCal.cs, SwrCalDlg) : avertissement rouge, rester en émission jusqu'au clic sur « OK : relever » ; messages et aide reformulés.
+
 ## 2.14 — 2026-12-17
 
 - **Paramètres > Rechercher un réglage…** (entrée 21 de OptionsDlg) : champ de saisie + liste au fil de la frappe ; l'index est fabriqué une fois en construisant chaque page (textes des étiquettes, boutons, cases) ; mots en début de mot, sans accent ni casse ; clic ou Entrée = ouvre le menu et fait clignoter le contrôle. Code : src\Options.cs (ShowPage, SBuild, SearchPage). Variable de test HRL_OPTSEARCH.
