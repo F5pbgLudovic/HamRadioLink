@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Drawing;
@@ -51,10 +51,10 @@ namespace HamRadioLink
             this.rig = rig; this.lockCount = lockCount;
             Text = "Paramètres"; BackColor = T.Bg; ForeColor = T.Text; Font = new Font("Segoe UI", 9f); ClientSize = new Size(880, 580); StartPosition = FormStartPosition.CenterParent; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false; ShowInTaskbar = false;
             ListBox menu = new ListBox(); menu.SetBounds(0, 0, 250, 580); menu.BackColor = Color.FromArgb(14, 18, 26); menu.ForeColor = T.Text; menu.BorderStyle = BorderStyle.None; menu.Font = new Font("Segoe UI Semibold", 10f); menu.ItemHeight = 28; menu.IntegralHeight = false; Controls.Add(menu);
-            foreach (string s in new string[] { "  Couleurs de l'interface", "  Vumètres", "  Réglage molette souris", "  Verrous", "  Commande manuelle", "  Réinitialiser les verrous", "  Journal des commandes", "  Réglages des ports", "  Micro vers le poste", "  Bouton TUNE", "  Alerte ROS", "  Mise à jour", "  Réglage S-mètre puissance et Pmax", "  Réglage autres S-mètres", "  Réglage Width / CONT / RF PWR", "  Touche FT8/FT4", "  Look des boutons", "  Gestion interface Bluetooth", "  Fenêtres survolées", "  Programmes au démarrage" }) menu.Items.Add(s);
-            menu.SelectedIndexChanged += delegate { page.AutoScroll = false; page.AutoScrollMinSize = Size.Empty; page.AutoScrollPosition = Point.Empty; switch (menu.SelectedIndex) { case 7: PortsPage(); break; case 8: MicPage(); break; case 9: TunePage(); break; case 10: RosPage(); break; case 11: UpdatePage(); break; case 12: ScalePage(); break; case 13: OtherScalePage(); break; case 14: KnobScalePage(); break; case 15: Ft8Page(); break; case 16: LookPage(); break; case 17: BtPage(); break; case 18: TipsPage(); break; case 19: StartPage(); break; case 1: Meters(); break; case 2: Wheel(); break; case 3: Locks(); break; case 4: Manual(); break; case 5: ResetLocks(); break; case 6: LogPage(); break; default: Colors(); break; } };
+            foreach (string s in new string[] { "  Couleurs de l'interface", "  Vumètres", "  Réglage molette souris", "  Verrous", "  Commande manuelle", "  Réinitialiser les verrous", "  Journal des commandes", "  Réglages des ports", "  Micro vers le poste", "  Bouton TUNE", "  Alerte ROS", "  Mise à jour", "  Réglage S-mètre puissance et Pmax", "  Réglage autres S-mètres", "  Réglage Width / CONT / RF PWR", "  Touche FT8/FT4", "  Look des boutons", "  Gestion interface Bluetooth", "  Fenêtres survolées", "  Programmes au démarrage", "  Heure de l'ordinateur (GPS FTX-1)" }) menu.Items.Add(s);
+            menu.SelectedIndexChanged += delegate { page.AutoScroll = false; page.AutoScrollMinSize = Size.Empty; page.AutoScrollPosition = Point.Empty; switch (menu.SelectedIndex) { case 7: PortsPage(); break; case 8: MicPage(); break; case 9: TunePage(); break; case 10: RosPage(); break; case 11: UpdatePage(); break; case 12: ScalePage(); break; case 13: OtherScalePage(); break; case 14: KnobScalePage(); break; case 15: Ft8Page(); break; case 16: LookPage(); break; case 17: BtPage(); break; case 18: TipsPage(); break; case 19: StartPage(); break; case 20: GpsTimePage(); break; case 1: Meters(); break; case 2: Wheel(); break; case 3: Locks(); break; case 4: Manual(); break; case 5: ResetLocks(); break; case 6: LogPage(); break; default: Colors(); break; } };
             FormClosed += delegate { Cfg.Save(); };
-            page.SetBounds(260, 0, 620, 580); Controls.Add(page); menu.SelectedIndex = 0;
+            page.SetBounds(260, 0, 620, 580); Controls.Add(page); { int op; menu.SelectedIndex = int.TryParse(Environment.GetEnvironmentVariable("HRL_OPTPAGE"), out op) ? op : 0; }
         }
         internal void TestScroll(int y) { page.AutoScrollPosition = new Point(0, y); page.Invalidate(true); }
         Label Head(string t, string sub) { Label h = new Label(); h.Text = t; h.Font = new Font("Segoe UI Semibold", 12f); h.ForeColor = T.Amber; h.SetBounds(6, 8, 400, 26); page.Controls.Add(h); Label d = new Label(); d.Text = sub; d.SetBounds(6, 38, 586, 52); page.Controls.Add(d); return d; }
@@ -82,6 +82,26 @@ namespace HamRadioLink
             page.Controls.Clear(); Head("Fenêtres survolées", "Petites fenêtres d'aide qui s'ouvrent quand la souris reste sur le débit ou sur les bits d'arrêt de la liaison série.");
             CheckBox c = new CheckBox(); c.Text = "Afficher les fenêtres d'aide au survol (débit, bits d'arrêt)"; c.SetBounds(6, 100, 580, 24); c.ForeColor = T.Text; c.Checked = Cfg.GetBool("tips", true); page.Controls.Add(c);
             c.CheckedChanged += delegate { Cfg.SetBool("tips", c.Checked); Cfg.Save(); if (TipsChanged != null) TipsChanged(); };
+        }
+        // Heure de l'ordinateur d'après l'horloge du FTX-1 (module GPS FGPS-5) : utile pour un ordinateur sans internet
+        void GpsTimePage()
+        {
+            page.Controls.Clear(); Head("Heure de l'ordinateur (GPS FTX-1)", "Règle l'horloge de Windows sur celle du FTX-1 (lue par CAT, commandes DT). Le module GPS FGPS-5 doit être installé et « GPS TIME SET » du poste sur AUTO. Précision : environ une seconde.");
+            bool adm; try { using (System.Security.Principal.WindowsIdentity id = System.Security.Principal.WindowsIdentity.GetCurrent()) adm = new System.Security.Principal.WindowsPrincipal(id).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator); } catch { adm = false; }
+            Label ad = new Label(); ad.SetBounds(6, 94, 590, 56); ad.Font = new Font("Segoe UI Semibold", 11f); ad.TextAlign = ContentAlignment.MiddleLeft; page.Controls.Add(ad);
+            if (adm) { ad.Text = "HamRadioLink est lancé en administrateur : Windows acceptera le changement d'heure."; ad.ForeColor = Color.FromArgb(90, 220, 110); }
+            else { ad.Text = "IMPORTANT : lancez HamRadioLink en administrateur (clic droit > Exécuter en tant qu'administrateur), sinon l'heure ne pourra pas être modifiée."; ad.ForeColor = Color.FromArgb(255, 60, 60); ad.BackColor = Color.FromArgb(50, 10, 10); ad.Font = new Font("Segoe UI Semibold", 10f); }            CheckBox on = new CheckBox(); on.Text = "Synchroniser l'heure de l'ordinateur sur le FTX-1 connecté"; on.SetBounds(6, 158, 580, 24); on.ForeColor = T.Text; on.Checked = GpsTime.On; page.Controls.Add(on);
+            Lbl("Toutes les", 6, 194, 80); NumericUpDown mn = new NumericUpDown(); mn.SetBounds(92, 192, 60, 24); mn.Minimum = 5; mn.Maximum = 120; mn.Value = GpsTime.Minutes; mn.BackColor = T.Panel2; mn.ForeColor = T.Text; page.Controls.Add(mn); Lbl("minutes (5 à 120)", 158, 194, 200);
+            Lbl("Heure affichée par le poste :", 6, 230, 200); ComboBox zc = new ComboBox(); zc.SetBounds(212, 228, 300, 24); zc.DropDownStyle = ComboBoxStyle.DropDownList; zc.BackColor = T.Panel2; zc.ForeColor = T.Text; page.Controls.Add(zc);
+            zc.Items.Add("Même fuseau horaire que l'ordinateur"); for (int h = -120; h <= 140; h += 5) zc.Items.Add("UTC " + (h < 0 ? "-" : "+") + (Math.Abs(h) / 10) + (Math.Abs(h) % 10 == 5 ? "h30" : "h") + "  (fuseau du poste)");
+            string zs = GpsTime.Zone; int zi = 0; if (zs.Length > 0) { int tn; if (int.TryParse(zs, out tn)) zi = 1 + (tn / 5 + 24); } zc.SelectedIndex = zi >= 0 && zi < zc.Items.Count ? zi : 0;
+            Label st = Lbl(GpsTime.Last, 6, 314, 590); st.ForeColor = T.Amber; st.Height = 90;
+            Button test = Mk("Tester (sans changer l'heure)", 6, 272, 230), now = Mk("Synchroniser maintenant", 252, 272, 200);
+            test.Click += delegate { st.Text = "Test : lecture de l'horloge du poste…"; test.Enabled = false; System.Threading.ThreadPool.QueueUserWorkItem(delegate { string m; try { m = GpsTime.Test(); } catch (Exception e) { m = "Erreur : " + e.Message; } try { BeginInvoke((Action)delegate { st.Text = m; test.Enabled = true; }); } catch { } }); };
+            on.CheckedChanged += delegate { GpsTime.On = on.Checked; Cfg.Save(); };
+            mn.ValueChanged += delegate { GpsTime.Minutes = (int)mn.Value; Cfg.Save(); };
+            zc.SelectedIndexChanged += delegate { GpsTime.Zone = zc.SelectedIndex <= 0 ? "" : ((zc.SelectedIndex - 1 - 24) * 5).ToString(); Cfg.Save(); };
+            now.Click += delegate { st.Text = "Lecture du poste…"; now.Enabled = false; System.Threading.ThreadPool.QueueUserWorkItem(delegate { string m; try { m = GpsTime.Sync(); } catch (Exception e) { m = "Erreur : " + e.Message; } GpsTime.Last = m; try { BeginInvoke((Action)delegate { st.Text = m; now.Enabled = true; }); } catch { } }); };
         }
         // Programmes au démarrage : lancés en même temps que HamRadioLink (cases cochées), dans l'ordre de la liste
         void StartPage()
@@ -400,7 +420,7 @@ namespace HamRadioLink
                 };
                 c.Click += delegate { MeterCal.SavePoints(key, id, new List<double[]>()); show(); }; show(); y += 40;
             }
-            { Ctl tb = rig.Def.Find("txbpf"); if (rig.Def.Key == "ft2000" && tb != null) { CheckBox lim = new CheckBox(); lim.Text = "Limiter le TX BPF à 50-3000 en USB / LSB (sans la touche FT8/FT4)"; lim.SetBounds(6, y + 4, 584, 24); lim.ForeColor = T.Text; lim.Checked = Cfg.GetBool("txbpf.lim." + key, false); page.Controls.Add(lim); Label lh = Lbl("Coché : la position 50-4000 disparaît du TX BPF en USB et LSB tant que la touche FT8/FT4 est éteinte, et si le poste était sur 50-4000 il repasse automatiquement sur 50-3000.", 6, y + 30, 584); lh.Height = 40; lh.ForeColor = T.Dim; lim.CheckedChanged += delegate { Cfg.SetBool("txbpf.lim." + key, lim.Checked); Cfg.Save(); rig.TxbpfLimit(); }; y += 78; } }
+            { Ctl tb = rig.Def.Find("txbpf"); if (rig.Def.Fk == "ft2000" && tb != null) { CheckBox lim = new CheckBox(); lim.Text = "Limiter le TX BPF à 50-3000 en USB / LSB (sans la touche FT8/FT4)"; lim.SetBounds(6, y + 4, 584, 24); lim.ForeColor = T.Text; lim.Checked = Cfg.GetBool("txbpf.lim." + key, false); page.Controls.Add(lim); Label lh = Lbl("Coché : la position 50-4000 disparaît du TX BPF en USB et LSB tant que la touche FT8/FT4 est éteinte, et si le poste était sur 50-4000 il repasse automatiquement sur 50-3000.", 6, y + 30, 584); lh.Height = 40; lh.ForeColor = T.Dim; lim.CheckedChanged += delegate { Cfg.SetBool("txbpf.lim." + key, lim.Checked); Cfg.Save(); rig.TxbpfLimit(); }; y += 78; } }
             Label h = Lbl("Width SSB (USB, LSB, DATA-U, DATA-L) et Width CW (CW-U, CW-L) ont chacun leur étalonnage ; en AM et FM le WIDTH est inactif et sa valeur n'est pas affichée. Width CW d'origine : minimum du bouton = 25 Hz, milieu = 300 Hz, maximum = 2000 Hz (à étalonner). Width SSB d'origine : position 1 = 200 Hz, 16 = 2400 Hz, 31 = 4000 Hz (droites entre ces points, jamais au-delà de 4000 Hz). CONT d'origine : position 1 = 100 Hz, 20 = 2000 Hz, 40 = 4000 Hz (valeurs supposées, à étalonner). RF PWR : tant qu'il n'est pas étalonné, la valeur brute du poste est affichée en W ; une fois étalonné, la pleine échelle du bouton est la puissance max.", 6, y + 8, 584); h.Height = 140; h.ForeColor = T.Dim;
         }
         void RosPage()
@@ -499,7 +519,7 @@ namespace HamRadioLink
         // postes dont le menu interne se lit / s'écrit par EXnnn (3 chiffres), d'après les catalogues des manuels
         static readonly string[] menuRadios = { "ft2000", "ftdx5000", "ftdx5000-f9pk", "ft450", "ft950", "ft991a", "ft991a-df5dp", "ftdx3000" };
         public static int MenuFrom = 1, MenuTo = 199;   // plage des menus lus (le test la réduit)
-        public static bool HasMenu(RadioDef r) { return r != null && (Array.IndexOf(menuRadios, r.Key) >= 0 || r.Key == "ftdx10"); }
+        public static bool HasMenu(RadioDef r) { return r != null && (Array.IndexOf(menuRadios, Radios.Fam(r.Key)) >= 0 || Radios.Fam(r.Key) == "ftdx10"); }
 
         public static string Dump(RadioDef cur, Rig rig) { return Dump(cur, rig, true, true, false, null, null); }
         public static string Dump(RadioDef cur, Rig rig, bool app, bool radio, bool menu, Action<string> say, Func<bool> cancelled)
@@ -529,7 +549,7 @@ namespace HamRadioLink
                     else if (c.K == Kind.Choice) { foreach (Item it in c.ItemList) if (it.Match(v)) { sb.AppendLine(c.Id + "=" + it.Code); break; } }
                 }
             }
-            if (menu && rig.Link != null && HasMenu(cur)) { sb.AppendLine("[[radiomenu:" + cur.Key + "]]"); if (cur.Key == "ftdx10") ReadMenu10(rig, sb, say, cancelled ?? delegate { return false; }); else ReadMenu(rig, sb, say, cancelled ?? delegate { return false; }); }
+            if (menu && rig.Link != null && HasMenu(cur)) { sb.AppendLine("[[radiomenu:" + cur.Key + "]]"); if (cur.Fk == "ftdx10") ReadMenu10(rig, sb, say, cancelled ?? delegate { return false; }); else ReadMenu(rig, sb, say, cancelled ?? delegate { return false; }); }
             return sb.ToString();
         }
 

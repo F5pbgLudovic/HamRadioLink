@@ -113,7 +113,7 @@ namespace HamRadioLink
         static MenuDlg open;
         public static void Open(Rig rig, IWin32Window owner)
         {
-            if (open != null && !open.IsDisposed) { open.Activate(); return; } Key = rig.Def.Key;
+            if (open != null && !open.IsDisposed) { open.Activate(); return; } Key = Radios.Fam(rig.Def.Key);
             open = new MenuDlg(rig, owner); open.Show(owner);
         }
     }
@@ -130,7 +130,7 @@ namespace HamRadioLink
         public const int DefW = 1366, DefH = 700;   // taille d'origine : celle de la fenêtre de l'utilisateur ; réduite si l'écran est plus petit
         public MenuDlg(Rig r, IWin32Window owner = null)
         {
-            rig = r; RigMenu.Key = r.Def.Key; vals = RigMenu.LoadVals(); defs = RigMenu.LoadDefs();
+            rig = r; RigMenu.Key = Radios.Fam(r.Def.Key); vals = RigMenu.LoadVals(); defs = RigMenu.LoadDefs();
             Text = "Menu du " + CmdServer.ModelName(r.Def) + " — menus 001 à " + RigMenu.Count.ToString("000"); ClientSize = FitScreen(owner); StartPosition = FormStartPosition.CenterParent; BackColor = T.Bg; ForeColor = T.Text; Font = new Font("Segoe UI", 9.5f); MinimumSize = new Size(560, 360);
             Panel top = new Panel { Dock = DockStyle.Top, Height = 46, BackColor = T.Panel };
             btnDl = Mk("Actualiser les valeurs du poste", 8, 8, 230, delegate { Download(); }); btnStop = Mk("Arrêter", 246, 8, 80, delegate { stop = true; }); btnStop.Visible = false;

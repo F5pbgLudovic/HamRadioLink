@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Net;
@@ -39,7 +39,7 @@ namespace HamRadioLink
                 {
                     int under = 0; foreach (Ctl m in d.C) if (m.K == Kind.Meter && m.X + m.W / 2 >= bm.X && m.X + m.W / 2 <= bm.X + bm.W && m.Y + m.H / 2 >= bm.Y && m.Y + m.H / 2 <= bm.Y + bm.H) under++;
                     bool forced = Radios.BigForce(d.Key) && !Radios.BigOk(d);   // S-mètre à aiguille imposé à tous les postes : un seul vumètre (S) ou aucun s'il n'a pas de lecture du S-mètre
-                    Check(under >= 2 || d.Key == "ftdx5000" || forced || d.Key == "ic78" || d.Key == "k2" || d.Key == "g90" || d.Key == Radios.Ftx1pKey, d.Key + " : le grand S-mètre recouvre " + under + " vumètre(s) à barres (au moins 3 attendus)");
+                    Check(under >= 2 || d.Key == "ftdx5000" || forced || d.Key == "ic78" || d.Key == "k2" || d.Key == "g90" || Radios.IsPortable(d.Key), d.Key + " : le grand S-mètre recouvre " + under + " vumètre(s) à barres (au moins 3 attendus)");
                     Ctl mc = d.Find("meter"); if (mc != null) foreach (Item it in mc.ItemList) Check(HBigMeter.HasImage(it.Label), d.Key + " : METER « " + it.Label + " » n'a pas d'image de S-mètre");
                 }
                 // touche MENU : propre au FTdx10, ou menu EX du poste ; jamais deux
@@ -48,6 +48,13 @@ namespace HamRadioLink
                 foreach (Ctl c in d.C) if (c.K == Kind.Meter && c.Id != "bigmeter" && c.Id != "bigmeter2") Check(c.Read.Length > 0 && c.Parse.Length > 0 && c.Max > 0, d.Key + " : vumètre " + c.Id + " sans lecture ou sans maximum");
                 // les touches à bascule ont une valeur « marche » et une valeur « arrêt » différentes et leur gabarit contient {v}
                 foreach (Ctl c in d.C) if (c.K == Kind.Toggle && !c.Local && c.Set.Length > 0) Check(c.OnSend != c.OffSend, d.Key + " : " + c.Id + " marche = arrêt");
+                if (Radios.IsPortable(d.Key))
+                {   // version Portable : aucune touche visible ne doit en recouvrir une autre
+                    List<Ctl> vis = d.C.FindAll(delegate(Ctl c) { return c.K != Kind.Frame && !c.Ghost && !c.Hidden && !c.Removed && c.Id != "bigmeter" && c.Id != "bigmeter2" && c.Id != "tunemic" && c.Id != "rosmeas"; });
+                    string ovs = ""; int nov = 0;
+                    for (int i = 0; i < vis.Count; i++) for (int j = i + 1; j < vis.Count; j++) { Ctl a = vis[i], b = vis[j]; if (a.X < b.X + b.W && b.X < a.X + a.W && a.Y < b.Y + b.H && b.Y < a.Y + a.H) { nov++; ovs += " " + a.Id + "[" + a.X + "," + a.Y + "," + a.W + "," + a.H + "]/" + b.Id + "[" + b.X + "," + b.Y + "," + b.W + "," + b.H + "]"; } }
+                    if (nov > 0) Info("CHEVAUCHE " + d.Key + " (" + nov + ") :" + ovs);
+                }
             }
             Info("Cohérence des " + radios + " postes : " + (radios - out0.Count) + " sans élément hors de sa zone, " + big + " avec grand S-mètre, " + menus + " avec touche MENU");
             foreach (string s in out0) Info("  (info) hors zone : " + s);

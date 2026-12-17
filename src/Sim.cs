@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
@@ -30,7 +30,7 @@ namespace HamRadioLink
 
         public YaesuSim(RadioDef def)
         {
-            Def = def; X5 = def.Key == "ftdx5000" || def.Key == "ftdx5000-f9pk"; F20 = def.Key == "ft2000" || X5;
+            Def = def; X5 = def.Fk == "ftdx5000" || def.Key == "ftdx5000-f9pk"; F20 = def.Fk == "ft2000" || X5;
             if (def.Civ >= 0) { cv = new CivSim(def, Bad, Seen, S); return; }
             if (def.Tci) { ts = new TciSim(false, Bad, Seen, S); return; }
             if (def.Bin || def.Leg != null) { y5 = new Y5Sim(def, Bad, Seen, S); return; }
@@ -149,6 +149,8 @@ namespace HamRadioLink
         CatalogSim cs; CivSim cv; Y5Sim y5; TciSim ts;
         public string Input(string s)
         {
+            if (s == "DT0;") { Count++; return "DT0" + DateTime.Now.AddSeconds(3).ToString("yyyyMMdd") + ";"; }   // horloge du poste simulé : 3 s d'avance (essai de la synchro GPS)
+            if (s == "DT1;") { Count++; return "DT1" + DateTime.Now.AddSeconds(3).ToString("HHmmss") + ";"; }
             if (cv != null) { string rr = cv.Input(s); Count = cv.Count; return rr; }
             if (y5 != null) { string rr = y5.Input(s); Count = y5.Count; return rr; }
             if (ts != null) { string rr = ts.Input(s); Count = ts.Count; return rr; }

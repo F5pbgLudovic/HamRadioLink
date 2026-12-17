@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -146,14 +146,14 @@ namespace HamRadioLink
             if (cmd == "BY") { Ctl bl = Def.Find("l_busy"); bool two = bl != null ? (bl.Parse.Contains("[01])[01];") || bl.Parse.Contains("[01])0;")) : !t890; return two ? "BY00;" : "BY0;"; }   // TS-480 / 590 / 2000 / 990 : BY P1 P2 ; TS-870 / 570 / 890 : BY P1
             if (c2 == "RX" && cmd == "RX") { S["tx"] = "0"; return t890 && st.ContainsKey("AI") && st["AI"] != "AI0;" ? "RX;" : ""; }
             if (c2 == "TX") { S["tx"] = "1"; return t890 && st.ContainsKey("AI") && st["AI"] != "AI0;" ? cmd + ";" : ""; }
-            if (!t890 && (c2 == "RA" || c2 == "PA") && (Def.Key == "ts480" || Def.Key == "ts590" || Def.Key == "ts2000" || Def.Key == "tsb2000") && e.SetRx != null && e.SetRx.IsMatch(cmd) && cmd.Length == e.Set.Count) { st[c2] = cmd + (c2 == "RA" ? "00;" : "0;"); S[c2.ToLowerInvariant()] = cmd.Substring(2); return ""; }
+            if (!t890 && (c2 == "RA" || c2 == "PA") && (Def.Fk == "ts480" || Def.Fk == "ts590" || Def.Fk == "ts2000" || Def.Fk == "tsb2000") && e.SetRx != null && e.SetRx.IsMatch(cmd) && cmd.Length == e.Set.Count) { st[c2] = cmd + (c2 == "RA" ? "00;" : "0;"); S[c2.ToLowerInvariant()] = cmd.Substring(2); return ""; }
             return null;
         }
         string One(string cmd)
         {
             if (cmd == "ID") return IdAnswer;
             if (cmd.Length < 2) return Fail(cmd);
-            if (Kw) { string km = KwMenu2Sim.Handle(Def.Key, cmd, st); if (km != null) return km; }   // menus EX TS-990 / TS-2000 / TS-570 (MenuKw2.cs)
+            if (Kw) { string km = KwMenu2Sim.Handle(Def.Fk, cmd, st); if (km != null) return km; }   // menus EX TS-990 / TS-2000 / TS-570 (MenuKw2.cs)
             string c2; Ent e = Find(cmd, out c2); if (e == null) return Fail(cmd);
             if (Kw) { string k = Kenwood(cmd, c2, e); if (k != null) return k; }
             if (c2 == "IF" && cmd.Length == 2) return Compose();

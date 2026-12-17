@@ -15,7 +15,7 @@ namespace HamRadioLink
         public static bool Enabled(string key) { return key != null && Cfg.GetBool("look.metal." + key, true); }
         public static bool On(HW w) { return w != null && w.Rig != null && w.Rig.Def != null && Enabled(w.Rig.Def.Key); }
         // logo et cadres sans titre : propres à la disposition du FT-991A DF5DP
-        public static bool Df5(HW w) { return On(w) && w.Rig.Def.Key == "ft991a-df5dp"; }
+        public static bool Df5(HW w) { return On(w) && w.Rig.Def.Fk == "ft991a-df5dp"; }
 
         static readonly Dictionary<int, Bitmap> cache = new Dictionary<int, Bitmap>();
         static int Hash(int n) { unchecked { uint h = (uint)n * 2654435761u; h ^= h >> 15; h *= 2246822519u; h ^= h >> 13; return (int)(h & 0xFFFF); } }

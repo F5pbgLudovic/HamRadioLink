@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 
 namespace HamRadioLink
@@ -123,7 +123,7 @@ namespace HamRadioLink
         }
         // Demande de l'utilisateur (2026-12-03) : S-mètre à aiguille du FT-2000 sur TOUS les postes qui ont un S-mètre à barres (les barres restent derrière, clic droit pour y revenir).
         // Sont exclus les postes déjà réglés par l'utilisateur et qui servent de référence : FT-2000, FTdx10, FTX-1, Xiegu G90 (et le FT-991A DF5DP). Un cadre « S-MÈTRE » est ajouté sous la face si la place manque.
-        internal static bool BigForce(string key) { return " ft2000 ftdx10 ftx1 ftx1p g90 ft991a-df5dp ftdx5000-f9pk ".IndexOf(" " + key + " ") < 0; }
+        internal static bool BigForce(string key) { return IsPortable(key) || " ft2000 ft2000p ftdx10 ftdx10p ftx1 ftx1p ft950p ft991ap ftdx5000p g90 ft991a-df5dp ftdx5000-f9pk ".IndexOf(" " + key + " ") < 0; }
         static void AddBigForce(RadioDef r)
         {
             if (!BigForce(r.Key)) return;
@@ -294,10 +294,11 @@ namespace HamRadioLink
             int pb = p.Y + p.H; foreach (Ctl c in inner) if (c != p && c.Y >= pb) { c.Y += delta; c.DY += delta; }
             p.H += delta; p.DH += delta;
         }
+        static List<RadioDef> last; public static List<RadioDef> Peek() { return last ?? All(); }   // lecture seule : la dernière liste construite (le démarrage la refabriquait en entier)
         public static List<RadioDef> All() { List<RadioDef> l = Base(); foreach (IM m in IcomModels()) l.Add(Icom(m)); l.AddRange(Y5All()); l.AddRange(LegAll()); l.Add(TciDef()); l.Sort(delegate(RadioDef a, RadioDef b) { return NatCmp(a.Name, b.Name); });
             foreach (RadioDef x in l) Harmonize(x);
             if (UserRadios.Any) { l.AddRange(UserRadios.Build()); l.Sort(delegate(RadioDef a, RadioDef b) { return NatCmp(a.Name, b.Name); }); }   // 2.04 : postes créés par copie
-            return WithFtx1p(l); }   // 2.08 : « FTx1 Portable » juste après le FTX-1
+            return last = WithPortables(l); }   // 2.11 : postes « Portable », classés avec les autres
         // ordre alphabétique « naturel » : marque, puis lettres, puis numéros dans l'ordre des nombres (IC-705 avant IC-7000, FT-450D avant FT-2000)
         public static int NatCmp(string a, string b)
         {
@@ -313,8 +314,8 @@ namespace HamRadioLink
             }
             return (a.Length - i).CompareTo(b.Length - j);
         }
-        public static RadioDef ByKey(string k) { RadioDef x = ByKey0(k); if (x != null && x.BaseKey == null && x.Key != Ftx1pKey) Harmonize(x); return x; }   // une copie de poste est déjà complétée (avec la clé de l'original)
-        static RadioDef ByKey0(string k) { RadioDef i = IcomByKey(k); if (i != null) return i; i = Y5ByKey(k); if (i != null) return i; i = LegByKey(k); if (i != null) return i; if (k == "tci") return TciDef(); if (k == Ftx1pKey) return Ftx1Portable(); foreach (RadioDef r in Base()) if (r.Key == k) return r; return k != null && k.StartsWith("u-") ? UserRadios.Make(k) : null; }
+        public static RadioDef ByKey(string k) { RadioDef x = ByKey0(k); if (x != null && x.BaseKey == null && !IsPortable(x.Key)) Harmonize(x); return x; }   // une copie de poste est déjà complétée (avec la clé de l'original)
+        static RadioDef ByKey0(string k) { RadioDef i = IcomByKey(k); if (i != null) return i; i = Y5ByKey(k); if (i != null) return i; i = LegByKey(k); if (i != null) return i; if (k == "tci") return TciDef(); if (IsPortable(k)) return BuildPortable(k); foreach (RadioDef r in Base()) if (r.Key == k) return r; return k != null && k.StartsWith("u-") ? UserRadios.Make(k) : null; }
 
         const string BANDS = "1.8=00,3.5=01,5=02,7=03,10=04,14=05,18=06,21=07,24.5=08,28=09,50=10,GEN=11";
         public static readonly long[] BandLo = { 1800000, 3500000, 5250000, 7000000, 10100000, 14000000, 18068000, 21000000, 24890000, 28000000, 50000000 };

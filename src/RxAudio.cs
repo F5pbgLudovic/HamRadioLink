@@ -89,13 +89,13 @@ namespace HamRadioLink
                 if (cur != null && (!want || cur.CaptureId != CardId(key))) { mons.Remove(key); try { cur.Stop(); } catch { } cur = null; }
                 if (want && cur == null)
                 {
-                    RigMonitor r = new RigMonitor(CardId(key), false); r.Boost = AmpOf(key); string k = key; { RadioDef rd = Radios.All().Find(x => x.Key == key); if (rd != null && Active4(key)) r.Gain = GainOf(key, rd.Find("af")); }
+                    RigMonitor r = new RigMonitor(CardId(key), false); r.Boost = AmpOf(key); string k = key; { RadioDef rd = Radios.Peek().Find(x => x.Key == key); if (rd != null && Active4(key)) r.Gain = GainOf(key, rd.Find("af")); }
                     r.Problem += delegate(string msg) { if (msg != null) { CatLog.Event(k, "réception : carte son indisponible : " + msg); AlertLog.Add(k, "Carte son du poste indisponible (réception sur le PC) : " + msg); } };
                     mons[key] = r;
                 }
             }
         }
-        public static void StartAll() { foreach (RadioDef d in Radios.All()) if (On(d.Key)) { try { Update(d.Key); } catch { } } }
+        public static void StartAll() { foreach (RadioDef d in Radios.Peek()) if (On(d.Key)) { try { Update(d.Key); } catch { } } }
 
         // Volume AF du poste : mis à 0 si « couper le haut-parleur » + écoute active (le bouton AF règle alors le volume de l'écoute sur le PC) ;
         // l'ancien volume du poste est mémorisé (settings.ini) et rétabli ensuite.

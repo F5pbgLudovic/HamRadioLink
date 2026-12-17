@@ -1,5 +1,14 @@
 # Historique des versions
 
+## 2.11 — 2026-12-17
+
+- **Postes « Portable » pour tous les postes** (face smartphone en portrait) : chaque poste, sauf TCI, FTdx5000 F9PK et les copies de poste, a un jumeau « … Portable », construit sur le modèle du poste « FTX-1 (importé) » (mêmes emplacements ; seulement les commandes qui existent sur le poste ; trous comblés par des commandes de la vue normale s'il y a de la place). Classés par ordre alphabétique. Clés : `<poste>-portable` (anciennes clés ftx1p, ft2000p, ftdx10p, ft991ap, ftdx5000p, ft950p conservées). Code : `src\Ftx1PortableDef.cs`, modèle `src\Ftx1Portable_data.cs` (généré, ne pas modifier à la main).
+- **Alignement** : touches de même forme = mêmes dimensions ; grille de 6 colonnes de 77 points, lignes de 39 points, pas 78 × 40, **1 point d'écart** ; bandes en lignes de 6 ; rangées de 7 à 9 touches à largeurs égales ; aucun chevauchement (contrôle ajouté à la vérification de cohérence, 126 postes Portable).
+- Grand S-mètre par défaut ; le passage VFO A → B change l'affichage de la fréquence (VFO-B) ; la touche **5** met le poste sur **5,357 MHz USB** s'il n'a pas la bande 5 MHz (sinon simple changement de bande).
+- **Classique ↔ Portable** : passer d'un poste connecté à son jumeau déconnecte l'ancien et connecte le nouveau (nouvelles tentatives si le port COM est encore occupé) ; la case AUTO suit le poste utilisé. Au lancement, si le poste mémorisé n'est pas en connexion automatique, le poste connecté est affiché.
+- Ouverture du programme : liste des postes construite une seule fois (recherche des places libres accélérée).
+- **Nouveau : Paramètres > Heure de l'ordinateur (GPS FTX-1)** : règle l'horloge de Windows sur celle du FTX-1 (module GPS FGPS-5, « GPS TIME SET » = AUTO) par les commandes CAT `DT0;` (date) et `DT1;` (heure locale du poste), toutes les 5 à 120 minutes, fuseau du poste réglable, boutons **Tester** (sans rien modifier) et **Synchroniser maintenant**. Windows exige les droits d'administrateur : bandeau rouge si HamRadioLink n'est pas lancé en administrateur. Fichier `src\GpsTime.cs`. Précision environ 1 s. Non essayé sur un vrai FTX-1 avec FGPS-5.
+- Non essayé sur de vrais postes : les vues Portable (hors FTX-1, FT-2000, FTdx10 déjà vues au poste), le changement de poste au téléphone.
 ## 2.10 — 2026-12-16
 
 - Nouveau bouton **ANT 1 / ANT 2** sur la face du **Yaesu FTX-1** classique, à droite du voyant SPLIT, sous le S-mètre (déjà présent sur le FTX-1 Portable) : menu 03-07-04 « HF ANT SELECT » (manuel CAT FTX-1 2508-C) ; il affiche **ANT 1** ou **ANT 2**, un clic bascule. Non essayé sur un vrai poste.

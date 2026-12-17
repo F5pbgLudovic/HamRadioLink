@@ -26,8 +26,8 @@ namespace HamRadioLink
         // Réglages d'origine du FT-2000 (étalonnage relevé sur le poste) : utilisés tant que l'utilisateur n'a rien enregistré
         static string DefPts(string key, string id)
         {
-            if (key == "ftdx10" && id == "width") return "1:300;13:2400;23:4000";   // étalonnage de WIDTH relevé sur le FTdx10
-            if (key != "ft2000") return "";
+            if (Radios.Fam(key) == "ftdx10" && id == "width") return "1:300;13:2400;23:4000";   // étalonnage de WIDTH relevé sur le FTdx10
+            if (Radios.Fam(key) != "ft2000") return "";
             switch (id)
             {
                 case "po": return "54:10;69:20;91:30;102:40;115:50;122:60;132:70;143:80;147:90;160:100;176:120;183:140;196:160;206:170;224:200";
@@ -40,7 +40,7 @@ namespace HamRadioLink
         public static int DefPMax(string key)
         {
             int v; lock (pmaxCache) { if (pmaxCache.TryGetValue(key, out v)) return v; }
-            if (key == "ft2000") v = 200;
+            if (Radios.Fam(key) == "ft2000") v = 200;
             else
             {
                 RadioDef d = Radios.ByKey(key); string n = d != null ? d.Name : ""; v = 100;
@@ -105,8 +105,8 @@ namespace HamRadioLink
         public static bool PFullAuto(string key) { return Cfg.GetBool("cal." + key + ".pfullmode", false); }
         public static void SetPFullAuto(string key, bool on) { Cfg.SetBool("cal." + key + ".pfullmode", on); Cfg.Save(); Ver++; }
         public static int PFull(string key) { int p = PMax(key); if (PFullAuto(key)) return PmaxGuard.Ft8Now(key) ? PmaxGuard.Ft8Max(key) : p;   // « Fonction du mode » : puissance de l'étalonnage, ou puissance FT8/FT4 quand la touche est active
-             int f = Cfg.GetInt("cal." + key + ".pfull", key == "ft2000" ? 50 : 0); return f >= 5 && f < p ? f : p; }
-        public static void SetPFull(string key, int w) { if (w >= PMax(key) || w < 5) Cfg.Set("cal." + key + ".pfull", key == "ft2000" ? PMax(key).ToString() : ""); else Cfg.SetInt("cal." + key + ".pfull", w); Cfg.Save(); Ver++; }
+             int f = Cfg.GetInt("cal." + key + ".pfull", Radios.Fam(key) == "ft2000" ? 50 : 0); return f >= 5 && f < p ? f : p; }
+        public static void SetPFull(string key, int w) { if (w >= PMax(key) || w < 5) Cfg.Set("cal." + key + ".pfull", Radios.Fam(key) == "ft2000" ? PMax(key).ToString() : ""); else Cfg.SetInt("cal." + key + ".pfull", w); Cfg.Save(); Ver++; }
         public static void SetPMax(string key, int w) { Cfg.SetInt("cal." + key + ".pmax", Math.Max(5, Math.Min(2000, w))); Cfg.Save(); Ver++; }
         // tension : pleine échelle du Vdd et valeur nominale (200 W = 50 V, sinon 13,8 V)
         public static double VddFull(int pmax) { return pmax >= 200 ? 50.0 : 15.0; }
@@ -447,7 +447,7 @@ namespace HamRadioLink
         {
             double t = steps[idx];
             lbl.Text = "Étape " + (idx + 1) + " / " + steps.Count + "\n" + (id == "widthcw" ? "Passez le poste en CW (CW-U ou CW-L). Réglez le bouton WIDTH du poste pour que l'afficheur indique " + steps[idx] + " Hz, puis cliquez OK, ou « Passer » si le poste n'a pas cette valeur. Les valeurs intermédiaires sont interpolées." : id == "width"
-                ? "Réglez le bouton WIDTH du poste pour que l'afficheur indique " + t + " Hz" + (t == 200 && r0.Key == "ftdx10" ? " (un FTdx10 ne descend pas sous 300 Hz : passez cette étape)" : "") + ". Puis cliquez OK, ou « Passer » si le poste n'a pas cette valeur. Les valeurs intermédiaires sont interpolées, la largeur ne dépasse jamais 4000 Hz."
+                ? "Réglez le bouton WIDTH du poste pour que l'afficheur indique " + t + " Hz" + (t == 200 && r0.Fk == "ftdx10" ? " (un FTdx10 ne descend pas sous 300 Hz : passez cette étape)" : "") + ". Puis cliquez OK, ou « Passer » si le poste n'a pas cette valeur. Les valeurs intermédiaires sont interpolées, la largeur ne dépasse jamais 4000 Hz."
                 : id == "contf" ? "Réglez le bouton CONT du poste pour que l'afficheur indique " + t + " Hz, puis cliquez OK, ou « Passer » si le poste n'a pas cette valeur. Les valeurs intermédiaires sont interpolées."
                 : "Réglez le bouton RF PWR du poste sur " + t + " W (lecture sur l'afficheur du poste), puis cliquez OK. Pas d'émission nécessaire.");
             Refresh2(); List2();
