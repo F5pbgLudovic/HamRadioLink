@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Windows.Forms;
 
@@ -38,6 +38,9 @@ namespace HamRadioLink
             if (c == null || c.Id != "af" || !(Active(rig) || (rig != null && rig.Def != null && PcOnly(rig.Def.Key)))) return false;
             string key = rig.Def.Key; Cfg.Set(K(key, "vol"), v); dirty = true; dirtyAt = DateTime.Now; ApplyGain(key, c); return true;
         }
+        public static bool TxCut(string key) { return Cfg.GetBool(K(key, "txmute"), false); }
+        // appelée à chaque tick pour chaque poste : coupe l'écoute sur le PC pendant l'émission si la case est cochée
+        public static void TxState(string key, bool tx) { RigMonitor m; lock (mons) { if (!mons.TryGetValue(key, out m) || m == null) return; } bool w = tx && TxCut(key); if (m.TxMute != w) m.TxMute = w; }
         public static void AddItems(ContextMenuStrip m, Rig rig)
         {
             string key = rig.Def.Key; string card = CardId(key).Length > 0 ? CardName(key) : "carte son à choisir";
@@ -61,6 +64,8 @@ namespace HamRadioLink
             ToolStripMenuItem mu = new ToolStripMenuItem("Couper le haut-parleur du poste (le son reste sur le PC)"); mu.Checked = Mute(key); mu.Enabled = rig.Def.Find("af") != null && !PcOnly(key);
             mu.ToolTipText = "Met le volume AF du transceiver à 0 tant que l'écoute sur le PC est active ; le volume d'origine est rétabli à la désactivation.";
             mu.Click += delegate { Cfg.SetBool(K(key, "coupe"), !Mute(key)); Cfg.Save(); CatLog.Event(key, Mute(key) ? "réception : haut-parleur du poste coupé" : "réception : haut-parleur du poste rétabli"); Tick(rig); }; m.Items.Add(mu);
+            ToolStripMenuItem txm = new ToolStripMenuItem("Couper l'écoute sur le PC pendant l'émission"); txm.Checked = TxCut(key);
+            txm.Click += delegate { Cfg.SetBool(K(key, "txmute"), !TxCut(key)); Cfg.Save(); CatLog.Event(key, TxCut(key) ? "réception : écoute coupée pendant l'émission" : "réception : écoute maintenue pendant l'émission"); }; m.Items.Add(txm);
             ToolStripMenuItem amp = new ToolStripMenuItem("Ampli BF de l'écoute sur le PC : " + (AmpDb(key) == 0 ? "0 dB" : "+" + AmpDb(key) + " dB"));
             for (int d = 0; d <= 100; d += 5)
             {

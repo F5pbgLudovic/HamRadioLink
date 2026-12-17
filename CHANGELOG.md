@@ -1,5 +1,9 @@
 # Historique des versions
 
+## 2.13 — 2026-12-17
+
+- **Écoute sur le PC coupée pendant l'émission** (tous les postes) : case « Couper l'écoute sur le PC pendant l'émission » dans le clic droit sur le volume, réglage par poste, décochée par défaut. Rampe de 10 ms, rien envoyé au poste ; dépend de la lecture de l'état d'émission du poste. Code : src\RxAudio.cs (TxState, TxCut), src\RigMonitor.cs (TxMute), src\MainForm.cs. Non essayé sur un vrai poste.
+
 ## 2.12 — 2026-12-17
 
 - **Ampli BF de l'écoute sur le PC** (clic droit sur le volume, ex. Xiegu G90) : menu déroulant de **0 à +100 dB** par pas de 5 (avant : 0 à +20 dB). Gain calculé en virgule flottante, limiteur doux conservé ; au-delà d'environ +40 dB le souffle domine (entrée son 16 bits). Code : src\RxAudio.cs (AmpDb, menu), src\RigMonitor.cs. Non essayé à l'oreille.

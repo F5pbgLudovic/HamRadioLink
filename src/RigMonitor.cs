@@ -25,6 +25,7 @@ namespace HamRadioLink
         // « Volume TX sur PC » (1.45) : seulement le son rejoué dans les haut-parleurs. REC, la diversité et les décodeurs
         // ouvrent leur propre capture de la carte : ce volume, même à 0, ne leur enlève rien.
         public volatile float Gain = 1f;
+        public volatile bool TxMute; float txg = 1f;   // coupure de l'écoute pendant l'émission (rampe de ~10 ms)
         public volatile float Boost = 1f;   // ampli BF (0 à +100 dB, réglage au clic droit sur le volume) ; limiteur doux au-delà de 0,8
         // Problème d'ouverture ou de lecture (appelé depuis le fil audio, une fois par message différent) ; null = tout va bien.
         public event Action<string> Problem;
@@ -260,7 +261,8 @@ namespace HamRadioLink
             for (int i = 0; i < todo; i++)
             {
                 int k = (head + i) % (ring.Length / 2) * 2;
-                float l = ring[k] * g, r = ring[k + 1] * g;
+                float tt = TxMute ? 0f : 1f; if (txg != tt) txg += Math.Max(-0.002f, Math.Min(0.002f, tt - txg));
+                float l = ring[k] * g * txg, r = ring[k + 1] * g * txg;
                 if (lim) { l = SoftLimit(l); r = SoftLimit(r); }
                 for (int c = 0; c < outFmt.Channels; c++)
                 {
