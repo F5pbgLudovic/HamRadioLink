@@ -765,6 +765,8 @@ namespace HamRadioLink
     public class HMeter : HW
     {
         double val, peak; int peakTick; int shown = -1; string txt = ""; Sc sc; int scVer = -1;
+        // ROS : moyenne glissante (~0,7 s) des lectures valides (puissance présente) pour éviter les sauts ; une première diode reste allumée en émission quand le ROS est à 1
+        double avg; bool avgOn, swrRead; int avgT; System.Windows.Forms.Timer smT;
         double F(double x) { return sc != null ? sc.Frac(x) : x / Math.Max(1, Def.Max); }
         public static int HoldMs { get { return Math.Max(500, Math.Min(20000, Cfg.GetInt("meter.hold", 10000))); } }
         static readonly string[] sT = { "1", "3", "5", "7", "9", "+20", "+40", "+60" }; static readonly double[] sP = { 0.07, 0.19, 0.31, 0.43, 0.5, 0.67, 0.83, 1.0 };
@@ -772,8 +774,20 @@ namespace HamRadioLink
         {
             if (!Ready) return; string s = St(Def.Id); int v = 0; if (s != null) int.TryParse(s, out v); if (Def.TxOnly && !Rig.Tx) v = 0; if ((Def.Id == "sm" || Def.Fn == "sm") && Def.Fmt == "s" && Rig.Tx && Rig.Def.Find("po") != null) v = 0;   // en émission le S-mètre principal ne reçoit plus : il retombe à zéro (comme le S sub)
             double nv = Math.Max(0, Math.Min(Def.Max, v)); int tick = Environment.TickCount;
+            if (Def.Id == "swr")
+            {
+                if (smT == null) { smT = new System.Windows.Forms.Timer(); smT.Interval = 80; smT.Tick += delegate { if (!IsDisposed && Ready) Sync(); }; Disposed += delegate { smT.Stop(); smT.Dispose(); }; smT.Start(); }
+                swrRead = s != null;
+                if (!Rig.Tx) { avgOn = false; avg = 0; nv = 0; v = 0; }
+                else
+                {
+                    double dt = avgOn ? Math.Min(1000, unchecked(tick - avgT)) : 1000; avgT = tick; avgOn = true;
+                    string ps = St("po"); Ctl pc = Rig.Def.Find("po"); int pv; bool valid = ps == null || pc == null || (int.TryParse(ps, out pv) && pv > Math.Max(2, pc.Max * 0.03));   // pas de puissance (creux de la voix) : lecture sans valeur, la moyenne est conservée
+                    if (valid) avg += (nv - avg) * (1 - Math.Exp(-dt / 700.0)); nv = avg; v = (int)Math.Round(avg);
+                }
+            }
             if (nv >= peak) { peak = nv; peakTick = tick; } else if (tick - peakTick > HoldMs) peak = Math.Max(nv, peak - Def.Max * 0.02);
-            if (Math.Abs(nv - val) > 0.01 || peak != nv || v != shown || scVer != MeterCal.Ver) { scVer = MeterCal.Ver; sc = Rig != null ? MeterCal.Scale(Rig.Def, Def) : null; val = nv; shown = v; txt = Text2(peak > nv + 0.01 ? (int)Math.Round(peak) : v); Invalidate(); }
+            if (Math.Abs(nv - val) > 0.01 || peak != nv || v != shown || scVer != MeterCal.Ver) { scVer = MeterCal.Ver; sc = Rig != null ? MeterCal.Scale(Rig.Def, Def) : null; val = nv; shown = v; txt = Text2(peak > nv + 0.01 && Def.Id != "swr" ? (int)Math.Round(peak) : v); Invalidate(); }
         }
         string Text2(int v)
         {
@@ -834,7 +848,7 @@ namespace HamRadioLink
             bool tx = Ready && Rig.Tx; bool dim = Def.TxOnly && !tx;
             using (Brush b = new SolidBrush(T.Dim)) g.DrawString(Def.Label, T.Fn("Segoe UI Semibold", FS(8f)), b, 0, 2 * k);
             using (Brush b = new SolidBrush(Color.FromArgb(8, 10, 14))) g.FillRectangle(b, bar);
-            int seg = Math.Max(3, (int)(4 * k)), gap = Math.Max(1, (int)k); int n = Math.Max(1, bar.Width / (seg + gap)); double frac = F(val); int lit = (int)Math.Round(frac * n);
+            int seg = Math.Max(3, (int)(4 * k)), gap = Math.Max(1, (int)k); int n = Math.Max(1, bar.Width / (seg + gap)); double frac = F(val); int lit = (int)Math.Round(frac * n); if (Def.Id == "swr" && tx && swrRead && lit < 1) lit = 1;   // ROS à 1 : la première diode s'allume, la mesure est bien faite
             Color cool = Def.Accent == "blue" ? T.Blue : T.Green;
             for (int i = 0; i < n; i++)
             {

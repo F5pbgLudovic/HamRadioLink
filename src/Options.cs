@@ -45,16 +45,76 @@ namespace HamRadioLink
     public class OptionsDlg : Form
     {
         public event Action<Dictionary<int, Color>> ThemeChanged; public event Action<bool> AllMeters; public event Action UnlockAll; public event Action OpenMonitor, TipsChanged; public event Action ResetAllLocks, VeilChanged, RunUpdate, LookChanged;
-        readonly Panel page = new Panel(); readonly Rig rig; readonly Func<int> lockCount;
+        readonly Panel page = new Panel(); ListBox menu; List<string[]> sidx; readonly Rig rig; readonly Func<int> lockCount;
         public OptionsDlg(Rig rig, Func<int> lockCount)
         {
             this.rig = rig; this.lockCount = lockCount;
             Text = "Paramètres"; BackColor = T.Bg; ForeColor = T.Text; Font = new Font("Segoe UI", 9f); ClientSize = new Size(880, 580); StartPosition = FormStartPosition.CenterParent; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false; ShowInTaskbar = false;
-            ListBox menu = new ListBox(); menu.SetBounds(0, 0, 250, 580); menu.BackColor = Color.FromArgb(14, 18, 26); menu.ForeColor = T.Text; menu.BorderStyle = BorderStyle.None; menu.Font = new Font("Segoe UI Semibold", 10f); menu.ItemHeight = 28; menu.IntegralHeight = false; Controls.Add(menu);
-            foreach (string s in new string[] { "  Couleurs de l'interface", "  Vumètres", "  Réglage molette souris", "  Verrous", "  Commande manuelle", "  Réinitialiser les verrous", "  Journal des commandes", "  Réglages des ports", "  Micro vers le poste", "  Bouton TUNE", "  Alerte ROS", "  Mise à jour", "  Réglage S-mètre puissance et Pmax", "  Réglage autres S-mètres", "  Réglage Width / CONT / RF PWR", "  Touche FT8/FT4", "  Look des boutons", "  Gestion interface Bluetooth", "  Fenêtres survolées", "  Programmes au démarrage", "  Heure de l'ordinateur (GPS FTX-1)" }) menu.Items.Add(s);
-            menu.SelectedIndexChanged += delegate { page.AutoScroll = false; page.AutoScrollMinSize = Size.Empty; page.AutoScrollPosition = Point.Empty; switch (menu.SelectedIndex) { case 7: PortsPage(); break; case 8: MicPage(); break; case 9: TunePage(); break; case 10: RosPage(); break; case 11: UpdatePage(); break; case 12: ScalePage(); break; case 13: OtherScalePage(); break; case 14: KnobScalePage(); break; case 15: Ft8Page(); break; case 16: LookPage(); break; case 17: BtPage(); break; case 18: TipsPage(); break; case 19: StartPage(); break; case 20: GpsTimePage(); break; case 1: Meters(); break; case 2: Wheel(); break; case 3: Locks(); break; case 4: Manual(); break; case 5: ResetLocks(); break; case 6: LogPage(); break; default: Colors(); break; } };
+            menu = new ListBox(); menu.SetBounds(0, 0, 250, 580); menu.BackColor = Color.FromArgb(14, 18, 26); menu.ForeColor = T.Text; menu.BorderStyle = BorderStyle.None; menu.Font = new Font("Segoe UI Semibold", 10f); menu.ItemHeight = 28; menu.IntegralHeight = false; Controls.Add(menu);
+            foreach (string s in new string[] { "  Couleurs de l'interface", "  Vumètres", "  Réglage molette souris", "  Verrous", "  Commande manuelle", "  Réinitialiser les verrous", "  Journal des commandes", "  Réglages des ports", "  Micro vers le poste", "  Bouton TUNE", "  Alerte ROS", "  Mise à jour", "  Réglage S-mètre puissance et Pmax", "  Réglage autres S-mètres", "  Réglage Width / CONT / RF PWR", "  Touche FT8/FT4", "  Look des boutons", "  Gestion interface Bluetooth", "  Fenêtres survolées", "  Programmes au démarrage", "  Heure de l'ordinateur (GPS FTX-1)", "  Rechercher un réglage…" }) menu.Items.Add(s);
+            menu.SelectedIndexChanged += delegate { ShowPage(menu.SelectedIndex); };
             FormClosed += delegate { Cfg.Save(); };
             page.SetBounds(260, 0, 620, 580); Controls.Add(page); { int op; menu.SelectedIndex = int.TryParse(Environment.GetEnvironmentVariable("HRL_OPTPAGE"), out op) ? op : 0; }
+        }
+        void ShowPage(int i)
+        {
+            page.AutoScroll = false; page.AutoScrollMinSize = Size.Empty; page.AutoScrollPosition = Point.Empty;
+            switch (i) { case 7: PortsPage(); break; case 8: MicPage(); break; case 9: TunePage(); break; case 10: RosPage(); break; case 11: UpdatePage(); break; case 12: ScalePage(); break; case 13: OtherScalePage(); break; case 14: KnobScalePage(); break; case 15: Ft8Page(); break; case 16: LookPage(); break; case 17: BtPage(); break; case 18: TipsPage(); break; case 19: StartPage(); break; case 20: GpsTimePage(); break; case 21: SearchPage(); break; case 1: Meters(); break; case 2: Wheel(); break; case 3: Locks(); break; case 4: Manual(); break; case 5: ResetLocks(); break; case 6: LogPage(); break; default: Colors(); break; }
+        }
+        // Recherche d'un réglage : l'index est fabriqué une fois en construisant chaque page (textes des étiquettes, boutons et cases)
+        static string SNorm(string t) { if (t == null) return ""; string d = t.ToLowerInvariant().Normalize(System.Text.NormalizationForm.FormD); System.Text.StringBuilder b = new System.Text.StringBuilder(); foreach (char ch in d) if (System.Globalization.CharUnicodeInfo.GetUnicodeCategory(ch) != System.Globalization.UnicodeCategory.NonSpacingMark) b.Append(ch); return b.ToString(); }
+        void SHarvest(Control c, int pi, string pn)
+        {
+            foreach (Control k in c.Controls)
+            {
+                if ((k is Label || k is Button || k is CheckBox || k is RadioButton || k is GroupBox) && k.Text != null && k.Text.Trim().Length > 1) sidx.Add(new string[] { pi.ToString(), pn, k.Text.Replace("\r", " ").Replace("\n", " ").Trim() });
+                if (k.HasChildren) SHarvest(k, pi, pn);
+            }
+        }
+        void SBuild()
+        {
+            sidx = new List<string[]>(); page.SuspendLayout();
+            for (int i = 0; i < menu.Items.Count - 1; i++)
+            {
+                string pn = menu.Items[i].ToString().Trim(); sidx.Add(new string[] { i.ToString(), pn, "" });
+                try { ShowPage(i); SHarvest(page, i, pn); } catch { }
+            }
+            page.Controls.Clear(); page.ResumeLayout();
+        }
+        void SearchPage()
+        {
+            if (sidx == null) { Cursor.Current = Cursors.WaitCursor; SBuild(); Cursor.Current = Cursors.Default; }
+            page.Controls.Clear(); page.AutoScroll = false; page.AutoScrollMinSize = Size.Empty; page.AutoScrollPosition = Point.Empty;
+            Head("Rechercher un réglage", "Tapez un mot : les réglages correspondants s'affichent au fil de la frappe, avec le menu qui les contient. Cliquez sur une ligne (ou Entrée) pour ouvrir ce menu.");
+            TextBox tb = new TextBox(); tb.SetBounds(6, 100, 586, 26); tb.Font = new Font("Segoe UI", 11f); tb.BackColor = T.Panel2; tb.ForeColor = T.Text; tb.BorderStyle = BorderStyle.FixedSingle; page.Controls.Add(tb);
+            ListBox lb = new ListBox(); lb.SetBounds(6, 136, 586, 430); lb.BackColor = Color.FromArgb(14, 18, 26); lb.ForeColor = T.Text; lb.BorderStyle = BorderStyle.FixedSingle; lb.IntegralHeight = false; lb.ItemHeight = 20; page.Controls.Add(lb);
+            List<string[]> res = new List<string[]>();
+            Action refresh = delegate
+            {
+                string[] w = SNorm(tb.Text).Split(new char[] { ' ' }, StringSplitOptions.RemoveEmptyEntries); res.Clear(); lb.BeginUpdate(); lb.Items.Clear();
+                foreach (string[] e in sidx)
+                {
+                    if (res.Count >= 300) break; string h = " " + System.Text.RegularExpressions.Regex.Replace(SNorm(e[1] + " " + e[2]), "[^a-z0-9]+", " "); bool ok = true; foreach (string x in w) if (h.IndexOf(" " + x, StringComparison.Ordinal) < 0) { ok = false; break; }
+                    if (!ok || (w.Length > 0 && e[0] == "21") || (w.Length == 0 && e[2].Length > 0)) continue;
+                    res.Add(e); string t = e[2].Length > 85 ? e[2].Substring(0, 85) + "…" : e[2]; lb.Items.Add(e[2].Length == 0 ? e[1] : e[1] + "   ›   " + t);
+                }
+                lb.EndUpdate();
+            };
+            Action<int> go = delegate (int n)
+            {
+                if (n < 0 || n >= res.Count) return; string[] e = res[n]; string want = e[2]; menu.SelectedIndex = int.Parse(e[0]);
+                if (want.Length == 0) return; Control f = null; Action<Control> find = null; find = delegate (Control c) { foreach (Control k in c.Controls) { if (f == null && k.Text != null && k.Text.Replace("\r", " ").Replace("\n", " ").Trim() == want) f = k; if (f == null && k.HasChildren) find(k); } };
+                find(page); if (f == null) return; try { page.ScrollControlIntoView(f); if (f.CanFocus) f.Focus(); } catch { }
+                Color bc = f.BackColor, fc = f.ForeColor; int cnt = 0; System.Windows.Forms.Timer bl = new System.Windows.Forms.Timer(); bl.Interval = 220;
+                bl.Tick += delegate { cnt++; if (cnt > 6 || f.IsDisposed) { bl.Stop(); bl.Dispose(); if (!f.IsDisposed) { f.BackColor = bc; f.ForeColor = fc; } return; } if (cnt % 2 == 1) { f.BackColor = T.Amber; f.ForeColor = Color.Black; } else { f.BackColor = bc; f.ForeColor = fc; } };
+                bl.Start();
+            };
+            tb.TextChanged += delegate { refresh(); };
+            tb.KeyDown += delegate (object o, KeyEventArgs ke) { if (ke.KeyCode == Keys.Enter) { ke.SuppressKeyPress = true; go(lb.SelectedIndex >= 0 ? lb.SelectedIndex : 0); } else if (ke.KeyCode == Keys.Down && lb.Items.Count > 0) { ke.Handled = true; lb.Focus(); if (lb.SelectedIndex < 0) lb.SelectedIndex = 0; } };
+            lb.KeyDown += delegate (object o, KeyEventArgs ke) { if (ke.KeyCode == Keys.Enter) { ke.SuppressKeyPress = true; go(lb.SelectedIndex); } };
+            lb.MouseUp += delegate (object o, MouseEventArgs me) { int n = lb.IndexFromPoint(me.Location); if (n >= 0) go(n); };
+            string pre = Environment.GetEnvironmentVariable("HRL_OPTSEARCH"); if (!string.IsNullOrEmpty(pre)) tb.Text = pre; else refresh();
+            tb.Select();
         }
         internal void TestScroll(int y) { page.AutoScrollPosition = new Point(0, y); page.Invalidate(true); }
         Label Head(string t, string sub) { Label h = new Label(); h.Text = t; h.Font = new Font("Segoe UI Semibold", 12f); h.ForeColor = T.Amber; h.SetBounds(6, 8, 400, 26); page.Controls.Add(h); Label d = new Label(); d.Text = sub; d.SetBounds(6, 38, 586, 52); page.Controls.Add(d); return d; }

@@ -1,5 +1,10 @@
 # Historique des versions
 
+## 2.14 — 2026-12-17
+
+- **Paramètres > Rechercher un réglage…** (entrée 21 de OptionsDlg) : champ de saisie + liste au fil de la frappe ; l'index est fabriqué une fois en construisant chaque page (textes des étiquettes, boutons, cases) ; mots en début de mot, sans accent ni casse ; clic ou Entrée = ouvre le menu et fait clignoter le contrôle. Code : src\Options.cs (ShowPage, SBuild, SearchPage). Variable de test HRL_OPTSEARCH.
+- **Vumètre SWR, tous les postes** (HMeter, id swr, src\Widgets.cs) : moyenne glissante ~0,7 s (minuterie 80 ms) ; lecture ignorée si la puissance (po) est quasi nulle ; texte = valeur moyenne (plus la crête retenue) ; en émission avec lecture reçue, la 1re diode reste allumée quand le ROS vaut 1. Non vu en émission réelle.
+
 ## 2.13 — 2026-12-17
 
 - **Écoute sur le PC coupée pendant l'émission** (tous les postes) : case « Couper l'écoute sur le PC pendant l'émission » dans le clic droit sur le volume, réglage par poste, décochée par défaut. Rampe de 10 ms, rien envoyé au poste ; dépend de la lecture de l'état d'émission du poste. Code : src\RxAudio.cs (TxState, TxCut), src\RigMonitor.cs (TxMute), src\MainForm.cs. Non essayé sur un vrai poste.
