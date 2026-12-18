@@ -67,6 +67,21 @@ namespace HamRadioLink.Journal
                     long nr = -1; using (MySqlClient c3 = new MySqlClient("127.0.0.1", port, "root", pass, "hrlrestore")) { c3.Open(); string cnt = c3.Scalar("SELECT COUNT(*) FROM `" + c3.Scalar("SHOW TABLES") + "`"); long.TryParse(cnt, out nr); }
                     check(okr && nr == App.Log.Count(""), "Sauvegarde sans mysqldump : restaurée dans une autre base, " + nr + " QSO retrouvés");
                 }
+                {   // Fermeture pendant une sauvegarde (2.17) : le programme attend la fin, avec l'encart, et le fichier .sql est complet
+                    string bdir = Path.Combine(tmp, "sauv-fermeture"); App.Cfg.Set("bak.dir", bdir); App.Cfg.Set("bak.auto", "0");
+                    using (MySqlClient cb = new MySqlClient("127.0.0.1", port, "root", pass, "hamradiolink")) { cb.Open(); cb.Exec("CREATE TABLE bigt (id INT PRIMARY KEY, txt VARCHAR(250))"); cb.Exec("INSERT INTO bigt SELECT seq, REPEAT('x', 200) FROM seq_1_to_600000"); }
+                    bool seen = false; string shot = Path.Combine(Environment.GetEnvironmentVariable("HRL_SHOTS") ?? Path.Combine(tmp, "journal-shots"), "sauvegarde-en-cours.png"); Directory.CreateDirectory(Path.GetDirectoryName(shot));
+                    System.Windows.Forms.Timer tq = new System.Windows.Forms.Timer { Interval = 300 };
+                    tq.Tick += delegate { if (seen) return; foreach (Form of in Application.OpenForms) { foreach (Control ct in of.Controls) { if (ct is Label && ct.Text.StartsWith("Sauvegarde en cours")) { seen = true; try { Snap(of, shot); } catch { } } } } };
+                    bool okq = false; string mq = ""; Thread bt = new Thread(() => { mq = DbBackup.One(App.Logs[0], out okq, false); }) { IsBackground = true }; bt.Start();
+                    int w0 = 0; while (!Directory.Exists(bdir) && w0++ < 200) Thread.Sleep(10);   // la sauvegarde est lancée
+                    tq.Start(); DateTime t0 = DateTime.Now; DbBackup.OnQuit(); double sec = (DateTime.Now - t0).TotalSeconds; tq.Stop(); tq.Dispose();
+                    string[] sf = Directory.Exists(bdir) ? Directory.GetFiles(bdir, "*.sql") : new string[0]; string tail = ""; long sz = 0; if (sf.Length == 1) { sz = new FileInfo(sf[0]).Length; byte[] bb = File.ReadAllBytes(sf[0]); tail = Encoding.UTF8.GetString(bb, Math.Max(0, bb.Length - 120), Math.Min(120, bb.Length)); }
+                    info("Fermeture pendant sauvegarde : attente " + sec.ToString("0.0") + " s, fichier " + (sz / 1024) + " Ko, encart vu = " + seen + ", " + mq);
+                    check(!bt.IsAlive && okq && sf.Length == 1 && tail.Contains("SET UNIQUE_CHECKS=1;") && seen && sec > 0.3, "Fermeture pendant une sauvegarde : le programme attend la fin, encart affiché, fichier .sql complet (" + sec.ToString("0.0") + " s)");
+                    using (MySqlClient cb = new MySqlClient("127.0.0.1", port, "root", pass, "hamradiolink")) { cb.Open(); cb.Exec("DROP TABLE bigt"); }
+                    DateTime t1 = DateTime.Now; DbBackup.OnQuit(); check((DateTime.Now - t1).TotalSeconds < 1, "Fermeture sans sauvegarde en cours : aucun délai, aucun encart");
+                }
                 // fenêtres : construction hors écran, photographie
                 string dir = Environment.GetEnvironmentVariable("HRL_SHOTS") ?? Path.Combine(tmp, "journal-shots"); Directory.CreateDirectory(dir);
                 using (LogbookForm lb = new LogbookForm())

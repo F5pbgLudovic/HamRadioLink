@@ -15,7 +15,7 @@ namespace HamRadioLink.Journal
     public static class DbBackup
     {
         public static readonly string[] ModeNames = { "À la fermeture du programme", "Chaque jour", "Chaque semaine", "Chaque mois" };
-        static volatile bool busy; static System.Windows.Forms.Timer tm;
+        static volatile bool busy; static int running; static System.Windows.Forms.Timer tm;
         public static string Dir { get { string d = App.Cfg.Get("bak.dir", ""); return d.Length > 0 ? d : Path.Combine(App.DataDir, "sauvegardes"); } }
         public static int Keep { get { return Math.Max(1, App.Cfg.GetInt("bak.keep", 7)); } }
 
@@ -57,6 +57,11 @@ namespace HamRadioLink.Journal
 
         // sauvegarde un journal ; renvoie un message (null si erreur de format impossible). ok = réussite.
         public static string One(LogRef l, out bool ok, bool prune = true)
+        {
+            Interlocked.Increment(ref running);   // compté : à la fermeture du programme on attend la fin (OnQuit), jamais de fichier .sql coupé en deux
+            try { return OneCore(l, out ok, prune); } finally { Interlocked.Decrement(ref running); }
+        }
+        static string OneCore(LogRef l, out bool ok, bool prune)
         {
             ok = false; string dump = FindDump();
             if (dump == null) return OneBuiltin(l, out ok, prune);   // pas de mysqldump (MariaDB intégré sans l'outil, ou aucun MariaDB installé) : sauvegarde faite par HamRadioLink lui-même
@@ -150,6 +155,11 @@ namespace HamRadioLink.Journal
         // restaure un fichier .sql dans le journal l (les tables du fichier remplacent celles du journal) ; renvoie un message, ok = réussite
         public static string Restore(LogRef l, string sql, out bool ok)
         {
+            Interlocked.Increment(ref running);
+            try { return RestoreCore(l, sql, out ok); } finally { Interlocked.Decrement(ref running); }
+        }
+        static string RestoreCore(LogRef l, string sql, out bool ok)
+        {
             ok = false; string cli = FindClient(); if (cli == null) return "Client MariaDB (mariadb.exe / mysql.exe) introuvable : indiquez l'emplacement de mysqldump dans la fenêtre de sauvegarde, le client doit être dans le même dossier.";
             string host, user, pass; int port; App.ServerOf(l, out host, out port, out user, out pass);
             string cnf = Path.Combine(Path.GetTempPath(), "hrl-" + Guid.NewGuid().ToString("N") + ".cnf");
@@ -196,16 +206,31 @@ namespace HamRadioLink.Journal
             }
             catch { }
         }
-        // arrêt du programme : sauvegarde « à la fermeture » (on attend la fin, avant l'arrêt de la base)
+        // arrêt du programme : une sauvegarde (ou restauration) en cours est TOUJOURS menée à son terme avant l'arrêt de la base, avec un encart d'attente ;
+        // en mode « à la fermeture », la sauvegarde de sortie est lancée puis attendue de la même façon.
         public static void OnQuit()
         {
             try
             {
-                if (!App.Cfg.GetBool("bak.auto", false) || App.Cfg.GetInt("bak.mode", 1) != 0) return;
-                int w = 0; while (busy && w++ < 100) Thread.Sleep(100);
-                busy = true; try { All(null); } finally { busy = false; }
+                if (App.Cfg.GetBool("bak.auto", false) && App.Cfg.GetInt("bak.mode", 1) == 0 && !busy)
+                {
+                    busy = true; Interlocked.Increment(ref running);   // compté avant le fil : l'attente ci-dessous ne peut pas passer à côté
+                    new Thread(() => { try { All(null); } catch { } finally { busy = false; Interlocked.Decrement(ref running); } }) { IsBackground = true }.Start();
+                }
+                WaitRunning();
             }
             catch { }
+        }
+        static void WaitRunning()
+        {
+            if (Volatile.Read(ref running) <= 0) return;
+            using (Form f = new Form { Text = "HamRadioLink", ClientSize = new Size(430, 110), StartPosition = FormStartPosition.CenterScreen, FormBorderStyle = FormBorderStyle.FixedDialog, ControlBox = false, MaximizeBox = false, MinimizeBox = false, ShowInTaskbar = true, TopMost = true, Font = Ui.Normal })
+            {
+                f.Controls.Add(new Label { Left = 16, Top = 16, Width = 398, Height = 80, TextAlign = ContentAlignment.MiddleCenter, Font = new Font(Tr.T("Segoe UI"), 11f, FontStyle.Bold), Text = Tr.T("Sauvegarde en cours, veuillez patienter...") + "\r\n\r\n" + Tr.T("HamRadioLink s'arrêtera dès qu'elle sera terminée.") });
+                f.Show(); DateTime stop = DateTime.Now.AddMinutes(30);
+                while (Volatile.Read(ref running) > 0 && DateTime.Now < stop) { Application.DoEvents(); Thread.Sleep(40); }
+                f.Close();
+            }
         }
     }
 

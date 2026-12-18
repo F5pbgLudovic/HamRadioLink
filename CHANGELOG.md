@@ -1,5 +1,10 @@
 # Historique des versions
 
+## 2.17 — 2026-12-18
+
+- **Fermeture pendant une sauvegarde** (src\journal\DbBackup.cs : compteur running dans One / Restore, OnQuit, WaitRunning) : OnQuit lance la sauvegarde de sortie (mode « à la fermeture ») dans un fil puis attend tout ce qui tourne, avec un encart « Sauvegarde en cours, veuillez patienter… » (Application.DoEvents, 30 min au plus), avant Embedded.Stop. Autotest : bloc ajouté dans src\journal\JournalTest.cs (table de 600 000 lignes, OnQuit appelé pendant One : attente 3,3 s, .sql complet, encart photographié ; sans sauvegarde en cours : aucun délai).
+- **com0com sous Windows 11** (src\Com0Com.cs : BlockedCode, AuthorizeDriver, RunAdminCode ; src\ShareDlg.cs : appels après Install et quand CreatePair échoue) : BlockedCode lit Win32_PnPEntity ROOT\COM0COM\* (codes 37/38/39/52) ; AuthorizeDriver pose une question Oui/Non puis lance en administrateur `CiTool --remove-policy {8F9CB695-5D48-48D6-A329-7202B44607E3}` (Sysnative si processus 32 bits), propose `shutdown /r /t 15`. CiTool absent : message. Texte d'erreur de CreatePair : plus de conseil de couper l'intégrité de la mémoire. Même logique que PartageCOM 1.06 (ADR-0019). NON essayé sur un vrai Windows 11 (poste de dev = Windows 10 : BlockedCode = 0, CiTool absent).
+
 ## 2.16 — 2026-12-18
 
 - **Permutation classique ↔ Portable** (src\MainForm.cs : Handover, HandoverLater, HandoverConnect, champ wantConn) : 1er essai de connexion du jumeau après 350 ms, 12 essais sur ~8 s (avant : 4 sur 2,8 s) ; statut visible et trace CatLog en cas d'échec ; wantConn = jumeau qui doit se connecter, ce qui permet un retour rapide au poste d'origine (avant : Handover exigeait que l'ancien soit connecté, d'où plus aucun poste connecté). Cause exacte des ratés signalés non confirmée (hypothèses : COM tenu > 2,8 s, retour rapide ; le partage de port est réglé par poste et n'est pas copié d'un jumeau à l'autre). Essayé en virtuel isolé avec l'action temporaire twinq (aller au jumeau, revenir 120 ms après).

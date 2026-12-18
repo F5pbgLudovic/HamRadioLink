@@ -44,6 +44,7 @@ namespace HamRadioLink
             if (MessageBox.Show(this, q, "Partage du poste — com0com", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return false;
             string err; Cursor = Cursors.WaitCursor; bool ok; try { ok = Com0Com.Install(out err); } finally { Cursor = Cursors.Default; }
             if (!ok) { MessageBox.Show(this, "Installation de com0com impossible : " + err + "\n\nVous pouvez l'installer à la main (sourceforge.net/projects/com0com, version « signed ») ou n'utiliser que le serveur TCP.", "Partage du poste", MessageBoxButtons.OK, MessageBoxIcon.Warning); return false; }
+            int bc = Com0Com.BlockedCode(); if (bc != 0 && Com0Com.AuthorizeDriver(this, bc)) return false;   // Windows 11 refuse le pilote : une question, puis redémarrage
             MessageBox.Show(this, "com0com est installé.", "Partage du poste"); return true;
         }
 
@@ -98,7 +99,7 @@ namespace HamRadioLink
                 if (d.ShowDialog(this) != DialogResult.OK) return; a = d.A; b = d.B;
             }
             string err; Cursor = Cursors.WaitCursor; bool ok; try { ok = Com0Com.CreatePair(a, b, out err); } finally { Cursor = Cursors.Default; }
-            if (!ok) { MessageBox.Show(this, "Création de la paire impossible : " + err, "Partage du poste", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
+            if (!ok) { int bc = Com0Com.BlockedCode(); if (bc != 0) { Com0Com.AuthorizeDriver(this, bc); return; } MessageBox.Show(this, "Création de la paire impossible : " + err, "Partage du poste", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
             Cfg.Set(ShareOpts.K(rk, "com"), a); RefreshPairs(true);
             MessageBox.Show(this, "Paire créée : " + a + " ↔ " + b + ".\n\nHamRadioLink utilisera " + a + ".\nDans OmniRig, OpsLog ou tout autre logiciel, choisissez " + b + ".", "Partage du poste");
         }
