@@ -1,5 +1,9 @@
 # Historique des versions
 
+## 2.20 — 2026-12-19
+
+- **IC-7760 : retour permanent sur ANT2** (src\ic7760\Rig.cs, tableau RxKeys) : 12 00 à 12 03 retirés des lectures périodiques ; la commande 12 sélectionne l'antenne même sans donnée (hypothèse non confirmée : le manuel ne décrit pas la réponse), ce qui ramenait le poste sur ANT2 toutes les ~0,5 s et annulait le bouton ANT. L'export/import des réglages (RadioDump/ApplyRadio, qui parcourent RxKeys) ne touche plus l'antenne. Non essayé sur un vrai poste.
+
 ## 2.19 — 2026-12-19
 
 - **IC-7760 : bouton ANT 1 à 4** (src\ic7760\MainForm.cs groupe Émission en 252,132 ; src\ic7760\Rig.cs `AntSel`, `SelectAnt` ; src\ic7760\Ui.cs `Btn.ShiftLock`, `AnalogMeter.Ant`) : envoie `29 rx 12 0n flag` (manuel CI-V : 12 00 à 12 03 = sélection de l'antenne 1 à 4, donnée = RX ANT). Clic gauche = suivante, clic droit = menu, Maj + clic droit = verrou. Antenne affichée = dernière choisie (lecture de l'antenne active du poste non gérée, sémantique de la lecture inconnue). L'en-tête du cadran n'affiche plus « ANT 1 » en dur. Touche « ANT RX I/O » : `16 53` (avant `12 00`, qui sélectionnait l'antenne 1) ; `16 53` ajoutée aux lectures périodiques.
