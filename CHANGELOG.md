@@ -1,5 +1,9 @@
 # Historique des versions
 
+## 2.21 — 2026-12-19
+
+- **Ports réseau bloqués après une mise à jour** (nouveau src\NetUtil.cs NoInherit / StartNoInherit ; RemoteSrv.cs, CmdServer.cs, Share.cs, TciHost.cs ; src\Updater.cs Apply) : constaté sur la session de l'utilisateur : port 7821 en écoute au nom d'un PID disparu, nouveau programme en échec (messages télécommande Android et serveur de commande 7809, 15 reprises inutiles). Cause : sockets .NET héritables + script de mise à jour lancé avec UseShellExecute = false (poignées héritées, transmises au nouveau programme par start). Correctif : SetHandleInformation(HANDLE_FLAG_INHERIT, 0) sur chaque socket d'écoute (TCP et UDP de la télécommande) et script lancé avec UseShellExecute = true. Non vérifié par une vraie mise à jour (la 1re mise à jour vers 2.21 part encore de l'ancien code).
+
 ## 2.20 — 2026-12-19
 
 - **IC-7760 : retour permanent sur ANT2** (src\ic7760\Rig.cs, tableau RxKeys) : 12 00 à 12 03 retirés des lectures périodiques ; la commande 12 sélectionne l'antenne même sans donnée (hypothèse non confirmée : le manuel ne décrit pas la réponse), ce qui ramenait le poste sur ANT2 toutes les ~0,5 s et annulait le bouton ANT. L'export/import des réglages (RadioDump/ApplyRadio, qui parcourent RxKeys) ne touche plus l'antenne. Non essayé sur un vrai poste.

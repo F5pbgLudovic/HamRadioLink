@@ -58,8 +58,8 @@ namespace HamRadioLink
         public RemoteSrv(Control ui, int port, string password, string userName, int tlsPort, bool tlsOnly)
         {
             Ui = ui; pw = password; user = userName ?? "";
-            if (!(tlsPort > 0 && tlsOnly)) { ls = new TcpListener(IPAddress.Any, Math.Max(0, port)); ls.Start(); Port = ((IPEndPoint)ls.LocalEndpoint).Port; }
-            if (tlsPort > 0) { cert = LoadOrCreateCert(); lsTls = new TcpListener(IPAddress.Any, tlsPort); lsTls.Start(); TlsPort = ((IPEndPoint)lsTls.LocalEndpoint).Port; }
+            if (!(tlsPort > 0 && tlsOnly)) { ls = new TcpListener(IPAddress.Any, Math.Max(0, port)); NetUtil.StartNoInherit(ls); Port = ((IPEndPoint)ls.LocalEndpoint).Port; }
+            if (tlsPort > 0) { cert = LoadOrCreateCert(); lsTls = new TcpListener(IPAddress.Any, tlsPort); NetUtil.StartNoInherit(lsTls); TlsPort = ((IPEndPoint)lsTls.LocalEndpoint).Port; }
             foreach (ImageCodecInfo c in ImageCodecInfo.GetImageEncoders()) if (c.MimeType == "image/jpeg") jpgCodec = c;
             jpgParams = new EncoderParameters(1); jpgParams.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 68L);
             Instance = this;
@@ -79,7 +79,7 @@ namespace HamRadioLink
         {
             try
             {
-                udp = new System.Net.Sockets.UdpClient(AddressFamily.InterNetwork); udp.ExclusiveAddressUse = false; udp.Client.SetSocketOption(System.Net.Sockets.SocketOptionLevel.Socket, System.Net.Sockets.SocketOptionName.ReuseAddress, true);
+                udp = new System.Net.Sockets.UdpClient(AddressFamily.InterNetwork); NetUtil.NoInherit(udp.Client); udp.ExclusiveAddressUse = false; udp.Client.SetSocketOption(System.Net.Sockets.SocketOptionLevel.Socket, System.Net.Sockets.SocketOptionName.ReuseAddress, true);
                 udp.Client.Bind(new IPEndPoint(IPAddress.Any, DiscoPort));
                 Thread t = new Thread(delegate()
                 {

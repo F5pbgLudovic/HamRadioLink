@@ -28,7 +28,7 @@ namespace HamRadioLink
         public string Exec(string cmd) { return Handle0(cmd); }
         public CmdServer(Func<Rig> getRig, int port, bool net)
         {
-            this.getRig = getRig; ls = new TcpListener(net ? IPAddress.Any : IPAddress.Loopback, Math.Max(0, port)); ls.Start(); Port = ((IPEndPoint)ls.LocalEndpoint).Port;
+            this.getRig = getRig; ls = new TcpListener(net ? IPAddress.Any : IPAddress.Loopback, Math.Max(0, port)); NetUtil.StartNoInherit(ls); Port = ((IPEndPoint)ls.LocalEndpoint).Port;
             Thread t = new Thread(Accept); t.IsBackground = true; t.Priority = ThreadPriority.AboveNormal; t.Start();
         }
         public void Dispose() { run = false; try { ls.Stop(); } catch { } lock (cl) { foreach (TcpClient c in cl) try { c.Close(); } catch { } cl.Clear(); } }

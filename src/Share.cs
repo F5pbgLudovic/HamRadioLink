@@ -125,7 +125,7 @@ namespace HamRadioLink
                 }
                 if (o.TcpPort > 0 || (o.TcpPort < 0))
                 {
-                    ls = new TcpListener(o.Net ? IPAddress.Any : IPAddress.Loopback, Math.Max(0, o.TcpPort)); ls.Start(); lock (HeldTcp) HeldTcp.Add(TcpActual);
+                    ls = new TcpListener(o.Net ? IPAddress.Any : IPAddress.Loopback, Math.Max(0, o.TcpPort)); NetUtil.StartNoInherit(ls); lock (HeldTcp) HeldTcp.Add(TcpActual);
                     Thread t = new Thread(Accept); t.IsBackground = true; t.Start();
                 }
                 return true;

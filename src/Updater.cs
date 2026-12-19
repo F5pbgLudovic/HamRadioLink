@@ -184,7 +184,7 @@ namespace HamRadioLink
                 if (launch)
                 {
                     string cmd = Path.Combine(Path.GetTempPath(), "hamradiolink-maj.cmd"); File.WriteAllText(cmd, BuildScript(Process.GetCurrentProcess().Id, exe, toDelete), new UTF8Encoding(false));
-                    ProcessStartInfo psi = new ProcessStartInfo("cmd.exe", "/c \"" + cmd + "\""); psi.CreateNoWindow = true; psi.UseShellExecute = false; psi.WindowStyle = ProcessWindowStyle.Hidden; Process.Start(psi);
+                    ProcessStartInfo psi = new ProcessStartInfo("cmd.exe", "/c \"" + cmd + "\""); psi.UseShellExecute = true; psi.WindowStyle = ProcessWindowStyle.Hidden; Process.Start(psi);   // UseShellExecute = true : le script (et le nouveau programme) n'héritent pas des sockets ouverts de l'ancien
                 }
                 return true;
             }

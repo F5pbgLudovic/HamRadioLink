@@ -48,13 +48,13 @@ namespace HamRadioLink
             if (lan)
             {
                 TcpListener l = new TcpListener(IPAddress.IPv6Any, Port);
-                try { l.Server.DualMode = true; l.Start(); } catch { l = new TcpListener(IPAddress.Any, Port); l.Start(); }
+                try { l.Server.DualMode = true; NetUtil.StartNoInherit(l); } catch { l = new TcpListener(IPAddress.Any, Port); NetUtil.StartNoInherit(l); }
                 listeners.Add(l);
             }
             else
             {
-                TcpListener l = new TcpListener(IPAddress.Loopback, Port); l.Start(); listeners.Add(l);
-                try { TcpListener l6 = new TcpListener(IPAddress.IPv6Loopback, Port); l6.Start(); listeners.Add(l6); } catch { }      // « localhost » donne parfois ::1 d'abord
+                TcpListener l = new TcpListener(IPAddress.Loopback, Port); NetUtil.StartNoInherit(l); listeners.Add(l);
+                try { TcpListener l6 = new TcpListener(IPAddress.IPv6Loopback, Port); NetUtil.StartNoInherit(l6); listeners.Add(l6); } catch { }      // « localhost » donne parfois ::1 d'abord
             }
             running = true;
             foreach (TcpListener l in listeners) { TcpListener ll = l; Thread t = new Thread(delegate() { AcceptLoop(ll); }); t.IsBackground = true; t.Name = "Serveur TCI"; t.Start(); }
