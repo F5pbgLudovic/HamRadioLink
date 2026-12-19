@@ -1217,11 +1217,10 @@ namespace HamRadioLink.Journal
             return sv;
         }
         // Marque un lot comme envoyé à un service (eQSL / LoTW dans la base, les autres dans leur fichier d état).
-        internal void MarkSentTo(SendSvc s, List<Qso> part)
+        internal void MarkSentTo(SendSvc s, List<Qso> part, HashSet<int> refused)   // 2.23 : refused = refus relevés dans le fil d'envoi du service (la liste est propre à chaque fil)
         {
             if (s.Mark == null || part.Count == 0 || App.Log == null) return;
-            List<int> ids = new List<int>(), no = new List<int>(); foreach (Qso q in part) { if (Online.Refused.Contains(q.Id)) no.Add(q.Id); else ids.Add(q.Id); }
-            Online.Refused.Clear();
+            List<int> ids = new List<int>(), no = new List<int>(); foreach (Qso q in part) { if (refused != null && refused.Contains(q.Id)) no.Add(q.Id); else ids.Add(q.Id); }
             if (no.Count > 0)   // 1.13 : envois refusés par le service = colonne « envoyé » à No
             {
                 if (s.Mark == "eqsl" || s.Mark == "lotw") { List<string> nid = new List<string>(); foreach (int i in no) nid.Add(i.ToString()); App.Db.Exec("UPDATE " + App.Log.TableRef() + " SET " + (s.Mark == "eqsl" ? "COL_EQSL_QSL_SENT" : "COL_LOTW_QSL_SENT") + "='N' WHERE COL_PRIMARY_KEY IN (" + string.Join(",", nid.ToArray()) + ")"); }
@@ -1275,8 +1274,9 @@ namespace HamRadioLink.Journal
             }
             if (skipSent) foreach (SendSvc x in sv) { string k = x.Key; x.Skip = q => IsSentTo(k, q); }
             if (list.Count == 0) { MessageBox.Show(this, Tr.T("Aucun QSO à envoyer."), "Envoi"); return; }
+            if (SendAllForm.TryJoin(sv, list)) return;   // 2.23 : un envoi est déjà ouvert : les QSO y sont ajoutés
             SendAllForm f = new SendAllForm(sv, list);
-            f.BatchDone = delegate(SendSvc s, List<Qso> part) { try { MarkSentTo(s, part); } catch (Exception ex) { Ui.Err(this, ex); } };
+            f.BatchDone = delegate(SendSvc s, List<Qso> part, HashSet<int> refused) { try { MarkSentTo(s, part, refused); } catch (Exception ex) { Ui.Err(this, ex); } };
             f.Finished = delegate(List<SendSvc> done) { try { RefreshKeep(); } catch { } };
             Ui.CenterOn(f, this); f.Show(this); f.Start();
         }
@@ -1309,11 +1309,12 @@ namespace HamRadioLink.Journal
             if (list.Count == 0) { MessageBox.Show(this, Tr.T("Aucun QSO à envoyer."), "Envoi"); return; }
             List<string> names = new List<string>(); foreach (SendSvc s in sv) names.Add(s.Name);
             if (!Ui.Ask(this, Tr.T("Envoyer ") + what + " à : " + string.Join(", ", names.ToArray()) + " ?" + (skipped.Count > 0 ? "\r\n\r\n(non réglés, ignorés : " + string.Join(", ", skipped.ToArray()) + ")" : ""))) return;
+            if (SendAllForm.TryJoin(sv, list)) return;   // 2.23 : un envoi est déjà ouvert : les QSO y sont ajoutés
             SendAllForm f = new SendAllForm(sv, list);
             // chaque lot envoyé est marqué tout de suite (eQSL / LoTW dans la base, Club Log dans son fichier) : une interruption laisse un état exact
-            f.BatchDone = delegate(SendSvc s, List<Qso> part)
+            f.BatchDone = delegate(SendSvc s, List<Qso> part, HashSet<int> refused)
             {
-                try { MarkSentTo(s, part); } catch (Exception ex) { Ui.Err(this, ex); }
+                try { MarkSentTo(s, part, refused); } catch (Exception ex) { Ui.Err(this, ex); }
             };
             f.Finished = delegate(List<SendSvc> done) { try { RefreshKeep(); } catch { } };            Ui.CenterOn(f, this); f.Show(this); f.Start();
         }

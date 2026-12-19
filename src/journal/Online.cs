@@ -117,7 +117,7 @@ namespace HamRadioLink.Journal
             List<Qso> c = new List<Qso>(); foreach (Qso q in qsos) { Qso n = new Qso(); foreach (KeyValuePair<string, string> kv in q) if (kv.Key != "COL_COMMENT") n[kv.Key] = kv.Value; c.Add(n); }
             return Adif.Export(c);
         }
-        public static readonly HashSet<int> Refused = new HashSet<int>();   // 1.13 : QSO refusés par le service lors du dernier envoi (marqués No)
+        [ThreadStatic] static HashSet<int> refusedTs; public static HashSet<int> Refused { get { return refusedTs ?? (refusedTs = new HashSet<int>()); } }   // 2.23 : propre à chaque fil (envois simultanés)   // 1.13 : QSO refusés par le service lors du dernier envoi (marqués No)
         // Comptes rendus des indicatifs rejetés : quand l'erreur d'un service dit que l'indicatif du contact est refusé (invalide, inconnu, interdit…),
         // l'indicatif est ajouté à data\\rejets\\indicatifs-rejetes-<service>-<date>.txt (indicatifs séparés par des virgules, sans doublon),
         // pour informer le gestionnaire du service de log à distance.

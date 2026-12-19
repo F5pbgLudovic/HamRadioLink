@@ -22,7 +22,7 @@ namespace HamRadioLink
         static AcomModel() { foreach (AcomModel m in All) if (m.Id == 5 || m.Id == 6) { m.Rcu = true; m.Bands = m.Id == 5 ? Bands2020 : Bands1400; } }
         public static AcomModel ByKey(string k) { foreach (AcomModel m in All) if (m.Key == k) return m; return All[0]; }
         public static AcomModel ById(int id) { foreach (AcomModel m in All) if (m.Id == id) return m; return null; }
-        // modele effectif d un ampli : celui annonce par l ampli connecte, sinon celui choisi pour son poste
+        // modele effectif d un ampli : celui choisi pour son poste (le modele annonce par l ampli n est que releve au journal)
         public static AcomModel For(AcomLink l, string typeKey) { return ByKey(typeKey); }   // le modèle choisi dans la gestion des amplis fait foi (nom, échelles, puissance) ; le modèle annoncé par l'ampli n'est que relevé dans le journal CAT et l'état
     }
 }

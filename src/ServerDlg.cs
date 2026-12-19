@@ -155,6 +155,16 @@ namespace HamRadioLink
             chTls = new CheckBox(); chTls.Text = "Accès par Internet chiffré (TLS) pour WebHamRadioLink — port"; chTls.SetBounds(14, 614, 470, 24); chTls.ForeColor = T.Text; chTls.BackColor = Color.Transparent; chTls.Checked = Cfg.GetBool("remote.tls", false); Controls.Add(chTls);
             tbTlsPort = new TextBox(); tbTlsPort.SetBounds(490, 612, 80, 24); tbTlsPort.BackColor = T.Panel2; tbTlsPort.ForeColor = T.Text; tbTlsPort.BorderStyle = BorderStyle.FixedSingle; tbTlsPort.Text = Cfg.GetInt("remote.tlsport", 7822).ToString(); Controls.Add(tbTlsPort);
             chTlsOnly = new CheckBox(); chTlsOnly.Text = "TLS seulement (ne pas ouvrir la liaison en clair : l'application Android n'y accède plus)"; chTlsOnly.SetBounds(34, 642, 570, 24); chTlsOnly.ForeColor = T.Text; chTlsOnly.BackColor = Color.Transparent; chTlsOnly.Checked = Cfg.GetBool("remote.tlsonly", false); Controls.Add(chTlsOnly);
+            // 2.23 : « TLS seulement » ferme le port en clair, même sur le réseau local : le symptôme (ping et scanner OK, connexion refusée) fait chercher du côté du pare-feu. Case en rouge tant qu'elle est cochée + avertissement au moment de la cocher.
+            if (chTlsOnly.Checked) chTlsOnly.ForeColor = T.Red;
+            chTlsOnly.CheckedChanged += delegate
+            {
+                chTlsOnly.ForeColor = chTlsOnly.Checked ? T.Red : T.Text; if (!chTlsOnly.Checked) return;
+                string pc = tbRemPort.Text.Trim(), msg = !chTls.Checked
+                    ? "« TLS seulement » n'a d'effet que si l'accès chiffré (TLS) ci-dessus est coché. Dans ce cas la liaison en clair est conservée.\n\nCocher quand même ?"
+                    : "Attention : le port en clair (" + pc + ") sera FERMÉ, y compris sur le réseau local. Il ne répondra plus, alors que le PC restera visible (ping, scanner de ports).\n\nPhoneHamRadioLink ne pourra plus s'y connecter en clair : dans l'application, activez la liaison chiffrée et saisissez le port TLS (" + tbTlsPort.Text.Trim() + "). Sinon, décochez cette case.\n\nCocher « TLS seulement » ?";
+                if (MessageBox.Show(this, msg, "Serveur de commande : TLS seulement", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) chTlsOnly.Checked = false;
+            };
             Label lfp = new Label(); string fp = Cfg.Get("remote.fp", ""); lfp.Text = "Empreinte du certificat (SHA-256) à comparer lors de la 1re connexion de WebHamRadioLink :\n" + (fp.Length > 0 ? fp : "(créée au premier démarrage du serveur TLS)"); lfp.SetBounds(34, 670, 570, 40); lfp.ForeColor = T.Cyan; lfp.BackColor = Color.Transparent; lfp.Font = new Font("Consolas", 8f); Controls.Add(lfp);
             Label lrn = new Label(); lrn.Text = "Le téléphone voit le poste affiché dans HamRadioLink (fenêtre ouverte, non réduite). Réception : carte son du poste (clic droit sur le volume AF). Émission : carte son d'émission du poste (clic droit sur PTT). Le PTT est relâché si la liaison tombe."; lrn.SetBounds(34, 712, 560, 48); lrn.ForeColor = T.Dim; lrn.BackColor = Color.Transparent; Controls.Add(lrn);
             Btn btTest = new Btn(); btTest.Text = "Tester et trouver les réglages (PhoneHamRadioLink / WebHamRadioLink)"; btTest.SetBounds(34, 772, 460, 28); Controls.Add(btTest);

@@ -139,10 +139,10 @@ namespace HamRadioLink.Journal
                         {
                             if (i > 0) { int pause = s.PauseMs; if (i % SendAllForm.SessionSize == 0) pause = Math.Max(pause, SendAllForm.SessionPauseMs); if (quit && pause > 10000) { err = s.Name + Tr.T(" : reste à envoyer (reprise au prochain démarrage)"); break; } Thread.Sleep(pause); }
                             List<Qso> part = mine.GetRange(i, Math.Min(bsz, mine.Count - i)); SendSvc ss = s;
-                            try { lock (SendAllForm.Wire) { s.Fn(part); } }
+                            HashSet<int> refused = null; try { lock (SendAllForm.WireFor(s.Key)) { s.Fn(part); refused = new HashSet<int>(Online.Refused); } }
                             catch (Exception ex) { err = s.Name + " : " + ex.Message; break; }
                             sent += part.Count;
-                            try { o.Invoke(new Action(() => o.MarkSentTo(ss, part))); } catch { err = err ?? Tr.T("marquage impossible"); break; }
+                            try { o.Invoke(new Action(() => o.MarkSentTo(ss, part, refused))); } catch { err = err ?? Tr.T("marquage impossible"); break; }
                         }
                     }
                 }

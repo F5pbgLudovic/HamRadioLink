@@ -186,14 +186,26 @@ namespace HamRadioLink.Journal
                 using (AwardsForm f = new AwardsForm()) { f.StartPosition = FormStartPosition.Manual; f.Location = new Point(-3000, 0); f.Show(); Pump(500); Snap(f, Path.Combine(dir, "diplomes.png")); check(f.Controls.Count > 0 && ((TabControl)f.Controls[0]).TabPages.Count == 5, "Suivi des diplômes : 5 onglets (DXCC, WAZ, WAC, WAS, IOTA) construits sans erreur"); f.Close(); }
                 {
                     List<Qso> ql = App.Log.Fetch("", "COL_PRIMARY_KEY ASC", 0, 100);
-                    SendSvc sa = new SendSvc { Name = "Service A", Batch = 2, Fn = delegate(List<Qso> p) { System.Threading.Thread.Sleep(120); return "A : " + p.Count + " envoyés"; } };
-                    int restN = -1; SendSvc sb2 = new SendSvc { Name = "Service B (erreur simulée)", Batch = 2, Fn = delegate(List<Qso> p) { throw new Exception("refus simulé"); }, OnFail = delegate(SendSvc sx, string em, List<Qso> rest) { restN = rest.Count; } };
+                    bool aRun = false, overlap = false; SendSvc sa = new SendSvc { Name = "Service A", Batch = 2, Fn = delegate(List<Qso> p) { aRun = true; System.Threading.Thread.Sleep(120); aRun = false; return "A : " + p.Count + " envoyés"; } };
+                    int restN = -1; SendSvc sb2 = new SendSvc { Name = "Service B (erreur simulée)", Batch = 2, Fn = delegate(List<Qso> p) { System.Threading.Thread.Sleep(40); overlap = aRun; throw new Exception("refus simulé"); }, OnFail = delegate(SendSvc sx, string em, List<Qso> rest) { restN = rest.Count; } };
                     bool fin = false; SendAllForm sf = new SendAllForm(new List<SendSvc> { sa, sb2 }, ql) { StartPosition = FormStartPosition.Manual, Location = new Point(-3000, 0) }; sf.Finished = delegate(List<SendSvc> d) { fin = true; };
                     sf.Show(); sf.Start(); for (int w = 0; w < 40 && !fin; w++) Pump(200); Pump(300); Skin.ApplyAll(); Snap(sf, Path.Combine(dir, "envoi.png"));
                     int rc; string big = Online.RunTqsl("cmd.exe", "/c for /l %i in (1,1,4000) do @echo ligne %i de sortie volumineuse", 30000, out rc);
                     check(rc == 0 && big.Length > 60000, "Lancement de TQSL : sortie volumineuse lue sans blocage (" + big.Length + " caractères)");
                     int cl0 = ql[0].Id; bool before = ClubLogState.IsSent(cl0); ClubLogState.Mark(new[] { cl0 }); check(!before && ClubLogState.IsSent(cl0), "Club Log : état « envoyé » mémorisé localement (sans toucher à la table du journal)"); bool q0 = QrzState.IsSent(cl0); QrzState.Mark(new[] { cl0 }); check(!q0 && QrzState.IsSent(cl0) && !SentState.IsSent("autre", cl0), "QRZ.com : état « envoyé » mémorisé localement, séparé de Club Log"); SentState.Unmark("qrz", new[] { cl0 }); check(!QrzState.IsSent(cl0) && ClubLogState.IsSent(cl0), "Marquer « non envoyé » : QRZ.com retiré, Club Log inchangé");
-                    check(fin && sa.Done.Count == ql.Count && sb2.Failed && sb2.Done.Count == 0 && restN == ql.Count, "Envoi aux logs en ligne : fenêtre non bloquante, service A complet, service B arrêté sur erreur avec la liste des QSO restants (repli QRZ)"); sf.Close();
+                    check(fin && sa.Done.Count == ql.Count && sb2.Failed && sb2.Done.Count == 0 && restN == ql.Count, "Envoi aux logs en ligne : fenêtre non bloquante, service A complet, service B arrêté sur erreur avec la liste des QSO restants (repli QRZ)"); check(overlap, "Envoi aux logs en ligne : les services partent en même temps (B démarre pendant que A envoie)"); sf.Close();
+                    {   // 2.23 : un nouvel envoi pendant qu'un autre tourne est ajouté à la fenêtre ouverte
+                        int nd = 0, ne = 0; SendSvc sc = new SendSvc { Key = "tc", Name = "Service C (lent)", Batch = 1, Fn = delegate(List<Qso> p) { System.Threading.Thread.Sleep(400); return "C : " + p.Count; } };
+                        SendSvc sd = new SendSvc { Key = "td", Name = "Service D (rapide)", Batch = 5, Fn = delegate(List<Qso> p) { nd += p.Count; return "D : " + p.Count; } };
+                        bool fin2 = false; SendAllForm sj = new SendAllForm(new List<SendSvc> { sc, sd }, ql) { StartPosition = FormStartPosition.Manual, Location = new Point(-3000, 0) }; sj.Finished = delegate(List<SendSvc> d) { fin2 = true; };
+                        int h0 = sj.Height; sj.Show(); sj.Start(); for (int w = 0; w < 40 && sd.Done.Count < ql.Count; w++) Pump(100);
+                        bool cStill = sc.Done.Count < ql.Count;   // D est fini, C tourne encore
+                        SendSvc sd2 = new SendSvc { Key = "td", Name = "Service D (rapide)", Batch = 5, Fn = null }; SendSvc se = new SendSvc { Key = "te", Name = "Service E (ajouté)", Batch = 5, Fn = delegate(List<Qso> p) { ne += p.Count; return "E : " + p.Count; } };
+                        bool joined = SendAllForm.TryJoin(new List<SendSvc> { sd2, se }, ql);
+                        for (int w = 0; w < 60 && !fin2; w++) Pump(200); Pump(300); Snap(sj, Path.Combine(dir, "envoi-ajout.png"));
+                        check(cStill && joined && fin2 && sc.Done.Count == ql.Count && nd == 2 * ql.Count && ne == ql.Count && sj.Height > h0, "Envoi en cours + nouvel envoi : service D déjà terminé repart avec les nouveaux QSO (" + nd + "), service E ajouté à la fenêtre, C non perturbé");
+                        check(!SendAllForm.TryJoin(new List<SendSvc> { sd2 }, ql), "Envoi terminé : un nouvel envoi n'est plus ajouté (nouvelle fenêtre)"); sj.Close();
+                    }
                 }
                 using (AlertForm f = new AlertForm()) { f.StartPosition = FormStartPosition.Manual; f.Location = new Point(-3000, 0); f.Show(); Pump(300); Snap(f, Path.Combine(dir, "alertes.png")); f.Close(); }
                 using (PortsForm f = new PortsForm()) { f.StartPosition = FormStartPosition.Manual; f.Location = new Point(-3000, 0); f.Show(); Pump(300); Snap(f, Path.Combine(dir, "ports.png")); f.Close(); }

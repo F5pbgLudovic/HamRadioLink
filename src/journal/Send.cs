@@ -12,31 +12,35 @@ namespace HamRadioLink.Journal
         public string Key, Name; public Func<List<Qso>, string> Fn; public int Batch, PauseMs; public Func<Qso, bool> Skip; public string Mark;   // Mark : "eqsl" / "lotw" / "clublog" = état « envoyé » à mettre à jour
         public Action<SendSvc, string, List<Qso>> OnFail;   // OnFail(service, message d'erreur, QSO restant à envoyer) : appelé dans le fil de l'interface
         public List<Qso> Done = new List<Qso>(); public bool Failed; public int Bad; public ProgressBar Bar; public Label Lbl;
+        public List<Qso> Queue = new List<Qso>(); public HashSet<int> Pending = new HashSet<int>(); public int Total, Since; public bool Active; public DateTime LastEnd;   // 2.23 : file des QSO à envoyer (on peut en ajouter pendant l'envoi), Since = QSO envoyés depuis la dernière pause de session
     }
 
     // « Envoyer à tous les logs en ligne » : fenêtre NON bloquante qui montre la progression de chaque service ; l'envoi tourne sur un autre fil.
     public class SendAllForm : Form
     {
         readonly List<SendSvc> svcs; readonly List<Qso> qsos; volatile bool cancel, running; readonly TextBox log; readonly Button bCancel; readonly Label head;
-        readonly SynchronizationContext ui; public Action<List<SendSvc>> Finished; public Action<SendSvc, List<Qso>> BatchDone;   // appelé dans le fil de l'interface, même si la fenêtre est fermée
+        readonly SynchronizationContext ui; public Action<List<SendSvc>> Finished; public Action<SendSvc, List<Qso>, HashSet<int>> BatchDone;   // appelé dans le fil de l'interface, même si la fenêtre est fermée
 
         public SendAllForm(List<SendSvc> s, List<Qso> q)
         {
-            svcs = s; qsos = q; ui = SynchronizationContext.Current;
+            svcs = s; initial = new List<SendSvc>(s); qsos = q; ui = SynchronizationContext.Current;
             Text = Tr.T("Envoi aux logs en ligne"); ClientSize = new Size(560, 150 + 34 * s.Count + 170); StartPosition = FormStartPosition.CenterParent; Font = Ui.Normal; Icon = Ui.AppIcon; FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false; ShowInTaskbar = true;
             head = Ui.Lbl(this, qsos.Count + Tr.T(" QSO à envoyer. Vous pouvez continuer à utiliser le journal pendant l'envoi."), 12, 12, 536); head.Height = 36;
-            int y = 56;
-            foreach (SendSvc v in svcs)
-            {
-                v.Lbl = Ui.Lbl(this, v.Name + " : en attente", 12, y, 536); { SendSvc vv = v; v.Lbl.Click += (a, b) => { if (vv.Failed || vv.Bad > 0) GoToError(vv); }; } v.Bar = new ProgressBar { Left = 12, Top = y + 20, Width = 536, Height = 12, Minimum = 0, Maximum = Math.Max(1, qsos.Count) }; Controls.Add(v.Bar); y += 42;
-            }
+            rowY = 56; foreach (SendSvc v in svcs) AddRow(v); int y = rowY;
             log = new TextBox { Left = 12, Top = y + 4, Width = 536, Height = 150, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Font = Ui.Mono }; Controls.Add(log);
             bCancel = Ui.Btn(this, Tr.T("Annuler l'envoi"), 12, y + 164, 150, 28, (a, b) => { if (running) { if (MessageBox.Show(this, Tr.T("Des envois sont encore en cours. Interrompre les transferts non terminés ?"), Tr.T("Envoi"), MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return; cancel = true; bCancel.Enabled = false; Say(Tr.T("Annulation demandée : le lot en cours se termine…")); } else Close(); });
             ClientSize = new Size(560, y + 204);
             FormClosing += (a, b) => { if (running) { if (MessageBox.Show(this, Tr.T("Des envois sont encore en cours. Interrompre les transferts non terminés ?"), Tr.T("Envoi"), MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) { b.Cancel = true; return; } cancel = true; } };
         }
 
-        public void Start() { running = true; Thread th = new Thread(Run) { IsBackground = true, Name = "envoi-en-ligne", Priority = ThreadPriority.BelowNormal }; th.Start(); }
+        int rowY;
+        void AddRow(SendSvc v)
+        {
+            v.Lbl = Ui.Lbl(this, v.Name + " : en attente", 12, rowY, 536); { SendSvc vv = v; v.Lbl.Click += (a, b) => { if (vv.Failed || vv.Bad > 0) GoToError(vv); }; }
+            v.Bar = new ProgressBar { Left = 12, Top = rowY + 20, Width = 536, Height = 12, Minimum = 0, Maximum = Math.Max(1, qsos.Count) }; Controls.Add(v.Bar); rowY += 42;
+        }
+
+        public void Start() { running = true; Current = this; Thread th = new Thread(Run) { IsBackground = true, Name = "envoi-en-ligne", Priority = ThreadPriority.BelowNormal }; th.Start(); }
 
         void Post(Action a) { try { if (ui != null) ui.Post(delegate { try { a(); } catch { } }, null); } catch { } }
         void Say(string t) { Post(delegate { if (!IsDisposed) Append(DateTime.Now.ToString("HH:mm:ss") + "  " + t + "\r\n"); }); }
@@ -86,43 +90,127 @@ namespace HamRadioLink.Journal
         public static bool TryAcquire() { lock (gate) { if (gateBusy) return false; gateBusy = true; return true; } }
         public static void Release() { lock (gate) gateBusy = false; }
         public static bool InUse { get { lock (gate) return gateBusy; } }
-        // 2.04 : un seul lot à la fois vers les services (Wire) ; l'envoi automatique des contacts qui arrivent est prioritaire : l'envoi manuel (ex. 5000 QSO) attend entre deux lots tant que AutoWaiting > 0, puis reprend
-        public static readonly object Wire = new object(); public static int AutoWaiting;
+        // 2.23 : les services sont servis EN MÊME TEMPS (un fil par service) ; un seul lot à la fois par service (WireFor), car l'envoi automatique des contacts qui arrivent et l'envoi manuel
+        // partagent le même service. L'envoi automatique reste prioritaire : l'envoi manuel (ex. 5000 QSO) attend entre deux lots tant que AutoWaiting > 0, puis reprend.
+        static readonly Dictionary<string, object> wires = new Dictionary<string, object>();
+        public static object WireFor(string key) { lock (wires) { string k = key ?? ""; object o; if (!wires.TryGetValue(k, out o)) { o = new object(); wires[k] = o; } return o; } }
+        public static int AutoWaiting;
         public const int SessionSize = 100, SessionPauseMs = 3000;   // envoi par sessions de 100 QSO, 3 s de pause entre deux sessions
+
+        // 2.23 : un nouvel envoi demandé pendant qu'un autre tourne est AJOUTÉ à la fenêtre ouverte : service déjà terminé = il repart avec les nouveaux QSO, service en cours = les QSO s'ajoutent à sa file,
+        // service absent = une nouvelle ligne apparaît. Retourne faux si aucun envoi n'est en cours (l'appelant ouvre alors sa propre fenêtre).
+        public static SendAllForm Current;
+        public static bool TryJoin(List<SendSvc> news, List<Qso> list) { SendAllForm c = Current; return c != null && !c.IsDisposed && c.Join(news, list); }
+
+        readonly List<SendSvc> initial; readonly object life = new object(); int active; bool started, acquired;
+        public bool Join(List<SendSvc> news, List<Qso> list)
+        {
+            lock (life)
+            {
+                if (!running || cancel || IsDisposed) return false;
+                int tot = 0;
+                foreach (SendSvc n in news)
+                {
+                    SendSvc s = n.Key == null ? null : svcs.Find(x => x.Key == n.Key);
+                    if (s == null) { s = n; svcs.Add(s); AddRow(s); log.Top += 42; bCancel.Top += 42; ClientSize = new Size(ClientSize.Width, ClientSize.Height + 42); }
+                    else s.Skip = n.Skip;
+                    s.Failed = false;
+                    int add = Enqueue(s, list); tot += add; Say(s.Name + " : " + add + Tr.T(" QSO ajoutés à l'envoi en cours")); UpdateBar(s); StartWorker(s);
+                }
+                head.Text = Tr.T("Envoi en cours : des QSO ont été ajoutés (") + tot + "). " + Tr.T("Vous pouvez continuer à utiliser le journal pendant l'envoi.");
+                BringToFront();
+                return true;
+            }
+        }
+
+        // Met en file les QSO d'un service (hors ceux déjà marqués envoyés et ceux déjà en attente) ; retourne le nombre ajouté.
+        int Enqueue(SendSvc s, List<Qso> list)
+        {
+            List<Qso> mine = s.Skip == null ? list : list.FindAll(x => !s.Skip(x));
+            if (mine.Count < list.Count) { Qso ex0 = list.Find(x => s.Skip != null && s.Skip(x)); Say(s.Name + " : " + (list.Count - mine.Count) + " QSO ignorés car déjà marqués envoyés sur " + list.Count + (ex0 != null ? " (ex. n° " + ex0.Id + ", date " + ex0.S("COL_TIME_ON") + ", indicatif " + ex0.S("COL_CALL") + ")" : "")); }
+            int add = 0; lock (life) { foreach (Qso q in mine) if (s.Pending.Add(q.Id)) { s.Queue.Add(q); add++; } s.Total += add; }
+            return add;
+        }
+
+        void UpdateBar(SendSvc sv) { int total = Math.Max(1, sv.Total), n = sv.Done.Count, bad = sv.Bad; Post(delegate { if (!IsDisposed) { sv.Bar.Maximum = total; sv.Bar.Value = Math.Min(total, n); sv.Lbl.Text = sv.Name + " : " + (n - bad) + " / " + sv.Total + (bad > 0 ? " (" + bad + " refusés)" : ""); } }); }
+
+        void StartWorker(SendSvc s)   // appelé sous « life »
+        {
+            if (!started || cancel || s.Active || s.Queue.Count == 0) return;
+            s.Active = true; active++;
+            new Thread(delegate() { try { RunSvc(s); } catch (Exception ex) { s.Failed = true; Say(s.Name + " : ERREUR : " + ex.Message); EndSvc(s, true); } }) { IsBackground = true, Name = "envoi-" + s.Key, Priority = ThreadPriority.BelowNormal }.Start();
+        }
+
         void Run()
         {
-            bool acquired = false; bool told = false;   // un seul envoi à la fois (manuel ou automatique) : les autres attendent leur tour, sans conflit
+            bool told = false;   // un seul envoi à la fois (manuel ou automatique) : les autres attendent leur tour, sans conflit
             while (!cancel) { if (TryAcquire()) { acquired = true; break; } if (!told) { told = true; Say(Tr.T("Un autre envoi (automatique ou manuel) est en cours : celui-ci démarrera ensuite.")); Post(delegate { if (!IsDisposed) head.Text = Tr.T("En attente de la fin d'un autre envoi…"); }); } Thread.Sleep(1000); }
             if (acquired && told) Post(delegate { if (!IsDisposed) head.Text = qsos.Count + Tr.T(" QSO à envoyer. Vous pouvez continuer à utiliser le journal pendant l'envoi."); });
-            foreach (SendSvc s in svcs)
-            {
-                if (cancel) break; SendSvc sv = s; Post(delegate { if (!IsDisposed) sv.Lbl.Text = sv.Name + " : envoi en cours…"; }); Say(s.Name + " : début");
-                List<Qso> mine = s.Skip == null ? qsos : qsos.FindAll(x => !s.Skip(x));
-                if (mine.Count < qsos.Count) { Qso ex0 = qsos.Find(x => s.Skip != null && s.Skip(x)); Say(s.Name + " : " + (qsos.Count - mine.Count) + " QSO ignorés car déjà marqués envoyés sur " + qsos.Count + (ex0 != null ? " (ex. n° " + ex0.Id + ", date " + ex0.S("COL_TIME_ON") + ", indicatif " + ex0.S("COL_CALL") + ")" : "")); }
-                int tot = Math.Max(1, mine.Count); Post(delegate { if (!IsDisposed) { sv.Bar.Maximum = tot; sv.Bar.Value = 0; } });   // la barre de chaque service est sur SES QSO à envoyer
-                int bsz = Math.Max(1, Math.Min(s.Batch, SessionSize));   // un lot ne dépasse jamais une session
-                for (int i = 0; i < mine.Count && !cancel; i += bsz)
-                {
-                    int pause = s.PauseMs; if (i > 0 && i % SessionSize == 0) pause = Math.Max(pause, SessionPauseMs);   // nouvelle session de 100 : pause pour respecter les limites des services en ligne (PauseMs : délai imposé par le service entre deux lots)
-                    if (i > 0 && pause > 0)
-                    {
-                        Say(s.Name + " : lot terminé, pause de " + (pause / 1000) + " s avant le suivant");
-                        for (int w = 0; w < pause && !cancel; w += 250) Thread.Sleep(250);
-                        if (cancel) break;
-                    }
-                    List<Qso> part = mine.GetRange(i, Math.Min(bsz, mine.Count - i));
-                    bool waited = false; while (Thread.VolatileRead(ref AutoWaiting) > 0 && !cancel) { if (!waited) { waited = true; Say(s.Name + " : pause, envoi automatique d'un contact qui vient d'arriver"); } Thread.Sleep(200); }
-                    if (cancel) break;
-                    try { string m; int badNow = 0; lock (Wire) { m = s.Fn(part); if (s.Key == "wrl") foreach (Qso rq in part) if (Online.Refused.Contains(rq.Id)) badNow++; } s.Done.AddRange(part); s.Bad += badNow; Say(m); List<Qso> pp = part; Post(delegate { Action<SendSvc, List<Qso>> bd = BatchDone; if (bd != null) bd(sv, pp); }); }
-                    catch (Exception ex) { s.Failed = true; Say(s.Name + " : ERREUR : " + ex.Message); string em = ex.Message; List<Qso> rest = mine.GetRange(i, mine.Count - i); Post(delegate { Action<SendSvc, string, List<Qso>> h = sv.OnFail; if (h != null) h(sv, em, rest); }); break; }
-                    int n = s.Done.Count; Post(delegate { if (!IsDisposed) { sv.Bar.Value = Math.Min(sv.Bar.Maximum, n); sv.Lbl.Text = sv.Name + " : " + (n - sv.Bad) + " / " + mine.Count + (sv.Bad > 0 ? " (" + sv.Bad + " refusés)" : ""); sv.Lbl.Cursor = sv.Bad > 0 ? Cursors.Hand : Cursors.Default; } });
-                }
-                string state = mine.Count == 0 ? Tr.T("rien à envoyer, tous déjà marqués envoyés") : s.Failed ? Tr.T("arrêté sur erreur") : (cancel ? "interrompu" : "terminé"); int dn = s.Done.Count - s.Bad;
-                Post(delegate { if (!IsDisposed) { sv.Lbl.Text = sv.Name + " : " + state + " (" + dn + " / " + mine.Count + (sv.Bad > 0 ? ", " + sv.Bad + " refusés" : "") + ")"; if (!sv.Failed && !cancel) sv.Bar.Value = sv.Bar.Maximum; sv.Lbl.Cursor = (sv.Failed || sv.Bad > 0) ? Cursors.Hand : Cursors.Default; } }); Say(s.Name + " : " + state + " (" + dn + " / " + mine.Count + ")");
-            }
-            if (acquired) Release();
-            running = false;
+            foreach (SendSvc s in initial) { if (cancel) break; Enqueue(s, qsos); UpdateBar(s); }   // services de départ ; ceux ajoutés par Join ont reçu leurs propres QSO
+            bool end = false;
+            lock (life) { started = true; foreach (SendSvc s in svcs) StartWorker(s); if (active == 0) { running = false; end = true; } }
+            if (end) Finish();
+        }
+
+        // Dernier service terminé : on libère le droit d'envoyer et on annonce la fin.
+        void Finish()
+        {
+            if (acquired) { acquired = false; Release(); }
             Post(delegate { if (!IsDisposed) { bCancel.Enabled = true; bCancel.Text = Tr.T("Fermer"); head.Text = cancel ? Tr.T("Envoi interrompu.") : Tr.T("Envoi terminé."); } Action<List<SendSvc>> f = Finished; if (f != null) f(svcs); });
+        }
+
+        // Fin du fil d'un service (sous « life » sauf appel direct) : il s'arrête seulement si sa file est vide, sinon il continue (QSO ajoutés entre-temps).
+        void EndSvc(SendSvc s, bool force)
+        {
+            bool end = false;
+            lock (life) { s.Active = false; if (force) { s.Queue.Clear(); s.Pending.Clear(); } active--; if (active == 0) { running = false; end = true; } }
+            if (end) Finish();
+        }
+
+        // Envoi d'un service (dans son propre fil) : lots successifs, pauses imposées par le service, reprise sur l'envoi automatique.
+        void RunSvc(SendSvc s)
+        {
+            SendSvc sv = s; Post(delegate { if (!IsDisposed) sv.Lbl.Text = sv.Name + " : envoi en cours…"; }); Say(s.Name + " : début");
+            int bsz = Math.Max(1, Math.Min(s.Batch, SessionSize));   // un lot ne dépasse jamais une session
+            if (s.Total == 0) UpdateBar(s);
+            while (true)
+            {
+                lock (life)
+                {
+                    if (cancel || s.Failed || s.Queue.Count == 0)   // fin : l'état est posté ICI, avant de libérer le service, pour qu'un ajout immédiat ne soit pas écrasé
+                    {
+                        int dn0 = s.Done.Count - s.Bad, tot0 = s.Total; string state = tot0 == 0 ? Tr.T("rien à envoyer, tous déjà marqués envoyés") : s.Failed ? Tr.T("arrêté sur erreur") : (cancel ? "interrompu" : "terminé");
+                        Post(delegate { if (!IsDisposed) { sv.Lbl.Text = sv.Name + " : " + state + " (" + dn0 + " / " + tot0 + (sv.Bad > 0 ? ", " + sv.Bad + " refusés" : "") + ")"; sv.Bar.Maximum = Math.Max(1, tot0); if (!sv.Failed && !cancel) sv.Bar.Value = sv.Bar.Maximum; sv.Lbl.Cursor = (sv.Failed || sv.Bad > 0) ? Cursors.Hand : Cursors.Default; } }); Say(s.Name + " : " + state + " (" + dn0 + " / " + tot0 + ")");
+                        EndSvc(s, cancel || s.Failed); return;
+                    }
+                }
+                int pause = 0;
+                if (s.LastEnd != DateTime.MinValue)
+                {
+                    pause = s.PauseMs; if (s.Since >= SessionSize) { pause = Math.Max(pause, SessionPauseMs); s.Since = 0; }   // nouvelle session de 100 : pause pour respecter les limites des services en ligne (PauseMs : délai imposé par le service entre deux lots)
+                    pause -= (int)(DateTime.UtcNow - s.LastEnd).TotalMilliseconds;
+                }
+                if (pause > 0)
+                {
+                    if (pause >= 1000) Say(s.Name + " : lot terminé, pause de " + (pause / 1000) + " s avant le suivant");
+                    for (int w = 0; w < pause && !cancel; w += 250) Thread.Sleep(250);
+                }
+                bool waited = false; while (Thread.VolatileRead(ref AutoWaiting) > 0 && !cancel) { if (!waited) { waited = true; Say(s.Name + " : pause, envoi automatique d'un contact qui vient d'arriver"); } Thread.Sleep(200); }
+                if (cancel) continue;
+                List<Qso> part; lock (life) { int take = Math.Min(bsz, s.Queue.Count); part = s.Queue.GetRange(0, take); s.Queue.RemoveRange(0, take); foreach (Qso q in part) s.Pending.Remove(q.Id); }
+                try
+                {
+                    string m; int badNow = 0; HashSet<int> refused;   // « refusés » : liste propre au fil de ce service, recopiée tout de suite
+                    lock (WireFor(s.Key ?? s.Name)) { m = s.Fn(part); refused = new HashSet<int>(Online.Refused); if (s.Key == "wrl") foreach (Qso rq in part) if (refused.Contains(rq.Id)) badNow++; }
+                    s.Done.AddRange(part); s.Bad += badNow; s.Since += part.Count; s.LastEnd = DateTime.UtcNow; Say(m); List<Qso> pp = part; HashSet<int> rr = refused; Post(delegate { Action<SendSvc, List<Qso>, HashSet<int>> bd = BatchDone; if (bd != null) bd(sv, pp, rr); });
+                }
+                catch (Exception ex)
+                {
+                    s.Failed = true; Say(s.Name + " : ERREUR : " + ex.Message); string em = ex.Message; List<Qso> rest = new List<Qso>(part); lock (life) rest.AddRange(s.Queue);
+                    Post(delegate { Action<SendSvc, string, List<Qso>> h = sv.OnFail; if (h != null) h(sv, em, rest); }); continue;   // la boucle s'arrête au tour suivant (Failed)
+                }
+                UpdateBar(s);
+            }
         }
     }
 
