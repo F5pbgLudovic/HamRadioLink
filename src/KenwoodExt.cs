@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Text;
 
@@ -343,6 +343,7 @@ namespace HamRadioLink
         {
             Action<string, string, string, string> cat = delegate(string id, string set, string read, string parse) { Ctl c = r.Find(id); if (c != null) { c.Set = set; c.Read = read; c.Parse = parse; } };
             cat("af", "AG0{v:3};", "AG0;", @"^AG0(?<v>\d{3});$"); cat("rf", "RG0{v:3};", "RG0;", @"^RG0(?<v>\d{3});$"); cat("sql", "SQ0{v:3};", "SQ0;", @"^SQ0(?<v>\d{3});$");
+            foreach (string mid in new[] { "md0", "md1" }) { Ctl mo = r.Find(mid); if (mo != null) { mo.Items = mo.DItems = "LSB=1,USB=2,CW=3,FM=4,AM=5,FSK=6,CW-R=7,FSK-R=9,PSK=A,PSK-R=B,LSB-D1=C,USB-D1=D,FM-D1=E,AM-D1=F,LSB-D2=G,USB-D2=H,FM-D2=I,AM-D2=J,LSB-D3=K,USB-D3=L,FM-D3=M,AM-D3=N"; mo.Parse = mo.Parse.Replace("[1-9A-F]", "[1-9A-N]"); if (mid == "md1") { mo.Set = mo.DSet = ""; mo.Hint = "TS-990S : OM P1 est ignoré en écriture (il règle le mode de la bande de travail) : MODE B n'est donc que lu (manuel PC Command, OM)."; } } }   // TS-990S : OM va jusqu'à N (manuel PC Command, OM)
             Ctl mic = r.Find("mic"); if (mic != null) { mic.Max = 255; mic.Hint = "MG : 000 à 255 (manuel TS-990S)."; }
             Ctl pw = r.Find("pwr"); if (pw != null) { pw.Min = 5; pw.Max = 200; pw.Hint = "PC : 5 à 200 W (AM 5 à 50 W) (manuel TS-990S)."; }
             Ctl sm = r.Find("sm"); if (sm != null) { sm.Read = "SM0;"; sm.Parse = @"^SM0(?<v>\d{4});$"; sm.Hint = "SM0 : bande principale, 0000 à 0070 (S en réception, puissance en émission)."; }

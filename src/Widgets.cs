@@ -334,7 +334,7 @@ namespace HamRadioLink
                 case "pitch50": return (300 + 50 * v) + " Hz";
                 case "x10hz": return (v * 10) + " Hz";
                 case "apf": return ((v - 25) * 10 > 0 ? "+" : "") + ((v - 25) * 10) + " Hz";
-                case "w": return rig != null && rig.Def != null && rig.Def.Fk == "ftdx101" ? Width101(v) : WidthText(v);
+                case "w": return rig != null && rig.Def != null && rig.Def.Fk == "ftdx101" ? Width101(v) : rig != null && rig.Def != null && rig.Def.Fk == "ftx1" ? WidthX1(v) : WidthText(v);
                 case "wd": return Dsp.WidthText(rig != null ? rig.Get(c.Id.EndsWith("b") ? "md1" : "md0") : "", v);
                 case "x100hz": return (v * 100) + " Hz";
                 case "xgw": { string m = rig != null ? rig.Get("md0") : ""; int w = m == "02" || m == "05" ? (v + 1) * 200 : (v <= 9 ? (v + 1) * 50 : 600 + (v - 10) * 100); return w >= 1000 ? (w / 1000.0).ToString("0.#") + " kHz" : w + " Hz"; }   // largeur du filtre FI du X6200 (tableau 5 du manuel CI-V)
@@ -345,6 +345,9 @@ namespace HamRadioLink
         static readonly string[] SsbW = { "déf.", "déf.", "300", "400", "600", "850", "1100", "1200", "1500", "1650", "1800", "1950", "2100", "2250", "2400", "2450", "2500", "2600", "2700", "2800", "2900", "3000", "3200", "3500" };
         // largeur de filtre FTdx101 (tableau 3 du manuel CAT 2205-J, colonne SSB) : 0 et 1 = défaut, 15 (2400 Hz) = milieu du bouton
         static readonly string[] W101 = { "déf.", "déf.", "300", "400", "600", "850", "1100", "1200", "1500", "1650", "1800", "1950", "2100", "2200", "2300", "2400", "2500", "2600", "2700", "2800", "2900", "3000" };
+        // largeur de filtre FTX-1 (tableau 5 du manuel CAT 2508-C, colonne SSB) : 0 = défaut, 1 = 300 Hz ... 23 = 4000 Hz
+        static readonly string[] WX1 = { "déf.", "300", "400", "600", "850", "1100", "1200", "1500", "1650", "1800", "1950", "2100", "2250", "2400", "2450", "2500", "2600", "2700", "2800", "2900", "3000", "3200", "3500", "4000" };
+        public static string WidthX1(int v) { return v >= 0 && v < WX1.Length ? (v < 1 ? WX1[v] : WX1[v] + " Hz") : "n°" + v; }
         public static string Width101(int v) { return v >= 0 && v < W101.Length ? (v < 2 ? W101[v] : W101[v] + " Hz") : "n°" + v; }
         public static string WidthText(int v) { return v >= 0 && v < SsbW.Length ? (v < 2 ? SsbW[v] : SsbW[v] + " Hz") : "n°" + v; }
     }

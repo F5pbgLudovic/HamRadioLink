@@ -1,10 +1,11 @@
-# HamRadioLink 2.17 — télécommande de postes radio
+# HamRadioLink 2.18 — télécommande de postes radio
 
 Programme Windows portable (un seul .exe, rien à installer) qui reproduit la face avant d'un poste radio et le pilote par CAT, comme si on était devant.
 Projet indépendant : il ne dépend d aucun autre logiciel de pilotage de poste.
 Télécommande à distance (Serveur > Télécommande Android) : application Android [PhoneHamRadioLink](https://github.com/F5pbgLudovic/PhoneHamRadioLink) et programme Windows [WebHamRadioLink](https://github.com/F5pbgLudovic/WebHamRadioLink), en réseau local ou par Internet chiffré (TLS).
 Même philosophie et même aspect que IC7760Link. Postes disponibles : **Yaesu** FT-2000, FTdx5000 (face avant complète), FTdx10, FT-450D, FT-710, FT-891, FT-950, FT-991A, FTdx101D/MP, FTdx3000 et **Kenwood** TS-480HX/SAT, TS-890S. Voir plus bas pour les Icom, Xiegu, Kenwood, Elecraft et les anciens Yaesu. Un **journal de trafic** est intégré (bouton LOG, voir `AIDE.md`).
 
+Nouveauté 2.18 : plus de clignotement de la fréquence avec le clarifier (Yaesu) ; commandes CAT relues dans les manuels (FTX-1, Yaesu, Kenwood, Icom) ; IC-7760 : menu Liaison réduit et nouvelle liaison LAN Icom par câble réseau (non essayée sur un vrai poste).
 Nouveauté 2.17 : fermeture pendant une sauvegarde du journal (le programme attend la fin, encart d'attente) ; partage par port COM virtuel sous Windows 11 (com0com autorisé en une question, non essayé en réel).
 Nouveauté 2.16 : permutation classique / Portable plus fiable (plus d'essais de connexion, retour rapide géré).
 Nouveauté 2.15 : ancienne base du journal retrouvée et récupérable, sauvegarde sans mysqldump, avertissement à l'étalonnage du ROS.

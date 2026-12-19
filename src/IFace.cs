@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
 
@@ -69,7 +69,7 @@ namespace HamRadioLink
             if (!noSc) IFAct(r, m, "m2v", "MÉM>VFO", "0A;", "Copie le canal mémoire dans le VFO (commande 0A, manuel CI-V ; touche MW / M>V).");
             if (!dual) IFRow(r, m, "vab", "VFO A / B", 224, "VFO A=00,VFO B=01", "07{v};", "", "", "Choix du VFO A ou B (commande 07 00 / 07 01, manuel CI-V ; touche A/B).", 0);
             if (own && m.Key != "ic7300mk2") IFRow(r, m, "ant", "ANTENNE", 224, m.Key == "ic7610" ? "ANT1=0000,ANT2=0100" : "ANT1=00,ANT2=01", "12{v};", "", "", "Sélection de l'antenne 12 00 (ANT1) / 12 01 (ANT2) (manuel CI-V ; touche ANT) ; le poste n'est pas relu.", 0);
-            if (own && r.Find("tstep") == null) { Ctl c = new Bld(r).Cho("tstep", "PAS DU POSTE", 0, 0, 136, 56, "OFF=00,100 Hz=01,500 Hz=02,1 kHz=03,5 kHz=04,6.25 kHz=05,8.33 kHz=06,9 kHz=07,10 kHz=08,12.5 kHz=09,20 kHz=10,25 kHz=11,50 kHz=12,100 kHz=13", "10{v};", "10;", @"^10(?<v>\d{2});$"); c.Hint = "Pas d'accord du poste 10 (manuel CI-V : 00 = OFF, 01 = 100 Hz ... 13 = 100 kHz)."; c.Period = 4000; IFKeep(r, m, c, false); }
+            if (own && r.Find("tstep") == null) { Ctl c = new Bld(r).Cho("tstep", "PAS DU POSTE", 0, 0, 136, 56, IcTstep(m.Key, "OFF=00,100 Hz=01,500 Hz=02,1 kHz=03,5 kHz=04,6.25 kHz=05,8.33 kHz=06,9 kHz=07,10 kHz=08,12.5 kHz=09,20 kHz=10,25 kHz=11,50 kHz=12,100 kHz=13"), "10{v};", "10;", @"^10(?<v>\d{2});$"); c.Hint = "Pas d'accord du poste 10 (manuel CI-V : 00 = OFF, 01 = 100 Hz ... 13 = 100 kHz)."; c.Period = 4000; IFKeep(r, m, c, false); }
             if (!own) { IFAct(r, m, "speech", "ANNONCE", "1300;", "Annonce vocale de la fréquence, du mode et du S-mètre (commande 13 00, manuel d'utilisation IC-7850 / 7851, tableau des commandes p. 18-3)."); if (dual) IFTog(r, m, "trk", "TRACKING", "165E{v};", "165E;", @"^165E(?<v>0[01]);$", "01", "00", "Suivi MAIN / SUB (16 5E, tableau des commandes du manuel IC-7850 / 7851 p. 18-4).", 4000); return; }
             if (fmBand) IFTog(r, m, "rptr", "TONE", "1642{v};", "1642;", @"^1642(?<v>0[01]);$", "01", "00", "Tonalité du répéteur 16 42.", 4000);
             if (fmBand) IFTog(r, m, "tsql", "TSQL", "1643{v};", "1643;", @"^1643(?<v>0[01]);$", "01", "00", "Squelch à tonalité 16 43.", 4000);

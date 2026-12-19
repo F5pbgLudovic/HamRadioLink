@@ -14,7 +14,7 @@ namespace HamRadioLink
             RadioDef r = new RadioDef(); r.Key = "ftdx5000"; r.Name = "Yaesu FTdx5000 / FTdx5000D / MP"; r.IdAnswer = "ID0362;"; r.DefBaud = 4800; r.FreqDigits = 8; r.MaxFreq = 60000000;
             Bld b = new Bld(r); Ctl c;
             const string MODES = "LSB=1,USB=2,CW=3,FM=4,AM=5,RTTY-L=6,CW-R=7,PKT-L=8,RTTY-U=9,PKT-FM=A,FM-N=B,PKT-U=C";
-            const string IF = @"^IF(?<mch>\d{3})(?<fa>\d{8})(?<v>[+-]\d{4})(?<clarrx>\d)(?<clartx>\d)[0-9A-F](?<vm>\d)(?<ct>\d)\d\d(?<os>\d);$";
+            const string IF = @"^IF(?<mch>\d{3})(?<fbase>\d{8})(?<v>[+-]\d{4})(?<clarrx>\d)(?<clartx>\d)[0-9A-F](?<vm>\d)(?<ct>\d)\d\d(?<os>\d);$";
             const string AGCI = "AUTO=4|5|6,FAST=1,MID=2,SLOW=3,OFF=0";
             const string IPOI = "IPO 1=0,AMP 1=1,AMP 2=2,IPO 2=3";
             const string RFLA = "AUTO=0|4|5|6|9|A,15 kHz=1,6 kHz=2,3 kHz=3,600 Hz=4|7,300 Hz=5|8";

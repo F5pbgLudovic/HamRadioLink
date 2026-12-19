@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 
 namespace HamRadioLink
@@ -55,9 +55,10 @@ namespace HamRadioLink
                 int x = rx; const int y = 514, w = 108, h = 34;
                 if (!Has(r, "m2v") && cs.Valid("MA;")) { c = b.Act("m2v", "MÉM ▶ VFO", x, y, w, h, "MA;"); c.Hint = "MA; : canal mémoire vers le VFO-A (manuel CAT du poste)."; }
                 if (!Has(r, "v2m") && cs.Valid("AM;")) { c = b.Act("v2m", "VFO ▶ MÉM", x + 116, y, w, h, "AM;"); c.Hint = "AM; : VFO-A vers le canal mémoire (manuel CAT du poste) : écrase le canal courant."; }
-                if (!Has(r, "scanu") && cs.Valid("SC1;")) { c = b.Act("scanu", "SCAN ▲", x + 232, y, w, h, "SC1;"); c.Hint = "SC P1 = 1 : balayage vers le haut (manuel CAT du poste)."; }
-                if (!Has(r, "scand") && cs.Valid("SC2;")) { c = b.Act("scand", "SCAN ▼", x + 348, y, w, h, "SC2;"); c.Hint = "SC P1 = 2 : balayage vers le bas (manuel CAT du poste)."; }
-                if (!Has(r, "scans") && cs.Valid("SC0;")) { c = b.Act("scans", "SCAN ■", x + 464, y, w, h, "SC0;"); c.Hint = "SC P1 = 0 : arrêt du balayage (manuel CAT du poste)."; }
+                string sc = key == "ftx1" ? "SC0" : "SC";   // FTX-1 : SC P1 (0 MAIN) P2 ; autres postes : SC P1
+                if (!Has(r, "scanu") && cs.Valid(sc + "1;")) { c = b.Act("scanu", "SCAN ▲", x + 232, y, w, h, sc + "1;"); c.Hint = "SC P1 = 1 : balayage vers le haut (manuel CAT du poste)."; }
+                if (!Has(r, "scand") && cs.Valid(sc + "2;")) { c = b.Act("scand", "SCAN ▼", x + 348, y, w, h, sc + "2;"); c.Hint = "SC P1 = 2 : balayage vers le bas (manuel CAT du poste)."; }
+                if (!Has(r, "scans") && cs.Valid(sc + "0;")) { c = b.Act("scans", "SCAN ■", x + 464, y, w, h, sc + "0;"); c.Hint = "SC P1 = 0 : arrêt du balayage (manuel CAT du poste)."; }
             }
             // --- décalage de relais (FM)
             if (!Has(r, "os") && cs.Valid("OS00;"))

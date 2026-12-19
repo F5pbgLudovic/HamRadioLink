@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -121,6 +121,35 @@ namespace HamRadioLink
             return CivKnown(sim, Tpl.Fill(t, "0"));
         }
 
+        // pas d'accord (commande 10) : liste du manuel CI-V de chaque poste ; def = liste de repli (IC-705)
+        public static string IcTstep(string key, string def)
+        {
+            switch (key)
+            {
+                case "ic7300": case "ic7300mk2": case "ic7610": case "ic7410": return "OFF=00,100 Hz=01,1 kHz=02,5 kHz=03,9 kHz=04,10 kHz=05,12.5 kHz=06,20 kHz=07,25 kHz=08";
+                case "ic7000": return "OFF=00,100 Hz=01,1 kHz=02,5 kHz=03,9 kHz=04,10 kHz=05,12.5 kHz=06,20 kHz=07,25 kHz=08,100 kHz=09";
+                case "ic9700": return "OFF=00,100 Hz=01,500 Hz=02,1 kHz=03,5 kHz=04,6.25 kHz=05,10 kHz=06,12.5 kHz=07,20 kHz=08,25 kHz=09,50 kHz=10,100 kHz=11";
+                case "ic905": return "OFF=00,100 Hz=01,500 Hz=02,1 kHz=03,5 kHz=04,6.25 kHz=05,10 kHz=06,12.5 kHz=07,20 kHz=08,25 kHz=09,50 kHz=10,100 kHz=11,250 kHz=12";
+                case "ic7100": return "10 Hz=00,100 Hz=01,1 kHz=02,5 kHz=03,6.25 kHz=04,9 kHz=05,10 kHz=06,12.5 kHz=07,20 kHz=08,25 kHz=09,50 kHz=10,100 kHz=11,1 MHz=12";
+            }
+            return def;
+        }        // corrections d'après les manuels CI-V de chaque poste (audit du 2026-12-19) : pas d'accord (10), COMP (14 0E), délai BK-IN (14 0F)
+        static void IcFix3(RadioDef r, string key)
+        {
+            Ctl x = r.Find("tstep"); string ts = IcTstep(key, null);            if (x != null && ts != null) { x.Items = x.DItems = ts; x.Hint += " Liste du manuel CI-V de ce poste."; }
+            if (key == "ic7410" || key == "ic9100")   // échelles du manuel : S 0240 = S9+60, Po 0215 = 100 %, ROS 1,5 = 0041, 2,0 = 0081
+            {
+                if ((x = r.Find("sm")) != null) { x.Max = 240; x.Hint = "0000 = S0, 0120 = S9, 0240 = S9+60 dB (manuel CI-V de ce poste)."; }
+                if ((x = r.Find("po")) != null) x.Max = 215;
+                if ((x = r.Find("swr")) != null) x.Hint = "0000 = 1,0 ; 0041 = 1,5 ; 0081 = 2,0 (manuel CI-V de ce poste).";
+            }
+            if (key == "ic7000" || key == "ic7400" || key == "ic746pro" || key == "ic703")
+            {
+                if ((x = r.Find("compl")) != null) { x.Min = 0; x.Max = 10; }                // 14 0E : 0 à 10 (manuel)
+                if ((x = r.Find("bkd")) != null) { x.Min = 20; x.Max = 130; }                // 14 0F : 20 à 130 (2,0 à 13,0 d)
+            }
+        }
+
         static RadioDef Icom(IM m)
         {
             if (IcOldHas(m.Key)) return IcOldFace(m);   // anciens Icom : face reconstruite d'après le manuel CI-V 1993 (IcomOld.cs)
@@ -138,19 +167,21 @@ namespace HamRadioLink
                 case "ic905": att = "OFF=00,10 dB=10"; pre = "OFF=00,ON=01"; break;   // IC-905 : ATT 10 dB, préampli 00 / 01 (manuel CI-V)
                 case "ic705": break;                                                    // IC-705 : préampli 00 / 01 / 02 (pas d'externe)
                 case "ic7200": pre = "OFF=00,ON=01"; agc = "OFF=00,FAST=01,SLOW=02"; break;   // IC-7200 (manuel p. 89-91) : 16 02 = 0 / 1, AGC 0 OFF 1 FAST 2 SLOW (pas de MID)
+                case "ic7400": att = "OFF=00,ATT=01"; agc = "OFF=00,SLOW=01,MID=02,FAST=03"; break;   // IC-7400 (manuel p. 95) : 11 00 / 11 01 seulement ; l atténuateur à 20 dB n existe pas
                 case "ic746pro": att = "OFF=00,ATT=01"; agc = "OFF=00,SLOW=01,MID=02,FAST=03"; break;   // IC-746PRO (manuel p. 95-98) : un seul atténuateur (0 / 1), AGC 1 SLOW 2 MID 3 FAST
                 case "ic703": agc = "FAST=01,SLOW=02"; break;   // IC-703 (manuel p. 72) : 16 02 = 0 OFF / 1 / 2, 16 12 = 1 Fast / 2 Slow
                 case "ic746": agc = "OFF=00,AGC-F=01,AGC-S=02"; break;   // IC-746 (manuel p. 75) : 16 12 = 0 OFF / 1 AGC-F / 2 AGC-S
                 case "ic706": case "ic706mkii": case "ic706mkiig": case "ic78": case "ic775": case "ic707": case "ic736": case "ic737": case "ic738": pre = "OFF=00,ON=01"; break;
                 case "ic718": pre = "OFF=00,ON=01"; att = "OFF=00,20 dB=01"; break;   // IC-718 (manuel p. 5-3) : 11 = 00 / 01 (01 = 20 dB)
             }
+            if (m.Key == "ic7700" || m.Key == "ic7800" || m.Key == "ic7850" || m.Key == "ic7851") agc = "OFF=00,FAST=01,MID=02,SLOW=03";   // 16 12 : 00 OFF, 01 FAST, 02 MID, 03 SLOW (manuels IC-7700 / 7800 / 7850 / 7851)
             if (m.Brand == "Xiegu") { att = "OFF=00,ATT=01|0C"; pre = "OFF=00,ON=01"; agc = "OFF=00,FAST=01,SLOW=02,AUTO=03"; }   // Xiegu : 11 00 / 11 01 (G90 : lecture 0C = ATT), AGC 16 12 00 OFF 01 FAST 02 SLOW 03 AUTO (manuels X6100 v1.1.8 et X6200 V1.0.6)
-            string modes = "LSB=00,USB=01,AM=02,CW=03,RTTY=04,FM=05,CW-R=07,RTTY-R=08"; if (m.Brand == "Xiegu") modes = "LSB=00,USB=01,AM=02,CW=03,NFM=05,CW-R=07";   // Xiegu : pas de RTTY (le mode données est un drapeau à part)
+            string modes = "LSB=00,USB=01,AM=02,CW=03,RTTY=04,FM=05,CW-R=07,RTTY-R=08"; if (m.Key == "ic718") modes = "LSB=00,USB=01,AM=02,CW=03,RTTY=04,CW-R=07,RTTY-R=08";   // IC-718 : pas de FM (manuel p. 5-5) if (m.Brand == "Xiegu") modes = "LSB=00,USB=01,AM=02,CW=03,NFM=05,CW-R=07";   // Xiegu : pas de RTTY (le mode données est un drapeau à part)
              if (m.Key == "ic7100" || m.Key == "ic705" || m.Key == "ic905" || m.Key == "ic9700") modes += ",DV=17"; if (m.Key == "ic9700" || m.Key == "ic905") modes += ",DD=22";
             string fz = "^0[03](?<v>\\d{" + D + "});$", f25 = "^2501(?<v>\\d{" + D + "});$";
             // IC-7610 / 7850 / 7851 : 25 00 = bande PRINCIPALE, 25 01 = bande SECONDAIRE (le 03 / 05 suit la bande sélectionnée : quand SUB est choisie, les deux afficheurs montreraient SUB)
             bool mainsub = m.Key == "ic7610" || m.Key == "ic7760" || m.Key == "ic7850" || m.Key == "ic7851" || m.Key == "ic7800" || m.Key == "ic7600";   // IC-7600 : 25 00 / 25 01 = MAIN / SUB (manuel ENG_4 p. 166 et 168, 3e vague)   // IC-7600 : 25 / 26 présents dans le manuel ENG_4 (p. 168-178) mais SelfTest.cs ne le sait pas : lecture par 03 / 05 gardée ; ancien commentaire : IC-7600 : pas de commande 25 dans son tableau (manuel p. 12-2 à 12-8)
-            bool dataOff = m.Key == "ic7300" || m.Key == "ic7300mk2" || m.Key == "ic7410" || m.Key == "ic7100" || m.Key == "ic9100" || m.Key == "ic7760" || m.Key == "ic705" || m.Key == "ic905";   // DATA OFF = 1A06 00 00 (les manuels interdisent 00 01)
+            bool dataOff = m.Key == "ic7300" || m.Key == "ic7300mk2" || m.Key == "ic7410" || m.Key == "ic7100" || m.Key == "ic9100" || m.Key == "ic7760" || m.Key == "ic705" || m.Key == "ic905" || m.Key == "ic7610" || m.Key == "ic9700";   // DATA OFF = 1A06 00 00 (les manuels interdisent 00 01)
             bool b1 = mainsub || m.Key == "ic7600" || m.Key == "ic756" || m.Key == "ic756pro" || m.Key == "ic756proii" || m.Key == "ic756proiii" || m.Key == "ic775";   // 07 B1 = égaliser les deux récepteurs (manuels CI-V)
             string f2500 = "^2500(?<v>\\d{" + D + "});$";
 
@@ -233,6 +264,7 @@ namespace HamRadioLink
               r.C = keep.FindAll(delegate(Ctl q) { return !(q.K == Kind.Led && q.Local && q.Ref.Length > 0 && !keep.Exists(delegate(Ctl z) { return z.Id == q.Ref; })); });
               if (!CivCatalogs.D.ContainsKey(m.Key)) r.Notes.Add("pas de manuel CI-V analysé pour ce modèle : commandes contrôlées contre l'ensemble des 8 manuels Icom disponibles ; face avant d'après la famille (" + m.Cat + "), à vérifier sur le poste"); }
             IcPack(r, m);
+            IcFix3(r, m.Key);
             // le VFO non sélectionné disparu : le VFO principal prend toute la largeur
             if (r.Find("fb") == null) { Ctl a = r.Find("fa"); if (a != null) a.W = 986; }
             IFace(r, m);   // faces rangées comme le vrai poste (IFace.cs / IFace_ia2.cs)

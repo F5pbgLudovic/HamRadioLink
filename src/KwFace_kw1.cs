@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 
 namespace HamRadioLink
@@ -208,8 +208,8 @@ namespace HamRadioLink
         // Touches sans commande CAT, omises : PF A / PF B / PF C, ESC, F1 à F7, MHz, GENE (couvert par la touche de bande 5), FIL CLR, CLR, ENT, M.IN (MA0 : écriture complète d'un canal), M>VFO, DRV et RX ANT (AN avec des 9 = « inchangé » : refusé par le simulateur strict, voir le catalogue « Ajouter »), PROC niveaux (PL a deux niveaux dans une seule commande).
         static void KwFace_ts890(RadioDef r)
         {
-            KfK(r, "tonef", "TONE FRÉQ.", 0, 41, 1, "TN{v:2};", "TN;", @"^TN(?<v>\d\d);$", "raw", "TN P1 P1 : numéro de la fréquence de tonalité FM (table du manuel PC Command TS-890) ; touche F4 [TONE] maintenue.");
-            KfK(r, "ctcssf", "CTCSS FRÉQ.", 0, 41, 1, "CN{v:2};", "CN;", @"^CN(?<v>\d\d);$", "raw", "CN P1 P1 : numéro de la fréquence CTCSS (table du manuel PC Command TS-890) ; touche F4 [TONE] maintenue.");
+            KfK(r, "tonef", "TONE FRÉQ.", 0, 50, 1, "TN{v:2};", "TN;", @"^TN(?<v>\d\d);$", "raw", "TN P1 P1 : numéro de la fréquence de tonalité FM (table du manuel PC Command TS-890) ; touche F4 [TONE] maintenue.");
+            KfK(r, "ctcssf", "CTCSS FRÉQ.", 0, 49, 1, "CN{v:2};", "CN;", @"^CN(?<v>\d\d);$", "raw", "CN P1 P1 : numéro de la fréquence CTCSS 00 à 49 (table du manuel PC Command TS-890) ; touche F4 [TONE] maintenue.");
             KfK(r, "carrier", "CAR", 0, 100, 1, "CG{v:3};", "CG;", @"^CG(?<v>\d{3});$", "raw", "CG P1 P1 P1 : niveau de porteuse CW / FSK / AM, 000 à 100 (manuel PC Command TS-890, CG) ; touche [CAR].");
             KfC(r, "tone", "TONE", "TONE OFF=0,TONE=1,CTCSS=2,CROSS=3", 272, "TO{v};", "TO;", @"^TO(?<v>[0-3]);$", "TO P1 : 0 coupé, 1 Tone, 2 CTCSS, 3 Cross Tone (manuel PC Command TS-890, TO) ; touche F4 [TONE], mode FM.");
             KfT(r, "mv", "M/V", "MV{v};", "MV;", @"^MV(?<v>[01]);$", "1", "0", "MV P1 : 0 = mode VFO, 1 = mode canal mémoire (manuel PC Command TS-890, MV) ; touche [M/V].");
@@ -219,7 +219,7 @@ namespace HamRadioLink
             KfT(r, "nb2", "NB 2", "NB2{v};", "NB2;", @"^NB2(?<v>[01]);$", "1", "0", "NB2 P1 0/1 : Noise Blanker 2 (manuel PC Command TS-890, NB2) ; touche [NB2].");
             KfC(r, "bc", "BC", "BC OFF=0,BC 1=1,BC 2=2", 224, "BC{v};", "BC;", @"^BC(?<v>[0-2]);$", "BC P1 : 0 coupé, 1 BC1, 2 BC2 (manuel PC Command TS-890, BC) ; touche [BC].");
             KfC(r, "nw", "LARGEUR NCH", "NCH N=0,NCH M=1,NCH W=2", 224, "NW{v};", "NW;", @"^NW(?<v>[0-2]);$", "NW P1 : 0 normal, 1 moyen, 2 large (manuel PC Command TS-890, NW) ; touche [NCH] maintenue.");
-            KfC(r, "fil", "IF FIL", "FIL A=0,FIL B=1,FIL C=2", 224, "FL0{v};", "FL0;", @"^FL0(?<v>[0-2]);$", "FL0 P1 : 0 = A, 1 = B, 2 = C (manuel PC Command TS-890, FL0) ; touche [IF FIL]. C refusé si le menu 6-10 = 2.");
+            KfC(r, "fil", "IF FIL", "FIL A=0,FIL B=1,FIL C=2", 224, "FL0{v};", "FL0;", @"^FL0(?<v>[0-2])[01]?;$", "FL0 P1 : 0 = A, 1 = B, 2 = C (manuel PC Command TS-890, FL0) ; touche [IF FIL]. C refusé si le menu 6-10 = 2.");
             KfK(r, "notchf", "NOTCH", 0, 255, 1, "BP{v:3};", "BP;", @"^BP(?<v>\d{3});$", "raw", "BP P1 P1 P1 : fréquence du notch, 000 à 255 (manuel PC Command TS-890, BP) ; commande NOTCH.");
             KfT(r, "lp", "MAX-Po", "LP2{v};", "LP2;", @"^LP2(?<v>[01]);$", "1", "0", "LP2 P1 0/1 : limiteur de puissance d'émission (manuel PC Command TS-890, LP2) ; touche F [MAX-Po]. Les limites par bande : LP1 (catalogue « Ajouter »).");
             KfC(r, "meter", "METER", "PO=0,ALC=1,SWR=2,COMP=3,ID=4,VDD=5", 572, "MT{v};", "MT;", @"^MT(?<v>\d)\d?;$", "MT P1 : 0 PO, 1 ALC, 2 SWR, 3 COMP, 4 ID, 5 VD (manuel PC Command TS-890, MT) ; touche F [METER].");

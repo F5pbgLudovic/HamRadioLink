@@ -330,7 +330,7 @@ namespace HamRadioLink
             Bld b = new Bld(r); Ctl c;
             const string MODES = "LSB=1,USB=2,CW-U=3,FM=4,AM=5,RTTY-L=6,CW-L=7,DATA-L=8,RTTY-U=9,DATA-FM=A,FM-N=B,DATA-U=C,AM-N=D,PSK=E,DATA-FM-N=F";
             // IF : mémoire (3), fréquence A (9), décalage clarifier signé (5), RX clar, TX clar, mode, VFO/mém., CTCSS, 00, décalage relais
-            const string IF = @"^IF(?<mch>.{3})(?<fa>\d{9})(?<v>[+-]\d{4})(?<clarrx>\d)(?<clartx>\d)[0-9A-F](?<vm>\d)(?<ct>\d)\d\d(?<os>\d);$";
+            const string IF = @"^IF(?<mch>.{3})(?<fbase>\d{9})(?<v>[+-]\d{4})(?<clarrx>\d)(?<clartx>\d)[0-9A-F](?<vm>\d)(?<ct>\d)\d\d(?<os>\d);$";
 
             // ---- alimentation / émission
             b.Frame("f_pwr", "ALIMENTATION / ÉMISSION", 10, 124, 210, 430);
@@ -464,7 +464,9 @@ namespace HamRadioLink
             Bld b = new Bld(r); Ctl c;
             const string MODES = "LSB=1,USB=2,CW=3,FM=4,AM=5,RTTY-L=6,CW-R=7,PKT-L=8,RTTY-U=9,PKT-FM=A,FM-N=B,PKT-U=C";
             // IF : mémoire (3), fréquence A (8), décalage clarifier signé (5), RX clar, TX clar, mode, VFO/mém., CTCSS, 00, décalage relais
-            const string IF = @"^IF(?<mch>\d{3})(?<fa>\d{8})(?<v>[+-]\d{4})(?<clarrx>\d)(?<clartx>\d)[0-9A-F](?<vm>\d)(?<ct>\d)\d\d(?<os>\d);$";
+            // La fréquence de IF est celle du VFO SANS décalage ; FA; donne la fréquence affichée (VFO + décalage si le clarifier de l'état en cours, réception ou émission, est actif).
+            // Le groupe ne s'appelle donc pas « fa » : sinon IF et FA s'écrasaient tour à tour et l'affichage clignotait.
+            const string IF = @"^IF(?<mch>\d{3})(?<fbase>\d{8})(?<v>[+-]\d{4})(?<clarrx>\d)(?<clartx>\d)[0-9A-F](?<vm>\d)(?<ct>\d)\d\d(?<os>\d);$";
 
             b.Frame("f_pwr", "ALIMENTATION / ÉMISSION", 10, 124, 210, 430);
             b.Act("poff", "OFF", 150, 152, 56, 42, "PS0;"); b.Act("onoff", "ON", 24, 152, 118, 42, "PS1;").Tip = "FT-2000 : PS1; allume (le FP-2000 doit être sur I), PS0; éteint.";

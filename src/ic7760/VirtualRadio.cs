@@ -358,8 +358,8 @@ namespace HamRadioLink.IC7760
                 case 0x16: if (p.Length == 3) Emit(new byte[] { 0x27, 0x16, (byte)rx, (byte)edgeNo[rx] }); else { edgeNo[rx] = p[3]; Ok(); } return;
                 case 0x17: if (p.Length == 3) Emit(new byte[] { 0x27, 0x17, (byte)rx, (byte)(hold ? 1 : 0) }); else { hold = p[3] == 1; Ok(); } return;
                 case 0x19:
-                    if (p.Length == 3) { int a = Math.Abs(refTenth[rx]); Emit(new byte[] { 0x27, 0x19, (byte)rx, Civ.ToBcd(a / 100), Civ.ToBcd(a % 100), (byte)(refTenth[rx] < 0 ? 1 : 0) }); }
-                    else { int a = Civ.Bcd(p[3]) * 100 + Civ.Bcd(p[4]); refTenth[rx] = p[5] == 1 ? -a : a; Ok(); } return;
+                    if (p.Length == 3) { int a = Math.Abs(refTenth[rx]); Emit(new byte[] { 0x27, 0x19, (byte)rx, Civ.ToBcd(a / 10), (byte)((a % 10) << 4), (byte)(refTenth[rx] < 0 ? 1 : 0) }); }
+                    else { int a = Civ.Bcd(p[3]) * 10 + (p[4] >> 4); refTenth[rx] = p[5] == 1 ? -a : a; Ok(); } return;
                 case 0x1A: if (p.Length == 3) Emit(new byte[] { 0x27, 0x1A, (byte)rx, (byte)sweep[rx] }); else { sweep[rx] = p[3] > 2 ? 2 : p[3]; Ok(); } return;
             }
             Generic(p, sel, false);

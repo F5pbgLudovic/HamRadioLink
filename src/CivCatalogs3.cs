@@ -1205,7 +1205,11 @@ namespace HamRadioLink
 07|B0|none|Exchange the Main and Sub bands
 07|B1|none|Equalize the Main and Sub bands
 07|C2|00/01|Send/read the dualwatch setting (00=OFF, 01=ON)
+07|C0|none|Turn the dualwatch OFF
+07|C1|none|Turn the dualwatch ON
 07|D2|00/01|Send/read is also usable for only setting. (00=Main band selection * Sub command, D0,, 01=Sub band selection * Sub command, D1,)
+07|D0|none|Select main band
+07|D1|none|Select sub band
 08||0001 to 0099/0100/0101|Select (0001 to 0099=memory channel (0001=M-CH01, 0099=M-CH99), 0100=program scan edge channel P1, 0101=program scan edge channel P2)
 09||none|Memory write
 0A||none|Memory to VFO
@@ -3294,9 +3298,13 @@ namespace HamRadioLink
 06||see p. 18-11|Operating mode selection for transceive
 07||none|Select VFO mode
 07|B0|none|Exchange the Main and Sub bands
+07|C0|none|Turn the dualwatch OFF
+07|C1|none|Turn the dualwatch ON
 07|B1|none|Equalize the Main and Sub bands
 07|C2|00/01|Send/read the dualwatch setting (00=OFF, 01=ON)
 07|D2|00/01|Send/read is also usable for only setting. (00=Main band selection * Sub command, D0,, 01=Sub band selection * Sub command, D1,)
+07|D0|none|Select main band
+07|D1|none|Select sub band
 08||0001 to 0099/0100/0101|Select (0001 to 0099=memory channel (0001=M-CH01, 0099=M-CH99), 0100=program scan edge channel P1, 0101=program scan edge channel P2)
 09||none|Memory write
 0A||none|Memory to VFO

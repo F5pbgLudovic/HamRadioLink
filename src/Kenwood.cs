@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 
 namespace HamRadioLink
@@ -55,7 +55,7 @@ namespace HamRadioLink
                 b.Meter("swr", "SWR", 244, 348, 480, 34, 10, "RM1;", @"^RM1(?<v>\d{4});$", "pct", true);
                 b.Meter("comp", "COMP", 736, 310, 494, 34, 10, "RM2;", @"^RM2(?<v>\d{4});$", "pct", true);
                 b.Meter("alc", "ALC", 736, 348, 494, 34, 10, "RM3;", @"^RM3(?<v>\d{4});$", "pct", true);
-                b.LedRd("l_busy", "BUSY", 744, 430, 110, 26, "BY;", @"^BY(?<v>[01])0;$", "green");
+                b.LedRd("l_busy", "BUSY", 744, 430, 110, 26, "BY;", @"^BY(?<v>[01])[01];$", "green");
             }
             b.Led("l_tx", "TX", 862, 430, 110, 26, "ptt", t890 ? "TX0|TX1|TX2" : "1", "red");
             b.Cho("att", "ATT", 244, 470, 150, 76, t890 ? "OFF=0,6 dB=1,12 dB=2,18 dB=3" : "OFF=00,ATT=01", "RA{v};", "RA;", t890 ? @"^RA(?<v>[0-3]);$" : @"^RA(?<v>\d\d)\d\d;$");
@@ -74,7 +74,7 @@ namespace HamRadioLink
             b.Tog("rit", "RIT", rx, 200, bw, 40, "RT{v};", "RT;", @"^RT(?<v>[01]);$").Period = 6000;
             b.Tog("xit", "XIT", rx + 116, 200, bw, 40, "XT{v};", "XT;", @"^XT(?<v>[01]);$").Period = 6000;
             b.Act("clr", "RIT/XIT RAZ", rx + 232, 200, bw, 40, "RC;");
-            b.Act("rup", t890 ? "RIT ▲" : "RIT ▲ 10 Hz", rx + 348, 200, bw, 40, t890 ? "RU;" : "RU00010;"); b.Act("rdn", t890 ? "RIT ▼" : "RIT ▼ 10 Hz", rx + 464, 200, 108, 40, t890 ? "RD;" : "RD00010;");   // TS-890 : RUnnnnn; FIXE le décalage, RU; fait un cran (manuel p. 58)
+            b.Act("rup", "RIT ▲", rx + 348, 200, bw, 40, "RU;"); b.Act("rdn", "RIT ▼", rx + 464, 200, 108, 40, "RD;");   // TS-890 : RUnnnnn; FIXE le décalage, RU; fait un cran (manuel p. 58)
             b.Act("bu", "BAND ▲", rx, 248, bw, 40, "BU;"); b.Act("bd", "BAND ▼", rx + 116, 248, bw, 40, "BD;");
             if (!t890) { b.Act("a2b", "A=B", rx + 232, 248, bw, 40, "VV;"); b.Tog("ca", "CW ZERO-BEAT", rx + 348, 248, 224, 40, "CA{v};", "CA;", @"^CA(?<v>[01]);$"); }
             b.Knob("ks", "SPEED", rx, 300, 80, 90, t890 ? 4 : 10, 60, "KS{v:3};", "KS;", @"^KS(?<v>\d{3});$", "wpm");

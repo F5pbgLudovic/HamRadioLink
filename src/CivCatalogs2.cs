@@ -17,7 +17,7 @@ namespace HamRadioLink
         {
             if (d.ContainsKey("ic9700")) { d["ic705"] = Without05(d["ic9700"]) + Ex705 + Ic705; d["ic905"] = Without05(d["ic9700"]) + Ex905 + Ic905; }
             // IC-7000 / 7100 / 7410 : le catalogue extrait n'a pas la commande 21 (RIT / delta TX), pourtant présente sur ces postes et dans les catalogues IC-7300 / 7610 / 7760 (mêmes octets 21 00 / 21 01 / 21 02)
-            foreach (string kk in new string[] { "ic7000", "ic7100", "ic7410" })
+            foreach (string kk in new string[0])   /* RIT / XIT 21 : absent des manuels IC-7000 / 7100 / 7410 (audit du 2026-12-19), plus ajouté */
                 if (d.ContainsKey(kk) && d[kk].IndexOf("\n21|00|", StringComparison.Ordinal) < 0)
                     d[kk] += "21|00|BCD RIT frequency (3 bytes: 10 Hz/1 Hz, 1 kHz/100 Hz, sign 00/01)|Send/read RIT/delta-TX frequency (added: standard Icom command, absent from the extracted table)\n21|01|1 byte 00/01|Send/read RIT setting (added)\n21|02|1 byte 00/01|Send/read TX (delta TX) setting (added)\n";
             foreach (string k in new List<string>(d.Keys)) d[k] = PatchScope(d[k]);

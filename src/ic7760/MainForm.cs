@@ -455,7 +455,8 @@ namespace HamRadioLink.IC7760
             if (rig.Link != null) { rig.Disconnect(); views[0].ClearWaterfall(); views[1].ClearWaterfall(); btnConnect.Set(false, "CONNECTER"); return; }
             byte addr = 0x94; try { addr = Convert.ToByte(tbAddr.Text.Trim(), 16); } catch { MessageBox.Show(this, "Adresse CI-V invalide (hexadécimal, ex. 94 ou B2).", "Liaison"); return; }
             ILink link;
-            if (cbPort.SelectedIndex == 0) link = new VirtualLink(addr);
+            if (lanLink != null) { link = lanLink; lanLink = null; }
+            else if (cbPort.SelectedIndex == 0) link = new VirtualLink(addr);
             else link = new SerialLink((string)cbPort.SelectedItem, int.Parse((string)cbBaud.SelectedItem));
             string err;
             if (!rig.Connect(link, addr, out err)) { MessageBox.Show(this, "Connexion impossible : " + err, "Liaison", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
@@ -858,6 +859,8 @@ namespace HamRadioLink.IC7760
             else if (!string.IsNullOrEmpty(port)) { int ix = cbPort.Items.IndexOf(port); if (ix < 0) { cbPort.Items.Add(port); ix = cbPort.Items.Count - 1; } cbPort.SelectedIndex = ix; }
             if (!string.IsNullOrEmpty(baud)) cbBaud.Text = baud; if (!string.IsNullOrEmpty(addr)) tbAddr.Text = addr;
         }
+        ILink lanLink;
+        public void SetLan(ILink l) { lanLink = l; }   // liaison réseau Icom préparée par le bandeau : utilisée à la prochaine connexion
         public void ConnectToggle() { ToggleConnect(); }
         public void ShowMon() { ShowMonitor(); }
         public void ShowCfg() { ShowConfig(); }

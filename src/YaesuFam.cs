@@ -11,7 +11,7 @@ namespace HamRadioLink
         const string MODES_NEW = "LSB=1,USB=2,CW-U=3,FM=4,AM=5,RTTY-L=6,CW-L=7,DATA-L=8,RTTY-U=9,DATA-FM=A,FM-N=B,DATA-U=C,AM-N=D,PSK=E,DATA-FM-N=F";
         const string MODES_991 = "LSB=1,USB=2,CW-U=3,FM=4,AM=5,RTTY-L=6,CW-L=7,DATA-L=8,RTTY-U=9,DATA-FM=A,FM-N=B,DATA-U=C,AM-N=D,C4FM=E";   // FT-991A : E = C4FM, pas de F
         const string MODES_891 = "LSB=1,USB=2,CW-U=3,FM=4,AM=5,RTTY-L=6,CW-L=7,DATA-L=8,RTTY-U=9,FM-N=B,DATA-U=C,AM-N=D";   // FT-891 : pas de A, E ni F
-        const string MODES_450 = "LSB=1,USB=2,CW=3,FM=4,AM=5,DATA-L=6,CW-R=7,USER-L=8,DATA-U=9,USER-U=C";   // FT-450D : les codes A (DATA-FM) et D (AM-N) n'existent pas
+        const string MODES_450 = "LSB=1,USB=2,CW=3,FM=4,AM=5,DATA-L=6,CW-R=7,USER-L=8,DATA-U=9,FM-N=B,USER-U=C";   // FT-450D : les codes A (DATA-FM) et D (AM-N) n'existent pas
         const string MODES_1200 = "LSB=1,USB=2,CW=3,FM=4,AM=5,RTTY-L=6,CW-R=7,DATA-L=8,RTTY-U=9,FM-N=B,DATA-U=C";   // FTdx1200 : pas de A ni D
         const string MODES_OLD = "LSB=1,USB=2,CW=3,FM=4,AM=5,RTTY-L=6,CW-R=7,DATA-L=8,RTTY-U=9,DATA-FM=A,FM-N=B,DATA-U=C,AM-N=D";
 
@@ -57,7 +57,7 @@ namespace HamRadioLink
             {
                 Ctl sp = r.Find("split"); if (sp != null) { sp.Set = "FT{v};"; sp.Read = "FT;"; sp.Parse = @"^FT(?<v>[01]);$"; sp.OnVal = "1"; sp.OffVal = "0"; sp.Hint = "FT-450D : ST est le pas de syntonisation ; le split se fait par FT (1 / 0)."; }
                 Ctl ag = r.Find("agc"); if (ag != null) ag.Items = "AUTO=4|5|6,FAST=1,SLOW=2|3,OFF=0";
-                foreach (string k in new[] { "ky1", "ky2", "ky3", "ky4", "ky5", "nbl", "proc", "procl" }) drop(k);   // KY 1-5, NL et PR / PL n'existent pas (KY6-8 seulement)
+                foreach (string k in new[] { "ky1", "ky2", "ky3", "ky4", "ky5", "nbl", "proc", "procl", "comp", "idd", "vdd" }) drop(k);   /* RM : seulement P1 = 0, 1, 4, 5, 6 (manuel FT-450D) */ foreach (string k2 in new[] { "sql", "mic", "voxg" }) { Ctl q2 = r.Find(k2); if (q2 != null) q2.Max = 255; } { Ctl nf = r.Find("notchf"); if (nf != null) nf.Max = 400; }   // KY 1-5, NL et PR / PL n'existent pas (KY6-8 seulement)
                 Ctl kpp = r.Find("kp"); if (kpp != null) { kpp.Min = 2; kpp.Max = 10; kpp.Step = 2; }
             }
             if (cat == "ft450" || cat == "ft950" || cat == "ftdx3000")   // MS : un seul chiffre (pas de P2), sans PO sauf FT-450D
@@ -153,6 +153,20 @@ namespace HamRadioLink
             { cl.Set = "RC;{p:RU:4:;}{n:RD:4:;}"; cl.Min = -9999; cl.Max = 9999; cl.Hint = "Pas de commande CF sur ce poste : le décalage s'écrit avec RC; puis RU (plus) ou RD (moins), par pas de 10 Hz ; il est lu avec IF; qui met aussi à jour fréquence A, mode A, CLAR RX/TX."; }
             FixYaesu(r, fam, key);
             if (fam == "ftdx101" || key == "ftdx9000") SubS(r, "SM1;", @"^SM1(?<v>\d{3});$", 255);   // manuels FTdx101 et FTdx9000 : SM P1 = 1 lit le S-mètre du récepteur secondaire (000 à 255)
+            if (key == "ftdx101") { Ctl sdd = r.Find("sd"); if (sdd != null) { sdd.Set = "SD{v:4};"; sdd.Parse = @"^SD(?<v>\d{4});$"; sdd.Min = 30; sdd.Max = 3000; sdd.Fmt = "ms"; sdd.Hint = "SD P1 = 0030 à 3000 ms (manuel CAT FTdx101)."; } }
+            if (key == "ftx1")
+            {   // FTX-1 (manuel CAT 2508-C) : IF; a 30 caractères (P1 sur 5), pas 28 : le décalage du clarifier se lit donc avec CF001; (CLAR RX / TX : voir YaesuFace2, un seul commutateur CF000)
+                Ctl ccl = r.Find("clar");
+                Ctl x;
+                if ((x = r.Find("nb")) != null) { x.Set = "NL0{v:3};"; x.Read = "NL0;"; x.Parse = @"^NL0(?<v>\d{3});$"; x.OnVal = "005|001|002|003|004|006|007|008|009|010"; x.OffVal = "000"; x.Hint = "FTX-1 : pas de commande NB ; le blanker se règle par NL P1 P2P2P2 (000 = arrêt, 001 à 010 = niveau). Allumer remet le niveau 5."; }
+                if ((x = r.Find("dnr")) != null) { x.Set = "RL0{v:2};"; x.Read = "RL0;"; x.Parse = @"^RL0(?<v>\d{2});$"; x.OnVal = "05|01|02|03|04|06|07|08|09|10"; x.OffVal = "00"; x.Hint = "FTX-1 : pas de commande NR ; la réduction de bruit se règle par RL P1 P2P2 (00 = arrêt, 01 à 10 = niveau). Allumer remet le niveau 5."; }
+                if ((x = r.Find("pwr")) != null) { x.Set = "PC1{v:3};"; x.Read = "PC;"; x.Parse = @"^PC[12](?<v>\d{3});$"; x.Min = 5; x.Max = 10; x.Hint = "FTX-1 : PC P1 P2P2P2, P1 = 1 pour la tête seule (5 à 10 W) ; avec l'amplificateur SPA-1 le poste prend P1 = 2 (5 à 100 W), non géré."; }
+                if ((x = r.Find("vm")) != null) { x.K = Kind.Toggle; x.Set = "VM0{v};"; x.Read = "VM0;"; x.Parse = @"^VM0(?<v>\d{2});$"; x.OnVal = "11|10|20|21|51|91"; x.OffVal = "00"; x.Hint = "FTX-1 : VM P1 P2P2 (00 = VFO, 11 = canal mémoire). « VM; » seul écrirait le VFO dans la mémoire courante : jamais envoyé."; }
+                if ((x = r.Find("proc")) != null) { x.Set = "PR0{v};"; x.Read = "PR0;"; x.Parse = @"^PR0(?<v>[12]);$"; x.OnVal = "2"; x.OffVal = "1"; x.Hint = "FTX-1 : PR P1 = 0 (processeur de parole), P2 : 1 = OFF, 2 = ON (manuel CAT 2508-C)."; }
+                if ((x = r.Find("meq")) != null) { x.Set = "PR1{v};"; x.Read = "PR1;"; x.Parse = @"^PR1(?<v>[12]);$"; x.OnVal = "2"; x.OffVal = "1"; x.Hint = "FTX-1 : PR P1 = 1 (égaliseur micro), P2 : 1 = OFF, 2 = ON (manuel CAT 2508-C)."; }
+                if ((x = r.Find("att")) != null) { x.Items = x.DItems = "OFF=0,ON=1"; x.Parse = @"^RA0(?<v>[01]);$"; x.Hint = "FTX-1 : RA P1 = 0, P2 = 0 OFF / 1 ON (un seul atténuateur ; manuel CAT 2508-C)."; }
+                if (ccl != null) { ccl.Read = "CF001;"; ccl.Parse = @"^CF001(?<v>[+-]\d{4});$"; ccl.Min = -9999; ccl.Max = 9999; ccl.Hint = "FTX-1 : CF001 signe + 4 chiffres (0000 à 9999 Hz), écrit et lu avec CF001; (pas de RC / RU / RD)."; }
+            }
             List<Ctl> keep = new List<Ctl>();
             if (key == "ftx1") { Ctl bd = r.Find("band"); if (bd != null)
             {   // FTX-1 : touches 144 MHz (code 13) et 430 MHz (code 14) ajoutées ; BS P1 P2P3 (P1 = 0 : bande MAIN). Codes du dépôt Hamlib FTX-1 : 00 1,8 MHz ... 10 50 MHz, 11 GEN / 70 MHz, 12 AIR, 13 2 m, 14 70 cm
@@ -175,24 +189,60 @@ namespace HamRadioLink
             }
             keep = keep.FindAll(delegate(Ctl q) { return !(q.K == Kind.Led && q.Local && q.Ref.Length > 0 && !keep.Exists(delegate(Ctl z) { return z.Id == q.Ref; })); });
             r.C = keep; Extras(r, cs, fam, key); YFaceOwn(r, key, cs);
+            Y3Cat(r, key);
+            if (key == "ftx1") Ftx1Cat(r);
             if (!cs.Valid("AI0;")) r.Init = "";
             new Bld(r).Fin();
             return r;
         }
 
-        static RadioDef Ft450() { return YaesuModel("ft450", "Yaesu FT-450D", "ft450", "ID0241;", 8, 56000000, 4800, MODES_450); }
+        static RadioDef Ft450() { RadioDef r = YaesuModel("ft450", "Yaesu FT-450D", "ft450", "ID0241;", 8, 56000000, 4800, MODES_450); r.IdAlt = "0244"; return r; }   // manuel CAT : ID0244
         static RadioDef Ft710() { return YaesuModel("ft710", "Yaesu FT-710", "ft710", "ID0800;", 9, 75000000, 38400, MODES_NEW); }
         static RadioDef Ft891() { return YaesuModel("ft891", "Yaesu FT-891", "ft891", "ID0650;", 9, 56000000, 9600, MODES_891); }
         static RadioDef Ft950() { return YaesuModel("ft950", "Yaesu FT-950", "ft950", "ID0310;", 8, 56000000, 4800, MODES_OLD); }
         static RadioDef Ft991a() { return YaesuModel("ft991a", "Yaesu FT-991A", "ft991a", "ID0670;", 9, 470000000, 4800, MODES_991); }
         // copie conforme du FT-991A, avec sa propre disposition (fichiers datat991a-df5dp.*) pour deux affichages distincts
         static RadioDef Ft991aDf5dp() { return YaesuModel("ft991a-df5dp", "Yaesu FT-991A DF5DP", "ft991a", "ID0670;", 9, 470000000, 4800, MODES_991); }
-        static RadioDef Ftdx101() { return YaesuModel("ftdx101", "Yaesu FTdx101D/MP", "ftdx101", "ID0681;", 9, 75000000, 38400, MODES_NEW); }
-        static RadioDef Ftdx3000() { return YaesuModel("ftdx3000", "Yaesu FTdx3000", "ftdx3000", "ID0460;", 8, 60000000, 4800, MODES_OLD); }
+        static RadioDef Ftdx101() { RadioDef r = YaesuModel("ftdx101", "Yaesu FTdx101D/MP", "ftdx101", "ID0681;", 9, 75000000, 38400, MODES_NEW); r.IdAlt = "0682"; return r; }   // 0681 = FTdx101D, 0682 = FTdx101MP
+        static RadioDef Ftdx3000() { RadioDef r = YaesuModel("ftdx3000", "Yaesu FTdx3000", "ftdx3000", "ID0460;", 8, 60000000, 4800, MODES_OLD); r.IdAlt = "0462"; return r; }   // manuel CAT : ID0462
         // modèles voisins : pas de catalogue propre, ceux du FTdx3000 (FTdx1200, FTdx9000) et du FT-710 (FTX-1) servent de référence
         static RadioDef Neigh(RadioDef r, string ref0) { r.Notes.Add("pas de manuel CAT analysé pour ce poste : commandes contrôlées contre le catalogue du " + ref0 + ", à vérifier sur le poste"); return r; }
-        static RadioDef Ftdx1200() { RadioDef r = YaesuModel("ftdx1200", "Yaesu FTdx1200", "ftdx1200", "ID0583;", 8, 60000000, 4800, MODES_1200); r.Key = "ftdx1200"; return r; }
+        static RadioDef Ftdx1200() { RadioDef r = YaesuModel("ftdx1200", "Yaesu FTdx1200", "ftdx1200", "ID0583;", 8, 60000000, 4800, MODES_1200); r.Key = "ftdx1200"; r.IdAlt = "0582"; return r; }
         static RadioDef Ftdx9000() { RadioDef r = YaesuModel("ftdx9000", "Yaesu FTdx9000", "ftdx9000", "ID0101;", 8, 60000000, 4800, MODES_OLD); r.Notes.Add("catalogue = FTdx3000 + DP ; le manuel FTdx9000 (61 commandes, CatalogsY2.C9000) ne confirme pas BS, PS, RM, AB, SV, ST, NA... gardées du FTdx3000, à vérifier sur le poste"); return r; }
-        static RadioDef Ftx1() { RadioDef r = YaesuModel("ftx1", "Yaesu FTX-1", "ftx1", "ID0840;", 9, 470000000, 38400, MODES_NEW); r.Notes.Add("catalogue = FT-710 + FR, MX d'après le manuel FTX-1 (dépôt Hamlib) ; AS, AV, NB, NR, XT sont gardés du FT-710 sans confirmation FTX-1"); return r; }
+        // corrections d'après les manuels CAT (audit du 2026-12-19) : touche 70 MHz, scope, bornes du notch
+        static void Y3Cat(RadioDef r, string key)
+        {
+            Ctl x = r.Find("band");
+            if (x != null && x.Items.IndexOf("70=13") >= 0)
+            {
+                if (key == "ft710") { x.Items = x.DItems = x.Items.Replace("70=13", "70=11"); x.Hint += " Touche 70 : BS11 (70 MHz / GEN, manuel CAT FT-710)."; }
+                else if (key == "ftdx101") { x.Items = x.DItems = x.Items.Replace("70=13", "70=17"); x.Hint += " Touche 70 : BS17 (manuel CAT FTdx101)."; }
+                else if (key != "ftdx10" && key != "ftx1") { x.Items = x.DItems = x.Items.Replace(",70=13", "").Replace("70=13,", "").Replace("70=13", ""); x.Hint += " Pas de bande 70 MHz sur ce poste (manuel CAT) : touche retirée."; }
+            }
+            if (key == "ftdx101") { x = r.Find("scopem"); if (x != null) r.C.Remove(x); if ((x = r.Find("l_busy")) != null) x.Parse = @"^BY(?<v>[01])[01];$"; }   // SS06 P2 = 0 à 5 : pas de commande MODE du scope (manuel CAT FTdx101)
+            if (key == "ft710" && (x = r.Find("scopem")) != null) { List<string> ok = new List<string>(); foreach (string it in x.Items.Split(',')) if (!it.Contains("W/F-S=")) ok.Add(it); x.Items = x.DItems = string.Join(",", ok.ToArray()); }   // codes 5, 8, B = « - » dans le manuel FT-710
+            if ((key == "ftdx1200" || key == "ftdx3000") && (x = r.Find("notchf")) != null) x.Max = 400;   // BP P3 = 001 à 400 (200 = centre)
+            if (key == "ft950" && (x = r.Find("notchf")) != null) x.Max = 300;                               // BP P3 = 001 à 300
+        }
+        // FTX-1 : corrections d'après le manuel CAT 2508-C, appliquées à la face finale (les commandes de la base FTdx10 / FTdx101 y diffèrent)
+        static void Ftx1Cat(RadioDef r)
+        {
+            r.Stop2 = true;   // CAT-1 : 2 bits d'arrêt par défaut (menu CAT-1 CAT-3 STOP BIT, manuel 2508-C)
+            Ctl x; foreach (string id in new[] { "att2", "ipo2", "nb2", "dnr2" }) { x = r.Find(id); if (x != null) r.C.Remove(x); }   // RA et PA n'ont pas de SUB (PA : P1 = bande) ; NB / NR n'existent pas
+            foreach (string id in new[] { "sql", "sql2" }) { x = r.Find(id); if (x != null) x.Max = 255; }
+            foreach (string id in new[] { "dnrl", "dnrl2" }) { x = r.Find(id); if (x != null) x.Max = 10; }
+            if ((x = r.Find("txsel")) != null) { x.Items = x.DItems = "MAIN=0,SUB=1"; x.Parse = @"^FT(?<v>[01]);$"; x.Hint = "FTX-1 : FT P1 = 0 émetteur MAIN, 1 émetteur SUB (manuel CAT 2508-C)."; }
+            if ((x = r.Find("tunego")) != null) { x.Set = "AC003;"; x.Hint = "FTX-1 : AC P1 P2 P3, P3 = 3 lance l'accord (accordeur interne ; AC103; pour le port externe)."; }
+            if ((x = r.Find("tuner")) != null) { x.Parse = @"^AC[01][02](?<v>[0-3]);$"; x.OnVal = "1|3"; x.OffVal = "0"; }
+            if ((x = r.Find("scopem")) != null) { x.Items = x.DItems = "CENTER 3D=0,CURSOR 3D=1,FIX 3D=2,CENTER W/F=4,CURSOR W/F=7,FIX W/F=A"; x.Parse = @"^SS06(?<v>[0-2478A])0(?:000)?;$"; }
+            foreach (string id in new[] { "md0", "md1" }) { x = r.Find(id); if (x != null && x.Items.IndexOf("C4FM") < 0) { x.Items = x.DItems = x.Items + ",C4FM-DN=H,C4FM-VW=I"; x.Parse = x.Parse.Replace("[0-9A-F]", "[0-9A-I]"); } }
+            if ((x = r.Find("os")) != null && x.Items.IndexOf("ARS") < 0) { x.Items = x.DItems = x.Items + ",ARS=3"; x.Parse = x.Parse.Replace("[0-2]", "[0-3]"); }
+            if ((x = r.Find("meter")) != null) x.Parse = @"^MS(?<v>[0-5])[0-5];$";
+            if ((x = r.Find("fine")) != null) x.Parse = @"^FN(?<v>[0-2]);$";
+            if ((x = r.Find("split")) != null) x.Parse = @"^ST(?<v>[01]);$";
+            if ((x = r.Find("l_mem")) != null) x.OnVal = "11|10|20|21|51|91";
+            foreach (Ctl q in r.C) q.DSet = q.Set;
+        }
+        static RadioDef Ftx1() { RadioDef r = YaesuModel("ftx1", "Yaesu FTX-1", "ftx1", "ID0840;", 9, 470000000, 38400, MODES_NEW); r.Notes.Add("catalogue = FT-710 + FR, MX d'après le manuel FTX-1 (dépôt Hamlib) ; AS, AV, NB, NR et XT retirés (absents du manuel 2508-C) ; NB et DNR passent par NL et RL ; relu contre le manuel CAT 2508-C"); return r; }
     }
 }

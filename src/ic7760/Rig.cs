@@ -271,7 +271,7 @@ namespace HamRadioLink.IC7760
         public void ScopeSetRef(int rx, int tenth)
         {
             if (tenth < -300) tenth = -300; if (tenth > 100) tenth = 100; RefTenth[rx] = tenth; Version++;
-            int a = Math.Abs(tenth); Raw(new byte[] { 0x27, 0x19, (byte)rx, Civ.ToBcd(a / 100), Civ.ToBcd(a % 100), (byte)(tenth < 0 ? 1 : 0) });
+            int a = Math.Abs(tenth); Raw(new byte[] { 0x27, 0x19, (byte)rx, Civ.ToBcd(a / 10), (byte)((a % 10) << 4), (byte)(tenth < 0 ? 1 : 0) });   // manuel CI-V p. 25 : [10 dB | 1 dB], [0,1 dB | 0,01 dB], signe : -12,5 dB = 00 12 50 01
         }
         public void ScopeSetSweep(int rx, int s) { Sweep[rx] = s; Version++; Raw(new byte[] { 0x27, 0x1A, (byte)rx, (byte)s }); }
         public void ScopeSetHold(bool on) { ScopeHold = on; Raw(new byte[] { 0x27, 0x17, 0, (byte)(on ? 1 : 0) }); Raw(new byte[] { 0x27, 0x17, 1, (byte)(on ? 1 : 0) }); }
@@ -482,7 +482,7 @@ namespace HamRadioLink.IC7760
                 case 0x12: if (p.Length >= 3) { ScopeRx = p[2] & 1; Version++; } break;
                 case 0x14: if (p.Length >= 4) { ScopeMode[r2] = p[3] & 3; Version++; } break;
                 case 0x15: if (p.Length >= 8) { HalfSpan[r2] = Civ.Freq(p, 3); Version++; } break;
-                case 0x19: if (p.Length >= 6) { int a = Civ.Bcd(p[3]) * 100 + Civ.Bcd(p[4]); RefTenth[r2] = p[5] == 1 ? -a : a; Version++; } break;
+                case 0x19: if (p.Length >= 6) { int a = Civ.Bcd(p[3]) * 10 + (p[4] >> 4); RefTenth[r2] = p[5] == 1 ? -a : a; Version++; } break;
                 case 0x1A: if (p.Length >= 4) { Sweep[r2] = p[3]; Version++; } break;
                 case 0x17: if (p.Length >= 4) { ScopeHold = p[3] == 1; Version++; } break;
             }
