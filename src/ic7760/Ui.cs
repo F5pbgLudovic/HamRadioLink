@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -45,9 +45,9 @@ namespace HamRadioLink.IC7760
         public void Set(bool on, string text) { if (on != Checked || (text != null && text != Text)) { Checked = on; if (text != null) Text = text; Invalidate(); } }
         protected override void OnMouseEnter(EventArgs e) { hot = true; Invalidate(); base.OnMouseEnter(e); }
         protected override void OnMouseLeave(EventArgs e) { hot = false; down = false; Invalidate(); base.OnMouseLeave(e); }
-        bool locked; public bool Slaved; public bool LockOnRight = true; public bool ShiftLock; public bool Locked { get { return locked; } set { if (locked != value) { locked = value; Invalidate(); if (Locks.Changed != null) Locks.Changed(this); } } } public bool IsLocked { get { return locked || Slaved; } }
+        bool locked; public bool Slaved; public bool LockOnRight = true; public bool ShiftLock; public Action<Point> RightMenu; public bool PttLook; public bool Locked { get { return locked; } set { if (locked != value) { locked = value; Invalidate(); if (Locks.Changed != null) Locks.Changed(this); } } } public bool IsLocked { get { return locked || Slaved; } }
         MouseButtons lastBtn; protected override void OnMouseDown(MouseEventArgs e) { lastBtn = e.Button; if (e.Button == MouseButtons.Left) { down = true; Invalidate(); } base.OnMouseDown(e); }
-        protected override void OnMouseUp(MouseEventArgs e) { down = false; if (e.Button == MouseButtons.Right && LockOnRight && (!ShiftLock || (Control.ModifierKeys & Keys.Shift) != 0)) Locked = !Locked; Invalidate(); base.OnMouseUp(e); }
+        protected override void OnMouseUp(MouseEventArgs e) { down = false; if (e.Button == MouseButtons.Right && RightMenu != null && (Control.ModifierKeys & Keys.Control) == 0) { Invalidate(); RightMenu(e.Location); base.OnMouseUp(e); return; } if (e.Button == MouseButtons.Right && LockOnRight && (!ShiftLock || (Control.ModifierKeys & Keys.Shift) != 0)) Locked = !Locked; Invalidate(); base.OnMouseUp(e); }
         protected override void OnClick(EventArgs e) { if (lastBtn == MouseButtons.Right && LockOnRight) return; if (IsLocked) return; base.OnClick(e); }
         protected override void OnMouseClick(MouseEventArgs e) { if (e.Button == MouseButtons.Right && LockOnRight) return; if (IsLocked && e.Button == MouseButtons.Left) return; base.OnMouseClick(e); }
         protected override void OnTextChanged(EventArgs e) { base.OnTextChanged(e); Invalidate(); }
@@ -59,6 +59,7 @@ namespace HamRadioLink.IC7760
             Color top = Checked ? Color.FromArgb(58, 66, 82) : Color.FromArgb(46, 55, 70), bot = Checked ? Color.FromArgb(34, 40, 52) : Color.FromArgb(28, 34, 45);
             bool lookb = HamRadioLink.Look.Enabled("ic7760"); Color acc = Accent;   // look acier (Paramètres > Look des boutons) : touches plates bleu ardoise, actives bleu nuit à contour orange
             if (lookb) { if (Checked) { acc = Color.FromArgb(232, 166, 40); top = Color.FromArgb(20, 46, 122); bot = Color.FromArgb(14, 36, 100); } else { top = Color.FromArgb(42, 50, 66); bot = Color.FromArgb(29, 36, 49); } }
+            if (PttLook) { Color pc = Checked ? Color.FromArgb(T.Red.R * 80 / 100, T.Red.G * 55 / 100, T.Red.B * 55 / 100) : Color.FromArgb(T.Green.R * 40 / 100, T.Green.G * 60 / 100, T.Green.B * 45 / 100); top = ControlPaint.Light(pc, 0.12f); bot = ControlPaint.Dark(pc, 0.12f); }   // comme la touche ÉMISSION du FT-2000 : toute la case verte au repos, rouge en émission
             if (hot) { top = ControlPaint.Light(top, 0.15f); bot = ControlPaint.Light(bot, 0.1f); }
             if (down) { Color t = top; top = bot; bot = t; }
             if (!Enabled) { top = Color.FromArgb(20, 24, 31); bot = top; }
@@ -93,10 +94,10 @@ namespace HamRadioLink.IC7760
         public Knob() { SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true); Size = new Size(62, 74); Cursor = Cursors.SizeNS; }
         public void SetValue(int v) { if (Dragging) return; if (v < Min) v = Min; if (v > Max) v = Max; if (v != Value) { Value = v; Invalidate(); } }
         void User(int v) { if (v < Min) v = Min; if (v > Max) v = Max; if (v > Limit) v = Limit; if (v == Value) return; Value = v; Invalidate(); if (UserChanged != null) UserChanged(v); }
-        bool locked; readonly List<Btn> linked = new List<Btn>(); public int Limit = int.MaxValue;
+        bool locked; readonly List<Btn> linked = new List<Btn>(); public int Limit = int.MaxValue; public Action<Point> RightMenu;
         public bool Locked { get { return locked; } set { if (locked != value) { locked = value; foreach (Btn b in linked) { b.Slaved = value; b.Invalidate(); } Invalidate(); if (Locks.Changed != null) Locks.Changed(this); } } }
         public void Link(Btn b) { linked.Add(b); b.Slaved = locked; }
-        protected override void OnMouseDown(MouseEventArgs e) { Focus(); if (e.Button == MouseButtons.Right) { Locked = !Locked; } else if (e.Button == MouseButtons.Left && !Locked) { Dragging = true; dragY = e.Y; dragV = Value; Capture = true; } base.OnMouseDown(e); }
+        protected override void OnMouseDown(MouseEventArgs e) { Focus(); if (e.Button == MouseButtons.Right) { if (RightMenu != null && (Control.ModifierKeys & Keys.Control) == 0) RightMenu(e.Location); else Locked = !Locked; } else if (e.Button == MouseButtons.Left && !Locked) { Dragging = true; dragY = e.Y; dragV = Value; Capture = true; } base.OnMouseDown(e); }
         protected override void OnMouseMove(MouseEventArgs e)
         {
             if (Dragging) { double sens = (Control.ModifierKeys & Keys.Shift) != 0 ? 0.25 : 1.0; User(dragV + (int)((dragY - e.Y) * sens * (Max - Min) / 150.0)); }
@@ -104,7 +105,7 @@ namespace HamRadioLink.IC7760
         }
         protected override void OnMouseUp(MouseEventArgs e) { Dragging = false; Capture = false; base.OnMouseUp(e); }
         protected override void OnMouseDoubleClick(MouseEventArgs e) { if (Locked) return; if (Default >= 0) User(Default); else if (Center) User((Min + Max) / 2); base.OnMouseDoubleClick(e); }
-        public static int WheelPct = 2;
+        public static int WheelPct = 1;
         protected override void OnMouseWheel(MouseEventArgs e) { if (Locked) return; int s = Math.Max(1, (int)Math.Round((Max - Min) * WheelPct / 100.0)); if ((Control.ModifierKeys & Keys.Shift) != 0) s = Math.Max(1, s / 3); s *= Math.Max(1, Math.Abs(e.Delta) / 120); User(Value + (e.Delta > 0 ? s : -s)); base.OnMouseWheel(e); }
         protected override void OnPaint(PaintEventArgs e)
         {
@@ -182,13 +183,13 @@ namespace HamRadioLink.IC7760
     {
         public MeterBar[] S = new MeterBar[2]; public MeterBar Po, Swr, Alc, Comp, Vd, Id;
         public int TxIdx = -1; public string[] Ant = { "ANT ?", "ANT ?" }; public string[] Bw = { "", "" }, Mode = { "", "" }, Fil = { "", "" };
-        public int MetI; public event Action MetChanged;
+        public int MetI; public string Pwr = ""; public event Action MetChanged;   // Pwr : réglage de puissance du poste (affiché en bas à gauche)
         static readonly string[] metName = { "Po", "SWR", "ALC", "COMP", "Vd", "Id" };
         const double TH = 26 * Math.PI / 180;
         static readonly Font f40 = new Font("Segoe UI", 38f, FontStyle.Regular, GraphicsUnit.Pixel), f40b = new Font("Segoe UI Semibold", 38f, FontStyle.Regular, GraphicsUnit.Pixel);
         static readonly Font f30 = new Font("Segoe UI", 30f, FontStyle.Regular, GraphicsUnit.Pixel), f70 = new Font("Segoe UI Semibold", 74f, FontStyle.Regular, GraphicsUnit.Pixel), f56 = new Font("Segoe UI Semibold", 52f, FontStyle.Regular, GraphicsUnit.Pixel);
         public AnalogMeter() { SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true); BackColor = Color.Black; }
-        protected override void OnMouseDown(MouseEventArgs e) { if (e.Button == MouseButtons.Left) { MetI = (MetI + 1) % 6; if (MetChanged != null) MetChanged(); Invalidate(); } base.OnMouseDown(e); }
+        protected override void OnMouseDown(MouseEventArgs e) { if (e.Button == MouseButtons.Left) { MetI = (MetI + 1) % 6; if (MetI == 4) MetI = 5; if (MetChanged != null) MetChanged(); Invalidate(); } base.OnMouseDown(e); }
         MeterBar Met { get { MeterBar[] a = { Po, Swr, Alc, Comp, Vd, Id }; return a[MetI]; } }
         const float CX = 500, CY = 1230;
         static PointF P(float r, double a) { return new PointF(CX + (float)(r * Math.Sin(a)), CY - (float)(r * Math.Cos(a))); }
@@ -255,18 +256,18 @@ namespace HamRadioLink.IC7760
             Scale(g, Comp, 735, true, cyan, cyan, 2);
             if (Alc != null) using (Pen p = new Pen(red, 10)) g.DrawArc(p, new RectangleF(CX - 700, CY - 700, 1400, 1400), (float)(-90 - TH * 180 / Math.PI), (float)(2 * TH * 180 / Math.PI * 0.5));
             Txt(g, "ALC", f30, red, CX - 150, CY - 640, true);
-            Scale(g, Vd, 640, false, white, white, 2);
             // legendes a gauche et unites a droite
             string[] tag = { "S", "Id", "Po", "SWR", "COMP" }; float[] rr = { 990, 905, 905, 815, 735 }; Color[] tc = { white, white, white, white, cyan };
             for (int i = 0; i < 5; i++) { PointF p = P(rr[i], -TH); Txt(g, tag[i], f40b, tc[i], Math.Max(6, p.X - 70 - (i >= 3 ? 30 : 0)), p.Y - 18 + (i == 1 ? -26 : 0) + (i == 2 ? 30 : 0), false); }
-            string[] un = { "A", "W", "dB", "V" }; float[] ur = { 905 + 56, 905 - 56, 735 + 56, 640 - 56 };
-            for (int i = 0; i < 4; i++) { PointF p = P(ur[i], TH + 0.05); Txt(g, un[i], f30, i == 2 ? cyan : white, p.X, p.Y, true); }
+            string[] un = { "A", "W", "dB" }; float[] ur = { 905 + 56, 905 - 56, 735 + 56 };
+            for (int i = 0; i < 3; i++) { PointF p = P(ur[i], TH + 0.05); Txt(g, un[i], f30, i == 2 ? cyan : white, p.X, p.Y, true); }
             // aiguille
             double f = cur != null ? Math.Max(0, Math.Min(1, tx ? cur.AvgFrac : cur.Frac)) : 0; double a = -TH + 2 * TH * f;
-            if (tx && cur != null) { double pk = Math.Max(0, Math.Min(1, cur.PeakFrac)); double pa = -TH + 2 * TH * pk; if (pk > f + 0.01) using (Pen p = new Pen(red, 9)) g.DrawLine(p, P(640, pa), P(1010, pa)); }
-            using (Pen p = new Pen(Color.White, 15)) g.DrawLine(p, P(640, a), P(1010, a));
+            if (tx && cur != null) { double pk = Math.Max(0, Math.Min(1, cur.PeakFrac)); double pa = -TH + 2 * TH * pk; if (pk > f + 0.01) using (Pen p = new Pen(red, 9)) g.DrawLine(p, P(700, pa), P(1010, pa)); }
+            using (Pen p = new Pen(Color.White, 15)) g.DrawLine(p, P(700, a), P(1010, a));   // l'aiguille s'arrête au niveau de l'arc ALC
             // bas : TX, valeur, mode, filtre
             if (tx) { using (Pen p = new Pen(red, 5)) g.DrawRectangle(p, 22, 640, 150, 80); Txt(g, "TX", f56, red, 97, 680, true); }
+            else if (Pwr.Length > 0) { using (Pen p = new Pen(gray, 4)) g.DrawRectangle(p, 22, 640, 150, 80); Txt(g, Pwr, f56, white, 97, 680, true); }   // puissance réglée sur le poste
             string val = cur != null && cur.Fmt != null ? cur.Fmt(tx ? cur.AvgRaw : cur.Raw) : "";
             Txt(g, val.Replace(" ", ""), f56, white, 190, 646, false);
             RoundBox(g, 560, 650, 190, 70, Color.FromArgb(60, 140, 235), Color.FromArgb(40, 110, 205)); Txt(g, Mode[idx], f56, white, 655, 686, true);

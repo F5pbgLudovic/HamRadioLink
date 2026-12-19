@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Text;
@@ -111,9 +111,10 @@ namespace HamRadioLink.IC7760
         readonly System.Windows.Forms.Timer t = new System.Windows.Forms.Timer(); CheckBox cbPause, cbRx; readonly List<string> all = new List<string>();
         public MonitorForm()
         {
-            Text = "Monitoring et détection CI-V"; BackColor = T.Bg; ForeColor = T.Text; ClientSize = new Size(760, 420); StartPosition = FormStartPosition.CenterParent; Font = new Font("Segoe UI", 9f);
-            Panel top = new Panel(); top.Dock = DockStyle.Top; top.Height = 64; Controls.Add(top);
-            lbAddr = new Label(); lbAddr.SetBounds(8, 38, 740, 20); lbAddr.ForeColor = T.Dim; lbAddr.Text = "Adresse CI-V : en attente de trames…"; top.Controls.Add(lbAddr);
+            Text = "Monitoring et détection CI-V"; BackColor = T.Bg; ForeColor = T.Text; ClientSize = new Size(760, 420); MinimumSize = new Size(560, 300); StartPosition = FormStartPosition.CenterParent; Font = new Font("Segoe UI", 9f);
+            Panel top = new Panel(); top.Dock = DockStyle.Top; top.Height = 86; Controls.Add(top);
+            lbAddr = new Label(); lbAddr.SetBounds(8, 38, 744, 44); lbAddr.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;   // texte sur 2 lignes si besoin, jamais tronqué
+ lbAddr.ForeColor = T.Dim; lbAddr.Text = "Adresse CI-V : en attente de trames…"; top.Controls.Add(lbAddr);
             Button det = new Button(); det.Text = "Détecter le poste…"; det.SetBounds(492, 5, 150, 24); det.Click += delegate { Detect(); }; top.Controls.Add(det);
             det.FlatStyle = FlatStyle.Flat; det.BackColor = T.Panel2; det.ForeColor = T.Text; det.FlatAppearance.BorderColor = T.Edge;
             cbPause = new CheckBox(); cbPause.Text = "Pause"; cbPause.SetBounds(8, 8, 70, 20); top.Controls.Add(cbPause);
@@ -121,7 +122,7 @@ namespace HamRadioLink.IC7760
             Button clr = new Button(); clr.Text = "Effacer"; clr.SetBounds(300, 5, 80, 24); clr.Click += delegate { lock (sync) { pend.Clear(); all.Clear(); } lb.Items.Clear(); }; top.Controls.Add(clr);
             Button sv = new Button(); sv.Text = "Enregistrer…"; sv.SetBounds(386, 5, 100, 24); sv.Click += delegate { Save(); }; top.Controls.Add(sv);
             foreach (Button b in new Button[] { clr, sv }) { b.FlatStyle = FlatStyle.Flat; b.BackColor = T.Panel2; b.ForeColor = T.Text; b.FlatAppearance.BorderColor = T.Edge; }
-            lb.Dock = DockStyle.Fill; lb.BackColor = Color.FromArgb(8, 10, 14); lb.ForeColor = T.Text; lb.Font = new Font("Consolas", 9f); lb.BorderStyle = BorderStyle.None; lb.DrawMode = DrawMode.OwnerDrawFixed; lb.ItemHeight = 16;
+            lb.Dock = DockStyle.Fill; lb.BackColor = Color.FromArgb(8, 10, 14); lb.ForeColor = T.Text; lb.Font = new Font("Consolas", 9f); lb.BorderStyle = BorderStyle.None; lb.DrawMode = DrawMode.OwnerDrawFixed; lb.ItemHeight = 16; lb.HorizontalScrollbar = true;   // les longues trames se lisent avec l'ascenseur horizontal
             lb.DrawItem += delegate(object s, DrawItemEventArgs e)
             {
                 if (e.Index < 0) return; string line = (string)lb.Items[e.Index];
@@ -192,7 +193,7 @@ namespace HamRadioLink.IC7760
             if (cbPause.Checked) return;
             List<string> l; lock (sync) { if (pend.Count == 0) return; l = new List<string>(pend); pend.Clear(); }
             lb.BeginUpdate();
-            foreach (string s in l) { all.Add(s); if (!cbRx.Checked && s.StartsWith("RX")) continue; lb.Items.Add(s); }
+            foreach (string s in l) { all.Add(s); if (!cbRx.Checked && s.StartsWith("RX")) continue; lb.Items.Add(s); int tw = TextRenderer.MeasureText(s, lb.Font).Width + 12; if (tw > lb.HorizontalExtent) lb.HorizontalExtent = tw; }
             while (lb.Items.Count > 1500) lb.Items.RemoveAt(0);
             if (all.Count > 20000) all.RemoveRange(0, 10000);
             lb.TopIndex = Math.Max(0, lb.Items.Count - lb.ClientSize.Height / lb.ItemHeight);

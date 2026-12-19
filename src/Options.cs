@@ -51,15 +51,28 @@ namespace HamRadioLink
             this.rig = rig; this.lockCount = lockCount;
             Text = "Paramètres"; BackColor = T.Bg; ForeColor = T.Text; Font = new Font("Segoe UI", 9f); ClientSize = new Size(880, 580); StartPosition = FormStartPosition.CenterParent; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false; ShowInTaskbar = false;
             menu = new ListBox(); menu.SetBounds(0, 0, 250, 580); menu.BackColor = Color.FromArgb(14, 18, 26); menu.ForeColor = T.Text; menu.BorderStyle = BorderStyle.None; menu.Font = new Font("Segoe UI Semibold", 10f); menu.ItemHeight = 28; menu.IntegralHeight = false; Controls.Add(menu);
-            foreach (string s in new string[] { "  Couleurs de l'interface", "  Vumètres", "  Réglage molette souris", "  Verrous", "  Commande manuelle", "  Réinitialiser les verrous", "  Journal des commandes", "  Réglages des ports", "  Micro vers le poste", "  Bouton TUNE", "  Alerte ROS", "  Mise à jour", "  Réglage S-mètre puissance et Pmax", "  Réglage autres S-mètres", "  Réglage Width / CONT / RF PWR", "  Touche FT8/FT4", "  Look des boutons", "  Gestion interface Bluetooth", "  Fenêtres survolées", "  Programmes au démarrage", "  Heure de l'ordinateur (GPS FTX-1)", "  Rechercher un réglage…" }) menu.Items.Add(s);
+            foreach (string s in new string[] { "  Couleurs de l'interface", "  Vumètres", "  Réglage molette souris", "  Verrous", "  Commande manuelle", "  Réinitialiser les verrous", "  Journal des commandes", "  Réglages des ports", "  Micro vers le poste", "  Bouton TUNE", "  Alerte ROS", "  Mise à jour", "  Réglage S-mètre puissance et Pmax", "  Réglage autres S-mètres", "  Réglage Width / CONT / RF PWR", "  Touche FT8/FT4", "  Look des boutons", "  Gestion interface Bluetooth", "  Fenêtres survolées", "  Programmes au démarrage", "  Heure de l'ordinateur (GPS FTX-1)", "  Réglages complémentaires IC7760", "  Rechercher un réglage…" }) menu.Items.Add(s);
             menu.SelectedIndexChanged += delegate { ShowPage(menu.SelectedIndex); };
             FormClosed += delegate { Cfg.Save(); };
             page.SetBounds(260, 0, 620, 580); Controls.Add(page); { int op; menu.SelectedIndex = int.TryParse(Environment.GetEnvironmentVariable("HRL_OPTPAGE"), out op) ? op : 0; }
         }
+        public Action<int> OpenIc; public Func<bool> IcActive;
+        // réglages propres à l'IC-7760 (ses 5 pages d'options), ouverts depuis cette roue dentée commune
+        void IcPage()
+        {
+            page.Controls.Clear(); page.AutoScroll = false;
+            Head("Réglages complémentaires IC7760", "Couleurs du waterfall et de l'interface, réglages avancés du poste, monitoring CI-V de la fenêtre IC-7760." + (IcActive != null && IcActive() ? "" : "\nLe poste actif n'est pas l'IC-7760 : choisissez-le dans la liste Radio."));
+            string[] nm = { "Couleurs du waterfall", "Couleurs de l'interface", "Réglages avancés du poste", "Monitoring et détection CI-V" };
+            for (int i = 0; i < nm.Length; i++)
+            {
+                int k = i; Button b = new Button(); b.Text = nm[i]; b.SetBounds(6, 110 + i * 46, 320, 36); b.FlatStyle = FlatStyle.Flat; b.BackColor = T.Panel2; b.ForeColor = T.Text; b.FlatAppearance.BorderColor = T.Edge;
+                b.Enabled = OpenIc != null && IcActive != null && IcActive(); b.Click += delegate { if (OpenIc != null) OpenIc(k); }; page.Controls.Add(b);
+            }
+        }
         void ShowPage(int i)
         {
             page.AutoScroll = false; page.AutoScrollMinSize = Size.Empty; page.AutoScrollPosition = Point.Empty;
-            switch (i) { case 7: PortsPage(); break; case 8: MicPage(); break; case 9: TunePage(); break; case 10: RosPage(); break; case 11: UpdatePage(); break; case 12: ScalePage(); break; case 13: OtherScalePage(); break; case 14: KnobScalePage(); break; case 15: Ft8Page(); break; case 16: LookPage(); break; case 17: BtPage(); break; case 18: TipsPage(); break; case 19: StartPage(); break; case 20: GpsTimePage(); break; case 21: SearchPage(); break; case 1: Meters(); break; case 2: Wheel(); break; case 3: Locks(); break; case 4: Manual(); break; case 5: ResetLocks(); break; case 6: LogPage(); break; default: Colors(); break; }
+            switch (i) { case 7: PortsPage(); break; case 8: MicPage(); break; case 9: TunePage(); break; case 10: RosPage(); break; case 11: UpdatePage(); break; case 12: ScalePage(); break; case 13: OtherScalePage(); break; case 14: KnobScalePage(); break; case 15: Ft8Page(); break; case 16: LookPage(); break; case 17: BtPage(); break; case 18: TipsPage(); break; case 19: StartPage(); break; case 20: GpsTimePage(); break; case 21: IcPage(); break; case 22: SearchPage(); break; case 1: Meters(); break; case 2: Wheel(); break; case 3: Locks(); break; case 4: Manual(); break; case 5: ResetLocks(); break; case 6: LogPage(); break; default: Colors(); break; }
         }
         // Recherche d'un réglage : l'index est fabriqué une fois en construisant chaque page (textes des étiquettes, boutons et cases)
         static string SNorm(string t) { if (t == null) return ""; string d = t.ToLowerInvariant().Normalize(System.Text.NormalizationForm.FormD); System.Text.StringBuilder b = new System.Text.StringBuilder(); foreach (char ch in d) if (System.Globalization.CharUnicodeInfo.GetUnicodeCategory(ch) != System.Globalization.UnicodeCategory.NonSpacingMark) b.Append(ch); return b.ToString(); }
@@ -95,7 +108,7 @@ namespace HamRadioLink
                 foreach (string[] e in sidx)
                 {
                     if (res.Count >= 300) break; string h = " " + System.Text.RegularExpressions.Regex.Replace(SNorm(e[1] + " " + e[2]), "[^a-z0-9]+", " "); bool ok = true; foreach (string x in w) if (h.IndexOf(" " + x, StringComparison.Ordinal) < 0) { ok = false; break; }
-                    if (!ok || (w.Length > 0 && e[0] == "21") || (w.Length == 0 && e[2].Length > 0)) continue;
+                    if (!ok || (w.Length > 0 && e[0] == "22") || (w.Length == 0 && e[2].Length > 0)) continue;
                     res.Add(e); string t = e[2].Length > 85 ? e[2].Substring(0, 85) + "…" : e[2]; lb.Items.Add(e[2].Length == 0 ? e[1] : e[1] + "   ›   " + t);
                 }
                 lb.EndUpdate();
@@ -307,12 +320,12 @@ namespace HamRadioLink
         }
         void Wheel()
         {
-            page.Controls.Clear(); Head("Réglage molette souris", "Variation d'un potentiomètre pour un cran de molette, en % de sa course (1 à 10 %, 2 % par défaut). Maj + molette = pas plus fin.");
+            page.Controls.Clear(); Head("Réglage molette souris", "Variation d'un potentiomètre pour un cran de molette, en % de sa course (1 à 10 %, 1 % par défaut). Maj + molette = pas plus fin.");
             Label lv = new Label(); lv.Font = new Font("Segoe UI Semibold", 11f); lv.ForeColor = T.Cyan; lv.SetBounds(500, 104, 90, 24); page.Controls.Add(lv);
             TrackBar tb = new TrackBar(); tb.Minimum = 1; tb.Maximum = 10; tb.TickFrequency = 1; tb.LargeChange = 1; tb.SetBounds(6, 96, 480, 45); tb.Value = Math.Max(1, Math.Min(10, HW.WheelPct)); page.Controls.Add(tb);
             lv.Text = tb.Value + " % / cran";
-            tb.ValueChanged += delegate { HW.WheelPct = tb.Value; Cfg.SetInt("wheelpct", tb.Value); Cfg.Save(); lv.Text = tb.Value + " % / cran"; };
-            Button df = Mk("Valeur par défaut (2 %)", 6, 160, 200); df.Click += delegate { tb.Value = 2; };
+            tb.ValueChanged += delegate { HW.WheelPct = tb.Value; HamRadioLink.IC7760.Knob.WheelPct = tb.Value; Cfg.SetInt("wheelpct", tb.Value); Cfg.Save(); lv.Text = tb.Value + " % / cran"; };
+            Button df = Mk("Valeur par défaut (1 %)", 6, 160, 200); df.Click += delegate { tb.Value = 1; };
             Button cl = Mk("Fermer", 500, 380, 90); cl.Click += delegate { Close(); };
         }
         void Locks()

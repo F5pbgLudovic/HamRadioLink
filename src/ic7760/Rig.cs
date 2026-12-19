@@ -411,6 +411,7 @@ namespace HamRadioLink.IC7760
                     if (n >= 2) { int r = rx >= 0 ? rx : Sel; if (!Held(r, "MODE")) { Rx[r].Mode = p[1]; if (n >= 3) Rx[r].Filter = p[2]; } Version++; } return;
                 case 0x25: if (n >= 7) { int r = p[1] & 1; if (!Held(r, "FREQ")) Rx[r].Freq = Civ.Freq(p, 2); Version++; } return;
                 case 0x26: if (n >= 5) { int r = p[1] & 1; if (!Held(r, "MODE")) { Rx[r].Mode = p[2]; Rx[r].Data = p[3]; Rx[r].Filter = p[4]; } Version++; } return;
+                case 0x12: if (n >= 2 && p[1] <= 3) { int r = rx >= 0 ? rx : Sel; AntSel[r] = p[1]; Version++; } return;   // le poste annonce l'antenne choisie (touche ANT de la face avant)
                 case 0x0F: if (n >= 2) { Split = p[1] == 1; Version++; } return;
                 case 0x19: if (n >= 3) { Addr = p[2]; } return;
                 case 0x07:

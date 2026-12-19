@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -220,11 +220,26 @@ namespace HamRadioLink.Journal
             IntPtr h = win.Handle;      // crée la fenêtre sans l'afficher
             AutoSend.Attach(win); DbBackup.Attach();
         }
+        // le journal s'ouvre sur l'écran de la fenêtre de commande du poste, avec ses dimensions mémorisées (plein écran compris)
+        static void PlaceOnOwnerScreen(IWin32Window owner)
+        {
+            try
+            {
+                Control oc = owner as Control; Form of = oc != null ? oc.FindForm() : null; if (of == null || win == null || win.IsDisposed || App.OffScreen) return;
+                Screen target = Screen.FromControl(of); if (Screen.FromControl(win).DeviceName == target.DeviceName) return;
+                bool max = win.WindowState == FormWindowState.Maximized; Size sz = win.WindowState == FormWindowState.Normal ? win.Size : win.RestoreBounds.Size;
+                Rectangle wa = target.WorkingArea; sz = new Size(Math.Min(sz.Width, wa.Width), Math.Min(sz.Height, wa.Height));
+                win.WindowState = FormWindowState.Normal; win.StartPosition = FormStartPosition.Manual;
+                win.Bounds = new Rectangle(wa.X + (wa.Width - sz.Width) / 2, wa.Y + (wa.Height - sz.Height) / 2, sz.Width, sz.Height);
+                if (max) win.WindowState = FormWindowState.Maximized;
+            }
+            catch { }
+        }
         public static void Open(IWin32Window owner)
         {
             try
             {
-                if (win != null && !win.IsDisposed) { bool was = win.Visible; win.Show(); if (!was) win.Reload(); if (win.WindowState == FormWindowState.Minimized) win.WindowState = FormWindowState.Normal; win.BringToFront(); win.Activate(); return; }
+                if (win != null && !win.IsDisposed) { bool was = win.Visible; win.Show(); if (!was) win.Reload(); if (win.WindowState == FormWindowState.Minimized) win.WindowState = FormWindowState.Normal; PlaceOnOwnerScreen(owner); win.BringToFront(); win.Activate(); return; }
                 App.Init();
                 if (!App.Cfg.GetBool("setup.done", false))
                 {
@@ -232,7 +247,7 @@ namespace HamRadioLink.Journal
                     else { using (SetupForm f = new SetupForm()) f.ShowDialog(owner); if (!App.Cfg.GetBool("setup.done", false)) return; }
                 }
                 Connect(owner);
-                Create(); win.Show();
+                Create(); win.Show(); PlaceOnOwnerScreen(owner);
             }
             catch (Exception ex) { MessageBox.Show(owner, ex.Message, Tr.T("Journal"), MessageBoxButtons.OK, MessageBoxIcon.Warning); }
         }

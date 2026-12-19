@@ -51,7 +51,7 @@ namespace HamRadioLink
 
     public class MainForm : Form
     {
-        public const string Version = "2.21";
+        public const string Version = "2.22";
         const int DesignW = 1860, DesignH = 938; const double Ratio = DesignW / (double)DesignH;
         readonly List<RadioDef> radios = Radios.All(); RadioDef cur; Rig rig = new Rig();      // cur / rig / widgets = poste ACTIF (plusieurs postes peuvent être connectés en même temps)
         readonly Panel stage = new Panel(); readonly ToolTip tip = new ToolTip(), tipLink = new ToolTip();
@@ -94,7 +94,7 @@ namespace HamRadioLink
             string key = Cfg.Get("radio", radios[0].Key); cur = radios[0]; foreach (RadioDef r in radios) if (r.Key == key) cur = r;
             HandleCreated += delegate { DarkBar(); }; Shown += delegate { DarkBar(); }; Activated += delegate { DarkBar(); };
             BtLink.ActiveRig = delegate { return rig; }; BtLink.AllRigs = delegate { List<Rig> rl = new List<Rig>(); foreach (Sess z in sess) rl.Add(z.Rig); return rl; };
-            MicRoute.TxActive = delegate { Rig q = rig; if (q == null || q.Def == null) return false; return !RemoteSrv.Keyed && (q.Tx || q.PttByButton); };   // micro vers le poste : le son ne sort sur la carte que PTT enfoncé (jamais pour déclencher le VOX du poste)
+            MicRoute.TxActive = delegate { Rig q = rig; if (q == null || q.Def == null) return false; return !RemoteSrv.Keyed && (q.Tx || q.PttByButton || (ic != null && cur != null && cur.Key == "ic7760" && ic.Transmitting)); };   // micro vers le poste : le son ne sort sur la carte que PTT enfoncé (jamais pour déclencher le VOX du poste)
             act = NewSess(cur); Activate(act);
             tip.InitialDelay = 500; tip.ReshowDelay = 200; tip.AutoPopDelay = 12000; tipLink.InitialDelay = 500; tipLink.ReshowDelay = 200; tipLink.AutoPopDelay = 12000; tipLink.Active = Cfg.GetBool("tips", true);
             Resize += delegate { Relayout(); };
@@ -123,6 +123,7 @@ namespace HamRadioLink
             cbView.SelectedIndexChanged += delegate
             {
                 if (loading) return;
+                if (ic != null && act != null && act.Def != null && act.Def.Key == "ic7760") { if (cbView.SelectedIndex == 1) ic.BeginEdit(); else if (!ic.EndEdit()) { loading = true; cbView.SelectedIndex = 1; loading = false; } return; }
                 if (cbView.SelectedIndex == 1 && !skipViewWarn && MessageBox.Show(this, "Attention : la « vue config » permet de déplacer, redimensionner et modifier les éléments de ce poste (commandes CAT, noms, tailles).\nUne fausse manœuvre peut abîmer l'aspect (le « skin ») du poste.\n\nValider enregistre, « Réinit » remet l'aspect d'origine.\n\nPasser en vue config ?", "Vue config", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
                 { loading = true; cbView.SelectedIndex = 0; loading = false; return; }
                 SetView(cbView.SelectedIndex == 1);
@@ -375,7 +376,7 @@ namespace HamRadioLink
             if (ic == null)
             {
                 IC7760.Cfg.Load();
-                ic = new IC7760.MainForm(); ic.TopLevel = false; ic.FormBorderStyle = FormBorderStyle.None; stage.Controls.Add(ic); ic.Show();
+                ic = new IC7760.MainForm(); ic.AfMenuHook = delegate(ContextMenuStrip mm) { if (act != null) RxAudio.AddItems(mm, act.Rig); }; ic.EditEnded += delegate { loading = true; cbView.SelectedIndex = 0; loading = false; }; ic.TopLevel = false; ic.FormBorderStyle = FormBorderStyle.None; stage.Controls.Add(ic); ic.Show();
             }
             UpdateIface(); ApplyAppLock(); Text = "HamRadioLink " + Version + " @F5PBG 2026 - " + cur.Name; Relayout();
         }
@@ -1087,7 +1088,7 @@ namespace HamRadioLink
         {
             if (optDlg == null || optDlg.IsDisposed)
             {
-                optDlg = new OptionsDlg(rig, LockCount);
+                optDlg = new OptionsDlg(rig, LockCount); optDlg.IcActive = delegate { return ic != null && cur != null && cur.Key == "ic7760"; }; optDlg.OpenIc = delegate(int pg) { if (ic == null) return; if (pg == 2) ic.ShowAdvanced(); else if (pg == 3) ic.ShowMon(); else ic.ShowOptionsPage(pg); };   // réglages avancés et monitoring s'ouvrent directement, sans fenêtre intermédiaire
                 optDlg.ThemeChanged += delegate(Dictionary<int, Color> map) { Theme.Recolor(this, map); foreach (HW w in widgets) w.Invalidate(); Invalidate(true); };
                 optDlg.AllMeters += delegate(bool on) { Cfg.SetBool("analog.all", on); foreach (HW w in widgets) { HMeter m = w as HMeter; if (m != null) { m.Analog = on; Cfg.SetBool("analog." + cur.Key + "." + m.Def.Id, on); m.Invalidate(); } } Cfg.Save(); };
                 optDlg.UnlockAll += delegate { foreach (HW w in widgets) w.UnlockAll(); Cfg.Save(); };
@@ -1638,6 +1639,7 @@ namespace HamRadioLink
                             }; q.Start();
                         }
                         break;
+                    case "icmon": if (ic != null) ic.ShowMon(); break;
                     case "icopt": if (ic != null) ic.Test("optshot"); break;
                     case "ros": RosGuard.Test(rig); break;
                     case "rostx": RosTxTest(); break;
@@ -1654,6 +1656,21 @@ namespace HamRadioLink
                     case "applock": ToggleAppLock(); break;
                     case "txbtn": { Ctl p = cur.Find("ptt"); if (p != null) { Cfg.SetInt("ptt.timeout." + cur.Key, 300); rig.Set(p, p.OnSend); rig.PttButtonStart(); } } break;
                     case "two": { int ix = radios.FindIndex(delegate(RadioDef r) { return r.Key == "ft991a"; }); cbRadio.SelectedIndex = ix; IfaceSet(2); ToggleConnect(); } break;
+                    case "lay7760": System.IO.File.WriteAllText("lay7760.txt", ic.TestLayout()); break;
+                    case "lay7760v": System.IO.File.WriteAllText("lay7760v.txt", ic.TestLayoutShot("lay-edit.png")); break;
+                    case "wheelslider":
+                        {   // essai : curseur de « Réglage molette souris » des Paramètres -> molette des potentiomètres de l'IC-7760
+                            ShowOptions(); TrackBar tbw = null; Action<Control> fnd = null; fnd = delegate(Control c) { foreach (Control k in c.Controls) { if (tbw == null && k is TrackBar) tbw = (TrackBar)k; fnd(k); } }; fnd(optDlg);
+                            string r0 = "avant HW=" + HW.WheelPct + " IC=" + HamRadioLink.IC7760.Knob.WheelPct; if (tbw != null) tbw.Value = 7;
+                            System.IO.File.WriteAllText("wheelslider.txt", r0 + " ; curseur=" + (tbw != null) + " ; apres HW=" + HW.WheelPct + " IC=" + HamRadioLink.IC7760.Knob.WheelPct + "\n" + ic.TestWheel());
+                        }
+                        break;
+                    case "voice7760": System.IO.File.WriteAllText("voice7760.txt", ic.TestVoice()); break;
+                    case "wheel7760": System.IO.File.WriteAllText("wheel7760.txt", ic.TestWheel()); break;
+                    case "lay7760n": System.IO.File.WriteAllText("lay7760n.txt", ic.TestLayoutShot("noedit-lay.png")); break;
+                    case "lay7760e": System.IO.File.WriteAllText("lay7760e.txt", ic.TestLayoutHold()); break;
+                    case "lay7760s": System.IO.File.WriteAllText("lay7760s.txt", ic.TestLayoutSave()); break;
+                    case "lay7760c": System.IO.File.WriteAllText("lay7760c.txt", ic.TestLayoutCheck()); break;
                     case "two7760": { int ix = radios.FindIndex(delegate(RadioDef r) { return r.Key == "ic7760"; }); cbRadio.SelectedIndex = ix; IfaceSet(2); ToggleConnect(); } break;
                     case "twin": { Cfg.SetBool("auto." + cur.Key, true); if (rig.Link == null) { IfaceSet(2); ToggleConnect(); } string tn = cur.Name.EndsWith(" Portable") ? cur.Name.Substring(0, cur.Name.Length - 9) : cur.Name + " Portable"; RadioDef tw = radios.Find(delegate(RadioDef r) { return r.Name == tn; }); StringBuilder tb = new StringBuilder(); System.Windows.Forms.Timer tq = new System.Windows.Forms.Timer(); tq.Interval = 2500; int tstep = 0; RadioDef first = cur;
                         tq.Tick += delegate { if (tstep == 0) { OpenRadio(tw); tstep = 1; return; } if (tstep == 1) { foreach (Sess z in sess) tb.AppendLine("A ic=" + (ic != null && ic.IsConnected) + " " + z.Def.Key + " auto=" + Cfg.GetBool("auto." + z.Def.Key, false) + " lien=" + (z.Rig.Link != null) + " conn=" + z.Rig.Connected + " act=" + (z == act)); OpenRadio(first); tstep = 2; return; } tq.Stop(); foreach (Sess z in sess) tb.AppendLine("B ic=" + (ic != null && ic.IsConnected) + " " + z.Def.Key + " auto=" + Cfg.GetBool("auto." + z.Def.Key, false) + " lien=" + (z.Rig.Link != null) + " conn=" + z.Rig.Connected + " act=" + (z == act)); System.IO.File.WriteAllText("twin.txt", tb.ToString()); }; tq.Start(); } break;

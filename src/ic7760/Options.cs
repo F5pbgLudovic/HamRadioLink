@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -111,12 +111,16 @@ namespace HamRadioLink.IC7760
     {
         public event Action Changed; public event Action<Dictionary<int, Color>> ThemeChanged;
         readonly Panel page = new Panel(); readonly List<Panel> swatches = new List<Panel>(); Panel gradient;
-        readonly Action openSet, openMon;
+        readonly Action openSet, openMon; ListBox menu; public void SelectPage(int i)
+        {   // la page choisie s'affiche seule : le menu de gauche est masqué (les pages s'ouvrent depuis Paramètres > Réglages complémentaires IC7760)
+            if (i < 0 || i >= menu.Items.Count) return; menu.SelectedIndex = i; Text = menu.Items[i].ToString().Trim();
+            menu.Visible = false; page.Left = 0; ClientSize = new Size(660, 470);
+        }
         public OptionsForm(Action openSet, Action openMon)
         {
             this.openSet = openSet; this.openMon = openMon;
             Text = "Options"; BackColor = T.Bg; ForeColor = T.Text; Font = new Font("Segoe UI", 9f); ClientSize = new Size(860, 470); StartPosition = FormStartPosition.CenterParent; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false;
-            ListBox menu = new ListBox(); menu.SetBounds(0, 0, 190, 470); menu.BackColor = Color.FromArgb(14, 18, 26); menu.ForeColor = T.Text; menu.BorderStyle = BorderStyle.None; menu.Font = new Font("Segoe UI Semibold", 10f); menu.ItemHeight = 28; menu.IntegralHeight = false;
+            menu = new ListBox(); menu.SetBounds(0, 0, 190, 470); menu.BackColor = Color.FromArgb(14, 18, 26); menu.ForeColor = T.Text; menu.BorderStyle = BorderStyle.None; menu.Font = new Font("Segoe UI Semibold", 10f); menu.ItemHeight = 28; menu.IntegralHeight = false;
             menu.Items.Add("  Couleurs du waterfall"); menu.Items.Add("  Couleurs de l'interface"); menu.Items.Add("  Réglages avancés du poste"); menu.Items.Add("  Monitoring et détection CI-V"); menu.Items.Add("  Réglage Molette souris"); menu.SelectedIndex = 0; Controls.Add(menu);
             menu.SelectedIndexChanged += delegate
             {
@@ -173,12 +177,12 @@ namespace HamRadioLink.IC7760
         {
             page.Controls.Clear();
             Label h = new Label(); h.Text = "Réglage Molette souris"; h.Font = new Font("Segoe UI Semibold", 12f); h.ForeColor = T.Amber; h.SetBounds(6, 8, 400, 26); page.Controls.Add(h);
-            Label h1 = new Label(); h1.Text = "Vitesse Potentiomètre : variation d'un potentiomètre pour un cran de molette de la souris, en % de sa course (1 à 10 %, 2 % par défaut). Maj + molette = pas plus fin."; h1.SetBounds(6, 44, 640, 40); page.Controls.Add(h1);
+            Label h1 = new Label(); h1.Text = "Vitesse Potentiomètre : variation d'un potentiomètre pour un cran de molette de la souris, en % de sa course (1 à 10 %, 1 % par défaut). Maj + molette = pas plus fin."; h1.SetBounds(6, 44, 640, 40); page.Controls.Add(h1);
             Label lv = new Label(); lv.Font = new Font("Segoe UI Semibold", 11f); lv.ForeColor = T.Cyan; lv.SetBounds(560, 104, 90, 24); page.Controls.Add(lv);
             TrackBar tb = new TrackBar(); tb.Minimum = 1; tb.Maximum = 10; tb.TickFrequency = 1; tb.LargeChange = 1; tb.SetBounds(6, 96, 540, 45); tb.Value = Math.Max(1, Math.Min(10, Knob.WheelPct)); page.Controls.Add(tb);
             lv.Text = tb.Value + " % / cran";
             tb.ValueChanged += delegate { Knob.WheelPct = tb.Value; Cfg.SetInt("wheelpct", tb.Value); Cfg.Save(); lv.Text = tb.Value + " % / cran"; };
-            Button df = Mk("Valeur par défaut (2 %)", 6, 160, 200); df.Click += delegate { tb.Value = 2; };
+            Button df = Mk("Valeur par défaut (1 %)", 6, 160, 200); df.Click += delegate { tb.Value = 1; };
             Button cl = Mk("Fermer", 556, 420, 90); cl.Click += delegate { Close(); };
         }
         void BuildActionPage(string title, string text, string button, Action open)

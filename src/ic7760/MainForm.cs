@@ -6,7 +6,7 @@ using System.Windows.Forms;
 
 namespace HamRadioLink.IC7760
 {
-    public class MainForm : Form
+    public partial class MainForm : Form
     {
         public const string Version = "2.9";
         readonly Rig rig = new Rig();
@@ -43,7 +43,7 @@ namespace HamRadioLink.IC7760
         public MainForm()
         {
             Text = "IC-7760 Link V" + Version + " @F5PBG 2026 - télécommande USB (CI-V)";
-            Knob.WheelPct = Math.Max(1, Math.Min(10, Cfg.GetInt("wheelpct", 2))); Theme.Load(); Palettes.LoadCfg(); ScopeColors.Load();
+            Knob.WheelPct = Math.Max(1, Math.Min(10, HamRadioLink.Cfg.GetInt("wheelpct", 1))); Theme.Load(); Palettes.LoadCfg(); ScopeColors.Load();
             AutoScaleMode = AutoScaleMode.None;   // l'échelle est gérée par la « scène » (voir plus bas)
             try { using (Graphics gd = CreateGraphics()) T.Dpi = gd.DpiX; } catch { }
             BackColor = T.Bg; ForeColor = T.Text; Font = new Font("Segoe UI", 9f);
@@ -81,7 +81,7 @@ namespace HamRadioLink.IC7760
             left.Controls.Add(fdMain); left.Controls.Add(fdSub);
 
             string[] sT = { "1", "5", "9", "+20", "+40", "+60" }; double[] sP = { 15 / 241.0, 67 / 241.0, 120 / 241.0, 160 / 241.0, 201 / 241.0, 1.0 };
-            TableLayoutPanel tl = new TableLayoutPanel(); tl.Dock = DockStyle.Fill; tl.ColumnCount = 2; tl.RowCount = 4; tl.BackColor = T.Bg;
+            TableLayoutPanel tl = new FreeTable(); tl.Dock = DockStyle.Fill; tl.ColumnCount = 2; tl.RowCount = 4; tl.BackColor = T.Bg;
             tl.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50)); tl.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
             for (int i = 0; i < 4; i++) tl.RowStyles.Add(new RowStyle(SizeType.Percent, 25));
             mid.Controls.Add(tl);
@@ -98,28 +98,62 @@ namespace HamRadioLink.IC7760
             mid.Controls.Add(analog); meterTable = tl;
             MouseEventHandler flip = delegate(object so, MouseEventArgs me) { if (me.Button == MouseButtons.Right) SetAnalog(!analog.Visible); };
             tl.MouseUp += flip; analog.MouseUp += flip; foreach (Control mc in tl.Controls) mc.MouseUp += flip;
-            analog.MetI = Math.Max(0, Math.Min(5, Cfg.GetInt("met", 0))); analog.MetChanged += delegate { Cfg.SetInt("met", analog.MetI); };
+            analog.MetI = Math.Max(0, Math.Min(5, Cfg.GetInt("met", 0))); if (analog.MetI == 4) analog.MetI = 5; analog.MetChanged += delegate { Cfg.SetInt("met", analog.MetI); };
             SetAnalog(Cfg.GetBool("analogmeter", false));
             // liaison
             int y = 6;
-            Label l1 = new Label(); l1.Text = "Liaison USB (CI-V)"; l1.ForeColor = T.Amber; l1.Font = new Font("Segoe UI Semibold", 8.5f); l1.SetBounds(6, y, 200, 16); right.Controls.Add(l1);
-            cbPort = new DarkCombo(); cbPort.SetBounds(6, y + 18, 318, 24); right.Controls.Add(cbPort);
-            cbBaud = new DarkCombo(); cbBaud.SetBounds(6, y + 48, 96, 24); foreach (string b in new string[] { "115200", "57600", "38400", "19200", "9600", "230400", "460800" }) cbBaud.Items.Add(b); cbBaud.SelectedIndex = 0; right.Controls.Add(cbBaud);
-            Label l2 = new Label(); l2.Text = "Adresse"; l2.ForeColor = T.Dim; l2.SetBounds(104, y + 52, 58, 18); right.Controls.Add(l2);
-            tbAddr = new DarkCombo(); tbAddr.DropDownStyle = ComboBoxStyle.DropDown; tbAddr.Items.Add("B2"); tbAddr.Items.Add("94"); tbAddr.Text = "B2"; tbAddr.MaxLength = 2; tbAddr.SetBounds(162, y + 48, 42, 24); right.Controls.Add(tbAddr);
-            btnConnect = new Btn(); btnConnect.Text = "CONNECTER"; btnConnect.SetBounds(208, y + 46, 116, 28); btnConnect.Accent = T.Green; right.Controls.Add(btnConnect); btnConnect.Click += delegate { ToggleConnect(); };
-            lbStatus = new Label(); lbStatus.SetBounds(6, y + 78, 284, 34); lbStatus.ForeColor = T.Dim; lbStatus.Font = new Font("Segoe UI", 8.5f); right.Controls.Add(lbStatus);
-            btnPtt = new Btn(); btnPtt.Text = "ÉMISSION (PTT)"; btnPtt.SetBounds(6, y + 114, 250, 26); btnPtt.Accent = T.Red; right.Controls.Add(btnPtt); btnPtt.Click += delegate { rig.SetPtt(!rig.Ptt); };
-            Btn bh = new Btn(); bh.Text = "?"; bh.Led = false; bh.SetBounds(260, y + 114, 30, 26); right.Controls.Add(bh); bh.Click += delegate { ShowHelp(); };
-            Btn bo = new Btn(); bo.Text = "\u2699"; bo.Led = false; bo.SetBounds(294, y + 84, 26, 26); right.Controls.Add(bo); bo.Click += delegate { ShowOptions(); };
-            Btn bx = new Btn(); bx.Text = "⇅"; bx.Led = false; bx.SetBounds(294, y + 114, 26, 26); right.Controls.Add(bx); bx.Click += delegate { ShowConfig(); };
-            lbClock = new Label(); lbClock.SetBounds(214, y, 112, 18); lbClock.ForeColor = T.Cyan; lbClock.TextAlign = ContentAlignment.MiddleRight; lbClock.Font = new Font("Consolas", 9.5f, FontStyle.Bold); right.Controls.Add(lbClock);
+            Label l1 = new Label(); l1.Text = "Liaison USB (CI-V)"; l1.ForeColor = T.Amber; l1.Font = new Font("Segoe UI Semibold", 8.5f); l1.SetBounds(6, y, 200, 16);
+            cbPort = new DarkCombo(); cbPort.SetBounds(6, y + 18, 318, 24);
+            cbBaud = new DarkCombo(); cbBaud.SetBounds(6, y + 48, 96, 24); foreach (string b in new string[] { "115200", "57600", "38400", "19200", "9600", "230400", "460800" }) cbBaud.Items.Add(b); cbBaud.SelectedIndex = 0; 
+            Label l2 = new Label(); l2.Text = "Adresse"; l2.ForeColor = T.Dim; l2.SetBounds(104, y + 52, 58, 18);
+            tbAddr = new DarkCombo(); tbAddr.DropDownStyle = ComboBoxStyle.DropDown; tbAddr.Items.Add("B2"); tbAddr.Items.Add("94"); tbAddr.Text = "B2"; tbAddr.MaxLength = 2; tbAddr.SetBounds(162, y + 48, 42, 24);
+            btnConnect = new Btn(); btnConnect.Text = "CONNECTER"; btnConnect.SetBounds(208, y + 46, 116, 28); btnConnect.Accent = T.Green; btnConnect.Click += delegate { ToggleConnect(); };
+            lbStatus = new Label(); lbStatus.SetBounds(6, y + 78, 246, 34); lbStatus.ForeColor = T.Dim; lbStatus.Font = new Font("Segoe UI", 8.5f);
+            btnPtt = new Btn(); btnPtt.Text = "ÉMISSION (PTT)"; btnPtt.SetBounds(6, y, 318, 146); btnPtt.Accent = T.Red; btnPtt.PttLook = true; right.Controls.Add(btnPtt); btnPtt.Click += delegate { rig.SetPtt(!rig.Ptt); };
+            btnPtt.RightMenu = delegate(Point pp) { ShowPttMenu(btnPtt, pp); };   // clic droit comme sur le FT-2000 : délai de sécurité, micro du PC, égaliseurs, verrou (Ctrl + clic droit)
+            lbClock = new Label(); lbClock.SetBounds(214, y, 112, 18); lbClock.ForeColor = T.Cyan; lbClock.TextAlign = ContentAlignment.MiddleRight; lbClock.Font = new Font("Consolas", 9.5f, FontStyle.Bold); 
 
             cbPort.Items.Add("Poste virtuel (simulateur IC-7760)");
             foreach (string p in SerialPort.GetPortNames()) cbPort.Items.Add(p);
             cbPort.SelectedIndex = 0;
         }
 
+        // ---- clic droit sur PTT : mêmes réglages que la touche PTT du FT-2000 (délai de sécurité, micro du PC vers le poste, égaliseurs, verrou)
+        public Action<ContextMenuStrip> AfMenuHook;            // renseigné par le programme principal : écoute de la réception sur le PC (carte son, ampli BF, égaliseur)
+        public bool Transmitting { get { return rig.Ptt; } }
+        long pttOnAt;
+        static int PttLimit { get { return HamRadioLink.Cfg.GetInt("ptt.timeout.ic7760", 0); } }
+        void ShowPttMenu(Btn b, Point p)
+        {
+            ContextMenuStrip mn = new ContextMenuStrip(); mn.BackColor = T.Panel2; mn.ForeColor = T.Text;
+            ToolStripMenuItem t = new ToolStripMenuItem("Délai de sécurité TX (touche PTT, jusqu'à 30 min)"); t.Enabled = false; mn.Items.Add(t); mn.Items.Add(new ToolStripSeparator());
+            int cur = PttLimit;
+            foreach (int sec in HamRadioLink.HW.PttTimeouts)
+            {
+                int s2 = sec; ToolStripMenuItem it = new ToolStripMenuItem(HamRadioLink.HW.TimeoutLabel(sec)); it.Checked = cur == sec;
+                it.Click += delegate { HamRadioLink.Cfg.SetInt("ptt.timeout.ic7760", s2); HamRadioLink.Cfg.Save(); HamRadioLink.CatLog.Event("ic7760", "délai de sécurité TX : " + HamRadioLink.HW.TimeoutLabel(s2)); };
+                mn.Items.Add(it);
+            }
+            HamRadioLink.MicRoute.AddItems(mn);
+            mn.Items.Add(new ToolStripSeparator()); ToolStripMenuItem lk = new ToolStripMenuItem(b.Locked ? "Déverrouiller la touche (Ctrl + clic droit)" : "Verrouiller la touche (Ctrl + clic droit)");
+            lk.Click += delegate { b.Locked = !b.Locked; }; mn.Items.Add(lk);
+            HamRadioLink.RemoteSrv.Popup(mn, b, p);
+        }
+        void ShowAfMenu(Knob k, Point p)
+        {
+            ContextMenuStrip mn = new ContextMenuStrip(); mn.BackColor = T.Panel2; mn.ForeColor = T.Text;
+            if (AfMenuHook != null) AfMenuHook(mn);
+            mn.Items.Add(new ToolStripSeparator()); ToolStripMenuItem lk = new ToolStripMenuItem(k.Locked ? "Déverrouiller le bouton (Ctrl + clic droit)" : "Verrouiller le bouton (Ctrl + clic droit)");
+            lk.Click += delegate { k.Locked = !k.Locked; }; mn.Items.Add(lk);
+            HamRadioLink.RemoteSrv.Popup(mn, k, p);
+        }
+        // délai de sécurité : coupe l'émission lancée par la touche PTT après la durée choisie
+        void PttGuard()
+        {
+            if (!rig.Ptt) { pttOnAt = 0; return; }
+            if (pttOnAt == 0) pttOnAt = (long)Environment.TickCount;
+            int lim = PttLimit; if (lim > 0 && (long)Environment.TickCount - pttOnAt >= lim * 1000L) { rig.SetPtt(false); pttOnAt = 0; HamRadioLink.CatLog.Event("ic7760", "émission coupée automatiquement (délai de sécurité " + HamRadioLink.HW.TimeoutLabel(lim) + ")"); }
+        }
         AnalogMeter analog; TableLayoutPanel meterTable;
         void SetAnalog(bool on) { analog.Visible = on; meterTable.Visible = !on; Cfg.SetBool("analogmeter", on); }
 
@@ -170,7 +204,7 @@ namespace HamRadioLink.IC7760
         }
         FlowLayoutPanel Flow()
         {
-            FlowLayoutPanel f = new FlowLayoutPanel(); f.Dock = DockStyle.Top; f.AutoSize = true; f.AutoSizeMode = AutoSizeMode.GrowAndShrink; f.BackColor = T.Bg; f.Padding = new Padding(6, 2, 6, 2); f.WrapContents = true; return f;
+            FlowLayoutPanel f = new FreeFlow(); f.Dock = DockStyle.Top; f.AutoSize = true; f.AutoSizeMode = AutoSizeMode.GrowAndShrink; f.BackColor = T.Bg; f.Padding = new Padding(6, 2, 6, 2); f.WrapContents = true; return f;
         }
         Btn FB(FlowLayoutPanel f, string text, int w) { Btn b = new Btn(); b.Text = text; b.Size = new Size(w, 28); b.Margin = new Padding(2, 3, 2, 3); f.Controls.Add(b); return b; }
         void Sep(FlowLayoutPanel f) { Panel p = new Panel(); p.Size = new Size(10, 28); p.Margin = new Padding(2, 3, 2, 3); f.Controls.Add(p); }
@@ -293,7 +327,7 @@ namespace HamRadioLink.IC7760
             // ---- récepteur
             Group gr = G(host, "Récepteur (actif : voie MAIN/SUB sélectionnée)", ref x, 384);
             int kx = 6;
-            RKnob(gr, ref kx, "AF", "14 01", 0, 255, Pct, false, true); RKnob(gr, ref kx, "RF", "14 02", 0, 255, Pct, false, true); RKnob(gr, ref kx, "SQL", "14 03", 0, 255, Pct, false, true);
+            { Knob kaf = RKnob(gr, ref kx, "AF", "14 01", 0, 255, Pct, false, true); kaf.RightMenu = delegate(Point pp) { ShowAfMenu(kaf, pp); }; } RKnob(gr, ref kx, "RF", "14 02", 0, 255, Pct, false, true); RKnob(gr, ref kx, "SQL", "14 03", 0, 255, Pct, false, true);
             RKnob(gr, ref kx, "NR", "14 06", 0, 255, Pct, false, true); RKnob(gr, ref kx, "NB", "14 12", 0, 255, Pct, false, true); RKnob(gr, ref kx, "NOTCH", "14 0D", 0, 255, PctC, true, true);
             string[] preT = { "PRE OFF", "PRE 1", "PRE 2" }; Cycle(gr, 8, 100, 92, "16 02", preT, true);
             Cycle(gr, 102, 100, 92, "11", new string[] { "ATT OFF", "ATT 6", "ATT 12", "ATT 18", "ATT 24", "ATT 30", "ATT 36", "ATT 45" }, true, new int[] { 0, 6, 12, 18, 24, 30, 36, 45 });
@@ -486,6 +520,7 @@ namespace HamRadioLink.IC7760
             monitor.Show(); monitor.BringToFront();
         }
         bool importing; int connSeen; OptionsForm optForm;
+        public void ShowOptionsPage(int i) { ShowOptions(); if (optForm != null) optForm.SelectPage(i); }
         void ShowOptions()
         {
             if (optForm == null || optForm.IsDisposed)
@@ -625,9 +660,9 @@ namespace HamRadioLink.IC7760
             fdSub.SetInfo(Widths.ModeName(sb.Mode) + (sb.Data > 0 ? "-D" + sb.Data : ""), Info(1), rig.Sel == 1, rig.Ptt && rig.Sel == 1);
             mS0.SetValue(m.Get("15 02")); mS1.SetValue(sb.Get("15 02"));
             mPo.SetValue(m.Get("15 11")); mSwr.SetValue(m.Get("15 12")); mAlc.SetValue(m.Get("15 13")); mComp.SetValue(m.Get("15 14")); mVd.SetValue(m.Get("15 15")); mId.SetValue(m.Get("15 16"));
-            if (analog.Visible) { analog.TxIdx = rig.Ptt ? rig.Sel : -1; for (int q = 0; q < 2; q++) { RxState rs = rig.Rx[q]; analog.Ant[q] = rig.AntSel[q] >= 0 ? "ANT " + (rig.AntSel[q] + 1) : "ANT ?"; analog.Bw[q] = rs.Width >= 1000 ? (rs.Width / 1000.0).ToString("0.#") + "k" : rs.Width.ToString(); analog.Mode[q] = Widths.ModeName(rs.Mode); analog.Fil[q] = "FIL" + Math.Max(1, rs.Filter); } analog.Invalidate(); }
+            if (analog.Visible) { analog.TxIdx = rig.Ptt ? rig.Sel : -1; analog.Pwr = (kPow.Value * 200 / 255) + "W"; for (int q = 0; q < 2; q++) { RxState rs = rig.Rx[q]; analog.Ant[q] = rig.AntSel[q] >= 0 ? "ANT " + (rig.AntSel[q] + 1) : "ANT ?"; analog.Bw[q] = rs.Width >= 1000 ? (rs.Width / 1000.0).ToString("0.#") + "k" : rs.Width.ToString(); analog.Mode[q] = Widths.ModeName(rs.Mode); analog.Fil[q] = "FIL" + Math.Max(1, rs.Filter); } analog.Invalidate(); }
             foreach (Action a in links) a();
-            btnPtt.Set(rig.Ptt, rig.Ptt ? "ÉMISSION !" : "ÉMISSION (PTT)");
+            btnPtt.Set(rig.Ptt, rig.Ptt ? "ÉMISSION !" : "ÉMISSION (PTT)"); PttGuard();
             lbStatus.Text = rig.Status + (rig.Connected ? "   " + rig.FramesPerSec + " trames/s" : ""); lbStatus.ForeColor = rig.Connected ? T.Green : (rig.Link != null ? T.Amber : T.Dim);
             if (rig.Link != null && !rig.Connected && Environment.TickCount - connStart > 3000) lbStatus.Text = "Aucune réponse du poste : vérifiez le port COM, la vitesse (115200) et l'adresse CI-V (94).";
             if (rig.Link == null) btnConnect.Set(false, "CONNECTER");
@@ -646,6 +681,7 @@ namespace HamRadioLink.IC7760
         // ============================================================ clavier
         protected override bool ProcessCmdKey(ref Message msg, Keys key)
         {
+            if (editing && EditKey(key)) return true;
             if (ActiveControl is TextBox || ActiveControl is ComboBox) return base.ProcessCmdKey(ref msg, key);
             long step = views[Rx].StepHz(); long f = rig.Rx[Rx].Freq;
             switch (key)
@@ -694,7 +730,7 @@ namespace HamRadioLink.IC7760
             Control[] arr = new Control[Controls.Count]; for (int i = 0; i < arr.Length; i++) arr[i] = Controls[i];
             SuspendLayout(); foreach (Control c in arr) stage.Controls.Add(c);   // même ordre = même empilement des panneaux « Dock »
             Controls.Add(stage); stage.PerformLayout();
-            Snapshot(stage);
+            Snapshot(stage); BuildPaths(stage, ""); LoadSavedLayout();
             stageReady = true; ResumeLayout(false);
             Resize += delegate { LayoutStage(); };
         }
@@ -738,6 +774,7 @@ namespace HamRadioLink.IC7760
         {
             if (!stageReady || WindowState == FormWindowState.Minimized) return;
             int cw = ClientSize.Width, ch = ClientSize.Height; if (cw < 50 || ch < 50) return;
+            if (TopLevel) { scX = scY = Math.Min(cw / (float)DesignW, ch / (float)DesignH); } else { scX = cw / (float)DesignW; scY = ch / (float)DesignH; }
             if (!TopLevel)
             {   // intégrée au bandeau commun de HamRadioLink : la scène occupe toute la zone (largeur comprise), échelles horizontale et verticale indépendantes
                 float fx = cw / (float)DesignW, fy = ch / (float)DesignH, fs = Math.Min(fx, fy);
@@ -788,6 +825,7 @@ namespace HamRadioLink.IC7760
         public void Test(string a) { TestActions(a); }
         void OnClosing(object s, FormClosingEventArgs e)
         {
+            if (editing && !LeaveEdit()) { e.Cancel = true; return; }
             try
             {
                 if (rig.Ptt) rig.SetPtt(false);
@@ -875,6 +913,7 @@ namespace HamRadioLink.IC7760
         public void SetLan(ILink l) { lanLink = l; }   // liaison réseau Icom préparée par le bandeau : utilisée à la prochaine connexion
         public void ConnectToggle() { ToggleConnect(); }
         public void ShowMon() { ShowMonitor(); }
+        public void ShowAdvanced() { ShowSet(); }
         public void ShowCfg() { ShowConfig(); }
         public void ShowHelpDlg() { ShowHelp(); }
         public void AutoStart(string how) { if (how == "virtual") { cbPort.SelectedIndex = 0; ToggleConnect(); } }

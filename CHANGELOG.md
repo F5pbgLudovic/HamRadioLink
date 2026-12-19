@@ -1,5 +1,14 @@
 # Historique des versions
 
+## 2.22 — 2026-12-19
+
+- **IC-7760 vue config** (nouveau src\ic7760\LayoutEdit.cs, MainForm IC-7760 devenue partielle ; Ui.cs ; main MainForm.cs liste Vue → ic.BeginEdit/EndEdit, événement EditEnded) : tous les éléments déplaçables / redimensionnables, annuler / rétablir, aligner, Valider / Réinit, disposition dans data\ic7760.ini (clé layout, ignorée si le nombre d'éléments change). FreeFlow / FreeTable gèlent les conteneurs auto-disposés ; fenêtre FrameWin + IMessageFilter pour les cadres et la souris. Non fait : Ajouter, éditeur de commande/couleurs, plans, copier-coller, supprimer.
+- **IC-7760 panneau de droite** : liaison, CONNECTER, état, heure, « ? », « ⇅ », roue dentée et bouton VUE retirés (le bandeau commun les remplace) ; bouton ÉMISSION (PTT) plein panneau, vert au repos / rouge en émission (Btn.PttLook), clic droit = délai de sécurité (clé ptt.timeout.ic7760, PttGuard), MicRoute.AddItems, verrou Ctrl + clic droit ; potentiomètre AF : clic droit = RxAudio.AddItems (AfMenuHook) ; MicRoute.TxActive tient compte de l'émission IC-7760.
+- **Paramètres > Réglages complémentaires IC7760** (Options.cs IcPage, OpenIc/IcActive) : couleurs du waterfall, couleurs de l'interface (OptionsForm.SelectPage sans menu gauche), réglages avancés (SetForm direct), monitoring CI-V direct (MonitorForm : bandeau 2 lignes, ascenseur horizontal, taille mini). Molette : réglage commun reporté sur Knob.WheelPct, défaut 1 % pour tous les postes (texte corrigé).
+- **Vumètres IC-7760** : échelle Vd retirée, aiguille de 700 à 1010, puissance réglée en bas à gauche (hors émission), MET saute Vd ; Rig.Parse prend en compte 12 0n (antenne annoncée par le poste). ANT et MET ne sont pas lisibles par CI-V (manuel) ; BW l'est déjà.
+- **Journal (LOG)** : JApp PlaceOnOwnerScreen : ouverture sur l'écran de la fenêtre de commande, taille mémorisée, plein écran conservé.
+- Non essayé sur un vrai poste. Mémoires vocales T1–T8 : trame 28 00 nn conforme au manuel (cause à chercher côté poste : mode, message non enregistré, réponse FA ?).
+
 ## 2.21 — 2026-12-19
 
 - **Ports réseau bloqués après une mise à jour** (nouveau src\NetUtil.cs NoInherit / StartNoInherit ; RemoteSrv.cs, CmdServer.cs, Share.cs, TciHost.cs ; src\Updater.cs Apply) : constaté sur la session de l'utilisateur : port 7821 en écoute au nom d'un PID disparu, nouveau programme en échec (messages télécommande Android et serveur de commande 7809, 15 reprises inutiles). Cause : sockets .NET héritables + script de mise à jour lancé avec UseShellExecute = false (poignées héritées, transmises au nouveau programme par start). Correctif : SetHandleInformation(HANDLE_FLAG_INHERIT, 0) sur chaque socket d'écoute (TCP et UDP de la télécommande) et script lancé avec UseShellExecute = true. Non vérifié par une vraie mise à jour (la 1re mise à jour vers 2.21 part encore de l'ancien code).
