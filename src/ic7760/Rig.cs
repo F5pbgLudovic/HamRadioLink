@@ -23,7 +23,7 @@ namespace HamRadioLink.IC7760
 
     public class Rig
     {
-        public ILink Link; public byte Addr = 0x94; bool heardAddr; public bool AddrAdopted;
+        public ILink Link; public byte Addr = 0xB2; bool heardAddr; public bool AddrAdopted;
         public readonly RxState[] Rx = { new RxState(), new RxState() };
         public volatile int Sel; public volatile bool Split, Dual = true, Ptt;
         public volatile int Version;                       // incrémenté à chaque changement d'état
@@ -53,9 +53,21 @@ namespace HamRadioLink.IC7760
         long coalFreqRx = -1;
         struct Pending { public string Key; public int Rx; public long T; }
 
+        // Antenne d'émission/réception choisie (0 = ANT1 … 3 = ANT4) pour MAIN (0) et SUB (1) ; -1 = pas encore choisie depuis HamRadioLink.
+        // Commande 12 0n dd (manuel CI-V IC-7760) : n = antenne, dd = RX ANT / RX I/O (00 = arrêt, 01 = marche) ; elle SÉLECTIONNE l'antenne n.
+        public readonly int[] AntSel = { -1, -1 };
+        public void SelectAnt(int rx, int n)
+        {
+            if (n < 0 || n > 3) return;
+            int flag = Get(rx, "12 0" + n) != 0 ? 1 : 0;
+            AntSel[rx] = n; Version++;
+            Raw(Civ.Cat((byte)0x29, (byte)rx, (byte)0x12, (byte)n, (byte)flag));
+        }
+
+
         public static readonly string[] RxKeys = {
             "14 01","14 02","14 03","14 05","14 06","14 07","14 08","14 0D","14 12","14 13",
-            "16 02","16 12","16 22","16 32","16 40","16 41","16 48","16 4E","16 4F","16 56","16 57","16 65","11","12 00","12 01","12 02","12 03" };
+            "16 02","16 12","16 22","16 53","16 32","16 40","16 41","16 48","16 4E","16 4F","16 56","16 57","16 65","11","12 00","12 01","12 02","12 03" };
         public static readonly string[] GlobalKeys = {
             "14 09","14 0A","14 0B","14 0C","14 0E","14 0F","14 14","14 15","14 16","14 17","16 44","16 45","16 46","16 47","16 5E","16 50","16 58","1C 01","1C 02","10","21 01","21 02" };
 
@@ -257,7 +269,9 @@ namespace HamRadioLink.IC7760
         public void Memory(int cmd, int ch) { if (ch > 0) Raw(new byte[] { 0x08, Civ.ToBcd(ch / 100), Civ.ToBcd(ch % 100) }); else Raw((byte)cmd); }
         public void SendCw(string text)
         {
-            byte[] a = Encoding.ASCII.GetBytes(text);
+            StringBuilder okc = new StringBuilder();   // manuel CI-V p. 17 : 0-9, A-Z, a-z, / ? . - , : ' ( ) = + " @ ^ et espace seulement
+            foreach (char ch in text) if (char.IsLetterOrDigit(ch) && ch < 128 || " /?.-,:'()=+\"@^".IndexOf(ch) >= 0) okc.Append(ch);
+            byte[] a = Encoding.ASCII.GetBytes(okc.ToString());
             for (int i = 0; i < a.Length; i += 30)
             {
                 int n = Math.Min(30, a.Length - i); byte[] p = new byte[n + 1]; p[0] = 0x17; Array.Copy(a, i, p, 1, n); Raw(p);
@@ -266,11 +280,11 @@ namespace HamRadioLink.IC7760
         public void StopCw() { Raw(new byte[] { 0x17, 0xFF }); }
 
         // -------- scope
-        public void ScopeSetMode(int rx, int m) { ScopeMode[rx] = m; ScopeFixed[rx] = m == 1 || m == 3; Version++; Raw(new byte[] { 0x27, 0x14, (byte)rx, (byte)m }); }
-        public void ScopeSetSpan(int rx, long half) { HalfSpan[rx] = half; Version++; Raw(Civ.Cat((byte)0x27, (byte)0x15, (byte)rx, Civ.FreqBytes(half))); }
+        public void ScopeSetMode(int rx, int m) { ScopeMode[rx] = m; ScopeFixed[rx] = m != 0; Version++; Raw(new byte[] { 0x27, 0x14, (byte)rx, (byte)m }); }
+        public void ScopeSetSpan(int rx, long half) { long[] ok = { 2500, 5000, 10000, 25000, 50000, 100000, 250000, 500000 }; long best = ok[0]; foreach (long o in ok) if (Math.Abs(o - half) < Math.Abs(best - half)) best = o; half = best; HalfSpan[rx] = half; Version++; Raw(Civ.Cat((byte)0x27, (byte)0x15, (byte)rx, Civ.FreqBytes(half))); }
         public void ScopeSetRef(int rx, int tenth)
         {
-            if (tenth < -300) tenth = -300; if (tenth > 100) tenth = 100; RefTenth[rx] = tenth; Version++;
+            tenth = (int)Math.Round(tenth / 5.0) * 5; if (tenth < -300) tenth = -300; if (tenth > 100) tenth = 100; RefTenth[rx] = tenth; Version++;
             int a = Math.Abs(tenth); Raw(new byte[] { 0x27, 0x19, (byte)rx, Civ.ToBcd(a / 10), (byte)((a % 10) << 4), (byte)(tenth < 0 ? 1 : 0) });   // manuel CI-V p. 25 : [10 dB | 1 dB], [0,1 dB | 0,01 dB], signe : -12,5 dB = 00 12 50 01
         }
         public void ScopeSetSweep(int rx, int s) { Sweep[rx] = s; Version++; Raw(new byte[] { 0x27, 0x1A, (byte)rx, (byte)s }); }
@@ -444,6 +458,12 @@ namespace HamRadioLink.IC7760
         }
 
         // ------------------------------------------------------------- flux du scope
+        // bord bas du scope : le chiffre « 1 GHz » vaut F quand la fréquence est négative (manuel CI-V p. 24)
+        static long EdgeFreq(byte[] p, int off)
+        {
+            if ((p[off + 4] >> 4) != 0x0F) return Civ.Freq(p, off);
+            byte[] q = (byte[])p.Clone(); q[off + 4] = (byte)(q[off + 4] & 0x0F); return -Civ.Freq(q, off);
+        }
         void ParseScope(byte[] p)
         {
             if (p.Length < 5) return;
@@ -455,7 +475,7 @@ namespace HamRadioLink.IC7760
                     scopeAsm[rx].Clear();
                     ScopeFrame h = new ScopeFrame(); h.Rx = rx;
                     int dataStart = 5;
-                    if (p.Length >= 17) { h.Fixed = p[5] == 1; h.F1 = Civ.Freq(p, 6); h.F2 = Civ.Freq(p, 11); h.Oor = p[16] == 1; dataStart = 17; }
+                    if (p.Length >= 17) { h.Fixed = p[5] != 0; h.F1 = h.Fixed ? EdgeFreq(p, 6) : Civ.Freq(p, 6); h.F2 = Civ.Freq(p, 11); h.Oor = p[16] == 1; dataStart = 17; }
                     scopeHead[rx] = h;
                     for (int i = dataStart; i < p.Length; i++) scopeAsm[rx].Add(p[i]);
                 }

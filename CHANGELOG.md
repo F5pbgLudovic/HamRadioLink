@@ -1,5 +1,10 @@
 # Historique des versions
 
+## 2.19 — 2026-12-19
+
+- **IC-7760 : bouton ANT 1 à 4** (src\ic7760\MainForm.cs groupe Émission en 252,132 ; src\ic7760\Rig.cs `AntSel`, `SelectAnt` ; src\ic7760\Ui.cs `Btn.ShiftLock`, `AnalogMeter.Ant`) : envoie `29 rx 12 0n flag` (manuel CI-V : 12 00 à 12 03 = sélection de l'antenne 1 à 4, donnée = RX ANT). Clic gauche = suivante, clic droit = menu, Maj + clic droit = verrou. Antenne affichée = dernière choisie (lecture de l'antenne active du poste non gérée, sémantique de la lecture inconnue). L'en-tête du cadran n'affiche plus « ANT 1 » en dur. Touche « ANT RX I/O » : `16 53` (avant `12 00`, qui sélectionnait l'antenne 1) ; `16 53` ajoutée aux lectures périodiques.
+- **IC-7760 : audit complet des commandes CI-V contre le manuel officiel (mai 2025)** : modes PSK/PSK-R = 12h/13h (MainForm modes, VirtualRadio, Scope) ; scope : en-tête 27 00, `Fixed = p[5] != 0` (SCROLL-C/F envoient aussi les bords), `ScopeFixed = m != 0`, bord bas négatif (`EdgeFreq`) ; adresse CI-V par défaut B2 (Rig, MainForm, textes) ; `ScopeSetRef` multiple de 0,5 dB ; `ScopeSetSpan` ramené à l'une des 8 portées permises ; `SendCw` filtre les caractères ; largeur RTTY max index 31. Catalogue doc\civ\ic7760.civ : 374 entrées 1A 05 xx xx comparées au PDF, aucun écart. NB (16 22) : aucun défaut dans le code, cause de la panne signalée non trouvée. Non essayé sur un vrai poste. Non traités : attribution MAIN/SUB des réponses non préfixées après un refus FA, lecture de 16 65 et 16 5E, moyennage 1A 05 02 12 (max 2 ou 3 ?), largeur en FM.
+
 ## 2.18 — 2026-12-19
 
 - **Clarifier, affichage Yaesu** (src\Radios.cs lignes IF des FTdx10 et Dual(), src\Ftdx5000.cs) : le groupe `fa` de la regex de IF; est renommé `fbase` (ignoré). IF; donne la fréquence du VFO sans l'écart du clarifier, FA; la fréquence affichée ; IF; écrasait FA; à chaque lecture = clignotement (FT-2000 : 3573000 / 3573200). Constaté dans dist\data\logs : FA = 3573200 en RX avec CLAR RX, 3573000 en TX.

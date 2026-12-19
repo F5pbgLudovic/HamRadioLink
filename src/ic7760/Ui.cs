@@ -45,9 +45,9 @@ namespace HamRadioLink.IC7760
         public void Set(bool on, string text) { if (on != Checked || (text != null && text != Text)) { Checked = on; if (text != null) Text = text; Invalidate(); } }
         protected override void OnMouseEnter(EventArgs e) { hot = true; Invalidate(); base.OnMouseEnter(e); }
         protected override void OnMouseLeave(EventArgs e) { hot = false; down = false; Invalidate(); base.OnMouseLeave(e); }
-        bool locked; public bool Slaved; public bool LockOnRight = true; public bool Locked { get { return locked; } set { if (locked != value) { locked = value; Invalidate(); if (Locks.Changed != null) Locks.Changed(this); } } } public bool IsLocked { get { return locked || Slaved; } }
+        bool locked; public bool Slaved; public bool LockOnRight = true; public bool ShiftLock; public bool Locked { get { return locked; } set { if (locked != value) { locked = value; Invalidate(); if (Locks.Changed != null) Locks.Changed(this); } } } public bool IsLocked { get { return locked || Slaved; } }
         MouseButtons lastBtn; protected override void OnMouseDown(MouseEventArgs e) { lastBtn = e.Button; if (e.Button == MouseButtons.Left) { down = true; Invalidate(); } base.OnMouseDown(e); }
-        protected override void OnMouseUp(MouseEventArgs e) { down = false; if (e.Button == MouseButtons.Right && LockOnRight) Locked = !Locked; Invalidate(); base.OnMouseUp(e); }
+        protected override void OnMouseUp(MouseEventArgs e) { down = false; if (e.Button == MouseButtons.Right && LockOnRight && (!ShiftLock || (Control.ModifierKeys & Keys.Shift) != 0)) Locked = !Locked; Invalidate(); base.OnMouseUp(e); }
         protected override void OnClick(EventArgs e) { if (lastBtn == MouseButtons.Right && LockOnRight) return; if (IsLocked) return; base.OnClick(e); }
         protected override void OnMouseClick(MouseEventArgs e) { if (e.Button == MouseButtons.Right && LockOnRight) return; if (IsLocked && e.Button == MouseButtons.Left) return; base.OnMouseClick(e); }
         protected override void OnTextChanged(EventArgs e) { base.OnTextChanged(e); Invalidate(); }
@@ -181,7 +181,7 @@ namespace HamRadioLink.IC7760
     public class AnalogMeter : Control
     {
         public MeterBar[] S = new MeterBar[2]; public MeterBar Po, Swr, Alc, Comp, Vd, Id;
-        public int TxIdx = -1; public string[] Bw = { "", "" }, Mode = { "", "" }, Fil = { "", "" };
+        public int TxIdx = -1; public string[] Ant = { "ANT ?", "ANT ?" }; public string[] Bw = { "", "" }, Mode = { "", "" }, Fil = { "", "" };
         public int MetI; public event Action MetChanged;
         static readonly string[] metName = { "Po", "SWR", "ALC", "COMP", "Vd", "Id" };
         const double TH = 26 * Math.PI / 180;
@@ -242,7 +242,7 @@ namespace HamRadioLink.IC7760
             using (Brush b = new SolidBrush(Color.Black)) g.FillRectangle(b, 0, 0, 1000, 750);
             bool tx = TxIdx == idx; MeterBar sm = S[idx], cur = tx ? Met : sm;
             // en-tete
-            Txt(g, "ANT 1", f40, white, 24, 14, false);
+            Txt(g, Ant[idx], f40, white, 24, 14, false);
             RoundBox(g, 250, 18, 300, 56, gray, Color.FromArgb(20, 20, 20)); Txt(g, "BW", f40b, white, 262, 20, false); Txt(g, Bw[idx], f40, white, 350, 20, false);
             RoundBox(g, 24, 100, 300, 56, gray, Color.FromArgb(20, 20, 20)); Txt(g, "MET", f40b, white, 36, 102, false); Txt(g, metName[MetI], f40, white, 200, 102, false);
             Txt(g, idx == 0 ? "MAIN" : "SUB", f40b, idx == 0 ? T.Amber : T.Blue, 840, 14, false);

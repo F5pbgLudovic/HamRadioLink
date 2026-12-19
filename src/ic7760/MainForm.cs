@@ -106,7 +106,7 @@ namespace HamRadioLink.IC7760
             cbPort = new DarkCombo(); cbPort.SetBounds(6, y + 18, 318, 24); right.Controls.Add(cbPort);
             cbBaud = new DarkCombo(); cbBaud.SetBounds(6, y + 48, 96, 24); foreach (string b in new string[] { "115200", "57600", "38400", "19200", "9600", "230400", "460800" }) cbBaud.Items.Add(b); cbBaud.SelectedIndex = 0; right.Controls.Add(cbBaud);
             Label l2 = new Label(); l2.Text = "Adresse"; l2.ForeColor = T.Dim; l2.SetBounds(104, y + 52, 58, 18); right.Controls.Add(l2);
-            tbAddr = new DarkCombo(); tbAddr.DropDownStyle = ComboBoxStyle.DropDown; tbAddr.Items.Add("94"); tbAddr.Items.Add("B2"); tbAddr.Text = "94"; tbAddr.MaxLength = 2; tbAddr.SetBounds(162, y + 48, 42, 24); right.Controls.Add(tbAddr);
+            tbAddr = new DarkCombo(); tbAddr.DropDownStyle = ComboBoxStyle.DropDown; tbAddr.Items.Add("B2"); tbAddr.Items.Add("94"); tbAddr.Text = "B2"; tbAddr.MaxLength = 2; tbAddr.SetBounds(162, y + 48, 42, 24); right.Controls.Add(tbAddr);
             btnConnect = new Btn(); btnConnect.Text = "CONNECTER"; btnConnect.SetBounds(208, y + 46, 116, 28); btnConnect.Accent = T.Green; right.Controls.Add(btnConnect); btnConnect.Click += delegate { ToggleConnect(); };
             lbStatus = new Label(); lbStatus.SetBounds(6, y + 78, 284, 34); lbStatus.ForeColor = T.Dim; lbStatus.Font = new Font("Segoe UI", 8.5f); right.Controls.Add(lbStatus);
             btnPtt = new Btn(); btnPtt.Text = "ÉMISSION (PTT)"; btnPtt.SetBounds(6, y + 114, 250, 26); btnPtt.Accent = T.Red; right.Controls.Add(btnPtt); btnPtt.Click += delegate { rig.SetPtt(!rig.Ptt); };
@@ -133,7 +133,7 @@ namespace HamRadioLink.IC7760
         void BuildModeBar()
         {
             FlowLayoutPanel f = Flow(); Controls.Add(f);
-            int[] mc = { 0, 1, 3, 7, 4, 8, 2, 5, 12, 13 }; string[] mn = { "LSB", "USB", "CW", "CW-R", "RTTY", "RTTY-R", "AM", "FM", "PSK", "PSK-R" };
+            int[] mc = { 0, 1, 3, 7, 4, 8, 2, 5, 0x12, 0x13 }; string[] mn = { "LSB", "USB", "CW", "CW-R", "RTTY", "RTTY-R", "AM", "FM", "PSK", "PSK-R" };
             for (int i = 0; i < mc.Length; i++) { int code = mc[i]; Btn b = FB(f, mn[i], 56); modeBtn[code] = b; b.Click += delegate { rig.SetMode(Rx, code, rig.Rx[Rx].Data, rig.Rx[Rx].Filter == 0 ? 1 : rig.Rx[Rx].Filter); }; }
             Sep(f);
             for (int i = 1; i <= 3; i++) { int n = i; Btn b = FB(f, "FIL" + i, 50); filBtn[i] = b; b.Click += delegate { rig.SetMode(Rx, rig.Rx[Rx].Mode, rig.Rx[Rx].Data, n); }; }
@@ -304,14 +304,15 @@ namespace HamRadioLink.IC7760
             Toggle(gr, 102, 164, 92, "16 4F", "TPF", true); Toggle(gr, 196, 164, 92, "16 4E", "DIGI-SEL", true);
             Cycle(gr, 290, 164, 92, "16 56", new string[] { "FIL SHARP", "FIL SOFT" }, true);
             Cycle(gr, 8, 196, 92, "16 57", new string[] { "N-LARGE", "N-MOYEN", "N-ÉTROIT" }, true);
-            Toggle(gr, 102, 196, 92, "12 00", "ANT RX I/O", true);
+            Toggle(gr, 102, 196, 92, "16 53", "ANT RX I/O", true);   // fonction ANT-RX I/O du manuel = 16 53 (12 0n = sélection d'antenne)
+
 
             // ---- filtre
             Group gf = G(host, "Filtre · PBT · CW", ref x, 330);
             kWidth = new Knob(); kWidth.Label = "LARGEUR"; kWidth.Min = 0; kWidth.Max = 40; kWidth.Size = new Size(66, 74); kWidth.Location = new Point(6, 22); kWidth.Accent = T.Amber;
             kWidth.Fmt = delegate(int v) { int w = Widths.FromIndex(rig.Rx[Rx].Mode, v); return w >= 1000 ? (w / 1000.0).ToString("0.0#") + "k" : w + " Hz"; };
             kWidth.UserChanged += delegate(int v) { rig.SetWidth(Rx, Widths.FromIndex(rig.Rx[Rx].Mode, v)); }; gf.Controls.Add(kWidth);
-            links.Add(delegate { RxState s = rig.Rx[Rx]; kWidth.Max = s.Mode == 2 ? 49 : 40; kWidth.SetValue(Widths.ToIndex(s.Mode, s.Width)); });
+            links.Add(delegate { RxState s = rig.Rx[Rx]; kWidth.Max = s.Mode == 2 ? 49 : (s.Mode == 4 || s.Mode == 8) ? 31 : 40; kWidth.SetValue(Widths.ToIndex(s.Mode, s.Width)); });
             kx = 72;
             RKnob(gf, ref kx, "PBT 1", "14 07", 0, 255, PctC, true, true); RKnob(gf, ref kx, "PBT 2", "14 08", 0, 255, PctC, true, true);
             RKnob(gf, ref kx, "PITCH", "14 09", 0, 255, delegate(int v) { return (300 + v * 600 / 255) + " Hz"; }, false, false);
@@ -330,6 +331,17 @@ namespace HamRadioLink.IC7760
             Cycle(gt, 290, 100, 116, "16 47", new string[] { "BK-IN OFF", "SEMI BK-IN", "FULL BK-IN" }, false);
             Cycle(gt, 8, 132, 126, "16 58", new string[] { "SSB LARGE", "SSB MOYEN", "SSB ÉTROIT" }, false);
             Toggle(gt, 138, 132, 100, "1C 02", "XFC", false);
+            { Btn ba = new Btn(); ba.Text = "ANT ?"; ba.SetBounds(252, 132, 100, 28); gt.Controls.Add(ba);   // une des 4 sorties d'antenne à la fois (12 00 à 12 03)
+              ba.ShiftLock = true;   // clic gauche = antenne suivante ; clic droit = menu des 4 antennes ; verrouillage = Maj + clic droit
+              ba.Click += delegate { rig.SelectAnt(Rx, (rig.AntSel[Rx] + 1) % 4); };
+              ba.MouseUp += delegate(object so, MouseEventArgs me)
+              {
+                  if (me.Button != MouseButtons.Right || (Control.ModifierKeys & Keys.Shift) != 0 || ba.IsLocked) return;
+                  ContextMenuStrip m = new ContextMenuStrip();
+                  for (int i = 0; i < 4; i++) { int n = i; ToolStripMenuItem it = new ToolStripMenuItem("ANT " + (n + 1)); it.Checked = rig.AntSel[Rx] == n; it.Click += delegate { rig.SelectAnt(Rx, n); }; m.Items.Add(it); }
+                  m.Show(ba, new Point(me.X, me.Y));
+              };
+              links.Add(delegate { int n = rig.AntSel[Rx]; ba.Set(n >= 0, n >= 0 ? "ANT " + (n + 1) : "ANT ?"); }); }
             string[] pwN = { "10 W", "50 W", "100 W", "200 W" }; int[] pwW = { 10, 50, 100, 200 };
             for (int i = 0; i < 4; i++)
             {
@@ -453,7 +465,7 @@ namespace HamRadioLink.IC7760
         void ToggleConnect()
         {
             if (rig.Link != null) { rig.Disconnect(); views[0].ClearWaterfall(); views[1].ClearWaterfall(); btnConnect.Set(false, "CONNECTER"); return; }
-            byte addr = 0x94; try { addr = Convert.ToByte(tbAddr.Text.Trim(), 16); } catch { MessageBox.Show(this, "Adresse CI-V invalide (hexadécimal, ex. 94 ou B2).", "Liaison"); return; }
+            byte addr = 0xB2; try { addr = Convert.ToByte(tbAddr.Text.Trim(), 16); } catch { MessageBox.Show(this, "Adresse CI-V invalide (hexadécimal, ex. B2 ou 94).", "Liaison"); return; }
             ILink link;
             if (lanLink != null) { link = lanLink; lanLink = null; }
             else if (cbPort.SelectedIndex == 0) link = new VirtualLink(addr);
@@ -581,7 +593,7 @@ namespace HamRadioLink.IC7760
                 "• Double-clic : saisie directe (14074 = kHz ; 14.074 = MHz)\n\n" +
                 "POTENTIOMÈTRES : glisser verticalement, molette, double-clic = valeur par défaut (Maj = réglage fin)\n\n" +
                 "CLAVIER : ← → pas de fréquence, ↑ ↓ 1 kHz, Échap arrête la CW, F1–F4 messages CW\n\n" +
-                "LIAISON : branchez le câble USB, choisissez le port COM « Standard » de l'IC-7760 (115200 bauds, adresse 94)." +
+                "LIAISON : branchez le câble USB, choisissez le port COM « Standard » de l'IC-7760 (115200 bauds, adresse B2)." +
                 "Sans poste, le « Poste virtuel » simule un IC-7760 complet.",
                 "Aide — IC-7760 Link " + Version, MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
@@ -613,7 +625,7 @@ namespace HamRadioLink.IC7760
             fdSub.SetInfo(Widths.ModeName(sb.Mode) + (sb.Data > 0 ? "-D" + sb.Data : ""), Info(1), rig.Sel == 1, rig.Ptt && rig.Sel == 1);
             mS0.SetValue(m.Get("15 02")); mS1.SetValue(sb.Get("15 02"));
             mPo.SetValue(m.Get("15 11")); mSwr.SetValue(m.Get("15 12")); mAlc.SetValue(m.Get("15 13")); mComp.SetValue(m.Get("15 14")); mVd.SetValue(m.Get("15 15")); mId.SetValue(m.Get("15 16"));
-            if (analog.Visible) { analog.TxIdx = rig.Ptt ? rig.Sel : -1; for (int q = 0; q < 2; q++) { RxState rs = rig.Rx[q]; analog.Bw[q] = rs.Width >= 1000 ? (rs.Width / 1000.0).ToString("0.#") + "k" : rs.Width.ToString(); analog.Mode[q] = Widths.ModeName(rs.Mode); analog.Fil[q] = "FIL" + Math.Max(1, rs.Filter); } analog.Invalidate(); }
+            if (analog.Visible) { analog.TxIdx = rig.Ptt ? rig.Sel : -1; for (int q = 0; q < 2; q++) { RxState rs = rig.Rx[q]; analog.Ant[q] = rig.AntSel[q] >= 0 ? "ANT " + (rig.AntSel[q] + 1) : "ANT ?"; analog.Bw[q] = rs.Width >= 1000 ? (rs.Width / 1000.0).ToString("0.#") + "k" : rs.Width.ToString(); analog.Mode[q] = Widths.ModeName(rs.Mode); analog.Fil[q] = "FIL" + Math.Max(1, rs.Filter); } analog.Invalidate(); }
             foreach (Action a in links) a();
             btnPtt.Set(rig.Ptt, rig.Ptt ? "ÉMISSION !" : "ÉMISSION (PTT)");
             lbStatus.Text = rig.Status + (rig.Connected ? "   " + rig.FramesPerSec + " trames/s" : ""); lbStatus.ForeColor = rig.Connected ? T.Green : (rig.Link != null ? T.Amber : T.Dim);
@@ -656,7 +668,7 @@ namespace HamRadioLink.IC7760
         {
             string p = Cfg.Get("port", ""); for (int i = 0; i < cbPort.Items.Count; i++) if ((string)cbPort.Items[i] == p) cbPort.SelectedIndex = i;
             string b = Cfg.Get("baud", "115200"); for (int i = 0; i < cbBaud.Items.Count; i++) if ((string)cbBaud.Items[i] == b) cbBaud.SelectedIndex = i;
-            tbAddr.Text = Cfg.Get("addr", "94");
+            tbAddr.Text = Cfg.Get("addr", "B2");
             int pal = Cfg.GetInt("palette", 0); if (pal >= 0 && pal < cbPal.Items.Count) cbPal.SelectedIndex = pal;
             speedI = Cfg.GetInt("wfspeed2", 5); if (speedI < 0 || speedI >= speeds.Length) speedI = 5; ApplySpeed();
             avgN = Cfg.GetInt("avg2", 2); if (avgN < 1 || avgN > 20) avgN = 2; ApplyAvg();

@@ -326,7 +326,7 @@ namespace HamRadioLink.IC7760
                 case 0: lo = f - w; hi = f; break;
                 case 3: lo = f + Pitch() - w / 2; hi = f + Pitch() + w / 2; break;
                 case 7: lo = f - Pitch() - w / 2; hi = f - Pitch() + w / 2; break;
-                case 4: case 12: lo = f + 1275 - w / 2 + 400; hi = lo + w; break;
+                case 4: case 0x12: lo = f + 1275 - w / 2 + 400; hi = lo + w; break;
                 default: lo = f - w / 2; hi = f + w / 2; break;
             }
         }

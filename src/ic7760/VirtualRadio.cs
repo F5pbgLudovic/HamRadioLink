@@ -24,11 +24,11 @@ namespace HamRadioLink.IC7760
         public static int Min(int mode) { return mode == 2 ? 200 : 50; }
         public static int DefaultFor(int mode)
         {
-            switch (mode) { case 3: case 7: return 500; case 4: case 8: return 500; case 2: return 6000; case 5: return 15000; case 12: case 13: return 500; default: return 2400; }
+            switch (mode) { case 3: case 7: return 500; case 4: case 8: return 500; case 2: return 6000; case 5: return 15000; case 0x12: case 0x13: return 500; default: return 2400; }
         }
         public static string ModeName(int m)
         {
-            switch (m) { case 0: return "LSB"; case 1: return "USB"; case 2: return "AM"; case 3: return "CW"; case 4: return "RTTY"; case 5: return "FM"; case 7: return "CW-R"; case 8: return "RTTY-R"; case 12: return "PSK"; case 13: return "PSK-R"; }
+            switch (m) { case 0: return "LSB"; case 1: return "USB"; case 2: return "AM"; case 3: return "CW"; case 4: return "RTTY"; case 5: return "FM"; case 7: return "CW-R"; case 8: return "RTTY-R"; case 0x12: return "PSK"; case 0x13: return "PSK-R"; }
             return "?";
         }
     }
