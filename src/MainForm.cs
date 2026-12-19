@@ -51,7 +51,7 @@ namespace HamRadioLink
 
     public class MainForm : Form
     {
-        public const string Version = "2.23";
+        public const string Version = "2.24";
         const int DesignW = 1860, DesignH = 938; const double Ratio = DesignW / (double)DesignH;
         readonly List<RadioDef> radios = Radios.All(); RadioDef cur; Rig rig = new Rig();      // cur / rig / widgets = poste ACTIF (plusieurs postes peuvent être connectés en même temps)
         readonly Panel stage = new Panel(); readonly ToolTip tip = new ToolTip(), tipLink = new ToolTip();
@@ -123,7 +123,7 @@ namespace HamRadioLink
             cbView.SelectedIndexChanged += delegate
             {
                 if (loading) return;
-                if (ic != null && act != null && act.Def != null && act.Def.Key == "ic7760") { if (cbView.SelectedIndex == 1) ic.BeginEdit(); else if (!ic.EndEdit()) { loading = true; cbView.SelectedIndex = 1; loading = false; } return; }
+                if (ic != null && act != null && act.Def != null && act.Def.Key == "ic7760") { if (cbView.SelectedIndex == 1) { if (!skipViewWarn && MessageBox.Show(this, "Attention : la « vue config » permet de déplacer et redimensionner les éléments de ce poste.\nUne fausse manœuvre peut abîmer l'aspect (le « skin ») du poste.\n\nValider enregistre, « Réinit » remet l'aspect d'origine.\n\nPasser en vue config ?", "Vue config", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) { loading = true; cbView.SelectedIndex = 0; loading = false; return; } ic.BeginEdit(); IcView(true); } else if (!ic.EndEdit()) { loading = true; cbView.SelectedIndex = 1; loading = false; } return; }
                 if (cbView.SelectedIndex == 1 && !skipViewWarn && MessageBox.Show(this, "Attention : la « vue config » permet de déplacer, redimensionner et modifier les éléments de ce poste (commandes CAT, noms, tailles).\nUne fausse manœuvre peut abîmer l'aspect (le « skin ») du poste.\n\nValider enregistre, « Réinit » remet l'aspect d'origine.\n\nPasser en vue config ?", "Vue config", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
                 { loading = true; cbView.SelectedIndex = 0; loading = false; return; }
                 SetView(cbView.SelectedIndex == 1);
@@ -376,7 +376,7 @@ namespace HamRadioLink
             if (ic == null)
             {
                 IC7760.Cfg.Load();
-                ic = new IC7760.MainForm(); ic.AfMenuHook = delegate(ContextMenuStrip mm) { if (act != null) RxAudio.AddItems(mm, act.Rig); }; ic.EditEnded += delegate { loading = true; cbView.SelectedIndex = 0; loading = false; }; ic.TopLevel = false; ic.FormBorderStyle = FormBorderStyle.None; stage.Controls.Add(ic); ic.Show();
+                ic = new IC7760.MainForm(); ic.AfMenuHook = delegate(ContextMenuStrip mm) { if (act != null) RxAudio.AddItems(mm, act.Rig); }; ic.EditEnded += delegate { loading = true; cbView.SelectedIndex = 0; loading = false; IcView(false); }; ic.EditChanged += IcButtons; ic.TopLevel = false; ic.FormBorderStyle = FormBorderStyle.None; stage.Controls.Add(ic); ic.Show();
             }
             UpdateIface(); ApplyAppLock(); Text = "HamRadioLink " + Version + " @F5PBG 2026 - " + cur.Name; Relayout();
         }
@@ -884,7 +884,7 @@ namespace HamRadioLink
         }
         // fenêtre d'aide de la vue config : toutes les commandes d'édition
         void ShowEditHelp()
-        {
+        { if (IcEd) { ic.EditHelp(); return; }
             using (Form f = new Form())
             {
                 f.Text = "Aide — vue config"; f.StartPosition = FormStartPosition.CenterParent; f.ClientSize = new Size(760, 640); f.BackColor = T.Panel; f.ForeColor = T.Text; f.Font = new Font("Segoe UI", 9.5f); f.ShowIcon = false; f.MinimizeBox = false; f.MaximizeBox = true;
@@ -903,7 +903,7 @@ namespace HamRadioLink
             "COMMANDES CAT\n• Clic droit (ou double-clic) sur un élément : éditeur de la commande (envoi, lecture, réponse, nom, taille du texte, couleurs). Une pastille verte marque un élément dont la commande a été modifiée.\n\n" +
             "ANNULER, ENREGISTRER\n• « Retour arrière » (Ctrl + Z) / « Retour avant » (Ctrl + Y) : défont et refont les modifications.\n• « Valider » : enregistre la face. « Réinit » : tout remet par défaut, comme à l'installation (annulable tant que vous restez en vue config).\n• Quitter la vue config avec des modifications non enregistrées : le programme demande d'enregistrer ou d'abandonner.\n\n" +
             "ÉCHANGER SA FACE\n• Bouton ⇅ (export / import) : « Exporter ce poste… » enregistre la face et les réglages ; « Copier ce poste sous un nouveau nom… » et « Importer un poste dans un nouveau poste… » créent un poste à part (au choix en paysage ou en portrait).";
-        void AlignAll()        {
+        void AlignAll()        { if (IcEd) { ic.EditAlign(btnAlign); return; }
             if (alStage != 0) { AlignEnd(); return; }
             if (placing != null) PlaceEnd(false);
             alStage = 1; alDrag = false; alFilter = new AlignFilter(this); Application.AddMessageFilter(alFilter); Cursor = Cursors.Cross;
@@ -940,12 +940,21 @@ namespace HamRadioLink
         }        List<string> redo = new List<string>();
         void Staged() { undo.Add(lastSnap); redo.Clear(); lastSnap = Snap(); ViewButtons(); }
         void ViewButtons() { btnRedo.Enabled = redo.Count > 0; btnRedo.Text = redo.Count > 0 ? "Retour avant (" + redo.Count + ")" : "Retour avant"; btnRedo.Invalidate(); btnUndo.Enabled = undo.Count > 0; btnOk.Enabled = lastSnap != baseSnap; btnUndo.Text = undo.Count > 0 ? "Retour arrière (" + undo.Count + ")" : "Retour arrière"; btnUndo.Invalidate(); btnOk.Invalidate(); }
-        void UndoMove() { if (undo.Count == 0) return; string s = undo[undo.Count - 1]; undo.RemoveAt(undo.Count - 1); redo.Add(lastSnap); Restore(s); lastSnap = s; ViewButtons(); }
-        void RedoMove() { if (redo.Count == 0) return; string s = redo[redo.Count - 1]; redo.RemoveAt(redo.Count - 1); undo.Add(lastSnap); Restore(s); lastSnap = s; ViewButtons(); }
-        void ValidateView() { cur.SaveCustom(); cur.SaveLayout(); cur.SaveCat(); undo.Clear(); redo.Clear(); autoPre = autoPost = null; baseSnap = lastSnap = Snap(); ViewButtons(); }
+        void UndoMove() { if (IcEd) { ic.EditUndo(); return; } if (undo.Count == 0) return; string s = undo[undo.Count - 1]; undo.RemoveAt(undo.Count - 1); redo.Add(lastSnap); Restore(s); lastSnap = s; ViewButtons(); }
+        void RedoMove() { if (IcEd) { ic.EditRedo(); return; } if (redo.Count == 0) return; string s = redo[redo.Count - 1]; redo.RemoveAt(redo.Count - 1); undo.Add(lastSnap); Restore(s); lastSnap = s; ViewButtons(); }
+        void ValidateView() { if (IcEd) { ic.EditValidate(); return; } cur.SaveCustom(); cur.SaveLayout(); cur.SaveCat(); undo.Clear(); redo.Clear(); autoPre = autoPost = null; baseSnap = lastSnap = Snap(); ViewButtons(); }
         // false = l'utilisateur annule l'action en cours
+        // IC-7760 : sa vue config (dans sa fenêtre) utilise les mêmes boutons du bandeau que les autres postes
+        bool IcEd { get { return ic != null && ic.Editing && act != null && act.Def != null && act.Def.Key == "ic7760"; } }
+        void IcButtons() { if (ic == null) return; btnRedo.Enabled = ic.RedoCount > 0; btnRedo.Text = ic.RedoCount > 0 ? "Retour avant (" + ic.RedoCount + ")" : "Retour avant"; btnUndo.Enabled = ic.UndoCount > 0; btnUndo.Text = ic.UndoCount > 0 ? "Retour arrière (" + ic.UndoCount + ")" : "Retour arrière"; btnOk.Enabled = ic.Dirty; btnRedo.Invalidate(); btnUndo.Invalidate(); btnOk.Invalidate(); }
+        void IcView(bool edit)
+        {
+            HW.Edit = edit; btnOk.Visible = btnUndo.Visible = btnRedo.Visible = btnReset.Visible = btnAlign.Visible = btnEditHelp.Visible = edit; btnAdd.Visible = btnSMeter.Visible = btnRot.Visible = false;
+            UpdateIface(); UpdateSessUi(); UpdateTips(); if (edit) IcButtons();
+        }
         bool Settle()
         {
+            if (ic != null && ic.Editing && !ic.EndEdit()) return false;
             if (placing != null) PlaceEnd(false); if (alStage != 0) AlignEnd(); if (gMode != 0) GroupCancel();
             if (HW.Edit && autoPre != null && lastSnap == autoPost) { string pre0 = autoPre; autoPre = autoPost = null; Restore(pre0); lastSnap = baseSnap = Snap(); return true; }      // seul l'éclatement automatique des rangées a eu lieu : on le défait sans rien demander
             if (!HW.Edit || lastSnap == baseSnap) return true;
@@ -963,7 +972,7 @@ namespace HamRadioLink
             foreach (HW w in widgets) { if (w.Def.Hidden) w.Visible = edit; w.Invalidate(); } ApplyBigMeter(); Cursor = Cursors.Default;
         }
         void ResetAll()
-        {
+        { if (IcEd) { ic.EditReset(); return; }
             if (MessageBox.Show(this, "Tout remettre par défaut, comme à l'installation ?\n\n• toutes les positions et tailles\n• toutes les commandes CAT modifiées\n\nCette action peut être annulée par « Retour arrière » tant que vous ne quittez pas la vue config, pour " + cur.Name + ".", "Réinit", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
             foreach (Ctl c in cur.C) { c.ResetPos(); c.ResetCat(); c.Removed = c.DRemoved; }
             cur.RemoveCustoms(); cur.SaveCustom(); cur.SaveLayout(); cur.SaveCat();
@@ -1668,6 +1677,7 @@ namespace HamRadioLink
                     case "voice7760": System.IO.File.WriteAllText("voice7760.txt", ic.TestVoice()); break;
                     case "wheel7760": System.IO.File.WriteAllText("wheel7760.txt", ic.TestWheel()); break;
                     case "lay7760n": System.IO.File.WriteAllText("lay7760n.txt", ic.TestLayoutShot("noedit-lay.png")); break;
+                    case "lay7760m": System.IO.File.WriteAllText("lay7760m.txt", ic.TestLayoutMove("lay-move.png")); break;
                     case "lay7760e": System.IO.File.WriteAllText("lay7760e.txt", ic.TestLayoutHold()); break;
                     case "lay7760s": System.IO.File.WriteAllText("lay7760s.txt", ic.TestLayoutSave()); break;
                     case "lay7760c": System.IO.File.WriteAllText("lay7760c.txt", ic.TestLayoutCheck()); break;

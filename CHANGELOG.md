@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 2.24 — 2026-12-19
+
+- **IC-7760, vue config dans le bandeau commun** (src\ic7760\LayoutEdit.cs, src\MainForm.cs) : la barre flottante ShowEditBar est supprimée ; MainForm.IcEd / IcButtons / IcView affichent Valider, Retour arrière, Retour avant, Réinit, Aligner, Aide dans le bandeau et les routent vers ic.EditValidate/EditUndo/EditRedo/EditReset/EditAlign/EditHelp ; l'événement EditChanged met à jour compteurs et bouton Valider ; même avertissement à l'entrée ; Settle() termine la vue config de l'IC-7760 avant un changement de poste.
+- **Boutons qui disparaissaient** : un bouton déplacé hors de son cadre (Group) était coupé par ce cadre. Rehome / Container le font passer dans le cadre sous son centre (ou la scène), au glissement comme aux flèches ; la disposition mémorise chemin=x,y,w,h@parent (s = scène) ; Cap + Orig.P : Retour arrière, Retour avant et Réinit rendent aussi le parent ; BringToFront pour rester visible.
+- Essai TestLayoutMove (action `lay7760m`) : déplacements souris simulés, enregistrement puis relecture identiques. Jamais essayé à la main sur le vrai poste. MainForm.cs : version 2.24.
+
 ## 2.23 — 2026-12-19
 
 - **Envoi aux logs en ligne simultané** (src\journal\Send.cs) : `SendAllForm.Run` ne boucle plus sur les services ; un fil par service (`RunSvc`), file `SendSvc.Queue`/`Pending`/`Total`/`Since`/`LastEnd`, verrou par service `WireFor(clé)` à la place de `Wire` (AutoSend.cs aussi), `AutoWaiting` inchangé ; `Online.Refused` est `[ThreadStatic]` et recopié dans le fil d'envoi, passé à `BatchDone(SendSvc, List<Qso>, HashSet<int>)` et `LogbookForm.MarkSentTo(s, part, refused)`.

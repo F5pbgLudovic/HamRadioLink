@@ -59,7 +59,8 @@ namespace HamRadioLink.IC7760
     // Vue config de l'IC-7760 : tous les éléments se déplacent et se redimensionnent à la souris ; la disposition est mémorisée
     public partial class MainForm
     {
-        class Orig { public Rectangle B; }
+        class Orig { public Rectangle B; public Control P; }
+        class Cap : Dictionary<Control, Rectangle> { public Dictionary<Control, Control> P = new Dictionary<Control, Control>(); }
         bool frozen, editing, dirty;
         float scX = 1, scY = 1;
         readonly Dictionary<Control, string> paths = new Dictionary<Control, string>();
@@ -68,7 +69,7 @@ namespace HamRadioLink.IC7760
         readonly List<Control> sel = new List<Control>();
         readonly Stack<Dictionary<Control, Rectangle>> undoSt = new Stack<Dictionary<Control, Rectangle>>(), redoSt = new Stack<Dictionary<Control, Rectangle>>();
         Dictionary<Control, Rectangle> baseline;
-        FrameWin frame; EditFilter filt; bool resizeHooked; Form editBar; bool closingBar;
+        FrameWin frame; EditFilter filt; bool resizeHooked;
         enum DragMode { None, Move, Resize, Band }
         DragMode dmode; Point dpt; Dictionary<Control, Rectangle> dstart = new Dictionary<Control, Rectangle>(); int dhandle; Rectangle band; bool dpushed; int lastArrow;
 
@@ -91,7 +92,7 @@ namespace HamRadioLink.IC7760
             stage.SuspendLayout();
             foreach (Control c in paths.Keys)
             {
-                Snap n = snaps[c]; origs[c] = new Orig { B = n.B };
+                Snap n = snaps[c]; origs[c] = new Orig { B = n.B, P = c.Parent };
                 FreeFlow ff = c as FreeFlow; if (ff != null) { ff.AutoSize = false; ff.Frozen = true; }
                 FreeTable ft = c as FreeTable; if (ft != null) { ft.Frozen = true; }
             }
@@ -102,7 +103,7 @@ namespace HamRadioLink.IC7760
         string SerializeLayout()
         {
             StringBuilder sb = new StringBuilder(); sb.Append("n=").Append(paths.Count);
-            foreach (KeyValuePair<string, Control> kv in byPath) { Rectangle b = snaps[kv.Value].B; sb.Append(';').Append(kv.Key).Append('=').Append(b.X).Append(',').Append(b.Y).Append(',').Append(b.Width).Append(',').Append(b.Height); }
+            foreach (KeyValuePair<string, Control> kv in byPath) { Rectangle b = snaps[kv.Value].B; sb.Append(';').Append(kv.Key).Append('=').Append(b.X).Append(',').Append(b.Y).Append(',').Append(b.Width).Append(',').Append(b.Height); if (kv.Value.Parent != origs[kv.Value].P) sb.Append('@').Append(PathOf(kv.Value.Parent)); }
             return sb.ToString();
         }
         // au démarrage : dispositions mémorisées (ignorées si la structure de la fenêtre a changé)
@@ -112,29 +113,29 @@ namespace HamRadioLink.IC7760
             {
                 string s = Cfg.Get("layout", ""); if (s.Length < 5) return;
                 string[] it = s.Split(';'); if (it[0] != "n=" + paths.Count) return;
-                Dictionary<Control, Rectangle> nb = new Dictionary<Control, Rectangle>();
+                Dictionary<Control, Rectangle> nb = new Dictionary<Control, Rectangle>(); Dictionary<Control, string> np = new Dictionary<Control, string>();
                 for (int i = 1; i < it.Length; i++)
                 {
                     int eq = it[i].IndexOf('='); if (eq < 0) continue; Control c; if (!byPath.TryGetValue(it[i].Substring(0, eq), out c)) continue;
-                    string[] v = it[i].Substring(eq + 1).Split(','); if (v.Length != 4) continue;
+                    string val = it[i].Substring(eq + 1); int at = val.IndexOf('@'); if (at >= 0) { np[c] = val.Substring(at + 1); val = val.Substring(0, at); } string[] v = val.Split(','); if (v.Length != 4) continue;
                     nb[c] = new Rectangle(int.Parse(v[0], CultureInfo.InvariantCulture), int.Parse(v[1], CultureInfo.InvariantCulture), Math.Max(4, int.Parse(v[2], CultureInfo.InvariantCulture)), Math.Max(4, int.Parse(v[3], CultureInfo.InvariantCulture)));
                 }
-                FreezeAll(); foreach (KeyValuePair<Control, Rectangle> kv in nb) snaps[kv.Key].B = kv.Value; ApplyAllBounds();
+                FreezeAll(); foreach (KeyValuePair<Control, string> kv in np) { Control t = ByPathOf(kv.Value); if (t != null && t != kv.Key && !IsUnder(t, kv.Key)) { kv.Key.Parent = t; kv.Key.BringToFront(); } } foreach (KeyValuePair<Control, Rectangle> kv in nb) snaps[kv.Key].B = kv.Value; ApplyAllBounds();
             }
             catch { }
         }
 
-        Dictionary<Control, Rectangle> Capture() { Dictionary<Control, Rectangle> d = new Dictionary<Control, Rectangle>(); foreach (Control c in paths.Keys) d[c] = snaps[c].B; return d; }
-        void Restore(Dictionary<Control, Rectangle> d) { foreach (KeyValuePair<Control, Rectangle> kv in d) { snaps[kv.Key].B = kv.Value; ApplyOne(kv.Key); } RepaintAll(); }
-        void PushUndo() { undoSt.Push(Capture()); redoSt.Clear(); dirty = true; }
-        void DoUndo() { if (undoSt.Count == 0) return; redoSt.Push(Capture()); Restore(undoSt.Pop()); dirty = true; }
-        void DoRedo() { if (redoSt.Count == 0) return; undoSt.Push(Capture()); Restore(redoSt.Pop()); dirty = true; }
-        void SaveLayout() { Cfg.Set("layout", SerializeLayout()); Cfg.Save(); dirty = false; baseline = Capture(); }
+        Dictionary<Control, Rectangle> Capture() { Cap d = new Cap(); foreach (Control c in paths.Keys) { d[c] = snaps[c].B; d.P[c] = c.Parent; } return d; }
+        void Restore(Dictionary<Control, Rectangle> d) { Cap cp = d as Cap; if (cp != null) foreach (KeyValuePair<Control, Control> kv in cp.P) if (kv.Key.Parent != kv.Value && kv.Value != null) { kv.Key.Parent = kv.Value; kv.Key.BringToFront(); } foreach (KeyValuePair<Control, Rectangle> kv in d) { snaps[kv.Key].B = kv.Value; ApplyOne(kv.Key); } RepaintAll(); }
+        void PushUndo() { undoSt.Push(Capture()); redoSt.Clear(); dirty = true; Notify(); }
+        void DoUndo() { if (undoSt.Count == 0) return; redoSt.Push(Capture()); Restore(undoSt.Pop()); dirty = true; Notify(); }
+        void DoRedo() { if (redoSt.Count == 0) return; undoSt.Push(Capture()); Restore(redoSt.Pop()); dirty = true; Notify(); }
+        void SaveLayout() { Cfg.Set("layout", SerializeLayout()); Cfg.Save(); dirty = false; baseline = Capture(); Notify(); }
         void ResetLayout()
         {
-            if (MessageBox.Show(editBar, "Remettre tous les éléments à leur place d'origine ?\n(Retour arrière permet d'annuler tant que vous n'avez pas quitté.)", "Vue config", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
-            PushUndo(); foreach (KeyValuePair<Control, Orig> kv in origs) { snaps[kv.Key].B = kv.Value.B; ApplyOne(kv.Key); }
-            Cfg.Set("layout", ""); Cfg.Save(); dirty = false; baseline = Capture(); RepaintAll();
+            if (MessageBox.Show(this, "Remettre tous les éléments à leur place d'origine ?\n(Retour arrière permet d'annuler tant que vous n'avez pas quitté.)", "Vue config", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            PushUndo(); foreach (KeyValuePair<Control, Orig> kv in origs) { if (kv.Key.Parent != kv.Value.P) { kv.Key.Parent = kv.Value.P; kv.Key.BringToFront(); } snaps[kv.Key].B = kv.Value.B; ApplyOne(kv.Key); }
+            Cfg.Set("layout", ""); Cfg.Save(); dirty = false; baseline = Capture(); RepaintAll(); Notify();
         }
 
         // ---- entrée / sortie
@@ -142,6 +143,18 @@ namespace HamRadioLink.IC7760
         public bool Editing { get { return editing; } }
         public void BeginEdit() { EnterEdit(); }
         public bool EndEdit() { return LeaveEdit(); }
+        // commandes du bandeau commun (mêmes boutons que les autres postes)
+        public event Action EditChanged;
+        void Notify() { if (EditChanged != null) EditChanged(); }
+        public int UndoCount { get { return undoSt.Count; } }
+        public int RedoCount { get { return redoSt.Count; } }
+        public bool Dirty { get { return dirty; } }
+        public void EditValidate() { if (editing) SaveLayout(); }
+        public void EditUndo() { if (editing) DoUndo(); }
+        public void EditRedo() { if (editing) DoRedo(); }
+        public void EditReset() { if (editing) ResetLayout(); }
+        public void EditAlign(Control btn) { if (editing) ShowAlignMenu(btn, new Point(0, btn.Height)); }
+        public void EditHelp() { MessageBox.Show(this, "Clic = sélectionner (Ctrl ou Maj = en ajouter)\ntirer = déplacer\nbords et coins = redimensionner\ntirer dans le vide = sélectionner une zone\nclic droit = aligner\nflèches = 1 point (Maj = 10)\nCtrl+Z / Ctrl+Y = retour arrière / avant\nCtrl+A = tout sélectionner\n\nValider enregistre la disposition, Réinit remet les éléments à leur place d'origine.", "Vue config IC-7760", MessageBoxButtons.OK, MessageBoxIcon.Information); }
         void EnterEdit()
         {
             if (editing) return;
@@ -149,7 +162,7 @@ namespace HamRadioLink.IC7760
             frame = new FrameWin(); Controls.Add(frame); frame.BringToFront(); filt = new EditFilter(this); Application.AddMessageFilter(filt);
             if (!resizeHooked) { resizeHooked = true; Resize += delegate { if (editing) UpdateFrame(); }; }
             UpdateFrame();
-            ShowEditBar();
+            Notify();
         }
         // faux = l'utilisateur reste en vue config
         bool LeaveEdit()
@@ -157,32 +170,43 @@ namespace HamRadioLink.IC7760
             if (!editing) return true;
             if (dirty)
             {
-                DialogResult r = MessageBox.Show(editBar != null ? (IWin32Window)editBar : this, "Enregistrer la nouvelle disposition ?\n\nOui = enregistrer, Non = abandonner les modifications, Annuler = rester en vue config.", "Vue config", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+                DialogResult r = MessageBox.Show(this, "Enregistrer la nouvelle disposition ?\n\nOui = enregistrer, Non = abandonner les modifications, Annuler = rester en vue config.", "Vue config", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
                 if (r == DialogResult.Cancel) return false;
                 if (r == DialogResult.Yes) SaveLayout(); else Restore(baseline);
             }
             editing = false; sel.Clear();
             if (filt != null) { Application.RemoveMessageFilter(filt); filt = null; }
             if (frame != null) { Controls.Remove(frame); frame.Dispose(); frame = null; }
-            if (editBar != null) { closingBar = true; editBar.Close(); editBar.Dispose(); editBar = null; closingBar = false; }
-            Invalidate(true); if (EditEnded != null) EditEnded(); return true;
+            Invalidate(true); Notify(); if (EditEnded != null) EditEnded(); return true;
         }
 
-        void ShowEditBar()
+        // ---- un élément déplacé hors de son cadre passe dans le cadre qui est dessous (sinon son cadre le couperait : il disparaîtrait)
+        string PathOf(Control p) { return p == stage ? "s" : paths[p]; }
+        Control ByPathOf(string k) { Control c; if (k == "s") return stage; return byPath.TryGetValue(k, out c) ? c : null; }
+        static bool IsUnder(Control c, Control anc) { for (Control p = c; p != null; p = p.Parent) if (p == anc) return true; return false; }
+        Point AbsOrigin(Control c) { Point o = Point.Empty; for (Control p = c; p != null && p != stage; p = p.Parent) { Rectangle b = snaps[p].B; o.X += b.X; o.Y += b.Y; } return o; }
+        Control Container(Point pt, Control moving)
         {
-            Form f = new Form(); f.Text = "Vue config IC-7760"; f.FormBorderStyle = FormBorderStyle.FixedToolWindow; f.ShowInTaskbar = false; f.StartPosition = FormStartPosition.Manual;
-            f.BackColor = T.Bg; f.ForeColor = T.Text; f.ClientSize = new Size(560, 96); f.KeyPreview = false;
-            string[] nm = { "VALIDER", "RETOUR ARRIÈRE", "AVANCER", "ALIGNER", "RÉINIT", "QUITTER" }; int[] wd = { 80, 118, 78, 78, 78, 80 };
-            Action[] act = { delegate { SaveLayout(); }, delegate { DoUndo(); }, delegate { DoRedo(); }, delegate { ShowAlignMenu(editBar, new Point(300, 30)); }, delegate { ResetLayout(); }, delegate { LeaveEdit(); } };
-            int x = 6; for (int i = 0; i < nm.Length; i++) { Btn b = new Btn(); b.Text = nm[i]; b.Led = false; b.LockOnRight = false; b.SetBounds(x, 6, wd[i], 28); Action a = act[i]; b.Click += delegate { a(); }; f.Controls.Add(b); x += wd[i] + 4; }
-            Label l = new Label(); l.ForeColor = T.Dim; l.SetBounds(8, 40, 544, 52);
-            l.Text = "Clic = sélectionner (Ctrl ou Maj = en ajouter) · tirer = déplacer · bords et coins = redimensionner · tirer dans le vide = zone · clic droit = aligner · flèches = 1 point (Maj = 10) · Ctrl+Z / Ctrl+Y · Ctrl+A = tout";
-            f.Controls.Add(l);
-            f.FormClosing += delegate(object so, FormClosingEventArgs ev) { if (closingBar) return; ev.Cancel = true; LeaveEdit(); };
-            Form owner = FindForm(); Point p = owner != null ? owner.PointToScreen(new Point(40, 40)) : new Point(100, 100); f.Location = p;
-            editBar = f; if (owner != null) f.Show(owner); else f.Show();
+            Control cur = stage;
+            while (true)
+            {
+                Point lp = cur.PointToClient(PointToScreen(pt)); Control hit = null;
+                for (int i = 0; i < cur.Controls.Count; i++) { Control ch = cur.Controls[i]; if (ch != moving && ch.Visible && ch.Bounds.Contains(lp)) { hit = ch; break; } }
+                if (hit == null || !(hit is Panel) || hit == scopeHost || hit is ScopeView || hit.Controls.Count == 0) return cur;
+                cur = hit;
+            }
         }
-
+        void Rehome(Control c)
+        {
+            if (!IsLeaf(c)) return;
+            Rectangle r = RectOf(c); Control t = Container(new Point(r.Left + r.Width / 2, r.Top + r.Height / 2), c);
+            if (t == c.Parent || t == c) return;
+            Point off = new Point(AbsOrigin(c.Parent).X - AbsOrigin(t).X, AbsOrigin(c.Parent).Y - AbsOrigin(t).Y);
+            c.Parent = t; c.BringToFront();
+            Rectangle b = snaps[c].B; snaps[c].B = new Rectangle(b.X + off.X, b.Y + off.Y, b.Width, b.Height);
+            Rectangle d; if (dstart.TryGetValue(c, out d)) dstart[c] = new Rectangle(d.X + off.X, d.Y + off.Y, d.Width, d.Height);
+            ApplyOne(c);
+        }
         // ---- choix de l'élément sous la souris (le plus profond ; les panneaux ne sont descendus que s'ils contiennent quelque chose sous le curseur)
         Control Pick(Point pt)
         {
@@ -274,7 +298,7 @@ namespace HamRadioLink.IC7760
             if (dmode == DragMode.Band) { band = Rectangle.FromLTRB(Math.Min(dpt.X, e.X), Math.Min(dpt.Y, e.Y), Math.Max(dpt.X, e.X), Math.Max(dpt.Y, e.Y)); RepaintAll(); return; }
             if (dx == 0 && dy == 0 && !dpushed) return;
             if (!dpushed) { PushUndo(); dpushed = true; }
-            foreach (KeyValuePair<Control, Rectangle> kv in dstart)
+            foreach (KeyValuePair<Control, Rectangle> kv in new List<KeyValuePair<Control, Rectangle>>(dstart))
             {
                 Rectangle s = kv.Value, b = s;
                 if (dmode == DragMode.Move) b = new Rectangle(s.X + dx, s.Y + dy, s.Width, s.Height);
@@ -287,7 +311,7 @@ namespace HamRadioLink.IC7760
                     if (dhandle == 4 || dhandle == 5 || dhandle == 6) bt = Math.Max(s.Bottom + dy, s.Top + 4);
                     b = Rectangle.FromLTRB(l, t, r, bt);
                 }
-                snaps[kv.Key].B = b; ApplyOne(kv.Key);
+                snaps[kv.Key].B = b; ApplyOne(kv.Key); if (dmode == DragMode.Move) Rehome(kv.Key);
             }
             RepaintAll();
         }
@@ -311,7 +335,7 @@ namespace HamRadioLink.IC7760
             if (k == Keys.Left) dx = -st; else if (k == Keys.Right) dx = st; else if (k == Keys.Up) dy = -st; else if (k == Keys.Down) dy = st; else return false;
             if (sel.Count == 0) return true;
             if (Environment.TickCount - lastArrow > 700) PushUndo(); lastArrow = Environment.TickCount; dirty = true;
-            foreach (Control c in TopSel()) { Rectangle b = snaps[c].B; snaps[c].B = new Rectangle(b.X + dx, b.Y + dy, b.Width, b.Height); ApplyOne(c); }
+            foreach (Control c in TopSel()) { Rectangle b = snaps[c].B; snaps[c].B = new Rectangle(b.X + dx, b.Y + dy, b.Width, b.Height); ApplyOne(c); Rehome(c); }
             RepaintAll(); return true;
         }
 
@@ -351,7 +375,7 @@ namespace HamRadioLink.IC7760
             StringBuilder o = new StringBuilder();
             try
             {
-                Rectangle b0 = snaps[bPmax].B; EnterEdit(); o.AppendLine("edition=" + editing + " figee=" + frozen + " controles=" + paths.Count + " calque=" + (frame != null) + " barre=" + (editBar != null && editBar.Visible));
+                Rectangle b0 = snaps[bPmax].B; EnterEdit(); o.AppendLine("edition=" + editing + " figee=" + frozen + " controles=" + paths.Count + " calque=" + (frame != null));
                 sel.Clear(); sel.Add(bPmax); PushUndo(); snaps[bPmax].B = new Rectangle(b0.X + 30, b0.Y - 10, b0.Width + 20, b0.Height); ApplyOne(bPmax);
                 o.AppendLine("apres deplacement : " + snaps[bPmax].B + " ecran=" + bPmax.Bounds + " sale=" + dirty);
                 DoUndo(); o.AppendLine("apres annuler : " + snaps[bPmax].B + " (origine " + b0 + ") " + (snaps[bPmax].B == b0 ? "OK" : "ECHEC"));
@@ -381,7 +405,7 @@ namespace HamRadioLink.IC7760
             catch (Exception ex) { o.AppendLine("EXCEPTION " + ex); }
             return o.ToString();
         }
-        void LoadSavedLayoutForTest() { string s = Cfg.Get("layout", ""); string[] it = s.Split(';'); for (int i = 1; i < it.Length; i++) { int eq = it[i].IndexOf('='); Control c; if (eq < 0 || !byPath.TryGetValue(it[i].Substring(0, eq), out c)) continue; string[] v = it[i].Substring(eq + 1).Split(','); snaps[c].B = new Rectangle(int.Parse(v[0]), int.Parse(v[1]), int.Parse(v[2]), int.Parse(v[3])); ApplyOne(c); } }
+        void LoadSavedLayoutForTest() { string s = Cfg.Get("layout", ""); string[] it = s.Split(';'); for (int i = 1; i < it.Length; i++) { int eq = it[i].IndexOf('='); Control c; if (eq < 0 || !byPath.TryGetValue(it[i].Substring(0, eq), out c)) continue; string[] v = it[i].Substring(eq + 1).Split('@')[0].Split(','); snaps[c].B = new Rectangle(int.Parse(v[0]), int.Parse(v[1]), int.Parse(v[2]), int.Parse(v[3])); ApplyOne(c); } }
         void ResetForTest(Rectangle b0) { foreach (KeyValuePair<Control, Orig> kv in origs) { snaps[kv.Key].B = kv.Value.B; ApplyOne(kv.Key); } Cfg.Set("layout", ""); Cfg.Save(); }
     }
 }
@@ -432,6 +456,28 @@ namespace HamRadioLink.IC7760
             if (t1 != null) { typeof(Control).GetMethod("OnClick", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(t1, new object[] { EventArgs.Empty }); }
             System.Threading.Thread.Sleep(700); rig.Log -= h; lock (got) foreach (string s in got) if (s.Contains(" 28 ")) o.AppendLine("trame : " + s);
             o.AppendLine("trames TX vues : " + got.Count); return o.ToString();
+        }
+        // essai : déplace de vrais boutons par la souris simulée et dit où ils se retrouvent
+        public string TestLayoutMove(string png)
+        {
+            System.Text.StringBuilder o = new System.Text.StringBuilder(); try { EnterEdit();
+            List<Control> leaves = new List<Control>(); foreach (Control c in paths.Keys) if (c.Visible && IsLeaf(c) && c is Btn && c.Width > 20) leaves.Add(c);
+            o.AppendLine("boutons=" + leaves.Count + " scX=" + scX + " scY=" + scY + " toplevel=" + TopLevel);
+            int[][] mv = { new[] { 30, 20 }, new[] { 200, 0 }, new[] { 0, 300 }, new[] { -150, -100 } };
+            for (int k = 0; k < mv.Length && k < leaves.Count; k++)
+            {
+                Control c = leaves[k * 7 % leaves.Count]; Rectangle r0 = RectOf(c); Point a = new Point(r0.Left + r0.Width / 2, r0.Top + r0.Height / 2);
+                sel.Clear(); LDown(new MouseEventArgs(MouseButtons.Left, 1, a.X, a.Y, 0));
+                Point b = new Point(a.X + (int)(mv[k][0] * scX), a.Y + (int)(mv[k][1] * scY)); LMove(new MouseEventArgs(MouseButtons.None, 0, b.X, b.Y, 0)); LUp(new MouseEventArgs(MouseButtons.Left, 1, b.X, b.Y, 0));
+                Control p = c.Parent; o.AppendLine("#" + k + " " + paths[c] + " '" + c.Text + "' dep=" + mv[k][0] + "," + mv[k][1] + " avant=" + r0 + " apres=" + RectOf(c) + " bounds=" + c.Bounds + " parent=" + p.GetType().Name + " " + PathOf(p) + " pb=" + p.Bounds + " visible=" + c.Visible + " dansParent=" + p.ClientRectangle.IntersectsWith(c.Bounds) + " tout=" + p.ClientRectangle.Contains(c.Bounds));
+            }
+            SaveLayout(); string ser = SerializeLayout(); o.AppendLine("sauve=" + ser.Substring(0, Math.Min(400, ser.Length)));
+            Dictionary<Control, string> before = new Dictionary<Control, string>(); foreach (Control c in paths.Keys) before[c] = PathOf(c.Parent) + " " + snaps[c].B;
+            foreach (KeyValuePair<Control, Orig> kv in origs) { if (kv.Key.Parent != kv.Value.P) kv.Key.Parent = kv.Value.P; snaps[kv.Key].B = kv.Value.B; ApplyOne(kv.Key); }
+            LoadSavedLayout(); int diff = 0; foreach (Control c in paths.Keys) if (before[c] != PathOf(c.Parent) + " " + snaps[c].B) { diff++; o.AppendLine("DIFF " + paths[c] + " avant=" + before[c] + " relu=" + PathOf(c.Parent) + " " + snaps[c].B); }
+            o.AppendLine("relecture : " + diff + " difference(s)");
+            Application.DoEvents(); using (Bitmap bm = new Bitmap(Width, Height)) { using (Graphics g = Graphics.FromImage(bm)) { IntPtr hdc = g.GetHdc(); PrintWindow(Handle, hdc, 2); g.ReleaseHdc(hdc); } bm.Save(png, System.Drawing.Imaging.ImageFormat.Png); }
+            } catch (Exception ex) { o.AppendLine("EXC " + ex); } dirty = false; try { LeaveEdit(); } catch { } return o.ToString();
         }
         public string TestLayoutHold() { string dbg = ""; EnterEdit(); sel.Clear(); sel.Add(bPmax); sel.Add(kPow); Rectangle rp = RectOf(kWidth); dmode = DragMode.Band; band = new Rectangle(rp.Left - 20, rp.Top - 20, 160, 120); RepaintAll(); return "frame=" + (frame != null) + " bounds=" + frame.Bounds + " vis=" + frame.Visible + " handle=" + frame.IsHandleCreated + " parent=" + frame.Parent.GetType().Name + " idx=" + Controls.GetChildIndex(frame) + " sel=" + sel.Count + " rectKW=" + rp + " region=" + (frame.Region != null) + " editing=" + editing; }
     }
