@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Globalization;
@@ -21,6 +21,7 @@ namespace HamRadioLink
     {
         const uint Magic1 = 0x1234ABCD, Magic2 = 0xABCD1234;
         readonly Func<Rig> getRig; Rig rig { get { return getRig(); } } readonly TcpListener ls; volatile bool run = true; readonly List<TcpClient> cl = new List<TcpClient>();
+        public Func<IC7760.Rig> IcRig;      // IC-7760 : sa liaison CI-V est tenue par sa propre fenêtre ; non nul = les commandes lui sont traduites
         public readonly int Port; public int Clients, Commands; public readonly List<string> Bad = new List<string>();
 
         public CmdServer(Rig rig, int port, bool net) : this(delegate { return rig; }, port, net) { }
@@ -123,6 +124,7 @@ namespace HamRadioLink
         }
         string Handle0(string cmd)
         {
+            if (IcRig != null) { IC7760.Rig ir = IcRig(); if (ir != null) { Commands++; return IC7760.CmdBridge.Handle(ir, cmd, Port); } }
             Commands++; if (rig == null || D == null) return "ERROR"; Match m = Regex.Match(cmd, @"^\[\d+\]\s*(.*)$"); if (m.Success) cmd = m.Groups[1].Value.Trim();
             string lc = cmd.ToLowerInvariant();
             // poste non joignable : toute commande de changement (fréquence, mode, PTT…) est refusée, l'affichage garde la dernière valeur réelle

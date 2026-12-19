@@ -1,10 +1,11 @@
-# HamRadioLink 2.24 — télécommande de postes radio
+# HamRadioLink 2.25 — télécommande de postes radio
 
 Programme Windows portable (un seul .exe, rien à installer) qui reproduit la face avant d'un poste radio et le pilote par CAT, comme si on était devant.
 Projet indépendant : il ne dépend d aucun autre logiciel de pilotage de poste.
 Télécommande à distance (Serveur > Télécommande Android) : application Android [PhoneHamRadioLink](https://github.com/F5pbgLudovic/PhoneHamRadioLink) et programme Windows [WebHamRadioLink](https://github.com/F5pbgLudovic/WebHamRadioLink), en réseau local ou par Internet chiffré (TLS).
 Même philosophie et même aspect que IC7760Link. Postes disponibles : **Yaesu** FT-2000, FTdx5000 (face avant complète), FTdx10, FT-450D, FT-710, FT-891, FT-950, FT-991A, FTdx101D/MP, FTdx3000 et **Kenwood** TS-480HX/SAT, TS-890S. Voir plus bas pour les Icom, Xiegu, Kenwood, Elecraft et les anciens Yaesu. Un **journal de trafic** est intégré (bouton LOG, voir `AIDE.md`).
 
+Nouveauté 2.25 : IC-7760 : serveur de commandes, bouton Connecter et bouton Partage réparés (partage COM/TCP dans les deux sens), état de l'IC vu par TCI, ampli, gardes et téléphone, ANT 1 à 4 au démarrage (clic droit sur ANT) ; essayé en poste virtuel seulement.
 Nouveauté 2.24 : IC-7760 : la vue config utilise les boutons du bandeau commun (Valider, Retour arrière, Retour avant, Réinit, Aligner, Aide) ; un bouton déplacé hors de son cadre passe dans le cadre dessous au lieu de disparaître ; essayé en poste virtuel seulement.
 Nouveauté 2.23 : journal : envoi aux logs en ligne simultané (un fil par service) et ajout à l'envoi en cours (service terminé = il repart, nouvelle ligne si absent) ; Serveur : avertissement « TLS seulement » ; aide ACOM corrigée ; jamais essayé sur de vrais services en ligne.
 Nouveauté 2.22 : IC-7760 : vue config (tout déplaçable), panneau de droite remplacé par un grand bouton PTT, Paramètres > Réglages complémentaires IC7760, vumètres à aiguille (puissance), journal ouvert sur l'écran du poste ; non essayé sur un vrai poste.

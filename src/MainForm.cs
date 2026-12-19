@@ -51,7 +51,7 @@ namespace HamRadioLink
 
     public class MainForm : Form
     {
-        public const string Version = "2.24";
+        public const string Version = "2.25";
         const int DesignW = 1860, DesignH = 938; const double Ratio = DesignW / (double)DesignH;
         readonly List<RadioDef> radios = Radios.All(); RadioDef cur; Rig rig = new Rig();      // cur / rig / widgets = poste ACTIF (plusieurs postes peuvent être connectés en même temps)
         readonly Panel stage = new Panel(); readonly ToolTip tip = new ToolTip(), tipLink = new ToolTip();
@@ -354,7 +354,7 @@ namespace HamRadioLink
         // bouton CONNECTER / DÉCONNECTER : fond VERT quand le poste répond, ROUGE quand la connexion est absente ou perdue (couleurs réglables dans Paramètres)
         void UpdateConnColor()
         {
-            if (btnConnect == null || rig == null) return; Color fc = rig.Connected ? T.ConnOk : T.ConnKo;
+            if (btnConnect == null || rig == null || IcShown) return; Color fc = rig.Connected ? T.ConnOk : T.ConnKo;
             if (btnConnect.Fill != fc) { btnConnect.Fill = fc; btnConnect.Invalidate(); }
         }
         void Warn(string text, string caption) { if (quiet) { lbStatus.Text = caption + " : " + text; lbStatus.ForeColor = T.Amber; } else MessageBox.Show(this, text, caption); }
@@ -368,7 +368,7 @@ namespace HamRadioLink
             bool want = cur != null && cur.Key == "ic7760";
             if (!want)
             {
-                if (ic != null) { try { ic.Shutdown(); } catch { } stage.Controls.Remove(ic); ic.Dispose(); ic = null; }
+                if (ic != null) { if (ic.IsConnected) ic.Visible = false; else IcClose(); }      // connecté : l'IC-7760 reste actif en arrière-plan (serveur IP, partage, téléphone, ampli) ; sinon on le ferme
                 UpdateIface(); ApplyAppLock(); Text = "HamRadioLink " + Version + " @F5PBG 2026 - " + cur.Name; Relayout(); return;
             }
             if (rig.Link != null) { rig.Disconnect(); btnConnect.Checked = false; btnConnect.Text = "CONNECTER"; }
@@ -980,6 +980,8 @@ namespace HamRadioLink
             string preReset = lastSnap; redo.Clear(); BuildRadio(); rig.V.Clear(); LocalDefaults(); rig.Version++; baseSnap = lastSnap = Snap(); undo.Add(preReset); ViewButtons();      // Retour arrière rétablit l'état d'avant la réinitialisation (à valider pour l'enregistrer)
         }
         // ============================================================ connexion
+        void IcClose() { try { ic.Shutdown(); } catch { } stage.Controls.Remove(ic); ic.Dispose(); ic = null; }
+        bool IcShown { get { return ic != null && cur != null && cur.Key == "ic7760"; } }
         // IC-7760 : le bouton CONNECTER du bandeau commun pilote la liaison de sa fenêtre (port, débit et adresse repris du bandeau)
         void IcConnect()
         {
@@ -1150,9 +1152,11 @@ namespace HamRadioLink
                 Color fc = ic.LinkOk ? T.ConnOk : T.ConnKo; if (btnConnect.Fill != fc) { btnConnect.Fill = fc; btnConnect.Invalidate(); }
                 string icSt = ic.StatusLine; if (lbStatus.Text != icSt) lbStatus.Text = icSt;
             }
+            if (ic != null && !IcShown && !ic.IsConnected) IcClose();      // IC-7760 en arrière-plan déconnecté : fermé
             foreach (Sess x in sess.ToArray())
             {
-                if (x != act && x.Rig.Link == null && !ServerBound(x.Def.Key)) { DropSess(x); continue; }      // poste en arrière-plan déconnecté : fermé
+                if (x.Def.Key == "ic7760") { if (ic != null) { if (x.Rig.Ic != ic.CatRig) x.Rig.Ic = ic.CatRig; if (full) x.Rig.IcSync(ic.CatRig); } else if (x.Rig.Ic != null) { x.Rig.Ic = null; x.Rig.Connected = false; } }      // miroir de la liaison de l'IC-7760 dans le moteur commun
+                if (x != act && x.Rig.Link == null && !ServerBound(x.Def.Key) && !(x.Def.Key == "ic7760" && ic != null && ic.IsConnected)) { DropSess(x); continue; }      // poste en arrière-plan déconnecté : fermé
                 if (!x.Rig.Connected) x.PendingDone = false; else if (!x.PendingDone) { x.PendingDone = true; try { Backup.ApplyPending(x.Def, x.Rig); } catch { } }
                 int v = x.Rig.Version; if (x.Pane.Visible && (v != x.LastVer || full)) { x.LastVer = v; foreach (HW w in x.W) w.Sync(); }
                 if (x.Rig.Tx) anyTx = true; RxAudio.TxState(x.Def.Key, x.Rig.Tx);
@@ -1169,7 +1173,8 @@ namespace HamRadioLink
             canIgnId = false; canIgnErr = false;
             if (rig.Connected && rig.SeenId.Length > 0 && cur.IdValue.Length > 0 && rig.SeenId != cur.IdValue && (" " + cur.IdAlt + " ").IndexOf(" " + rig.SeenId + " ") < 0 && !(cur.Fk == "ft2000" && rig.SeenId == "0252") && Cfg.Get("ignore." + cur.Key + ".id", "") != rig.SeenId) { canIgnId = true; st = "Attention : le poste répond " + (cur.Civ >= 0 ? "à l'identifiant CI-V " : "ID") + rig.SeenId + (idn != null ? " (" + idn + ")" : "") + " mais « " + cur.Name + " » est choisi. Choisissez le bon poste."; col = T.Red; }
             else if (rig.Connected) { st = "Connecté — " + (rig.Link != null ? rig.Link.Name : "") + (rig.SeenId.Length > 0 ? "  (" + (cur.Civ >= 0 ? "identifiant " : "ID") + rig.SeenId + ")" : "") + (rig.Errors > 0 && !Cfg.GetBool("ignore." + cur.Key + ".err", false) ? "   ?; reçus : " + rig.Errors + " (dernier : " + rig.LastError + ")" : ""); canIgnErr = rig.Errors > 0 && !Cfg.GetBool("ignore." + cur.Key + ".err", false); }
-            if (notice != null && Environment.TickCount - noticeUntil < 0) { st = notice; col = T.Amber; } if (lbStatus.Text != st) { lbStatus.Text = st; tip.SetToolTip(lbStatus, st); } lbStatus.ForeColor = col;
+            if (notice != null && Environment.TickCount - noticeUntil < 0) { st = notice; col = T.Amber; } if (!IcShown) { if (lbStatus.Text != st) { lbStatus.Text = st; tip.SetToolTip(lbStatus, st); } lbStatus.ForeColor = col; }
+            if (IcShown) return;      // IC-7760 : le bouton CONNECTER et la ligne d'état viennent de sa propre liaison (bloc du début), pas du moteur CAT commun
             if (rig.Link == null && btnConnect.Checked) { btnConnect.Checked = false; btnConnect.Text = "CONNECTER"; }
             // poste qui ne répond plus : bouton rouge « CONNECTER » (un clic relance la connexion) ; s'il répond de nouveau : « DÉCONNECTER »
             else if (rig.Link != null && !rig.Connected && rig.Status.StartsWith("Plus de réponse")) { if (btnConnect.Text != "CONNECTER") { btnConnect.Checked = false; btnConnect.Text = "CONNECTER"; btnConnect.Invalidate(); } }
@@ -1266,6 +1271,7 @@ namespace HamRadioLink
                 }
                 foreach (HW w in x.W) { w.Scale = ps; w.ScaleY = vis.Count == 1 && by > s ? by : 0; w.ApplyBounds(); }
             }
+            if (ic != null && !(act != null && act.Def != null && act.Def.Key == "ic7760")) ic.Visible = false;
             stage.Bounds = new Rectangle((cw - sw) / 2, pad + (by > s ? 0 : (ch - sh) / 2), sw, sh); stage.ResumeLayout(true); Invalidate(true);
         }
         const int MinW = 220;   // largeur mini de la face avant : tout se réduit proportionnellement
@@ -1326,7 +1332,6 @@ namespace HamRadioLink
             bool l = AppLocked; if (btnLock != null) { btnLock.Checked = l; btnLock.Invalidate(); }
             foreach (Control c in stage.Controls) { bool en = !l || c == btnLock || c == btnLog; if (c.Enabled != en) { c.Enabled = en; c.Invalidate(); } }
             if (ic != null) ic.Enabled = !l;
-            if (cur != null && cur.Key == "ic7760" && btnShare != null && btnShare.Enabled) btnShare.Enabled = false;   // le partage de liaison ne s'applique pas à l'IC-7760
             foreach (Form f in Application.OpenForms) if (f != this && !(f.GetType().Namespace ?? "").StartsWith("HamRadioLink.Journal")) f.Enabled = !l;      // le journal (LOG) n'est jamais verrouillé
             Text = Text.Replace(" — VERROUILLÉ", "") + (l ? " — VERROUILLÉ" : "");
         }
@@ -1364,6 +1369,7 @@ namespace HamRadioLink
             Journal.RigState.ModeFn = delegate { try { if (act == null) return ""; Ctl m = act.Def.Find("md0"); string v = act.Rig.Get("md0"); if (m == null || v == null || m.ItemList == null) return ""; foreach (Item it in m.ItemList) if (it.Match(v)) return it.Label; } catch { } return ""; };
         }
         // un poste lié à un serveur de commande n'est jamais fermé automatiquement (le logiciel client verrait le poste changer)
+        Func<IC7760.Rig> IcOf(string cfgKey) { return delegate { return ic != null && Cfg.Get(cfgKey, "") == "ic7760" ? ic.CatRig : null; }; }
         bool ServerBound(string key) { return (Cfg.GetBool("srv.on", false) && Cfg.Get("srv.radio", "") == key) || (Cfg.GetBool("srv2.on", false) && Cfg.Get("srv2.radio", "") == key); }
         // Télécommande Android (src\RemoteSrv.cs) : serveur Wi-Fi qui envoie la face avant du poste affiché + le son, et reçoit touchers, PTT et micro du téléphone
         RemoteSrv remote;
@@ -1377,7 +1383,7 @@ namespace HamRadioLink
             try
             {
                 RemoteSrv r = new RemoteSrv(this, Cfg.GetInt("remote.port", 7820), pw, Cfg.Get("remote.user", ""), Cfg.GetBool("remote.tls", false) ? Cfg.GetInt("remote.tlsport", 7822) : 0, Cfg.GetBool("remote.tlsonly", false));
-                r.GetPane = delegate { return act != null ? act.Pane : null; }; r.GetRig = delegate { return rig; }; r.GetKey = delegate { return cur != null ? cur.Key : ""; }; r.GetPortrait = delegate { return cur != null && cur.Portrait; };
+                r.GetPane = delegate { if (ic != null && cur != null && cur.Key == "ic7760") return ic.Face; return act != null ? act.Pane : null; }; r.GetRig = delegate { return rig; }; r.GetKey = delegate { return cur != null ? cur.Key : ""; }; r.GetPortrait = delegate { return cur != null && cur.Portrait; };
                 r.GetRadios = delegate { List<string[]> l = new List<string[]>(); List<string> ks = new List<string>(); foreach (Sess z in sess.ToArray()) { l.Add(new string[] { z.Def.Key, CmdServer.ModelName(z.Def) }); ks.Add(z.Def.Key); } foreach (RadioDef z in radios) if (!ks.Contains(z.Key) && PortableTwin(z)) l.Add(new string[] { z.Key, CmdServer.ModelName(z) }); return l; };   // 2.09 : postes ouverts, plus le poste « jumeau » (même nom + Portable) de chacun : le bouton Poste du téléphone passe de FTX-1 à FTX-1 Portable
                 r.Switch = delegate(string k) { Sess x = sess.Find(delegate(Sess y) { return y.Def.Key == k; }); if (x != null) { if (x != act) Activate(x); return; } RadioDef w = radios.Find(delegate(RadioDef y) { return y.Key == k; }); if (w != null && PortableTwin(w)) OpenRadio(w); };
                 r.OpenWin = delegate(string id) { if (id == "ampli") { AcomHub.ShowPanel(this, ManageAmp); return true; } if (id == "cat") { ShowMonitor(); return true; } if (id == "journal") { Journal.App.Init(); if (!Journal.App.Cfg.GetBool("setup.done", false) && Journal.App.Cfg.Get("db.host", "").Length == 0) return false; ShowLog(); return true; } return false; };
@@ -1408,7 +1414,8 @@ namespace HamRadioLink
                 if (cmdSrv != null) { cmdSrv.Dispose(); cmdSrv = null; } if (cmdSrv2 != null) { cmdSrv2.Dispose(); cmdSrv2 = null; }
                 // le premier serveur reste sur le PREMIER poste ouvert ; le second serveur (autre port) pilote le poste choisi dans la fenêtre Serveur
                 if (Cfg.GetBool("srv.on", false)) cmdSrv = new CmdServer(delegate { string k1 = Cfg.Get("srv.radio", ""); Sess x = sess.Find(delegate(Sess y) { return y.Def.Key == k1; }); return x != null ? x.Rig : null; }, Cfg.GetInt("srv.port", 7809), Cfg.GetBool("srv.net", false));
-                if (Cfg.GetBool("srv2.on", false)) { string key = Cfg.Get("srv2.radio", ""); cmdSrv2 = new CmdServer(delegate { Sess x = sess.Find(delegate(Sess y) { return y.Def.Key == key; }); return x != null ? x.Rig : null; }, Cfg.GetInt("srv2.port", 7810), Cfg.GetBool("srv.net", false)); }
+                if (cmdSrv != null) cmdSrv.IcRig = IcOf("srv.radio");
+                if (Cfg.GetBool("srv2.on", false)) { string key = Cfg.Get("srv2.radio", ""); cmdSrv2 = new CmdServer(delegate { Sess x = sess.Find(delegate(Sess y) { return y.Def.Key == key; }); return x != null ? x.Rig : null; }, Cfg.GetInt("srv2.port", 7810), Cfg.GetBool("srv.net", false)); cmdSrv2.IcRig = IcOf("srv2.radio"); }
                 TciUp();
                 if (btnSrv != null) { btnSrv.Checked = cmdSrv != null || cmdSrv2 != null; btnSrv.Invalidate(); }
             }
@@ -1681,6 +1688,29 @@ namespace HamRadioLink
                     case "lay7760e": System.IO.File.WriteAllText("lay7760e.txt", ic.TestLayoutHold()); break;
                     case "lay7760s": System.IO.File.WriteAllText("lay7760s.txt", ic.TestLayoutSave()); break;
                     case "lay7760c": System.IO.File.WriteAllText("lay7760c.txt", ic.TestLayoutCheck()); break;
+                    case "icface":
+                        {   // essai : image de la face de l'IC-7760 telle que la télécommande du téléphone la construit (un élément après l'autre)
+                            Control pane = ic != null ? ic.Face : null; if (pane == null) { System.IO.File.WriteAllText("icface.txt", "pas d'IC-7760"); break; }
+                            using (Bitmap bmp = new Bitmap(pane.Width, pane.Height, System.Drawing.Imaging.PixelFormat.Format24bppRgb))
+                            {
+                                using (Graphics g = Graphics.FromImage(bmp)) g.Clear(T.Bg);
+                                using (Graphics g = Graphics.FromImage(bmp)) for (int i = pane.Controls.Count - 1; i >= 0; i--) { Control c = pane.Controls[i]; if (!c.Visible || c.Width < 1 || c.Height < 1) continue; using (Bitmap tmp = new Bitmap(c.Width, c.Height, System.Drawing.Imaging.PixelFormat.Format24bppRgb)) { using (Graphics tg = Graphics.FromImage(tmp)) tg.DrawImage(bmp, new Rectangle(0, 0, c.Width, c.Height), new Rectangle(c.Left, c.Top, c.Width, c.Height), GraphicsUnit.Pixel); c.DrawToBitmap(tmp, new Rectangle(0, 0, c.Width, c.Height)); g.DrawImage(tmp, c.Left, c.Top); } }
+                                bmp.Save(System.IO.Path.Combine(Cfg.Dir ?? ".", "icface.png"), System.Drawing.Imaging.ImageFormat.Png);
+                            }
+                            System.IO.File.WriteAllText(System.IO.Path.Combine(Cfg.Dir ?? ".", "icface.txt"), "ok " + pane.Width + "x" + pane.Height + " elements=" + pane.Controls.Count);
+                        }
+                        break;
+                    case "icmir":
+                        {   // essai : miroir de l'IC-7760 dans le moteur commun, ordres, puis passage à un autre poste (l'IC-7760 doit rester actif)
+                            string lg = System.IO.Path.Combine(Cfg.Dir ?? ".", "icmir.txt"); StringBuilder ob = new StringBuilder();
+                            Func<string, string> st = delegate(string t) { Sess x = sess.Find(delegate(Sess y) { return y.Def.Key == "ic7760"; }); string s = t + " : ic=" + (ic != null) + " conn=" + (ic != null && ic.IsConnected) + " visible=" + (ic != null && ic.Visible) + " sess=" + (x != null); if (x != null) { Ctl pt = x.Def.Find("ptt"); s += " miroir[Connected=" + x.Rig.Connected + " fa=" + x.Rig.GetL("fa") + " md0=" + x.Rig.Get("md0") + " Tx=" + x.Rig.Tx + " sm=" + x.Rig.Get("sm") + " pwr=" + x.Rig.Get("pwr") + "] icPtt=" + (ic != null && ic.CatRig.Ptt); if (cmdSrv != null) s += " serveurFreq=" + cmdSrv.Exec("get frequency"); } return s; };
+                            ob.AppendLine(st("depart"));
+                            { Sess x = sess.Find(delegate(Sess y) { return y.Def.Key == "ic7760"; }); if (x != null) { x.Rig.Set(x.Def.Find("fa"), "7074000"); x.Rig.Set(x.Def.Find("ptt"), "01"); ob.AppendLine("apres Set fa=7074000 + ptt=01 par le moteur commun : icPtt=" + ic.CatRig.Ptt + " icFreq=" + ic.CatRig.Rx[ic.CatRig.Sel].Freq); x.Rig.Set(x.Def.Find("ptt"), "00"); } }
+                            System.Windows.Forms.Timer q = new System.Windows.Forms.Timer(); q.Interval = 2000; int stp = 0;
+                            q.Tick += delegate { stp++; if (stp == 1) { ob.AppendLine(st("avant changement")); int ix = radios.FindIndex(delegate(RadioDef r) { return r.Key == "ft2000"; }); if (ix >= 0) cbRadio.SelectedIndex = ix; } else if (stp == 2) { ob.AppendLine(st("apres passage au FT-2000 (cur=" + cur.Key + ")")); } else { q.Stop(); ob.AppendLine(st("fin")); System.IO.File.WriteAllText(lg, ob.ToString()); } };
+                            q.Start();
+                        }
+                        break;
                     case "two7760": { int ix = radios.FindIndex(delegate(RadioDef r) { return r.Key == "ic7760"; }); cbRadio.SelectedIndex = ix; IfaceSet(2); ToggleConnect(); } break;
                     case "twin": { Cfg.SetBool("auto." + cur.Key, true); if (rig.Link == null) { IfaceSet(2); ToggleConnect(); } string tn = cur.Name.EndsWith(" Portable") ? cur.Name.Substring(0, cur.Name.Length - 9) : cur.Name + " Portable"; RadioDef tw = radios.Find(delegate(RadioDef r) { return r.Name == tn; }); StringBuilder tb = new StringBuilder(); System.Windows.Forms.Timer tq = new System.Windows.Forms.Timer(); tq.Interval = 2500; int tstep = 0; RadioDef first = cur;
                         tq.Tick += delegate { if (tstep == 0) { OpenRadio(tw); tstep = 1; return; } if (tstep == 1) { foreach (Sess z in sess) tb.AppendLine("A ic=" + (ic != null && ic.IsConnected) + " " + z.Def.Key + " auto=" + Cfg.GetBool("auto." + z.Def.Key, false) + " lien=" + (z.Rig.Link != null) + " conn=" + z.Rig.Connected + " act=" + (z == act)); OpenRadio(first); tstep = 2; return; } tq.Stop(); foreach (Sess z in sess) tb.AppendLine("B ic=" + (ic != null && ic.IsConnected) + " " + z.Def.Key + " auto=" + Cfg.GetBool("auto." + z.Def.Key, false) + " lien=" + (z.Rig.Link != null) + " conn=" + z.Rig.Connected + " act=" + (z == act)); System.IO.File.WriteAllText("twin.txt", tb.ToString()); }; tq.Start(); } break;

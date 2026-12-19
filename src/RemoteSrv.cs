@@ -656,6 +656,12 @@ namespace HamRadioLink
 
         Control Hit(Control pane, Point pt, Client cl = null)
         {
+            if (pane.Parent is IC7760.MainForm)
+            {   // face de l'IC-7760 : éléments propres à sa fenêtre (pas des HW) ; le téléphone a son propre bouton d'émission, la touche PTT de la face n'est pas commandée
+                Control cur = pane; Point lp = pt;
+                while (true) { Control k = cur.GetChildAtPoint(lp, GetChildAtPointSkip.Invisible); if (k == null) break; lp = new Point(lp.X - k.Left, lp.Y - k.Top); cur = k; }
+                if (cur == pane || !cur.IsHandleCreated) return null; IC7760.Btn pb = cur as IC7760.Btn; if (pb != null && pb.PttLook) return null; return cur;
+            }
             Control ch = pane.GetChildAtPoint(pt, GetChildAtPointSkip.Invisible); HW w = ch as HW; if (w == null || w.Def == null || !ch.IsHandleCreated) return null;
             foreach (string b in Blocked) if (w.Def.Id == b && !(cl != null && cl.Wins && Array.IndexOf(WinOk, b) >= 0)) return null;
             return ch;

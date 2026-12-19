@@ -8,7 +8,7 @@ using System.Threading;
 namespace HamRadioLink
 {
     // Moteur CAT : envoie les commandes, lit en boucle l'état du poste et le range dans un dictionnaire id -> texte.
-    public class Rig
+    public partial class Rig
     {
         public RadioDef Def; public ILink Link;
         public readonly ConcurrentDictionary<string, string> V = new ConcurrentDictionary<string, string>();
@@ -161,6 +161,7 @@ namespace HamRadioLink
         public bool G90B;   // G90 : VFO B sélectionné (suivi des touches A ⇄ B, le poste ne le dit pas)
         public void Set(Ctl c, string v)
         {
+            if (Ic != null) { IcSet(c, v); return; }      // IC-7760 : l'ordre part vers la liaison de sa propre fenêtre
             if (c != null && c.Share.Length > 0 && Def != null) { Ctl mc = Def.Find(c.Share); if (mc != null) c = mc; }      // case d'une rangée éclatée : la commande passe par la rangée d'origine (mêmes règles du poste)
             if (c != null && Def != null && Def.Fk == "g90" && c.Id == "swap") { G90B = !G90B; G90SwapTick = Environment.TickCount; }
             if (c != null && Def != null && Def.Fk == "ft2000" && c.Id == "swap" && !Loading) { Ctl v2 = Def.Find("vs"); if (v2 != null) { Set(v2, Get("vs") == "1" ? "0" : "1"); return; } }   // FT-2000 : A/B = changer de VFO actif (VS) ; l'émission suit (FT2 / FT3), plus de SV (échange des VFO)

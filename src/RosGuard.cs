@@ -98,7 +98,7 @@ namespace HamRadioLink
             foreach (Rig r in rigs())
             {
                 int s; since.TryGetValue(r, out s);
-                if (r.Link == null || !r.Tx) { since[r] = 0; continue; }
+                if (!r.Live || !r.Tx) { since[r] = 0; continue; }
                 double ro = Ratio(r); if (ro < 0) { since[r] = 0; continue; }
                 bool go = ShouldTrigger(ro, ref s, now, Threshold, DelayMs); since[r] = s;
                 if (go) { Trigger(r, ro); return; }
@@ -141,7 +141,7 @@ namespace HamRadioLink
         public static void ReapplyNow()
         {
             int ov;
-            if (alarm && dropRig != null && dropCtl != null && dropRig.Link != null && int.TryParse(dropOrig, out ov))
+            if (alarm && dropRig != null && dropCtl != null && dropRig.Live && int.TryParse(dropOrig, out ov))
             {
                 try { dropRig.Set(dropCtl, Reduced(dropCtl, ov).ToString()); } catch { }
                 CatLog.Event("ros", "puissance de sécurité modifiée : " + DropPct + " % -> " + Reduced(dropCtl, ov));
@@ -152,7 +152,7 @@ namespace HamRadioLink
         public static void Stop(bool restore)
         {
             bool was = alarm; alarm = false;
-            if (restore && dropRig != null && dropCtl != null && dropRig.Link != null) { try { dropRig.Set(dropCtl, dropOrig); } catch { } }
+            if (restore && dropRig != null && dropCtl != null && dropRig.Live) { try { dropRig.Set(dropCtl, dropOrig); } catch { } }
             if (was) CatLog.Event("ros", "alerte ROS arrêtée" + (restore ? " (puissance rétablie)" : ""));
             dropRig = null; dropCtl = null; dropOrig = null; alarmRig = null;
             Form f = alertForm; alertForm = null; alertLbl = null; btnRest = null; if (f != null) { try { f.Close(); f.Dispose(); } catch { } }

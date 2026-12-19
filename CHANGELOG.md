@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 2.25 — 2026-12-19
+
+- **Serveur de commandes IC-7760** (src\ic7760\CmdBridge.cs, CmdServer.IcRig) : les commandes du protocole IP compatible HRD (texte ou binaire v5) sont traduites vers le moteur CI-V de l'IC ; écriture refusée si non connecté ; PTT serveur coupé après ptt.timeout.ic7760 (180 s par défaut).
+- **Bouton Connecter** : OnTick commun réinitialisait le bouton depuis le moteur commun vide ; MainForm.IcShown le court-circuite. **Partage** : ApplyAppLock ne le désactive plus ; src\ic7760\IcShare.cs (IcShareLink) enveloppe la liaison, copie les trames vers COM/TCP, renvoie celles du logiciel partagé ; écriture sortante dans un fil dédié (file de 4000 trames) car une écriture COM sans lecteur bloquait 500 ms par trame toute la liaison ; ns.WriteTimeout 300 ms.
+- **Miroir** (src\ic7760\IcMirror.cs) : Rig.Ic / Live / IcSync / IcSet ; AmpGuard, RosGuard, PmaxGuard utilisent Live ; l'IC reste connecté caché au changement de poste (UpdateIc) ; RemoteSrv.Hit gère la face IC. **ANT au démarrage** : clé antstart (ic7760.ini), SelectAnt(0/1), menu clic droit ANT.
+- Essais (copie isolée --virtual) : serveur 68 contrôles, TCI 1837, ampli 51, PTT 6 OK ; partage TCP entrant (14074000 -> 7074000) et sortant ; COM sortant. Jamais essayé sur un vrai IC-7760, ni avec un vrai logiciel partagé, ni appuis tactiles réels. MainForm.cs : version 2.25.
+
 ## 2.24 — 2026-12-19
 
 - **IC-7760, vue config dans le bandeau commun** (src\ic7760\LayoutEdit.cs, src\MainForm.cs) : la barre flottante ShowEditBar est supprimée ; MainForm.IcEd / IcButtons / IcView affichent Valider, Retour arrière, Retour avant, Réinit, Aligner, Aide dans le bandeau et les routent vers ic.EditValidate/EditUndo/EditRedo/EditReset/EditAlign/EditHelp ; l'événement EditChanged met à jour compteurs et bouton Valider ; même avertissement à l'entrée ; Settle() termine la vue config de l'IC-7760 avant un changement de poste.

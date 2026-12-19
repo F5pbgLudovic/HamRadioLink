@@ -31,7 +31,7 @@ public static int Half(int cur, int min) { return Math.Max(min, cur / 2); }
         // suit la bande du poste : commande de bande envoyee a l'ampli quand la frequence change de bande, jamais en emission (poste ou ampli), apres 0,8 s de stabilite, au plus une fois toutes les 3 s
         static void Follow(Rig r, AcomLink l, St s, int now)
         {
-            if (!AcomCfg.FollowBand || !AcomCfg.Enabled || r.Link == null || l == null || !l.Ready || r.Tx) { s.fid = 0; return; }
+            if (!AcomCfg.FollowBand || !AcomCfg.Enabled || !r.Live || l == null || !l.Ready || r.Tx) { s.fid = 0; return; }
             AcomState a = l.State; if (a == null || a.Tx || a.Mode == 7) { s.fid = 0; return; }
             int id = BandId(r.GetL(r.G90B ? "fb" : "fa")); if (id == 0) { s.fid = 0; return; }
             long hz = r.GetL(r.G90B ? "fb" : "fa"); int k = (int)(hz / 1000); AcomBand b = l.Band; if (b == null) return;
@@ -60,7 +60,7 @@ public static int Half(int cur, int min) { return Math.Max(min, cur / 2); }
             AcomLink l = AcomHub.LinkOf(AcomCfg.Prof); AcomState s0 = l != null ? l.State : null;
             St s; if (!st.TryGetValue(r, out s)) { s = new St(); st[r] = s; }
             Follow(r, l, s, now);
-            if (!AcomCfg.GuardOn || !AcomCfg.Enabled || r.Link == null || !r.Tx || l == null || s0 == null || !l.Connected) { End(r, s); return; }
+            if (!AcomCfg.GuardOn || !AcomCfg.Enabled || !r.Live || !r.Tx || l == null || s0 == null || !l.Connected) { End(r, s); return; }
             bool ft = PmaxGuard.Ft8On(r); int pm = ft ? AcomCfg.PMaxFt8 : AcomCfg.PMax; double w = s0.ForwardPowerW;
             int lv = Level(w, pm, AcomCfg.Soft, AcomCfg.Hard);
             if (lv == 0) { s.over = 0; return; }

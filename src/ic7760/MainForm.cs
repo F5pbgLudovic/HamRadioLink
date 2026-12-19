@@ -373,6 +373,8 @@ namespace HamRadioLink.IC7760
                   if (me.Button != MouseButtons.Right || (Control.ModifierKeys & Keys.Shift) != 0 || ba.IsLocked) return;
                   ContextMenuStrip m = new ContextMenuStrip();
                   for (int i = 0; i < 4; i++) { int n = i; ToolStripMenuItem it = new ToolStripMenuItem("ANT " + (n + 1)); it.Checked = rig.AntSel[Rx] == n; it.Click += delegate { rig.SelectAnt(Rx, n); }; m.Items.Add(it); }
+                  m.Items.Add(new ToolStripSeparator());
+                  for (int i = 0; i < 4; i++) { int n = i; ToolStripMenuItem it = new ToolStripMenuItem("Au démarrage du logiciel : ANT " + (n + 1) + (n == 0 ? " (défaut)" : "")); it.Checked = Cfg.GetInt("antstart", 0) == n; it.Click += delegate { Cfg.SetInt("antstart", n); Cfg.Save(); }; m.Items.Add(it); }
                   m.Show(ba, new Point(me.X, me.Y));
               };
               links.Add(delegate { int n = rig.AntSel[Rx]; ba.Set(n >= 0, n >= 0 ? "ANT " + (n + 1) : "ANT ?"); }); }
@@ -505,6 +507,7 @@ namespace HamRadioLink.IC7760
             else if (cbPort.SelectedIndex == 0) link = new VirtualLink(addr);
             else link = new SerialLink((string)cbPort.SelectedItem, int.Parse((string)cbBaud.SelectedItem));
             string err;
+            { HamRadioLink.ShareOpts so = HamRadioLink.ShareOpts.Load(HamRadioLink.Framing.Civ, "ic7760"); if (so.Any) link = new IcShareLink(link, so); }   // bouton Partage : port COM virtuel et / ou serveur TCP à côté
             if (!rig.Connect(link, addr, out err)) { MessageBox.Show(this, "Connexion impossible : " + err, "Liaison", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
             btnConnect.Set(true, "DÉCONNECTER"); Cfg.Set("port", (string)cbPort.SelectedItem); Cfg.Set("baud", (string)cbBaud.SelectedItem); Cfg.Set("addr", tbAddr.Text);
             ApplyScopeLayout();
@@ -519,7 +522,7 @@ namespace HamRadioLink.IC7760
             }
             monitor.Show(); monitor.BringToFront();
         }
-        bool importing; int connSeen; OptionsForm optForm;
+        bool importing; int connSeen; bool antDone; OptionsForm optForm;
         public void ShowOptionsPage(int i) { ShowOptions(); if (optForm != null) optForm.SelectPage(i); }
         void ShowOptions()
         {
@@ -639,7 +642,9 @@ namespace HamRadioLink.IC7760
             // flux du scope : rendu dès l'arrivée des trames
             ScopeFrame f; int n = 0;
             while (rig.ScopeQueue.TryDequeue(out f) && n++ < 40) { ScopeView v = views[f.Rx & 1]; if (v != null) v.Push(f); }
-            if (rig.Connected) { if (connSeen == 0) connSeen = Environment.TickCount | 1; } else connSeen = 0;
+            if (rig.Connected) { if (connSeen == 0) connSeen = Environment.TickCount | 1; } else { connSeen = 0; antDone = false; }
+            // antenne au démarrage (clic droit sur la touche ANT : 1 à 4, ANT 1 par défaut) : placée une fois par connexion, sur MAIN et SUB
+            if (connSeen != 0 && !antDone && Environment.TickCount - connSeen > 2500) { antDone = true; int a0 = Math.Max(0, Math.Min(3, Cfg.GetInt("antstart", 0))); rig.SelectAnt(0, a0); rig.SelectAnt(1, a0); HamRadioLink.CatLog.Event("ic7760", "antenne au démarrage : ANT " + (a0 + 1)); }
             if (connSeen != 0 && Environment.TickCount - connSeen > 6000) ApplyPending();
             foreach (ScopeView sv in views) if (sv != null) sv.Animate();
             int tick = Environment.TickCount;
@@ -902,6 +907,8 @@ namespace HamRadioLink.IC7760
         // commandes pour le bandeau commun de HamRadioLink (liaison, état, moniteur)
         public bool IsConnected { get { return rig != null && rig.Link != null; } }
         public bool LinkOk { get { return rig != null && rig.Connected; } }
+        public Rig CatRig { get { return rig; } }
+        public Control Face { get { return stage; } }       // zone dessinée : image envoyée à la télécommande du téléphone   // serveur de commande IP : même liaison que la face avant
         public string StatusLine { get { return lbStatus.Text; } }
         public void SetLink(bool virt, string port, string baud, string addr)
         {
