@@ -266,8 +266,8 @@ namespace HamRadioLink.IC7760
             if (tx && cur != null) { double pk = Math.Max(0, Math.Min(1, cur.PeakFrac)); double pa = -TH + 2 * TH * pk; if (pk > f + 0.01) using (Pen p = new Pen(red, 9)) g.DrawLine(p, P(700, pa), P(1010, pa)); }
             using (Pen p = new Pen(Color.White, 15)) g.DrawLine(p, P(700, a), P(1010, a));   // l'aiguille s'arrête au niveau de l'arc ALC
             // bas : TX, valeur, mode, filtre
-            if (tx) { using (Pen p = new Pen(red, 5)) g.DrawRectangle(p, 22, 640, 150, 80); Txt(g, "TX", f56, red, 97, 680, true); }
-            else if (Pwr.Length > 0) { using (Pen p = new Pen(gray, 4)) g.DrawRectangle(p, 22, 640, 150, 80); Txt(g, Pwr, f56, white, 97, 680, true); }   // puissance réglée sur le poste
+            if (tx) { using (Pen p = new Pen(red, 5)) g.DrawRectangle(p, 810, 80, 150, 80); Txt(g, "TX", f56, red, 885, 120, true); }   // émission : TX en haut à droite, sous MAIN / SUB
+            if (Pwr.Length > 0) { using (Pen p = new Pen(gray, 4)) g.DrawRectangle(p, 22, 640, 150, 80); Txt(g, Pwr, f56, white, 97, 680, true); }   // puissance réglée sur le poste, toujours en bas à gauche
             string val = cur != null && cur.Fmt != null ? cur.Fmt(tx ? cur.AvgRaw : cur.Raw) : "";
             Txt(g, val.Replace(" ", ""), f56, white, 190, 646, false);
             RoundBox(g, 560, 650, 190, 70, Color.FromArgb(60, 140, 235), Color.FromArgb(40, 110, 205)); Txt(g, Mode[idx], f56, white, 655, 686, true);

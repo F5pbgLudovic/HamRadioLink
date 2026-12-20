@@ -342,10 +342,7 @@ namespace HamRadioLink.Journal
         {
             // Premier téléchargement du moteur : même procédure que la mise à jour, sans serveur à arrêter.
             string tmp = Path.Combine(Path.GetTempPath(), "hrl-mariadb-" + r.Version); Directory.CreateDirectory(tmp); string zip = Path.Combine(tmp, r.FileName);
-            System.Net.ServicePointManager.SecurityProtocol = (System.Net.SecurityProtocolType)3072 | (System.Net.SecurityProtocolType)768 | System.Net.SecurityProtocolType.Tls;
-            using (System.Net.WebClient w = new System.Net.WebClient()) w.DownloadFile(r.Url, zip);
-            string sha; using (FileStream fs = File.OpenRead(zip)) using (System.Security.Cryptography.SHA256 h = System.Security.Cryptography.SHA256.Create()) sha = BitConverter.ToString(h.ComputeHash(fs)).Replace("-", "").ToLowerInvariant();
-            if (sha != r.Sha256) throw new Exception(Tr.T("Somme de contrôle incorrecte : téléchargement rejeté."));
+            Embedded.DownloadVerified(r, zip, Log);
             using (System.IO.Compression.ZipArchive za = System.IO.Compression.ZipFile.OpenRead(zip))
                 foreach (System.IO.Compression.ZipArchiveEntry e in za.Entries)
                 {

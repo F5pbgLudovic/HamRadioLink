@@ -68,6 +68,13 @@ namespace HamRadioLink
                 int k = i; Button b = new Button(); b.Text = nm[i]; b.SetBounds(6, 110 + i * 46, 320, 36); b.FlatStyle = FlatStyle.Flat; b.BackColor = T.Panel2; b.ForeColor = T.Text; b.FlatAppearance.BorderColor = T.Edge;
                 b.Enabled = OpenIc != null && IcActive != null && IcActive(); b.Click += delegate { if (OpenIc != null) OpenIc(k); }; page.Controls.Add(b);
             }
+            // son de la liaison réseau Icom (pris en compte à la prochaine connexion)
+            Label sh = Lbl("Son par le LAN Icom", 6, 300, 300); sh.Font = new Font("Segoe UI Semibold", 11f); sh.ForeColor = T.Amber;
+            CheckBox ca = new CheckBox(); ca.Text = "Détection automatique de la liaison : LAN = son par le réseau, USB = carte son du poste"; ca.SetBounds(6, 328, 590, 24); ca.ForeColor = T.Text; ca.Checked = Cfg.GetBool("iclan.auto", true); page.Controls.Add(ca); ca.CheckedChanged += delegate { Cfg.SetBool("iclan.auto", ca.Checked); Cfg.Save(); try { IcomLanAudio.Refresh(); } catch { } };
+            CheckBox cr = new CheckBox(); cr.Text = "Son du poste par le LAN (réception)"; cr.SetBounds(6, 354, 400, 24); cr.ForeColor = T.Text; cr.Checked = Cfg.GetBool("iclan.audio", true); page.Controls.Add(cr); cr.CheckedChanged += delegate { Cfg.SetBool("iclan.audio", cr.Checked); Cfg.Save(); };
+            CheckBox ct = new CheckBox(); ct.Text = "Micro du PC vers le poste par le LAN (émission)"; ct.SetBounds(6, 380, 400, 24); ct.ForeColor = T.Text; ct.Checked = Cfg.GetBool("iclan.txaudio", true); page.Controls.Add(ct); ct.CheckedChanged += delegate { Cfg.SetBool("iclan.txaudio", ct.Checked); Cfg.Save(); };
+            Lbl("Niveau du micro (%)", 6, 410, 200); NumericUpDown cg = Num(1m, 200m, 5m, 0, Math.Max(1, Math.Min(200, Cfg.GetInt("iclan.txgain", 50))), 210, 408, 70); cg.ValueChanged += delegate { Cfg.SetInt("iclan.txgain", (int)cg.Value); Cfg.Save(); };
+            Label cs = Lbl(IcomLanAudio.Describe(IcActive != null && IcActive()), 6, 440, 590); cs.ForeColor = T.Dim; cs.Height = 36;
         }
         void ShowPage(int i)
         {
@@ -447,7 +454,7 @@ namespace HamRadioLink
             pfn.ValueChanged += delegate { MeterCal.SetPFull(key, (int)pfn.Value); };
             cal.Click += delegate
             {
-                if (rig.Link == null) { MessageBox.Show(this, "Connectez d'abord le poste.", "Étalonnage"); return; }
+                if (!rig.Live) { MessageBox.Show(this, "Connectez d'abord le poste.", "Étalonnage"); return; }
                 MeterCal.SetPMax(key, (int)pm.Value);
                 if (MessageBox.Show(this, "L'étalonnage va demander " + string.Join(", ", MeterCal.Steps((int)pm.Value).ConvertAll<string>(delegate(int w) { return w + " W"; }).ToArray()) + ".\nVous réglez la puissance du poste et vous émettez une porteuse à chaque palier ; l'antenne doit être adaptée (ou une charge fictive). Continuer ?", "Étalonnage du wattmètre", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
                 { CalDlg d = new CalDlg(rig); d.FormClosed += delegate { show(); }; d.Show(this); }
@@ -467,7 +474,7 @@ namespace HamRadioLink
                 Action show = delegate { int n = MeterCal.Points(key, mid).Count; st.Text = n == 0 ? "échelle par défaut" : "étalonné (" + n + " point" + (n > 1 ? "s" : "") + ")"; c.Enabled = n > 0; };
                 b.Click += delegate
                 {
-                    if (rig.Link == null) { MessageBox.Show(this, "Connectez d'abord le poste.", "Étalonnage"); return; }
+                    if (!rig.Live) { MessageBox.Show(this, "Connectez d'abord le poste.", "Étalonnage"); return; }
                     { MeterTestDlg d = new MeterTestDlg(rig, mid); d.FormClosed += delegate { show(); }; d.Show(this); }
                 };
                 c.Click += delegate { MeterCal.SavePoints(key, mid, new List<double[]>()); show(); }; show(); y += 40;
@@ -487,7 +494,7 @@ namespace HamRadioLink
                 Action show = delegate { int n = MeterCal.Points(key, id).Count; st.Text = n == 0 ? "valeur brute du poste" : "étalonné (" + n + " point" + (n > 1 ? "s" : "") + ")"; c.Enabled = n > 0; };
                 b.Click += delegate
                 {
-                    if (rig.Link == null) { MessageBox.Show(this, "Connectez d'abord le poste.", "Étalonnage"); return; }
+                    if (!rig.Live) { MessageBox.Show(this, "Connectez d'abord le poste.", "Étalonnage"); return; }
                     if (id == "rfpwr" && MessageBox.Show(this, "L'étalonnage de RF PWR demande " + string.Join(", ", MeterCal.Steps(MeterCal.PMax(key)).ConvertAll<string>(delegate(int w) { return w + " W"; }).ToArray()) + " (puissance max : " + MeterCal.PMax(key) + " W, réglable dans « Réglage S-mètre puissance »).\nVous réglez le bouton RF PWR du poste sur chaque valeur ; il n'y a pas d'émission. Continuer ?", "Étalonnage RF PWR", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
                     { KnobCalDlg d = new KnobCalDlg(rig, id); d.FormClosed += delegate { show(); }; d.Show(this); }
                 };
@@ -525,7 +532,7 @@ namespace HamRadioLink
             Label cst = Lbl("", 6, 520, 250); Button cbtn = Mk("Étalonner le ROS…", 262, 514, 190), cclr = Mk("Effacer", 460, 514, 110);
             Ctl swc = rig != null && rig.Def != null ? rig.Def.Find("swr") : null; bool hasSwr = swc != null && swc.HasCat; string rk = rig != null && rig.Def != null ? rig.Def.Key : "";
             Action cshow = delegate { if (!hasSwr) { cst.Text = "ce poste ne donne pas le ROS"; cbtn.Enabled = cclr.Enabled = false; return; } int n = MeterCal.Points(rk, "swr").Count; cst.Text = n == 0 ? "échelle d'origine" : "étalonné (" + n + " point" + (n > 1 ? "s" : "") + ")"; cclr.Enabled = n > 0; };
-            cbtn.Click += delegate { if (rig.Link == null) { MessageBox.Show(this, "Connectez d'abord le poste.", "Étalonnage du ROS"); return; } { SwrCalDlg d = new SwrCalDlg(rig); d.FormClosed += delegate { cshow(); }; d.Show(this); } };
+            cbtn.Click += delegate { if (!rig.Live) { MessageBox.Show(this, "Connectez d'abord le poste.", "Étalonnage du ROS"); return; } { SwrCalDlg d = new SwrCalDlg(rig); d.FormClosed += delegate { cshow(); }; d.Show(this); } };
             cclr.Click += delegate { MeterCal.SavePoints(rk, "swr", new List<double[]>()); cshow(); };
             cshow();
         }

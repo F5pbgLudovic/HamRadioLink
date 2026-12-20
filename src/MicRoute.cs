@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Windows.Forms;
 
 namespace HamRadioLink
@@ -98,7 +98,7 @@ namespace HamRadioLink
         // démarre, arrête ou rouvre l'aiguillage selon le réglage (aussi appelée au lancement)
         public static void Update()
         {
-            bool want = On && MicId.Length > 0 && CardId.Length > 0;
+            bool want = On && MicId.Length > 0 && CardId.Length > 0 && !(Key == "ic7760" && IcomLanAudio.Auto && IcomLanAudio.OwnsTx);
             if (mon != null && (!want || mon.CaptureId != MicId || mon.OutputId != CardId)) Stop();
             if (want && mon == null)
             {

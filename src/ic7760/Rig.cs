@@ -278,6 +278,14 @@ namespace HamRadioLink.IC7760
             }
         }
         public void StopCw() { Raw(new byte[] { 0x17, 0xFF }); }
+        // Alimentation : OFF = 18 00. ON = 18 01 précédé de quelques FE (réveil de l'entrée CI-V du poste éteint, sauf sur le poste virtuel).
+        public void PowerOff() { Raw((byte)0x18, (byte)0x00); }
+        public void PowerOn()
+        {
+            ILink l = Link; if (l == null) return;
+            if (!(l is VirtualLink) && !(l is IcShareLink && ((IcShareLink)l).InnerIsVirtual)) { byte[] pre = new byte[40]; for (int i = 0; i < pre.Length; i++) pre[i] = 0xFE; try { l.Send(pre); } catch { } }
+            Raw((byte)0x18, (byte)0x01);
+        }
 
         // -------- scope
         public void ScopeSetMode(int rx, int m) { ScopeMode[rx] = m; ScopeFixed[rx] = m != 0; Version++; Raw(new byte[] { 0x27, 0x14, (byte)rx, (byte)m }); }

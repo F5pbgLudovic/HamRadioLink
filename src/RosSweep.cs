@@ -24,7 +24,7 @@ namespace HamRadioLink
         public static void Open(Rig r, Form owner)
         {
             if (busy) { try { if (curForm != null && !curForm.IsDisposed) { if (curForm.WindowState == FormWindowState.Minimized) curForm.WindowState = FormWindowState.Normal; curForm.Activate(); } } catch { } return; }
-            if (r == null || r.Def == null || r.Link == null || !r.Connected || r.Loading) { MessageBox.Show(owner, "Connectez d'abord le poste (et attendez la fin de la lecture de ses réglages).", "Mesure ROS"); return; }
+            if (r == null || r.Def == null || !r.Live || !r.Connected || r.Loading) { MessageBox.Show(owner, "Connectez d'abord le poste (et attendez la fin de la lecture de ses réglages).", "Mesure ROS"); return; }
             if (TuneMic.ActiveFor(r)) { MessageBox.Show(owner, "Un TUNE est en cours : arrêtez-le d'abord.", "Mesure ROS"); return; }
             if (r.Def.Find("swr") == null || r.Def.Find("fa") == null) { MessageBox.Show(owner, "Ce poste ne donne pas le ROS ou la fréquence par CAT.", "Mesure ROS"); return; }
             bool vox = TuneMic.Vox; Ctl ptt = r.Def.Find("ptt");

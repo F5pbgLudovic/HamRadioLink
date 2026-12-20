@@ -42,6 +42,7 @@ namespace HamRadioLink.IC7760
 
         public MainForm()
         {
+            HamRadioLink.IcomLanAudio.IsTx = delegate { return rig.Ptt; };   // son de la liaison réseau : le micro du PC part pendant l'émission
             Text = "IC-7760 Link V" + Version + " @F5PBG 2026 - télécommande USB (CI-V)";
             Knob.WheelPct = Math.Max(1, Math.Min(10, HamRadioLink.Cfg.GetInt("wheelpct", 1))); Theme.Load(); Palettes.LoadCfg(); ScopeColors.Load();
             AutoScaleMode = AutoScaleMode.None;   // l'échelle est gérée par la « scène » (voir plus bas)
@@ -186,6 +187,8 @@ namespace HamRadioLink.IC7760
             Sep(f);
             bTuner = FB(f, "TUNER", 62); bTuner.Click += delegate { rig.Write(0, "1C 01", rig.Get(0, "1C 01") == 0 ? 1 : 0); };
             Btn tu = FB(f, "TUNE", 58); tu.Led = false; tu.Click += delegate { rig.Tune(); };
+            Btn pon = FB(f, "ON", 34); pon.Led = false; pon.Accent = T.Green; pon.Click += delegate { rig.PowerOn(); };   // 18 01 : réveil du poste éteint (câble ou réseau)
+            Btn pof = FB(f, "OFF", 36); pof.Led = false; pof.Accent = T.Red; pof.Click += delegate { if (MessageBox.Show(this, "Éteindre l'IC-7760 ?", "Alimentation", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes) rig.PowerOff(); };   // 18 00
             Sep(f);
             Label ls = new Label(); ls.Text = "Pas"; ls.ForeColor = T.Dim; ls.AutoSize = true; ls.Margin = new Padding(4, 8, 0, 0); f.Controls.Add(ls);
             cbStep = new DarkCombo(); cbStep.Width = 88; cbStep.Margin = new Padding(2, 4, 4, 0);
@@ -445,6 +448,27 @@ namespace HamRadioLink.IC7760
         { Group g = new Group(title); g.SetBounds(x, 4, w, 222); host.Controls.Add(g); x += w + 6; return g; }
         Btn Mini(Control parent, string text, int x, int y, int w) { Btn b = new Btn(); b.Text = text; b.Led = false; b.SetBounds(x, y, w, 28); parent.Controls.Add(b); return b; }
         static string Pct(int v) { return (v * 100 / 255) + "%"; }
+        // Étalonnage (Paramètres > Réglage S-mètre…) : les lectures brutes du poste sont corrigées par les points mémorisés pour « ic7760 », comme sur le FT-2000 ;
+        // la valeur corrigée est ramenée à la lecture équivalente de l'échelle d'origine pour que l'aiguille, les barres et les textes restent cohérents.
+        const string CalKey = "ic7760";
+        static int CalPo(int v)
+        {
+            List<double[]> pts = HamRadioLink.MeterCal.Points(CalKey); if (pts.Count == 0) return v;
+            double w = HamRadioLink.MeterCal.Watts(pts, HamRadioLink.MeterCal.PMax(CalKey), v * 255.0 / 213.0);
+            return (int)Math.Round(w <= 100 ? w / 100.0 * 143 : 143 + (w - 100) / 100.0 * 69);
+        }
+        static int CalSwr(int v)
+        {
+            if (HamRadioLink.MeterCal.Points(CalKey, "swr").Count == 0) return v;
+            double r = HamRadioLink.MeterCal.SwrRatio(CalKey, v); if (r >= 1e5) return 255;
+            double e = r <= 1.5 ? (r - 1) / 0.5 * 48 : r <= 2 ? 48 + (r - 1.5) / 0.5 * 32 : r <= 3 ? 80 + (r - 2) * 40 : 120 + (r - 3) / 7.0 * 135;
+            return (int)Math.Round(Math.Max(0, Math.Min(255, e)));
+        }
+        static int CalAlc(int v)
+        {
+            List<double[]> pts = HamRadioLink.MeterCal.Points(CalKey, "alc"); if (pts.Count == 0) return v;
+            return (int)Math.Round(Math.Max(0, HamRadioLink.MeterCal.Interp(pts, v * 255.0 / 120.0, 0.0)) * 120 / 100.0);
+        }
         static string PctC(int v) { int p = (v - 128) * 100 / 128; return p.ToString("+0;-0;0") + "%"; }
         void UpdMem() { lbMem.Text = "M" + memCh.ToString("00"); }
 
@@ -664,7 +688,7 @@ namespace HamRadioLink.IC7760
             fdMain.SetInfo(Widths.ModeName(m.Mode) + (m.Data > 0 ? "-D" + m.Data : ""), Info(0), rig.Sel == 0, rig.Ptt && rig.Sel == 0);
             fdSub.SetInfo(Widths.ModeName(sb.Mode) + (sb.Data > 0 ? "-D" + sb.Data : ""), Info(1), rig.Sel == 1, rig.Ptt && rig.Sel == 1);
             mS0.SetValue(m.Get("15 02")); mS1.SetValue(sb.Get("15 02"));
-            mPo.SetValue(m.Get("15 11")); mSwr.SetValue(m.Get("15 12")); mAlc.SetValue(m.Get("15 13")); mComp.SetValue(m.Get("15 14")); mVd.SetValue(m.Get("15 15")); mId.SetValue(m.Get("15 16"));
+            mPo.SetValue(CalPo(m.Get("15 11"))); mSwr.SetValue(CalSwr(m.Get("15 12"))); mAlc.SetValue(CalAlc(m.Get("15 13"))); mComp.SetValue(m.Get("15 14")); mVd.SetValue(m.Get("15 15")); mId.SetValue(m.Get("15 16"));
             if (analog.Visible) { analog.TxIdx = rig.Ptt ? rig.Sel : -1; analog.Pwr = (kPow.Value * 200 / 255) + "W"; for (int q = 0; q < 2; q++) { RxState rs = rig.Rx[q]; analog.Ant[q] = rig.AntSel[q] >= 0 ? "ANT " + (rig.AntSel[q] + 1) : "ANT ?"; analog.Bw[q] = rs.Width >= 1000 ? (rs.Width / 1000.0).ToString("0.#") + "k" : rs.Width.ToString(); analog.Mode[q] = Widths.ModeName(rs.Mode); analog.Fil[q] = "FIL" + Math.Max(1, rs.Filter); } analog.Invalidate(); }
             foreach (Action a in links) a();
             btnPtt.Set(rig.Ptt, rig.Ptt ? "ÉMISSION !" : "ÉMISSION (PTT)"); PttGuard();

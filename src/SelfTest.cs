@@ -87,7 +87,11 @@ namespace HamRadioLink
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "y5") { Ftx1ModeTest.Run(Check); Y5Codec(); Y5BTest.Run(Check, Info); foreach (RadioDef d in Radios.All()) if (d.Bin) { foreach (string nt in d.Notes) sb.AppendLine("NOTE " + d.Key + " : " + nt); Definitions(d); Roundtrip(d); Y5Checks(d); Persistence(d); LockChecks(d); } throw new OperationCanceledException(); }   // Yaesu 5 octets seuls
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "leg") { foreach (RadioDef d in Radios.All()) if (d.Leg != null) { foreach (string nt in d.Notes) sb.AppendLine("NOTE " + d.Key + " : " + nt); Definitions(d); Roundtrip(d); LegChecks(d); Persistence(d); LockChecks(d); } throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "kw") { foreach (RadioDef d in Radios.All()) if (d.Catalog != null && (d.Catalog.StartsWith("ts") || d.Key.StartsWith("k"))) { foreach (string nt in d.Notes) sb.AppendLine("NOTE " + d.Key + " : " + nt); Definitions(d); Roundtrip(d); StateMapping(d); EndToEnd(d); Persistence(d); LockChecks(d); } KwMenuChecks(); throw new OperationCanceledException(); }   // Kenwood / Elecraft seuls
-                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "civ") { Templates(); CivCodec(); int nc = 0; foreach (RadioDef d in Radios.All()) if (d.Civ >= 0) { if (Environment.GetEnvironmentVariable("HRL_PROGRESS") != null) File.AppendAllText(Environment.GetEnvironmentVariable("HRL_PROGRESS"), DateTime.Now.ToString("HH:mm:ss ") + d.Key + Environment.NewLine); Definitions(d); Roundtrip(d); CivChecks(d, ++nc); CivExtra(d); } IcomTest.Run(new Action<bool, string>(Check)); throw new OperationCanceledException(); }   // CI-V seul (Icom, Xiegu) : essai rapide des faces et du poste simulé
+                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "icom") { IcomTest.Run(new Action<bool, string>(Check)); throw new OperationCanceledException(); }   // essais Icom seuls (spectre, audio LAN)
+                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "snap") { int nd = 0, nr = 0, nb = 0; foreach (RadioDef d in Radios.All()) { nr++; List<Ctl> bs = d.C.FindAll(delegate(Ctl c) { return !c.Removed && !c.Hidden && !c.Ghost && c.Id != null && (c.K == Kind.Toggle || c.K == Kind.Action || (c.K == Kind.Choice && !(c.Row && c.AllItems.Length > 1))) && c.Id != "ptt" && c.Id != "step" && c.Id != "bigmeter" && c.Id != "bigmeter2" && c.Id != "tunemic" && c.Id != "rosmeas"; }); nb += bs.Count; for (int i = 0; i < bs.Count; i++) for (int j = i + 1; j < bs.Count; j++) { int dw = Math.Abs(bs[i].W - bs[j].W), dh = Math.Abs(bs[i].H - bs[j].H); if ((dw >= 1 && dw <= 3 && dh <= 3) || (dh >= 1 && dh <= 3 && dw <= 3)) nd++; } } Check(false, "snap : " + nr + " postes, " + nb + " touches, " + nd + " paires de tailles presque égales"); throw new OperationCanceledException(); }
+                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "dp") { RadioDef d = Radios.All().Find(delegate(RadioDef q) { return q.Key == Environment.GetEnvironmentVariable("HRL_DP"); }); System.Text.StringBuilder dsb = new System.Text.StringBuilder(); foreach (Ctl c in d.C) if (!c.Removed && !c.Hidden) dsb.Append(c.Id + "\t" + c.K + "\t" + c.X + "\t" + c.Y + "\t" + c.W + "\t" + c.H + "\t" + (c.Row ? "row" : "") + "\t" + (c.AllItems != null ? c.AllItems.Length : 0) + "\n"); Check(false, "\n" + dsb); throw new OperationCanceledException(); }
+                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "ovl") { int no = 0, nr2 = 0; System.Text.StringBuilder osb = new System.Text.StringBuilder(); foreach (RadioDef d in Radios.All()) { if (d.Civ < 0 && !Radios.IsPortable(d.Key)) continue; List<Ctl> el = d.C.FindAll(delegate(Ctl c) { return c.K != Kind.Frame && !c.Hidden && !c.Removed && !c.Ghost && c.Id != "bigmeter" && c.Id != "bigmeter2" && c.Id != "tunemic" && c.Id != "rosmeas" && c.Id != "meqwin"; }); int k = 0; for (int i = 0; i < el.Count; i++) for (int j = i + 1; j < el.Count; j++) { Ctl a = el[i], b = el[j]; if (a.X < b.X + b.W && a.X + a.W > b.X && a.Y < b.Y + b.H && a.Y + a.H > b.Y) { k++; if (k <= 3) osb.Append(d.Key + ": " + a.Id + "/" + b.Id + "\n"); } } if (k > 0) nr2++; no += k; } Check(false, "ovl : " + no + " chevauchements dans " + nr2 + " postes\n" + osb); throw new OperationCanceledException(); }
+                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "civ") { PortChecks(); Templates(); CivCodec(); int nc = 0; foreach (RadioDef d in Radios.All()) if (d.Civ >= 0) { if (Environment.GetEnvironmentVariable("HRL_PROGRESS") != null) File.AppendAllText(Environment.GetEnvironmentVariable("HRL_PROGRESS"), DateTime.Now.ToString("HH:mm:ss ") + d.Key + Environment.NewLine); if (!Radios.IsPortable(d.Key)) CivExtra(d); Definitions(d); Roundtrip(d); CivChecks(d, ++nc); } IcomTest.Run(new Action<bool, string>(Check)); throw new OperationCanceledException(); }   // CI-V seul (Icom, Xiegu) : essai rapide des faces et du poste simulé
                 Templates(); CivCodec(); Y5Codec(); int nCiv = 0; string onlyR = Environment.GetEnvironmentVariable("HRL_RADIO");   // essai de postes précis (liste séparée par des virgules)
                 foreach (RadioDef d in Radios.All()) { if (onlyR != null && ("," + onlyR + ",").IndexOf("," + d.Key + ",") < 0) continue; foreach (string nt in d.Notes) sb.AppendLine("NOTE " + d.Key + " : " + nt); Definitions(d); Roundtrip(d); if (d.Civ >= 0) CivChecks(d, ++nCiv); else if (d.Bin) Y5Checks(d); else if (d.Leg != null) LegChecks(d); else if (d.Tci) TciChecks(d); else { StateMapping(d); EndToEnd(d); } Persistence(d); LockChecks(d); }
                 if (onlyR != null) throw new OperationCanceledException();
@@ -151,7 +155,7 @@ namespace HamRadioLink
             foreach (Ctl c in d.C)
             {
                 Check(ids.Add(c.Id), d.Key + " : identifiant en double " + c.Id);
-                Check(c.X >= 0 && c.Y >= 118 && c.X + c.W <= 1860 && c.Y + c.H <= (d.Key == "ft2000" ? 985 : 980), d.Key + " : " + c.Id + " hors de la fenêtre (" + c.X + "," + c.Y + "," + c.W + "," + c.H + ")");
+                if (!c.Removed) Check(c.X >= 0 && c.Y >= (d.Portrait ? 0 : 118) && c.X + c.W <= (d.Portrait ? 1210 : 1860) && c.Y + c.H <= (d.Portrait ? 1090 : d.Key == "ft2000" ? 985 : 980), d.Key + " : " + c.Id + " hors de la fenêtre (" + c.X + "," + c.Y + "," + c.W + "," + c.H + ")");
                 if (c.Set.Length > 0) Check(Tpl.Check(c.Set) == null, d.Key + " : gabarit invalide " + c.Id);
                 if (c.Parse.Length > 0) { try { new Regex(c.Parse); } catch { Check(false, d.Key + " : regex invalide " + c.Id); } Check(c.Read.Length > 0 || ((d.Catalog == "ts890" || d.Catalog == "ts990") && c.Id == "ptt") || c.Id == "clartxk", d.Key + " : " + c.Id + " a une réponse mais pas de lecture"); }
                 if (c.Read.Length > 0) { Check(c.Read.EndsWith(";"), d.Key + " : " + c.Id + " lecture sans ';'"); Check(c.Parse.Length > 0, d.Key + " : " + c.Id + " lecture sans format de réponse"); }
@@ -163,11 +167,11 @@ namespace HamRadioLink
                 if (c.K == Kind.Freq) Check(d.Find(c.Ref) != null, d.Key + " : fréquence sans mode " + c.Ref);
             }
             // zones qui se chevauchent (hors cadres, cadre = fond)
-            List<Ctl> top = d.C.FindAll(delegate(Ctl c) { return c.K != Kind.Frame && !c.Ghost; });
+            List<Ctl> top = d.C.FindAll(delegate(Ctl c) { return c.K != Kind.Frame && !c.Ghost && !c.Removed; });
             for (int i = 0; i < top.Count; i++) for (int j = i + 1; j < top.Count; j++)
                 {
                     Ctl a = top[i], b = top[j]; bool ov = a.X < b.X + b.W && b.X < a.X + a.W && a.Y < b.Y + b.H && b.Y < a.Y + a.H;
-                    Check(!ov || a.Id == "bigmeter" || b.Id == "bigmeter" || a.Id == "bigmeter2" || b.Id == "bigmeter2" || (a.Id == "sm1" && a.Hidden) || (b.Id == "sm1" && b.Hidden) || ((a.Id == "ft8" || b.Id == "ft8") && (a.Id == "md0" || b.Id == "md0")) || (d.Key == "ft2000" && Ft2000UserOverlap(a.Id, b.Id)) || (d.Key == "ft991a-df5dp" && Df5dpOverlap(a.Id, b.Id)), d.Key + " : " + a.Id + " et " + b.Id + " se chevauchent");
+                    Check(!ov || (d.Portrait && ((a.Id == "step" && b.Id == "dial") || (a.Id == "dial" && b.Id == "step"))) || a.Id == "bigmeter" || b.Id == "bigmeter" || a.Id == "bigmeter2" || b.Id == "bigmeter2" || (a.Id == "sm1" && a.Hidden) || (b.Id == "sm1" && b.Hidden) || ((a.Id == "ft8" || b.Id == "ft8") && (a.Id == "md0" || b.Id == "md0")) || (d.Key == "ft2000" && Ft2000UserOverlap(a.Id, b.Id)) || (d.Key == "ft991a-df5dp" && Df5dpOverlap(a.Id, b.Id)), d.Key + " : " + a.Id + " et " + b.Id + " se chevauchent");
                 }
             Info(d.Name + " : " + d.C.Count + " éléments, " + nCat + " avec commande CAT");
         }
@@ -319,12 +323,22 @@ namespace HamRadioLink
             Info("CI-V : codage des trames et simulateur strict vérifiés");
         }
 
+        // faces « Portable » (sans cadres) : aucun chevauchement dans la face neuve, sauf la touche de pas posée sur la molette (voulu) ; à lancer avant les autres essais
+        static void PortChecks()
+        {
+            foreach (RadioDef d in Radios.All())
+            {
+                if (!Radios.IsPortable(d.Key)) continue;
+                List<Ctl> el = d.C.FindAll(delegate(Ctl c) { return c.K != Kind.Frame && !c.Hidden && !c.Removed && !c.Ghost && c.Id != "bigmeter" && c.Id != "bigmeter2" && c.Id != "tunemic" && c.Id != "rosmeas" && c.Id != "meqwin"; });
+                for (int i = 0; i < el.Count; i++) for (int j = i + 1; j < el.Count; j++) { Ctl a = el[i], b = el[j]; if ((a.Id == "step" && b.Id == "dial") || (a.Id == "dial" && b.Id == "step")) continue; Check(!(a.X < b.X + b.W && a.X + a.W > b.X && a.Y < b.Y + b.H && a.Y + a.H > b.Y), d.Key + " : " + a.Id + " chevauche " + b.Id); }
+            }
+        }
         // ---- faces CI-V (Icom, Xiegu) : chaque élément entièrement dans un cadre, aucun chevauchement (hors grand S-mètre, TUNE posé librement)
         static void CivExtra(RadioDef d)
         {
-            List<Ctl> fr = d.C.FindAll(delegate(Ctl c) { return c.K == Kind.Frame; }); List<Ctl> el = d.C.FindAll(delegate(Ctl c) { return c.K != Kind.Frame && !c.Hidden && c.Id != "bigmeter" && c.Id != "bigmeter2" && c.Id != "tunemic" && c.Id != "rosmeas" && c.Id != "meqwin"; });
-            foreach (Ctl c in el) { bool ok = false; foreach (Ctl f in fr) if (c.X >= f.X && c.Y >= f.Y && c.X + c.W <= f.X + f.W && c.Y + c.H <= f.Y + f.H) ok = true; Check(ok, d.Key + " : " + c.Id + " pas entièrement dans un cadre"); }
-            for (int i = 0; i < el.Count; i++) for (int j = i + 1; j < el.Count; j++) { Ctl a = el[i], b = el[j]; Check(!(a.X < b.X + b.W && a.X + a.W > b.X && a.Y < b.Y + b.H && a.Y + a.H > b.Y), d.Key + " : " + a.Id + " chevauche " + b.Id); }
+            List<Ctl> fr = d.C.FindAll(delegate(Ctl c) { return c.K == Kind.Frame && !c.Removed; }); List<Ctl> el = d.C.FindAll(delegate(Ctl c) { return c.K != Kind.Frame && !c.Hidden && !c.Removed && c.Id != "bigmeter" && c.Id != "bigmeter2" && c.Id != "tunemic" && c.Id != "rosmeas" && c.Id != "meqwin"; });
+            if (fr.Count > 0) foreach (Ctl c in el) { bool ok = false; foreach (Ctl f in fr) if (c.X >= f.X && c.Y >= f.Y && c.X + c.W <= f.X + f.W && c.Y + c.H <= f.Y + f.H) ok = true; Check(ok, d.Key + " : " + c.Id + " pas entièrement dans un cadre"); }
+            for (int i = 0; i < el.Count; i++) for (int j = i + 1; j < el.Count; j++) { Ctl a = el[i], b = el[j]; if ((a.Id == "step" && b.Id == "dial") || (a.Id == "dial" && b.Id == "step")) continue; Check(!(a.X < b.X + b.W && a.X + a.W > b.X && a.Y < b.Y + b.H && a.Y + a.H > b.Y), d.Key + " : " + a.Id + " chevauche " + b.Id); }
         }
 
         // ---- un poste CI-V : état, puis session complète à travers CivLink (trames binaires, écho, réponses coupées) contre le poste simulé sur fil

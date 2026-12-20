@@ -14,8 +14,9 @@ namespace HamRadioLink.IC7760
         }
         public string Name { get { return inner.Name; } }
         public bool IsOpen { get { return open; } }
-        public bool Open(out string err) { open = inner.Open(out err); return open; }
-        public void Close() { open = false; inner.Close(); }
+        HamRadioLink.IcomLanAudio audio;
+        public bool Open(out string err) { open = inner.Open(out err); if (open) { audio = new HamRadioLink.IcomLanAudio(inner); audio.Start(); } return open; }
+        public void Close() { open = false; try { if (audio != null) audio.Stop(); } catch { } audio = null; inner.Close(); }
         public void Send(byte[] frame) { inner.Send(HamRadioLink.Civ.L1.GetString(frame, 0, frame.Length)); }
     }
 }

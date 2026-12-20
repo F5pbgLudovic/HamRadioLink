@@ -10,7 +10,7 @@ namespace HamRadioLink
 {
     // Liaison réseau des postes Icom à commande par LAN (IC-7760 : câble réseau seul, sans le câble USB).
     // Le poste n'attend pas du CAT brut en TCP mais le protocole UDP d'Icom : un flux de contrôle (port 50001 : connexion, compte et mot de passe du poste, jeton),
-    // puis un flux série (port 50002) qui transporte les trames CI-V, et un flux audio (port 50003) qui est seulement ouvert, sans être utilisé.
+    // puis un flux série (port 50002) qui transporte les trames CI-V, et un flux audio (port 50003 : PCM 16 bits mono 48 kHz, reçu et émis par IcomLanAudio).
     // Ce lien se présente comme les autres : Send(trames CI-V en Latin-1) et l'événement Data (trames CI-V reçues).
     // Non essayé sur un vrai poste : écrit d'après la description publique du protocole.
     public class IcomLanLink : ILink
@@ -190,7 +190,7 @@ namespace HamRadioLink
                 // le poste décrit sa fiche (identifiant, nom) puis on lui demande les flux
                 if (!WaitFor(delegate { return conn != null; }, 5000)) { err = "le poste n'a pas décrit ses flux (délai dépassé)"; Cleanup(); return false; }
                 if (busy) { err = "le poste est déjà utilisé par « " + busyBy + " » : déconnectez-le d'abord"; Cleanup(); return false; }
-                ser = new Stream(ip, 50002); aud = new Stream(ip, 50003); ser.OnData = SerRx; aud.NoRetransmit = true;
+                ser = new Stream(ip, 50002); aud = new Stream(ip, 50003); ser.OnData = SerRx; aud.OnData = AudRx; aud.NoRetransmit = true;
                 byte[] rq = ctrl.Pkt(0x90, 0, 0); PutBe32(rq, 0x10, 0x80); rq[0x14] = 1; rq[0x15] = 3; NextInner(rq); Array.Copy(auth, 0, rq, 0x1A, 6);
                 Array.Copy(guid, 0, rq, 0x20, 16); Array.Copy(rname, 0, rq, 0x40, 32); Array.Copy(Encode(user), 0, rq, 0x60, 16);
                 rq[0x70] = 1; rq[0x71] = 1; rq[0x72] = 4; rq[0x73] = 4; PutBe32(rq, 0x74, 48000); PutBe32(rq, 0x78, 48000); PutBe32(rq, 0x7C, (uint)ser.LocalPort); PutBe32(rq, 0x80, (uint)aud.LocalPort); PutBe32(rq, 0x84, 300); rq[0x88] = 1;
@@ -200,7 +200,7 @@ namespace HamRadioLink
                 ser.Remote = new IPEndPoint(ip, cp); aud.Remote = new IPEndPoint(ip, ap);
                 ser.Start(); aud.Start();
                 if (!ser.Handshake(4000)) { err = "le flux série du poste (port " + cp + ") ne répond pas"; Cleanup(); return false; }
-                aud.Handshake(2500);   // le flux audio est seulement ouvert (non utilisé) : un échec n'empêche pas la commande
+                aud.Handshake(2500);   // le flux audio : un échec n'empêche pas la commande (pas de son seulement)
                 SendOpen(4); Log("liaison série ouverte");
                 keep = new Thread(KeepLoop); keep.IsBackground = true; keep.Start();
                 return true;
@@ -251,6 +251,37 @@ namespace HamRadioLink
                 if (t >= nextTok) { nextTok += 60000; if (ctrl != null) SendToken(0x05); }
                 if (!serData && tries < 10 && t >= nextOpen) { nextOpen += 500; SendOpen((byte)(tries < 6 ? 4 : 5)); tries++; }
             }
+        }
+
+        // ------------------------------------------------------------------------------------------ audio (flux 3 : PCM 16 bits mono 48 kHz, 10 ms par paquet)
+        public event Action<short[]> AudioRx;
+        public int AudioPacketsRx, AudioPacketsTx;
+        // charge utile d'un paquet audio du poste (entête de 0x18 octets, longueur gros-boutiste en 0x16) -> échantillons ; le poste envoie les 16 bits dans l'ordre gros-boutiste (le) = inverse
+        public static short[] DecodeAudio(byte[] p, int len, bool le)
+        {
+            if (len <= 0x18) return null; int n = len - 0x18; int dl = (p[0x16] << 8) | p[0x17]; if (dl > 0 && dl < n) n = dl; n &= ~1; if (n <= 0) return null;
+            short[] s = new short[n / 2]; for (int i = 0; i < s.Length; i++) { int a = p[0x18 + i * 2], b = p[0x19 + i * 2]; s[i] = (short)(le ? (b << 8) | a : (a << 8) | b); }
+            return s;
+        }
+        // échantillons -> charge utile d'un paquet audio émis (entête 0x18 : identifiant 80 00, numéro d'envoi, longueur), identifiants de flux ajoutés à l'envoi
+        public static byte[] EncodeAudio(short[] s, int off, int cnt, ushort seq, bool le)
+        {
+            byte[] p = new byte[0x18 + cnt * 2]; p[0x10] = 0x80; p[0x12] = (byte)(seq >> 8); p[0x13] = (byte)seq; p[0x16] = (byte)((cnt * 2) >> 8); p[0x17] = (byte)(cnt * 2);
+            for (int i = 0; i < cnt; i++) { int v = s[off + i]; int o = 0x18 + i * 2; if (le) { p[o] = (byte)v; p[o + 1] = (byte)(v >> 8); } else { p[o] = (byte)(v >> 8); p[o + 1] = (byte)v; } }
+            return p;
+        }
+        public static bool LittleEndian { get { return Cfg.GetBool("iclan.le", false); } }
+        void AudRx(byte[] p)
+        {
+            Action<short[]> a = AudioRx; if (a == null) return; short[] s = DecodeAudio(p, p.Length, LittleEndian); if (s == null) return; AudioPacketsRx++; a(s);
+        }
+        ushort audSeq;
+        public bool AudioReady { get { return aud != null && aud.Ready && run; } }
+        public void SendAudio(short[] s, int off, int cnt)
+        {
+            Stream st = aud; if (st == null || !st.Ready || !run) return;
+            byte[] p = EncodeAudio(s, off, cnt, audSeq++, LittleEndian); Array.Copy(st.LocalId, 0, p, 8, 4); Array.Copy(st.RemoteId, 0, p, 12, 4); p[0] = (byte)p.Length; p[1] = (byte)(p.Length >> 8);
+            st.SendTracked(p); AudioPacketsTx++;
         }
 
         // ------------------------------------------------------------------------------------------ échanges

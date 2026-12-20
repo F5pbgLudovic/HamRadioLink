@@ -90,7 +90,7 @@ namespace HamRadioLink
         {
             lock (mons)
             {
-                RigMonitor cur; mons.TryGetValue(key, out cur); bool want = On(key) && CardId(key).Length > 0;
+                RigMonitor cur; mons.TryGetValue(key, out cur); bool want = On(key) && CardId(key).Length > 0 && !(key == "ic7760" && IcomLanAudio.Auto && IcomLanAudio.OwnsRx);
                 if (cur != null && (!want || cur.CaptureId != CardId(key))) { mons.Remove(key); try { cur.Stop(); } catch { } cur = null; }
                 if (want && cur == null)
                 {

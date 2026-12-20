@@ -9,6 +9,16 @@ namespace HamRadioLink
     {
         public static void Run(Action<bool, string> Check)
         {
+            {   // audio de la liaison réseau Icom : codage gros-boutiste / petit-boutiste, entête, ramené à 16 kHz
+                short[] sa = new short[480]; sa[0] = 1000; sa[1] = -1000; sa[479] = 12345;
+                byte[] e1 = IcomLanLink.EncodeAudio(sa, 0, 480, 258, false);
+                Check(e1.Length == 0x18 + 960 && e1[0x10] == 0x80 && e1[0x12] == 1 && e1[0x13] == 2 && ((e1[0x16] << 8) | e1[0x17]) == 960 && e1[0x18] == 0x03 && e1[0x19] == 0xE8, "LAN Icom audio : paquet émis (entête, numéro, longueur, gros-boutiste)");
+                short[] d1 = IcomLanLink.DecodeAudio(e1, e1.Length, false); Check(d1 != null && d1.Length == 480 && d1[0] == 1000 && d1[1] == -1000 && d1[479] == 12345, "LAN Icom audio : aller-retour sans perte");
+                byte[] e2 = IcomLanLink.EncodeAudio(sa, 0, 480, 0, true); short[] d2 = IcomLanLink.DecodeAudio(e2, e2.Length, true); Check(e2[0x18] == 0xE8 && d2[1] == -1000, "LAN Icom audio : octets inversés au choix");
+                short[] d3 = IcomLanLink.DecodeAudio(e1, e1.Length, true); Check(d3[0] != 1000, "LAN Icom audio : mauvais ordre d'octets reconnu comme différent");
+                Check(IcomLanLink.DecodeAudio(new byte[0x18], 0x18, false) == null && IcomLanLink.DecodeAudio(new byte[10], 10, false) == null, "LAN Icom audio : paquet vide ou trop court ignoré");
+                int ac = 0, dc = 0; short[] dn = IcomLanAudio.Down3(new short[] { 3, 6, 9, 30, 30, 30, 5 }, ref ac, ref dc); Check(dn.Length == 2 && dn[0] == 6 && dn[1] == 30 && dc == 1, "LAN Icom audio : 48 kHz ramené à 16 kHz");
+            }
             foreach (string[] iqt in new string[][] { new[] { "g90", "48000" }, new[] { "g90", "96000" }, new[] { "x6100", "96000" }, new[] { "x6100", "192000" } })
             { string er = IqSpectrum.SelfTest(iqt[0], int.Parse(iqt[1])); Check(er.Length == 0, "Spectre I/Q " + iqt[0] + " carte à " + iqt[1] + " Hz : pic de la porteuse synthétique à la bonne fréquence" + (er.Length > 0 ? " (" + er + ")" : "")); }
             int menus = 0;

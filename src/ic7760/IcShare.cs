@@ -19,6 +19,7 @@ namespace HamRadioLink.IC7760
         public int Clients { get { lock (conns) return conns.Count; } }
         public int ExtFrames;
         public IcShareLink(ILink inner, HamRadioLink.ShareOpts o) { this.inner = inner; this.o = o; comParser.Frame += FromExt; }
+        public bool InnerIsVirtual { get { return inner is VirtualLink; } }
         public ILink Inner { get { return inner; } }
         public int TcpActual { get { return ls != null ? ((IPEndPoint)ls.LocalEndpoint).Port : 0; } }
         public string Name { get { return inner.Name + " · partagé" + (o.Com.Length > 0 ? " " + o.Com : "") + (o.TcpPort != 0 ? " TCP " + TcpActual : ""); } }

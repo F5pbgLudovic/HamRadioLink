@@ -210,18 +210,39 @@ namespace HamRadioLink.Journal
             foreach (string d in Directory.GetDirectories(src)) CopyDir(d, Path.Combine(dst, Path.GetFileName(d)));
         }
 
+        // Téléchargement vérifié : 3 essais sur l'adresse officielle (miroir choisi au hasard), puis repli sur l'archive directe.
+        public static void DownloadVerified(Release r, string zip, Action<string> log)
+        {
+            ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072 | (SecurityProtocolType)768 | SecurityProtocolType.Tls;
+            string[] urls = { r.Url, r.Url, r.Url, "https://archive.mariadb.org/mariadb-" + r.Version + "/winx64-packages/" + r.FileName };
+            string last = "";
+            for (int i = 0; i < urls.Length; i++)
+            {
+                try
+                {
+                    log(Tr.T("Téléchargement de ") + r.FileName + " (" + (i + 1) + "/" + urls.Length + ") ...");
+                    if (File.Exists(zip)) File.Delete(zip);
+                    using (WebClient w = new WebClient()) { w.Headers[HttpRequestHeader.UserAgent] = "HamRadioLink/" + App.Version; w.DownloadFile(urls[i], zip); }
+                    string sha; long size = new FileInfo(zip).Length;
+                    using (FileStream fs = File.OpenRead(zip)) using (SHA256 h = SHA256.Create()) sha = BitConverter.ToString(h.ComputeHash(fs)).Replace("-", "").ToLowerInvariant();
+                    if (sha == r.Sha256) return;
+                    last = Tr.T("Somme de contrôle incorrecte : téléchargement rejeté.") + " (" + size + " octets, SHA-256 " + sha + ", attendu " + r.Sha256 + ")";
+                }
+                catch (Exception ex) { last = Tr.T("Téléchargement impossible : ") + ex.Message; }
+                log("  " + last);
+                try { if (File.Exists(zip)) File.Delete(zip); } catch { }
+                Thread.Sleep(1500);
+            }
+            throw new Exception(last);
+        }
+
         // Mise à jour complète : téléchargement + vérification SHA-256, sauvegarde des données, remplacement du moteur,
         // mariadb-upgrade, et retour automatique à l'ancien moteur et aux données sauvegardées si le redémarrage échoue.
         public static void UpdateEngine(Release r, Action<string> log)
         {
             string tmp = Path.Combine(Path.GetTempPath(), "hrl-mariadb-" + r.Version); Directory.CreateDirectory(tmp);
             string zip = Path.Combine(tmp, r.FileName);
-            log(Tr.T("Téléchargement de ") + r.FileName + " ...");
-            ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072 | (SecurityProtocolType)768 | SecurityProtocolType.Tls;
-            using (WebClient w = new WebClient()) { w.Headers[HttpRequestHeader.UserAgent] = "HamRadioLink/" + App.Version; w.DownloadFile(r.Url, zip); }
-            log(Tr.T("Vérification de la somme de contrôle SHA-256 ..."));
-            string sha; using (FileStream fs = File.OpenRead(zip)) using (SHA256 h = SHA256.Create()) sha = BitConverter.ToString(h.ComputeHash(fs)).Replace("-", "").ToLowerInvariant();
-            if (sha != r.Sha256) { File.Delete(zip); throw new Exception(Tr.T("Somme de contrôle incorrecte : fichier rejeté.")); }
+            DownloadVerified(r, zip, log);
 
             string neu = EngineDir + ".new", old = EngineDir + ".old";
             if (Directory.Exists(neu)) Directory.Delete(neu, true);
