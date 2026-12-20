@@ -156,7 +156,7 @@ namespace HamRadioLink.Journal
                 for (int i = 0; i < ks.Length; i++) { string k = ks[i]; yes.DropDownItems.Add(ns[i], null, (a, b) => MarkSent(k, true)); no.DropDownItems.Add(ns[i], null, (a, b) => MarkSent(k, false)); }
                 m.Items.Add(yes); m.Items.Add(no);
                 ToolStripMenuItem cb = new ToolStripMenuItem(Tr.T("Changer la bande / fréquence de la sélection")); foreach (string bn in BandSet) { string b2 = bn; cb.DropDownItems.Add(bn, null, (a, b) => ChangeBand(b2)); }
-                m.Items.Add(new ToolStripSeparator()); m.Items.Add(cb); m.Show(grid, grid.PointToClient(Cursor.Position));
+                m.Items.Add(new ToolStripSeparator()); m.Items.Add(cb); m.Items.Add(Tr.T("Changer le report Sent de la sélection…"), null, (a, b) => ChangeSent()); m.Show(grid, grid.PointToClient(Cursor.Position));
             };
             grid.KeyDown += (s, e) => { if (e.Control && e.KeyCode == Keys.Z) { DoUndo(true); e.Handled = true; } else if (e.Control && e.KeyCode == Keys.Y) { DoUndo(false); e.Handled = true; } };
             grid.CellDoubleClick += (s, e) => { if (e.RowIndex >= 0) EditSelected(); };
@@ -885,6 +885,25 @@ namespace HamRadioLink.Journal
                         n += App.Db.Exec("UPDATE " + App.Log.TableRef() + " SET COL_FREQ=" + MySqlClient.Quote(kv.Key.ToString()) + (hasBand ? Tr.T(", COL_BAND=") + MySqlClient.Quote(band) : "") + " WHERE COL_PRIMARY_KEY IN (" + string.Join(",", ids.ToArray()) + ")");
                     }
                 LogUndo.Record(Tr.T("Changement de bande"), App.Log, bef, uid); ReloadKeep();
+            }
+            catch (Exception ex) { Ui.Err(this, ex); }
+        }
+
+        // Report « Sent » (RST envoyé) changé d'un coup pour toutes les lignes sélectionnées (annulable)
+        void ChangeSent()
+        {
+            List<Qso> sel = Selected(); if (sel.Count == 0 || App.Log == null) return;
+            string v = Ui.Prompt(this, Tr.T("Nouveau report Sent pour les") + " " + sel.Count + " " + Tr.T("lignes sélectionnées (ex. 599, 59, 14) :"), "599");
+            if (v == null) return; v = v.Trim(); if (v.Length == 0 || v.Length > 10) { MessageBox.Show(this, Tr.T("Report vide ou trop long."), "Sent"); return; }
+            try
+            {
+                List<int> uid = new List<int>(); foreach (Qso q in sel) uid.Add(q.Id); Dictionary<int, Qso> bef = LogUndo.Snap(App.Log, uid);
+                for (int i = 0; i < uid.Count; i += 500)
+                {
+                    List<string> ids = new List<string>(); for (int j = i; j < Math.Min(i + 500, uid.Count); j++) ids.Add(uid[j].ToString());
+                    App.Db.Exec("UPDATE " + App.Log.TableRef() + " SET COL_RST_SENT=" + MySqlClient.Quote(v) + " WHERE COL_PRIMARY_KEY IN (" + string.Join(",", ids.ToArray()) + ")");
+                }
+                LogUndo.Record(Tr.T("Changement du report Sent"), App.Log, bef, uid); ReloadKeep();
             }
             catch (Exception ex) { Ui.Err(this, ex); }
         }
