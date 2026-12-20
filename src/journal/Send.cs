@@ -134,9 +134,17 @@ namespace HamRadioLink.Journal
 
         void UpdateBar(SendSvc sv) { int total = Math.Max(1, sv.Total), n = sv.Done.Count, bad = sv.Bad; Post(delegate { if (!IsDisposed) { sv.Bar.Maximum = total; sv.Bar.Value = Math.Min(total, n); sv.Lbl.Text = sv.Name + " : " + (n - bad) + " / " + sv.Total + (bad > 0 ? " (" + bad + " refusés)" : ""); } }); }
 
+        // Service sans rien à envoyer (file vide, aucun travailleur) : la barre est pleine, comme un transfert terminé.
+        void MarkEmpty(SendSvc s)
+        {
+            if (s.Active || s.Queue.Count > 0 || s.Total != 0) return;
+            Post(delegate { if (!IsDisposed) { s.Lbl.Text = s.Name + " : " + Tr.T("rien à envoyer, tous déjà marqués envoyés") + " (0 / 0)"; s.Bar.Maximum = 1; s.Bar.Value = 1; } });
+        }
+
         void StartWorker(SendSvc s)   // appelé sous « life »
         {
-            if (!started || cancel || s.Active || s.Queue.Count == 0) return;
+            if (!started || cancel || s.Active) return;
+            if (s.Queue.Count == 0) { MarkEmpty(s); return; }
             s.Active = true; active++;
             new Thread(delegate() { try { RunSvc(s); } catch (Exception ex) { s.Failed = true; Say(s.Name + " : ERREUR : " + ex.Message); EndSvc(s, true); } }) { IsBackground = true, Name = "envoi-" + s.Key, Priority = ThreadPriority.BelowNormal }.Start();
         }

@@ -1,5 +1,9 @@
 # Historique des versions
 
+## 2.26 — 2026-12-20
+
+- **Envoi aux logs en ligne, barre pleine si rien à envoyer** (src\journal\Send.cs) : `StartWorker` n'ouvrait aucun fil pour un service à file vide, sa barre restait à 0 ; nouvelle `MarkEmpty` : texte « rien à envoyer… (0 / 0) », Maximum = Value = 1. Compilé, non essayé avec de vrais services. MainForm.cs : version 2.26.
+
 ## 2.25 — 2026-12-19
 
 - **Serveur de commandes IC-7760** (src\ic7760\CmdBridge.cs, CmdServer.IcRig) : les commandes du protocole IP compatible HRD (texte ou binaire v5) sont traduites vers le moteur CI-V de l'IC ; écriture refusée si non connecté ; PTT serveur coupé après ptt.timeout.ic7760 (180 s par défaut).
