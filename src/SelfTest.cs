@@ -72,6 +72,7 @@ namespace HamRadioLink
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "copy") { CopyTest(); RotTest(); throw new OperationCanceledException(); }   // 2.04 : poste créé par copie
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "kns") { Ts890Test.Run(Check); throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "acom") { AcomTest.Run(Check); throw new OperationCanceledException(); }
+                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "pw2") { Pw2Test.Run(Check); throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "ptt") { PttTimeoutTest(); throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "journal") { Journal.JournalTest.Run(Check, Info, tmp); throw new OperationCanceledException(); }   // journal (MariaDB intégré isolé)
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "menu") { MenuBackup(); MenuYa1Checks(); throw new OperationCanceledException(); }
@@ -196,7 +197,7 @@ namespace HamRadioLink
                 {
                     if (c.Set.Length == 0) break;
                     if (c.Id.StartsWith("vctf")) { if (v == c.Min.ToString()) { sim.Bad.Clear(); string p1 = c.Id == "vctf2" ? "1" : "0"; string rr = SendSteps(sim, "VT" + p1 + "1+5;"); string ans = PickFrame(c, sim.Input(c.Read)); Check(rr == "" && sim.Bad.Count == 0 && c.Rx.Match(ans).Success && c.Rx.Match(ans).Groups["v"].Value == "143", d.Key + " : VC-TUNE " + c.Id + " : pas relatif +5 puis lecture de la position (" + ans + ")"); tested++; } continue; }   // VC-TUNE : écriture = pas relatifs (signe, 0 à 9), lecture = position 0-255 : pas de relecture de la valeur envoyée
-                    if (d.Key == "g90" && c.Id == "md0" && (v == "D1" || v == "D0")) continue;   // DATA-U / DATA-L : commande 26 envoyée par Rig.SetRadio
+                    if (Radios.Fam(d.Key) == "g90" && c.Id == "md0" && (v == "D1" || v == "D0")) continue;   // DATA-U / DATA-L : commande 26 envoyée par Rig.SetRadio
                     if (d.Key == "ftdx10" && c.Id == "band" && v == "13") continue;   // touche 70 : le programme envoie FA070000000; (voir Rig.SetRadio), pas de code BS
                     string cmd = Tpl.Fill(c.Set, v); sim.Bad.Clear(); string r = SendSteps(sim, cmd); if (d.Civ >= 0) r = r.Replace("FB;", ""); tested++;
                     Check(r == "" && sim.Bad.Count == 0, d.Key + " : « " + cmd + " » (" + c.Id + ") refusé par le poste : " + r);
@@ -345,10 +346,10 @@ namespace HamRadioLink
         static void CivChecks(RadioDef d, int n)
         {
             Rig rig = new Rig(); rig.Def = d; int D = d.FreqDigits; string z = new string('0', D);
-            bool ms = d.Key == "ic7610" || d.Key == "ic7760" || d.Key == "ic7850" || d.Key == "ic7851" || d.Key == "ic7800" || d.Key == "ic7600"; string pf = ms ? "2500" : "03";   // IC-7610 / 785x : la fréquence principale se lit par 25 00 (03 suit la bande sélectionnée)
+            string fk = Radios.Fam(d.Key); bool ms = fk == "ic7610" || fk == "ic7760" || fk == "ic7850" || fk == "ic7851" || fk == "ic7800" || fk == "ic7600"; string pf = ms ? "2500" : "03";   // IC-7610 / 785x : la fréquence principale se lit par 25 00 (03 suit la bande sélectionnée)
             rig.Feed(pf + (14074000L).ToString().PadLeft(D, '0') + ";"); Check(rig.GetL("fa") == 14074000, d.Key + " : réponse " + pf + " → fréquence (" + rig.Get("fa") + ")");
             if (!ms) { rig.Feed("00" + (7074000L).ToString().PadLeft(D, '0') + ";"); Check(rig.GetL("fa") == 7074000, d.Key + " : trame transceive 00 → fréquence"); }
-            rig.Feed(d.Key == "x6200" ? "2600010001;" : "0401" + "01;"); Check(rig.Get("md0") == "01", d.Key + " : réponse " + (d.Key == "x6200" ? "26 00" : "04") + " → mode USB (" + rig.Get("md0") + ")");
+            rig.Feed(fk == "x6200" ? "2600010001;" : "0401" + "01;"); Check(rig.Get("md0") == "01", d.Key + " : réponse " + (fk == "x6200" ? "26 00" : "04") + " → mode USB (" + rig.Get("md0") + ")");
             rig.Feed(pf + (ms ? "" : "00") + "1407"); rig.Feed("4000;"); Check(rig.GetL("fa") == 14074000 || D == 8, d.Key + " : réponse coupée en deux");
             if (d.Find("sm") != null) { rig.Feed("15020120;"); Check(rig.GetL("sm") == 120, d.Key + " : S-mètre"); }
             if (d.Find("ptt") != null) { string pc = d.Find("ptt").Set.Substring(0, 4); rig.Feed(pc + "01;"); Check(rig.Tx, d.Key + " : " + pc + " 01 → émission"); rig.Feed(pc + "00;"); Check(!rig.Tx, d.Key + " : " + pc + " 00 → réception"); }

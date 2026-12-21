@@ -49,12 +49,12 @@ namespace HamRadioLink
         public OptionsDlg(Rig rig, Func<int> lockCount)
         {
             this.rig = rig; this.lockCount = lockCount;
-            Text = "Paramètres"; BackColor = T.Bg; ForeColor = T.Text; Font = new Font("Segoe UI", 9f); ClientSize = new Size(880, 580); StartPosition = FormStartPosition.CenterParent; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false; ShowInTaskbar = false;
-            menu = new ListBox(); menu.SetBounds(0, 0, 250, 580); menu.BackColor = Color.FromArgb(14, 18, 26); menu.ForeColor = T.Text; menu.BorderStyle = BorderStyle.None; menu.Font = new Font("Segoe UI Semibold", 10f); menu.ItemHeight = 28; menu.IntegralHeight = false; Controls.Add(menu);
+            Text = "Paramètres"; BackColor = T.Bg; ForeColor = T.Text; Font = new Font("Segoe UI", 9f); ClientSize = new Size(940, 580); StartPosition = FormStartPosition.CenterParent; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false; ShowInTaskbar = false;
+            menu = new ListBox(); menu.SetBounds(0, 0, 300, 580); menu.BackColor = Color.FromArgb(14, 18, 26); menu.ForeColor = T.Text; menu.BorderStyle = BorderStyle.None; menu.Font = new Font("Segoe UI Semibold", 10f); menu.ItemHeight = 28; menu.IntegralHeight = false; Controls.Add(menu);
             foreach (string s in new string[] { "  Couleurs de l'interface", "  Vumètres", "  Réglage molette souris", "  Verrous", "  Commande manuelle", "  Réinitialiser les verrous", "  Journal des commandes", "  Réglages des ports", "  Micro vers le poste", "  Bouton TUNE", "  Alerte ROS", "  Mise à jour", "  Réglage S-mètre puissance et Pmax", "  Réglage autres S-mètres", "  Réglage Width / CONT / RF PWR", "  Touche FT8/FT4", "  Look des boutons", "  Gestion interface Bluetooth", "  Fenêtres survolées", "  Programmes au démarrage", "  Heure de l'ordinateur (GPS FTX-1)", "  Réglages complémentaires IC7760", "  Rechercher un réglage…" }) menu.Items.Add(s);
             menu.SelectedIndexChanged += delegate { ShowPage(menu.SelectedIndex); };
             FormClosed += delegate { Cfg.Save(); };
-            page.SetBounds(260, 0, 620, 580); Controls.Add(page); { int op; menu.SelectedIndex = int.TryParse(Environment.GetEnvironmentVariable("HRL_OPTPAGE"), out op) ? op : 0; }
+            page.SetBounds(310, 0, 630, 580); Controls.Add(page); { int op; menu.SelectedIndex = int.TryParse(Environment.GetEnvironmentVariable("HRL_OPTPAGE"), out op) ? op : 0; }
         }
         public Action<int> OpenIc; public Func<bool> IcActive;
         // réglages propres à l'IC-7760 (ses 5 pages d'options), ouverts depuis cette roue dentée commune
@@ -70,7 +70,7 @@ namespace HamRadioLink
             }
             // son de la liaison réseau Icom (pris en compte à la prochaine connexion)
             Label sh = Lbl("Son par le LAN Icom", 6, 300, 300); sh.Font = new Font("Segoe UI Semibold", 11f); sh.ForeColor = T.Amber;
-            CheckBox ca = new CheckBox(); ca.Text = "Détection automatique de la liaison : LAN = son par le réseau, USB = carte son du poste"; ca.SetBounds(6, 328, 590, 24); ca.ForeColor = T.Text; ca.Checked = Cfg.GetBool("iclan.auto", true); page.Controls.Add(ca); ca.CheckedChanged += delegate { Cfg.SetBool("iclan.auto", ca.Checked); Cfg.Save(); try { IcomLanAudio.Refresh(); } catch { } };
+            CheckBox ca = new CheckBox(); ca.Text = "Détection auto : LAN = son par le réseau, USB = carte son"; ca.SetBounds(6, 328, 610, 24); ca.ForeColor = T.Text; ca.Checked = Cfg.GetBool("iclan.auto", true); page.Controls.Add(ca); ca.CheckedChanged += delegate { Cfg.SetBool("iclan.auto", ca.Checked); Cfg.Save(); try { IcomLanAudio.Refresh(); } catch { } };
             CheckBox cr = new CheckBox(); cr.Text = "Son du poste par le LAN (réception)"; cr.SetBounds(6, 354, 400, 24); cr.ForeColor = T.Text; cr.Checked = Cfg.GetBool("iclan.audio", true); page.Controls.Add(cr); cr.CheckedChanged += delegate { Cfg.SetBool("iclan.audio", cr.Checked); Cfg.Save(); };
             CheckBox ct = new CheckBox(); ct.Text = "Micro du PC vers le poste par le LAN (émission)"; ct.SetBounds(6, 380, 400, 24); ct.ForeColor = T.Text; ct.Checked = Cfg.GetBool("iclan.txaudio", true); page.Controls.Add(ct); ct.CheckedChanged += delegate { Cfg.SetBool("iclan.txaudio", ct.Checked); Cfg.Save(); };
             Lbl("Niveau du micro (%)", 6, 410, 200); NumericUpDown cg = Num(1m, 200m, 5m, 0, Math.Max(1, Math.Min(200, Cfg.GetInt("iclan.txgain", 50))), 210, 408, 70); cg.ValueChanged += delegate { Cfg.SetInt("iclan.txgain", (int)cg.Value); Cfg.Save(); };

@@ -14,6 +14,7 @@ namespace HamRadioLink
         // Un ampli par poste : les reglages de l ampli (type, port, securite de puissance) sont rangés par poste (cle du poste), l aspect (presentation, couleurs, crete, premier plan) est commun.
         public static string Prof = "", ProfName = "";
         static string K(string n) { return Prof.Length == 0 ? "amp." + n : "amp." + Prof + "." + n; }
+        public static string KeyOf(string n) { return K(n); }
         public static void Scope(string prof, string name, Action a) { string p = Prof, n = ProfName; Prof = prof ?? ""; ProfName = name ?? ""; try { a(); } finally { Prof = p; ProfName = n; } }
         public static T Scope<T>(string prof, string name, Func<T> f) { string p = Prof, n = ProfName; Prof = prof ?? ""; ProfName = name ?? ""; try { return f(); } finally { Prof = p; ProfName = n; } }
         // reprise de l ancien reglage unique (1.48 et 1.49 d essai) pour le poste indique, une seule fois

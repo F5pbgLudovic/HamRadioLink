@@ -1,5 +1,9 @@
 # Historique des versions
 
+## 2.29 — 2026-12-21
+
+- **2.29 (ampli Icom IC-PW2 par le réseau, page des réglages élargie)** : (1) **Ampli IC-PW2** : Ampli > clic droit > « Icom IC-PW2 (par le réseau) » ; adresse, port TCP (50200), identifiant et mot de passe de l'ampli (mot de passe rangé chiffré pour la session Windows) ; un ampli par poste, donc possible sur tous les postes. Panneau : ON/OFF, OPERATE/STANDBY, TUNER, TUNE (appui long), niveau 500 W / 1 kW (1 kW seulement si l'alimentation 180–264 V est déclarée), entrée 1/2, antennes 1 à 6, voyants RX/TX/PROTECTION et six vumètres en barres (Po, ALC, ROS, Id, Vd, température du PA **relative COOL→HOT, pas en degrés**) ; air entrant en °C et humidité. Les valeurs en W, A, V et ROS sont des estimations d'après l'échelle de l'afficheur. Sécurité : aucune commande en émission (sauf repasser en veille), sans état récent, avec protection active ou entrée inconnue ; une commande jamais rejouée, liaison coupée si le résultat n'est pas constaté. Adresse « SIMULATEUR » = ampli simulé. Liaison reconstituée d'après des observations publiques, **non essayée sur un vrai IC-PW2** ; fermer avant le logiciel RS-PW2 d'Icom. (2) **Paramètres** : menu de gauche plus large et textes de « Son par le LAN Icom » entièrement visibles. (3) **Essais** : les 24 échecs des tests de protocole sur les faces Portable (comparaison de la clé sans retirer « -portable ») sont corrigés, test `HRL_ONLY=pw2` ajouté.
+
 ## 2.28 — 2026-12-20
 
 - **Retour d'essai IC-7760 d'un testeur** : mémoires, NB, ANT, vue config, délai d'émission, molette = OK en 2.27.

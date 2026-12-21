@@ -264,7 +264,7 @@ namespace HamRadioLink
             if (e.Bcd && !AllDigits(data)) return NG;
             if (e.Max >= 0 && AllDigits(data) && long.Parse(data) > e.Max) return NG;
             if (cmd == "27" && e.Len > 1 && data.StartsWith("00")) data = data.Substring(2);
-            st[key] = data; if (key == "1C00" || (key == "1C01" && Def.Key == "ic718")) S["tx"] = data == "01" ? "1" : "0"; S["c" + key] = data; return OK;
+            st[key] = data; if (key == "1C00" || (key == "1C01" && Radios.Fam(Def.Key) == "ic718")) S["tx"] = data == "01" ? "1" : "0"; S["c" + key] = data; return OK;
         }
     }
 }

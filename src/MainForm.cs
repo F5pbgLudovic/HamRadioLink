@@ -51,7 +51,7 @@ namespace HamRadioLink
 
     public class MainForm : Form
     {
-        public const string Version = "2.28";
+        public const string Version = "2.29";
         const int DesignW = 1860, DesignH = 938; const double Ratio = DesignW / (double)DesignH;
         readonly List<RadioDef> radios = Radios.All(); RadioDef cur; Rig rig = new Rig();      // cur / rig / widgets = poste ACTIF (plusieurs postes peuvent être connectés en même temps)
         readonly Panel stage = new Panel(); readonly ToolTip tip = new ToolTip(), tipLink = new ToolTip();
@@ -1079,6 +1079,7 @@ namespace HamRadioLink
             {
                 AcomCfg.Scope(mg.Prof, mg.ProfName, delegate
                 {
+                    AcomHub.Reconcile();
                     if (!AcomCfg.Enabled && AcomHub.Link != null) { try { AcomHub.Link.Disconnect(); } catch { } AcomHub.Link = null; }   // ampli desactive sur ce poste : la liaison est liberee (un autre poste peut la prendre)
                     if (AcomHub.Link != null && AcomHub.Link.PortName != AcomCfg.Com && !AcomHub.Link.Connected && !AcomHub.Link.Connecting) AcomHub.Link = null;
                 });
@@ -1657,6 +1658,27 @@ namespace HamRadioLink
                         break;
                     case "icmon": if (ic != null) ic.ShowMon(); break;
                     case "icopt": if (ic != null) ic.Test("optshot"); break;
+                    case "pw2": case "pw2mgr":
+                        {   // IC-PW2 simule : panneau (OPERATE, accord fini, emission 1 kW) ou fenetre de gestion, captures pw2_*.png dans le dossier de l'exe
+                            string an = a; AcomCfg.Type = Pw2Cfg.Key; Pw2Cfg.Host = Pw2Link.SimName; Pw2Cfg.Supply230 = true; AcomCfg.KeepOnTop = false;
+                            if (an == "pw2mgr") ManageAmp(); else AcomHub.ShowPanel(this, ManageAmp);
+                            System.Windows.Forms.Timer q = new System.Windows.Forms.Timer(); q.Interval = 1500; int st = 0;
+                            q.Tick += delegate
+                            {
+                                st++; Pw2Link lk = Pw2Hub.LinkOf(AcomCfg.Prof);
+                                if (an == "pw2" && lk != null && lk.Sim != null)
+                                {
+                                    if (st == 1) { lk.Command("operate", "oper", 0); lk.Command("level", "1k", 0); lk.Sim.AutoTx = false; }
+                                    if (st == 3) lk.Sim.ForceTx = true;
+                                }
+                                if (st == 5)
+                                {
+                                    q.Stop(); Form tgt = null; foreach (Form f in Application.OpenForms) if ((an == "pw2" && f is Pw2Form) || (an == "pw2mgr" && f is AcomManagerForm)) tgt = f; if (tgt == null) return;
+                                    try { using (Bitmap bm = new Bitmap(tgt.Width, tgt.Height)) { tgt.DrawToBitmap(bm, new Rectangle(0, 0, bm.Width, bm.Height)); bm.Save(System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "pw2_" + an + ".png"), System.Drawing.Imaging.ImageFormat.Png); } } catch { }
+                                }
+                            }; q.Start();
+                        }
+                        break;
                     case "ros": RosGuard.Test(rig); break;
                     case "rostx": RosTxTest(); break;
                     case "menu5": { RigMenu.Open(rig, this); System.Windows.Forms.Timer q = new System.Windows.Forms.Timer(); q.Interval = 9000; q.Tick += delegate { q.Stop(); foreach (Form f in Application.OpenForms) if (f is MenuDlg) { try { using (Bitmap bm = new Bitmap(f.Width, f.Height)) { f.DrawToBitmap(bm, new Rectangle(0, 0, bm.Width, bm.Height)); bm.Save(System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "menu5.png")); } } catch { } } }; q.Start(); } break;
