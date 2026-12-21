@@ -13,7 +13,7 @@ namespace HamRadioLink
     // petit bouton de l'en-tête (même style que les boutons de la face avant)
     public class Btn : Control
     {
-        public bool Checked, LockStyle; public Color Accent = T.Amber; bool hot, down; public int Icon; public string Badge; public Color Fill = Color.Empty; public MouseButtons LastButton; public event EventHandler RightClick;
+        bool chk; public bool Checked { get { return chk; } set { if (chk != value) { chk = value; Invalidate(); } } } public bool LockStyle; public Color Accent = T.Amber; bool hot, down; public int Icon; public string Badge; public Color Fill = Color.Empty; public MouseButtons LastButton; public event EventHandler RightClick;
         public Btn() { SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true); Cursor = Cursors.Hand; }
         protected override void OnMouseEnter(EventArgs e) { hot = true; Invalidate(); base.OnMouseEnter(e); }
         protected override void OnMouseLeave(EventArgs e) { hot = false; down = false; Invalidate(); base.OnMouseLeave(e); }
@@ -51,7 +51,7 @@ namespace HamRadioLink
 
     public class MainForm : Form
     {
-        public const string Version = "2.29";
+        public const string Version = "2.30";
         const int DesignW = 1860, DesignH = 938; const double Ratio = DesignW / (double)DesignH;
         readonly List<RadioDef> radios = Radios.All(); RadioDef cur; Rig rig = new Rig();      // cur / rig / widgets = poste ACTIF (plusieurs postes peuvent être connectés en même temps)
         readonly Panel stage = new Panel(); readonly ToolTip tip = new ToolTip(), tipLink = new ToolTip();
@@ -1649,7 +1649,7 @@ namespace HamRadioLink
                                 if (st == 1 && an == "ampcol" && AcomHub.Link != null) { AcomHub.Link.Operate(); AcomSimPort sp = AcomHub.Link.Port as AcomSimPort; if (sp != null) { sp.AutoTx = false; sp.ForceTx = true; } }
                                 if (st == 2 || st == 3)
                                 {
-                                    Form tgt = an == "ampcol" ? (Form)AcomHub.Panel : optDlg; if (tgt == null) return; if (an == "optcol" && st == 3) optDlg.TestScroll(520);
+                                    Form tgt = an == "ampcol" ? (Form)AcomHub.Panel : optDlg; if (tgt == null) return; if (an == "optcol" && st == 3) optDlg.TestScroll(520); if (an == "optcol" && st == 1 && Environment.GetEnvironmentVariable("HRL_OPTPAGE") != null) optDlg.TestPage(int.Parse(Environment.GetEnvironmentVariable("HRL_OPTPAGE")));
                                     try { using (Bitmap bm = new Bitmap(tgt.Width, tgt.Height)) { tgt.DrawToBitmap(bm, new Rectangle(0, 0, bm.Width, bm.Height)); bm.Save(System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "col_" + an.Substring(0, 3) + st + ".png"), System.Drawing.Imaging.ImageFormat.Png); } } catch { }
                                     if (st == 3) q.Stop();
                                 }

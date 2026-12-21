@@ -33,8 +33,12 @@ namespace HamRadioLink
         static float AmpOf(string key) { return (float)Math.Pow(10, AmpDb(key) / 20.0); }
         static bool Active4(string key) { return On(key) && (Mute(key) || PcOnly(key)) && CardId(key).Length > 0; }
         // Appelée par Rig.Set pour le bouton AF : en mode « volume sur le PC », la valeur règle le volume de l'écoute et n'est PAS envoyée au poste.
+        // IC-7760 par le LAN : bouton AF = volume du son LAN sur le PC (réglage iclan.afpc), le poste n'est pas touché
+        public static bool LanPc(Rig rig) { return rig != null && rig.Def != null && rig.Def.Key == "ic7760" && IcomLanAudio.OwnsRx && IcomLanAudio.AfPc; }
+        static float LanGain(Ctl af, string v) { int n; if (af == null || !int.TryParse(v, out n)) return 1f; return Math.Max(0f, Math.Min(1f, (n - af.Min) / (float)Math.Max(1, af.Max - af.Min))); }
         public static bool Local(Rig rig, Ctl c, string v)
         {
+            if (c != null && c.Id == "af" && LanPc(rig)) { Cfg.Set("iclan.vol", v); dirty = true; dirtyAt = DateTime.Now; IcomLanAudio.SetVolume(LanGain(c, v)); return true; }
             if (c == null || c.Id != "af" || !(Active(rig) || (rig != null && rig.Def != null && PcOnly(rig.Def.Key)))) return false;
             string key = rig.Def.Key; Cfg.Set(K(key, "vol"), v); dirty = true; dirtyAt = DateTime.Now; ApplyGain(key, c); return true;
         }
@@ -44,6 +48,7 @@ namespace HamRadioLink
         public static void AddItems(ContextMenuStrip m, Rig rig)
         {
             string key = rig.Def.Key; string card = CardId(key).Length > 0 ? CardName(key) : "carte son à choisir";
+            if (key == "ic7760") { ToolStripMenuItem ap = new ToolStripMenuItem("Bouton AF = volume du son LAN sur le PC (le poste n'est pas touché)"); ap.Checked = IcomLanAudio.AfPc; ap.Click += delegate { Cfg.SetBool("iclan.afpc", !IcomLanAudio.AfPc); Cfg.Save(); }; m.Items.Add(ap); m.Items.Add(new ToolStripSeparator()); }
             ToolStripMenuItem hd = new ToolStripMenuItem("Réception du poste sur le PC (" + rig.Def.Name + ")"); hd.Enabled = false; m.Items.Add(hd); m.Items.Add(new ToolStripSeparator());
             ToolStripMenuItem on = new ToolStripMenuItem("Écouter la réception du poste sur le PC (« " + card + " » → haut-parleurs de Windows)"); on.Checked = On(key);
             on.Click += delegate { Set(key, !On(key)); }; m.Items.Add(on);
@@ -112,6 +117,7 @@ namespace HamRadioLink
                 if (rig == null || rig.Def == null || !rig.Connected) return;
                 string key = rig.Def.Key; Ctl af = rig.Def.Find("af"); if (af == null) return;
                 if (PcOnly(key)) { if (Cfg.Get(K(key, "vol"), "").Length == 0) Cfg.Set(K(key, "vol"), af.Max.ToString()); string pv = Cfg.Get(K(key, "vol"), ""); if (rig.Get("af") != pv) rig.ShowLocal("af", pv); return; }      // Rocket : volume = écoute sur le PC seulement
+                if (LanPc(rig)) { string lv = Cfg.Get("iclan.vol", ""); if (lv.Length == 0) { lv = af.Max.ToString(); Cfg.Set("iclan.vol", lv); } IcomLanAudio.SetVolume(LanGain(af, lv)); if (rig.Get("af") != lv) rig.ShowLocal("af", lv); return; }
                 bool want = Active(rig); string sk = K(key, "afsave"), saved = Cfg.Get(sk, ""), v = rig.Get("af");
                 if (want)
                 {

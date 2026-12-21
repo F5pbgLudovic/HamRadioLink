@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO.Ports;
@@ -10,7 +10,7 @@ namespace HamRadioLink
     public class AcomManagerForm : Form
     {
         public static string Hint; public event Action Applied; public readonly string Prof = AcomCfg.Prof, ProfName = AcomCfg.ProfName;
-        Btn refresh; Label lbPort, lbHint2, lbUser, lbPass, lbPo; TextBox tbHost, tbUser, tbPass; NumericUpDown nTcp; CheckBox chSupply; DarkCombo cbType, cbCom, cbPanel; CheckBox chFollow, chShow, chConn, chPower, chPeak, chTop, chGuard, chAlarm; NumericUpDown nPm, nPm8, nSoft, nHard, nF1, nF2, nSec; Label lbWarn; Label lbInfo;
+        Btn refresh; Label lbPort, lbHint2, lbUser, lbPass, lbPo; TextBox tbHost, tbUser, tbPass; CheckBox chDemo; NumericUpDown nTcp; CheckBox chSupply; DarkCombo cbType, cbCom, cbPanel; CheckBox chFollow, chShow, chConn, chPower, chPeak, chTop, chGuard, chAlarm; NumericUpDown nPm, nPm8, nSoft, nHard, nF1, nF2, nSec; Label lbWarn; Label lbInfo;
         static Label L(Form f, string t, int x, int y, int w, int h, Color c) { Label l = new Label(); l.Text = t; l.SetBounds(x, y, w, h); l.ForeColor = c; l.BackColor = Color.Transparent; f.Controls.Add(l); return l; }
         CheckBox C(string t, int x, int y, int w) { CheckBox c = new CheckBox(); c.Text = t; c.SetBounds(x, y, w, 24); c.ForeColor = T.Text; c.BackColor = Color.Transparent; Controls.Add(c); return c; }
 
@@ -47,7 +47,7 @@ namespace HamRadioLink
             lbWarn = L(this, "", 14, 654, 532, 30, T.Amber);
             Btn ok = new Btn(); ok.Text = "OK"; ok.Accent = T.Green; ok.SetBounds(340, 686, 100, 30); ok.Click += delegate { Save(); Action h = Applied; Close(); if (h != null) h(); }; Controls.Add(ok);
             Btn ca = new Btn(); ca.Text = "Annuler"; ca.SetBounds(450, 686, 96, 30); ca.Click += delegate { Close(); }; Controls.Add(ca);
-            cbCom.TextChanged += delegate { Info(); Warn(); }; Warn(); prevType = cbType.SelectedIndex; cbType.SelectedIndexChanged += delegate { TypeChanged(); Info(); Warn(); ApplyTypeUi(); }; Info(); BuildPw2(); ApplyTypeUi();
+            cbCom.TextChanged += delegate { Info(); Warn(); }; Warn(); prevType = cbType.SelectedIndex; cbType.SelectedIndexChanged += delegate { TypeChanged(); Info(); Warn(); ApplyTypeUi(); }; Info(); BuildPw2(); DemoUi(); ApplyTypeUi();
             if (!string.IsNullOrEmpty(Hint)) { Label hl = L(this, Hint, 14, 626, 532, 20, T.Amber); Hint = null; hl.BringToFront(); }
         }
         // ---- IC-PW2 : adresse reseau, identifiant, mot de passe, alimentation (a la place du port serie)
@@ -55,17 +55,19 @@ namespace HamRadioLink
         {
             lbPort = L(this, "Adresse", 14, 100, 120, 24, T.Amber); tbHost = Tb(140, 98, 170, Pw2Cfg.Host); lbPo = L(this, "Port TCP", 322, 100, 70, 24, T.Text); nTcp = Num(1, 65535, Pw2Cfg.Port, 396, 98, 80);
             lbUser = L(this, "Identifiant", 14, 134, 120, 24, T.Amber); tbUser = Tb(140, 132, 130, Pw2Cfg.User); lbPass = L(this, "Mot de passe", 282, 134, 90, 24, T.Text); tbPass = Tb(374, 132, 130, Pw2Cfg.Password); tbPass.UseSystemPasswordChar = true;
+            chDemo = C("Mode démo : ampli simulé (aucun ampli ni réseau nécessaire)", 14, 172, 540); chDemo.Checked = string.Equals(Pw2Cfg.Host, Pw2Link.SimName, StringComparison.OrdinalIgnoreCase); chDemo.CheckedChanged += delegate { DemoUi(); };
             chSupply = C("Alimentation de l'ampli en 180–264 V (autorise le niveau 1 kW)", 14, 268, 540); chSupply.Checked = Pw2Cfg.Supply230;
-            lbHint2 = L(this, "IC-PW2 par son réseau (même liaison que le logiciel RS-PW2 d'Icom, à fermer avant). Identifiant et mot de passe : ceux de l'ampli. Le mot de passe est rangé chiffré pour votre session Windows. Pour essayer sans ampli, saisissez l'adresse « " + Pw2Link.SimName + " ». Liaison non essayée sur un vrai IC-PW2 par ce programme.", 14, 350, 532, 62, T.Dim);
+            lbHint2 = L(this, "IC-PW2 par son réseau (même liaison que le logiciel RS-PW2 d'Icom, à fermer avant). Identifiant et mot de passe : ceux de l'ampli. Le mot de passe est rangé chiffré pour votre session Windows. Pour essayer sans ampli : mode démo (case ci-dessus). Liaison non essayée sur un vrai IC-PW2 par ce programme.", 14, 350, 532, 62, T.Dim);
         }
+        void DemoUi() { bool d = chDemo.Checked; if (d && !string.Equals(tbHost.Text.Trim(), Pw2Link.SimName, StringComparison.OrdinalIgnoreCase)) tbHost.Text = Pw2Link.SimName; else if (!d && string.Equals(tbHost.Text.Trim(), Pw2Link.SimName, StringComparison.OrdinalIgnoreCase)) tbHost.Text = ""; tbHost.Enabled = nTcp.Enabled = tbUser.Enabled = tbPass.Enabled = !d; }
         TextBox Tb(int x, int y, int w, string v) { TextBox t = new TextBox(); t.SetBounds(x, y, w, 24); t.BackColor = T.Bg; t.ForeColor = T.Text; t.Text = v; Controls.Add(t); return t; }
         void ApplyTypeUi()
         {
             bool pw = cbType.SelectedIndex == AcomModel.All.Length, none = cbType.SelectedIndex == AcomModel.All.Length + 1;
-            foreach (Control c in new Control[] { lbPort, tbHost, lbPo, nTcp, lbUser, tbUser, lbPass, tbPass, chSupply, lbHint2 }) c.Visible = pw;
+            foreach (Control c in new Control[] { lbPort, tbHost, lbPo, nTcp, lbUser, tbUser, lbPass, tbPass, chSupply, lbHint2, chDemo }) c.Visible = pw;
             cbCom.Visible = refresh.Visible = lbInfo.Visible = !pw; chPower.Visible = chFollow.Visible = chPeak.Visible = !pw;
             foreach (Control c in Controls) if (c.Top >= 346 && c.Top <= 600 && c != lbHint2 && c != lbWarn) { if (pw) c.Visible = false; else if (c != lbHint2) c.Visible = true; }
-            foreach (Control c in new Control[] { lbPort, tbHost, lbPo, nTcp, lbUser, tbUser, lbPass, tbPass, chSupply, lbHint2 }) c.Visible = pw;
+            foreach (Control c in new Control[] { lbPort, tbHost, lbPo, nTcp, lbUser, tbUser, lbPass, tbPass, chSupply, lbHint2, chDemo }) c.Visible = pw;
             foreach (Control c in Controls) { Label l = c as Label; if (l != null && (l.Text == "Port série" || l.Text == "Présentation")) l.Visible = !pw; } cbPanel.Visible = !pw;
             if (!pw) { chPower.Visible = chFollow.Visible = chPeak.Visible = true; Info(); }
         }
@@ -200,7 +202,7 @@ namespace HamRadioLink
             foreach (string[] r in rigs)
                 AcomCfg.Scope(r[0], r[1], delegate
                 {
-                    if (Pw2Cfg.Active) { Pw2Hub.StartFor(owner, manage); return; }
+                    if (Pw2Cfg.Active) { try { Pw2Hub.StartFor(owner, manage); } catch (Exception ex) { try { CatLog.Event(r[0], "démarrage de l'ampli IC-PW2 impossible : " + ex.Message); } catch { } } return; }
                     if (!AcomCfg.Enabled || AcomCfg.Com.Length == 0) return;
                     string err; AcomLink l = EnsureLink(out err); if (l == null) return;
                     if (AcomCfg.ShowAtStart) ShowPanel(owner, manage); else if (AcomCfg.ConnectAtStart && !l.Connected && !l.Connecting) l.Connect();

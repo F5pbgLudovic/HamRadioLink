@@ -74,7 +74,22 @@ namespace HamRadioLink
             CheckBox cr = new CheckBox(); cr.Text = "Son du poste par le LAN (réception)"; cr.SetBounds(6, 354, 400, 24); cr.ForeColor = T.Text; cr.Checked = Cfg.GetBool("iclan.audio", true); page.Controls.Add(cr); cr.CheckedChanged += delegate { Cfg.SetBool("iclan.audio", cr.Checked); Cfg.Save(); };
             CheckBox ct = new CheckBox(); ct.Text = "Micro du PC vers le poste par le LAN (émission)"; ct.SetBounds(6, 380, 400, 24); ct.ForeColor = T.Text; ct.Checked = Cfg.GetBool("iclan.txaudio", true); page.Controls.Add(ct); ct.CheckedChanged += delegate { Cfg.SetBool("iclan.txaudio", ct.Checked); Cfg.Save(); };
             Lbl("Niveau du micro (%)", 6, 410, 200); NumericUpDown cg = Num(1m, 200m, 5m, 0, Math.Max(1, Math.Min(200, Cfg.GetInt("iclan.txgain", 50))), 210, 408, 70); cg.ValueChanged += delegate { Cfg.SetInt("iclan.txgain", (int)cg.Value); Cfg.Save(); };
-            Label cs = Lbl(IcomLanAudio.Describe(IcActive != null && IcActive()), 6, 440, 590); cs.ForeColor = T.Dim; cs.Height = 36;
+            LanCombo("Sortie du son reçu", false, "iclan.outid", "iclan.outname", "Sortie par défaut de Windows", 438);
+            LanCombo("Micro envoyé au poste", true, "iclan.micid", "iclan.micname", "Celui de « Micro vers le poste » (clic droit sur PTT)", 466);
+            CheckBox cle = new CheckBox(); cle.Text = "Octets du son inversés (à cocher si l'on n'entend qu'un souffle)"; cle.SetBounds(6, 494, 610, 24); cle.ForeColor = T.Text; cle.Checked = Cfg.GetBool("iclan.le", false); page.Controls.Add(cle); cle.CheckedChanged += delegate { Cfg.SetBool("iclan.le", cle.Checked); Cfg.Save(); };
+            CheckBox cap = new CheckBox(); cap.Text = "Le bouton AF règle le volume du son LAN sur le PC (le poste n'est pas touché)"; cap.SetBounds(6, 520, 610, 24); cap.ForeColor = T.Text; cap.Checked = Cfg.GetBool("iclan.afpc", false); page.Controls.Add(cap); cap.CheckedChanged += delegate { Cfg.SetBool("iclan.afpc", cap.Checked); Cfg.Save(); };
+            Label cs = Lbl(IcomLanAudio.Describe(IcActive != null && IcActive()), 6, 550, 590); cs.ForeColor = T.Dim; cs.Height = 52;
+            System.Windows.Forms.Timer lt = new System.Windows.Forms.Timer(); lt.Interval = 1000; lt.Tick += delegate { if (cs.Parent == null || cs.IsDisposed) { lt.Stop(); lt.Dispose(); return; } cs.Text = IcomLanAudio.Describe(IcActive != null && IcActive()); }; lt.Start();
+            page.AutoScroll = true; page.AutoScrollMinSize = new Size(0, 610);
+        }
+        // liste déroulante d'une entrée ou d'une sortie son de Windows (réglage id + nom dans settings.ini)
+        void LanCombo(string label, bool capture, string kId, string kName, string dflt, int y)
+        {
+            Lbl(label, 6, y + 3, 200); ComboBox cb = new ComboBox(); cb.DropDownStyle = ComboBoxStyle.DropDownList; cb.SetBounds(210, y, 400, 24); List<string> ids = new List<string>(); ids.Add(""); cb.Items.Add(dflt);
+            try { foreach (AudioEndpoints.Endpoint e in AudioEndpoints.All()) { if (e.Capture != capture) continue; ids.Add(e.Id); cb.Items.Add(e.FullName ?? e.Name ?? e.Id); } } catch { }
+            string cur = Cfg.Get(kId, ""); int ix = ids.IndexOf(cur); if (ix < 0 && cur.Length > 0) { ids.Add(cur); cb.Items.Add(Cfg.Get(kName, cur) + " (absent)"); ix = ids.Count - 1; }
+            cb.SelectedIndex = Math.Max(0, ix); page.Controls.Add(cb);
+            cb.SelectedIndexChanged += delegate { int k = cb.SelectedIndex; if (k < 0) return; Cfg.Set(kId, ids[k]); Cfg.Set(kName, k == 0 ? "" : cb.Items[k].ToString()); Cfg.Save(); };
         }
         void ShowPage(int i)
         {
@@ -136,6 +151,7 @@ namespace HamRadioLink
             string pre = Environment.GetEnvironmentVariable("HRL_OPTSEARCH"); if (!string.IsNullOrEmpty(pre)) tb.Text = pre; else refresh();
             tb.Select();
         }
+        internal void TestPage(int i) { menu.SelectedIndex = i; }
         internal void TestScroll(int y) { page.AutoScrollPosition = new Point(0, y); page.Invalidate(true); }
         Label Head(string t, string sub) { Label h = new Label(); h.Text = t; h.Font = new Font("Segoe UI Semibold", 12f); h.ForeColor = T.Amber; h.SetBounds(6, 8, 400, 26); page.Controls.Add(h); Label d = new Label(); d.Text = sub; d.SetBounds(6, 38, 586, 52); page.Controls.Add(d); return d; }
         Button Mk(string t, int x, int y, int w) { Button b = new Button(); b.Text = t; b.SetBounds(x, y, w, 30); b.FlatStyle = FlatStyle.Flat; b.BackColor = T.Panel2; b.ForeColor = T.Text; b.FlatAppearance.BorderColor = T.Edge; page.Controls.Add(b); return b; }

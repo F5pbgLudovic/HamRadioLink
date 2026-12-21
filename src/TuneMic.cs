@@ -27,7 +27,7 @@ namespace HamRadioLink
         // bouton « Test » de Paramètres > TUNE : même fonction que TUNE, mais l'émission dure 1 minute au plus ; un second clic l'arrête
         static bool testing; public const int TestSeconds = 60;
         public static bool TestingFor(Rig r) { return tone != null && rig == r && testing; }
-        public static void StartTest(Rig r) { if (tone != null || pending) { bool mine = tone != null && rig == r && testing; Stop("TUNE arrêté"); if (pending) { pending = false; } if (mine) return; if (tone != null) return; } testing = true; Start(r); if (tone == null && !pending) testing = false; }
+        public static void StartTest(Rig r) { if (tone != null || pending) { bool mine = tone != null && rig == r && testing; Stop("TUNE arrêté"); if (pending) CancelPending(); if (mine) return; if (tone != null) return; } testing = true; Start(r); if (tone == null && !pending) testing = false; }
         public static bool ActiveFor(Rig r) { return tone != null && rig == r; }
         public static bool SafeActiveFor(Rig r) { return tone != null && rig == r && pwr != null && safe; }
         // le % de sécurité vient de changer pendant le test : appliqué tout de suite au poste
@@ -38,7 +38,7 @@ namespace HamRadioLink
 
         public static void Toggle(Rig r)
         {
-            if (pending) { pending = false; try { if (pwr != null && rig != null && rig.Link != null) rig.SetNow(pwr, pwrOrig); } catch { } pwr = null; GndBack(); Fire(); return; }
+            if (pending) { CancelPending(); return; }
             if (tone != null) { bool same = rig == r; Stop("TUNE arrêté"); if (same) return; }
             Start(r);
         }
@@ -53,23 +53,50 @@ namespace HamRadioLink
                 if (r.Link == null) { MessageBox.Show("TUNE : connectez d'abord le poste (ou choisissez « VOX du poste » dans Paramètres > TUNE).", "TUNE"); return; }
                 if (!pttOk) { MessageBox.Show("Ce poste n'a pas de touche PTT : choisissez « VOX du poste » dans Paramètres > TUNE.", "TUNE"); return; }
             }
-            rig = r; ptt = pttOk ? p : null; owned = false; pwr = null;
+            rig = r; ptt = pttOk ? p : null; owned = false; pwr = null; if (rtm != null) { rtm.Stop(); rtm.Dispose(); rtm = null; }
             if (safe)
             {
                 Ctl pc = RosGuard.PowerCtl(r); string o = pc != null && r.Link != null ? r.Get(pc.Id) : null; int ov;
                 if (pc == null || o == null || !int.TryParse(o, out ov)) { MessageBox.Show("Test impossible : la puissance du poste n'est pas lue (poste connecté ? réglage de puissance présent ?).", "TUNE"); return; }
-                pwr = pc; pwrOrig = o; r.Set(pc, RosGuard.Reduced(pc, ov).ToString()); CatLog.Event("tune", "Test sécurité : puissance " + o + " -> " + RosGuard.Reduced(pc, ov));
+                o = Stuck(r, o, RosGuard.Reduced(pc, SvInt(r))); pwr = pc; pwrOrig = o; Remember(r, o); r.Set(pc, RosGuard.Reduced(pc, int.Parse(o)).ToString()); CatLog.Event("tune", "Test sécurité : puissance " + o + " -> " + RosGuard.Reduced(pc, ov));
             }
             else if (Cfg.GetBool("tune.pwron", false))
             {
                 Ctl pc = RosGuard.PowerCtl(r); string o = pc != null && r.Link != null ? r.Get(pc.Id) : null; int ov;
-                if (pc != null && o != null && int.TryParse(o, out ov)) { int w = Math.Max(pc.Min, Math.Min(pc.Max, Cfg.GetInt("tune.pwr", 10))); pwr = pc; pwrOrig = o; r.SetNow(pc, w.ToString()); CatLog.Event("tune", "TUNE : puissance " + o + " -> " + w + " (remise après)"); pending = true; }
+                if (pc != null && o != null && int.TryParse(o, out ov)) { int w = Math.Max(pc.Min, Math.Min(pc.Max, Cfg.GetInt("tune.pwr", 10))); o = Stuck(r, o, w); pwr = pc; pwrOrig = o; Remember(r, o); r.SetNow(pc, w.ToString()); CatLog.Event("tune", "TUNE : puissance " + o + " -> " + w + " (remise après)"); pending = true; }
             }
             GndOff(r);
             if (pending) { Timer d = new Timer(); d.Interval = 700; d.Tick += delegate { d.Stop(); d.Dispose(); if (pending && rig == r) { pending = false; Go(r); } }; d.Start(); Fire(); return; }
             Go(r);
         }
         static bool pending;
+        // --- puissance d'origine : mémorisée dans settings.ini jusqu'à ce que le retour soit CONFIRMÉ par le poste (relecture, 4 renvois au plus)
+        static string SK(Rig r) { return "tune.pwrsave." + r.Def.Key; }
+        static void Remember(Rig r, string o) { Cfg.Set(SK(r), o); Cfg.Save(); }
+        static int SvInt(Rig r) { int v; return int.TryParse(Cfg.Get(SK(r), ""), out v) ? v : 0; }
+        // la puissance lue est celle du TUNE alors qu'une valeur d'origine attend toujours son retour : le dernier retour n'a pas eu lieu, on reprend l'origine mémorisée
+        static string Stuck(Rig r, string read, int tunePw)
+        {
+            string sv = Cfg.Get(SK(r), ""); int v; if (sv.Length == 0 || !int.TryParse(sv, out v)) return read;
+            if (read == tunePw.ToString() && sv != read) { CatLog.Event("tune", "TUNE : le retour précédent de la puissance n'avait pas eu lieu, origine reprise : " + sv + " W"); return sv; }
+            return read;
+        }
+        static Timer rtm;
+        static void RestorePower(Rig r, Ctl c, string orig)
+        {
+            if (c == null || r == null || r.Link == null || orig == null) return;
+            if (rtm != null) { rtm.Stop(); rtm.Dispose(); rtm = null; }
+            r.SetNow(c, orig); int n = 0; Timer q = new Timer(); q.Interval = 700; rtm = q;
+            q.Tick += delegate
+            {
+                n++; string cur = null; try { cur = r.Link == null ? null : r.Get(c.Id); } catch { }
+                if (cur == orig) { q.Stop(); q.Dispose(); if (rtm == q) rtm = null; Cfg.Set(SK(r), ""); Cfg.Save(); CatLog.Event("tune", "TUNE : puissance rétablie à " + orig + " W (confirmée)"); return; }
+                if (n > 4 || r.Link == null) { q.Stop(); q.Dispose(); if (rtm == q) rtm = null; CatLog.Event("tune", "TUNE : puissance NON rétablie (" + orig + " W attendus, lu : " + (cur ?? "?") + ") - origine gardée pour le prochain TUNE"); try { AlertLog.Add(r.Def.Key, "Puissance non rétablie après le TUNE : remettez " + orig + " W."); } catch { } return; }
+                try { r.SetNow(c, orig); } catch { }
+            };
+            q.Start();
+        }
+        static void CancelPending() { pending = false; try { RestorePower(rig, pwr, pwrOrig); } catch { } pwr = null; GndBack(); Fire(); }
         static void Go(Rig r)
         {
             Ctl p = r.Def.Find("ptt"); bool pttOk = p != null && p.K == Kind.Toggle; ptt = pttOk ? p : null;
@@ -95,7 +122,7 @@ namespace HamRadioLink
             tone = null; if (tm != null) tm.Stop();
             try { t.Stop(); } catch { }
             try { if (owned && ptt != null && rig != null && rig.Link != null) { rig.Set(ptt, ptt.OffSend); rig.PttButtonStop(); } } catch { }
-            try { if (pwr != null && rig != null && rig.Link != null) rig.SetNow(pwr, pwrOrig); } catch { }
+            try { RestorePower(rig, pwr, pwrOrig); } catch { }
             pwr = null; GndBack(); safe = false; testing = false; forceVox = null; owned = false; if (why != null) CatLog.Event("tune", why); Fire();
         }
     }

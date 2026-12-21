@@ -199,7 +199,7 @@ namespace HamRadioLink
                     default: return c.Level == desiredS;
                 }
             };
-            if (!WaitFor(ok, 5000)) throw new TimeoutException("changement non constaté");
+            if (!WaitFor(ok, 5000)) throw new BlockedException("Aucun changement constaté : cette entrée ou cette antenne n'est peut-être pas active sur l'ampli. La liaison est conservée.");
             Say("Commande exécutée : " + Describe(name, arg, n));
         }
         static string Describe(string name, string arg, int n)
@@ -215,7 +215,7 @@ namespace HamRadioLink
             byte[] ev = new byte[1 + target.Length]; ev[0] = 1; Array.Copy(target, 0, ev, 1, target.Length); Send(2, ev);
             if (!WaitFor(delegate { return keyAck != null; }, 5000)) throw new TimeoutException("pas d'accusé de touche");
             byte[] ack; lock (lk) ack = keyAck;
-            if (ack[1] != 1) throw new InvalidDataException("touche refusée");
+            if (ack[1] != 1) throw new BlockedException("L'ampli a refusé cette touche (fonction inactive ?). La liaison est conservée.");
             if (ack[2] == 0 && !hold) return;
             if (ack[2] != 1 || ack[3] != 1 || ack[4] > 1) throw new InvalidDataException("accusé de touche non pris en charge");
             double thr = ((ack[6] << 8) | ack[7]) / 1000.0;

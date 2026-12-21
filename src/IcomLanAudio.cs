@@ -14,6 +14,12 @@ namespace HamRadioLink
         readonly IcomLanLink lan; RigMonitor mon, mic; volatile bool run;
         readonly List<short> q = new List<short>(); double pos; float last; int dec; int acc;
         public string Status = "";
+        public static IcomLanAudio Cur; public static volatile int RxPeak;   // dernier niveau reçu (0-100), pour la page Paramètres
+        public static string OutId { get { return Cfg.Get("iclan.outid", ""); } }
+        public static string MicIdUsed { get { string m = Cfg.Get("iclan.micid", ""); return m.Length > 0 ? m : MicRoute.MicId; } }
+        public static bool AfPc { get { return Cfg.GetBool("iclan.afpc", false); } }
+        // volume du son LAN sur le PC (bouton AF en mode « volume du PC ») : 0..1
+        public static void SetVolume(float g) { IcomLanAudio c = Cur; RigMonitor m = c == null ? null : c.mon; if (m != null) m.Gain = Math.Max(0f, Math.Min(1f, g)); }
 
         public IcomLanAudio(IcomLanLink lan) { this.lan = lan; }
 
@@ -22,7 +28,8 @@ namespace HamRadioLink
         // texte de la page Paramètres : liaison reconnue et chemin du son
         public static string Describe(bool icActive)
         {
-            if (OwnsRx || OwnsTx) return "Liaison actuelle : LAN Icom. Le son passe par le réseau" + (Auto ? " ; l'écoute et le micro par la carte son USB du poste sont suspendus." : ".");
+            if (OwnsRx || OwnsTx) { IcomLanAudio c = Cur; string st = c == null || c.lan == null ? "" : "\n" + (OwnsRx ? "Réception : " + c.lan.AudioPacketsRx + " paquets, niveau " + RxPeak + " %" : "") + (OwnsTx ? (OwnsRx ? " ; " : "") + "micro : " + c.lan.AudioPacketsTx + " paquets envoyés" : "") + (c.Status.Length > 0 ? " (" + c.Status + ")" : "");
+            return "Liaison actuelle : LAN Icom. Le son passe par le réseau" + (Auto ? " ; l'écoute et le micro par la carte son USB du poste sont suspendus." : ".") + st; }
             if (!icActive) return "Le poste actif n'est pas l'IC-7760.";
             return "Liaison actuelle : USB (CI-V) ou non connecté. Le son passe par la carte son du poste (écoute PC et micro vers le poste). Les réglages ci-dessus servent à la prochaine connexion LAN.";
         }
@@ -37,11 +44,11 @@ namespace HamRadioLink
             if (!lan.AudioReady) { Status = "flux audio du poste non ouvert : le son reste sur la liaison USB"; return; }
             try
             {
-                if (RxWanted) { mon = new RigMonitor("LAN Icom : son du poste"); lan.AudioRx += OnRx; }
+                if (RxWanted) { mon = OutId.Length > 0 ? new RigMonitor(null, OutId, false, true, "LAN Icom : son du poste") : new RigMonitor("LAN Icom : son du poste"); lan.AudioRx += OnRx; Cur = this; }
                 if (TxWanted)
                 {
-                    string micId = MicRoute.MicId;
-                    if (micId.Length == 0) Status = "émission : micro non choisi (clic droit sur PTT)";
+                    string micId = MicIdUsed;
+                    if (micId.Length == 0) Status = "émission : micro non choisi (Paramètres > Réglages complémentaires IC7760, ou clic droit sur PTT)";
                     else { mic = new RigMonitor(micId, null, true, true, "LAN Icom : micro"); mic.Tap = OnMic; }
                 }
             }
@@ -52,7 +59,7 @@ namespace HamRadioLink
         {
             run = false; lan.AudioRx -= OnRx;
             try { if (mic != null) { mic.Tap = null; mic.Stop(); } } catch { } try { if (mon != null) mon.Stop(); } catch { }
-            mic = mon = null; OwnsRx = OwnsTx = false; Handover();
+            mic = mon = null; if (Cur == this) Cur = null; OwnsRx = OwnsTx = false; Handover();
         }
         // 48 kHz -> 16 kHz : moyenne de 3 échantillons
         public static short[] Down3(short[] s, ref int acc, ref int dec)
@@ -63,7 +70,7 @@ namespace HamRadioLink
         }
         void OnRx(short[] s)
         {
-            RigMonitor m = mon; if (m == null || !run) return;
+            RigMonitor m = mon; if (m == null || !run) return; int pk = 0; for (int i = 0; i < s.Length; i++) { int a = Math.Abs((int)s[i]); if (a > pk) pk = a; } RxPeak = pk * 100 / 32768;
             short[] o; lock (q) o = Down3(s, ref acc, ref dec); if (o.Length > 0) m.Feed(o);
         }
         // micro du PC -> 48 kHz -> paquets de 480 échantillons, seulement pendant l'émission

@@ -88,7 +88,7 @@ namespace HamRadioLink
     public class Pw2Form : Form
     {
         readonly Pw2Link link; readonly Timer tmr = new Timer(); public Action ManageRequested; int lastVer = -1;
-        Label lbTitle, lbStatus, lbResult, lbFoot, lbF1, lbF2, lbWarn; Btn bConn, bOn, bOff, bOper, bTuner, bTune, bIn1, bIn2, b500, b1k, bManage; readonly Btn[] ant = new Btn[6]; Pw2View view;
+        Btn bDTx, bDProt, bDAuto; Label lbTitle, lbStatus, lbResult, lbFoot, lbF1, lbF2, lbWarn; Btn bConn, bOn, bOff, bOper, bTuner, bTune, bIn1, bIn2, b500, b1k, bManage; readonly Btn[] ant = new Btn[6]; Pw2View view;
         static Label L(Control p, string t, int x, int y, int w, int h, Color c, float size, FontStyle st)
         { Label l = new Label(); l.Text = t; l.SetBounds(x, y, w, h); l.ForeColor = c; l.BackColor = Color.Transparent; l.Font = new Font("Segoe UI", size, st); p.Controls.Add(l); return l; }
         Btn B(string t, int x, int y, int w, int h, Action a) { Btn b = new Btn(); b.Text = t; b.SetBounds(x, y, w, h); b.Click += delegate { a(); }; Controls.Add(b); return b; }
@@ -101,10 +101,11 @@ namespace HamRadioLink
             int x = Cfg.GetInt("pw2.x", int.MinValue), y = Cfg.GetInt("pw2.y", int.MinValue);
             if (x != int.MinValue && Screen.GetWorkingArea(new Point(x, y)).Contains(new Point(x + 40, y + 20))) Location = new Point(x, y); else StartPosition = FormStartPosition.CenterScreen;
 
-            lbTitle = L(this, "Icom IC-PW2", 14, 8, 300, 28, T.Amber, 14f, FontStyle.Bold);
+            lbTitle = L(this, "Icom IC-PW2", 14, 8, 260, 28, T.Amber, 14f, FontStyle.Bold);
             lbStatus = L(this, "", 14, 38, 520, 20, T.Dim, 9f, FontStyle.Regular);
             bConn = B("Connecter", 560, 10, 126, 32, delegate { if (link.Connected || link.Connecting) link.Disconnect(); else link.Connect(); });
             bManage = B("Réglages", 560, 46, 126, 28, delegate { Action a = ManageRequested; if (a != null) a(); });
+            bDTx = B("Émission démo", 270, 12, 100, 28, delegate { if (link.Sim != null) link.Sim.ForceTx = !link.Sim.ForceTx; }); bDAuto = B("Cycle auto", 376, 12, 84, 28, delegate { if (link.Sim != null) link.Sim.AutoTx = !link.Sim.AutoTx; }); bDProt = B("Protection", 466, 12, 84, 28, delegate { if (link.Sim != null) link.Sim.Prot = !link.Sim.Prot; });
 
             L(this, "ALIMENTATION", 14, 74, 140, 18, T.Dim, 8f, FontStyle.Bold);
             bOn = B("ON", 14, 94, 66, 36, delegate { link.Command("power", "on", 0); }); bOn.Accent = T.Green;
@@ -141,12 +142,14 @@ namespace HamRadioLink
             bConn.Text = c || link.Connecting ? "Déconnecter" : "Connecter"; bConn.Checked = c;
             bOn.Enabled = c && (s == null || s.Power != "on"); bOff.Enabled = on;
             foreach (Btn b in new Btn[] { bOper, bTuner, bTune, bIn1, bIn2, b500, b1k }) b.Enabled = on;
+            bOn.Checked = on; bOn.Fill = on ? Color.FromArgb(34, 130, 58) : Color.Empty; bool off = c && s != null && s.Power == "off"; bOff.Checked = off; bOff.Fill = off ? Color.FromArgb(160, 38, 38) : Color.Empty;
             bool oper = on && s.Operate; bOper.Text = oper ? "OPERATE" : "STANDBY"; bOper.Checked = oper; bOper.Accent = oper ? T.Green : T.Amber;
             bTuner.Checked = on && s.TunerOn; bTune.Checked = on && s.Tuning;
             bIn1.Checked = on && s.Input == 1; bIn2.Checked = on && s.Input == 2; b500.Checked = on && s.Level == "500"; b1k.Checked = on && s.Level == "1k";
             lbF1.Text = on ? F(s.FreqMHz[0]) : ""; lbF2.Text = on ? F(s.FreqMHz[1]) : "";
             int cur = on && s.Input >= 1 ? s.Ant[s.Input - 1] : 0; for (int i = 0; i < 6; i++) { ant[i].Enabled = on && s.Input >= 1; ant[i].Checked = cur == i + 1; }
-            lbResult.Text = link.LastResult;
+            bool demo = link.IsSim; bDTx.Visible = bDAuto.Visible = bDProt.Visible = demo; if (demo) { Pw2Sim sm = link.Sim; bDTx.Enabled = bDAuto.Enabled = bDProt.Enabled = sm != null; bDTx.Checked = sm != null && sm.ForceTx; bDAuto.Checked = sm != null && sm.AutoTx; bDProt.Checked = sm != null && sm.Prot; }
+            lbTitle.Text = demo ? "IC-PW2 - DÉMO" : "Icom IC-PW2"; lbResult.Text = link.LastResult;
             string f = ""; if (on) { f = (s.Band.Length > 0 ? s.Band + "   " : "") + (!double.IsNaN(s.Temp) ? "Air entrant " + s.Temp.ToString("0") + " °C" : "") + (!double.IsNaN(s.Humidity) ? ", " + s.Humidity.ToString("0") + " %" : "") + (s.Clock.Length > 0 ? "   Heure de l'ampli " + s.Clock : ""); }
             lbFoot.Text = f; view.Invalidate();
         }
@@ -194,7 +197,7 @@ namespace HamRadioLink
                     using (Pen p = new Pen(Color.FromArgb(70, 80, 95))) g.DrawRectangle(p, r);
                     string v = has ? val[i] : "—"; g.DrawString(v, fb, new SolidBrush(has ? T.Text : T.Dim), r.Right + 10, y + 2);
                 }
-                if (on && !s.Bars) g.DrawString("L'ampli n'affiche pas ses vumètres en barres : appui long sur son afficheur pour passer des aiguilles aux barres.", f, new SolidBrush(T.Amber), 12, Height - 24);
+                if (on && !s.Bars) g.DrawString("Vue aiguille sur l'ampli : le réseau ne transmet les mesures qu'en vue barres. Passez l'afficheur de l'IC-PW2 en barres.", f, new SolidBrush(T.Amber), 12, Height - 24);
                 else if (!on) g.DrawString(link.Connected ? "Ampli éteint." : "Non connecté.", f, new SolidBrush(T.Dim), 12, Height - 24);
             }
         }
