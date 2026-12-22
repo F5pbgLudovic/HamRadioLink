@@ -109,7 +109,7 @@ namespace HamRadioLink.Journal
                 long sinceTicks; DateTime since;
                 if (!long.TryParse(App.Cfg.Get(sk, ""), out sinceTicks)) { since = DateTime.UtcNow; App.Cfg.Set(sk, since.Ticks.ToString()); App.Cfg.Save(); } else since = new DateTime(sinceTicks, DateTimeKind.Utc);
                 int delay = App.Cfg.GetInt("auto.delay", 0);
-                bool due = delay == 0 || (delay > 0 && (DateTime.UtcNow - since).TotalMinutes >= delay) || (delay < 0 && (trigger || startup));   // « à la fermeture » : aussi au démarrage, pour reprendre un envoi interrompu
+                bool due = delay == 0 || (delay > 0 && ((DateTime.UtcNow - since).TotalMinutes >= delay || wait)) || (delay < 0 && (trigger || startup));   // arrêt du programme (wait) : tout ce qui est en attente part tout de suite, même avec « Envoi après X heures »
                 startup = false;
                 if (!due) return;
                 Run(L, wk, sk, wait);
@@ -152,7 +152,20 @@ namespace HamRadioLink.Journal
                 try { o.BeginInvoke(new Action(() => Done(e2, n, maxId, wk, sk))); } catch { busy = false; }
             });
             th.IsBackground = true; th.Name = "envoi-auto"; th.Start();
-            if (wait) { DateTime t0 = DateTime.UtcNow; while (busy && (DateTime.UtcNow - t0).TotalSeconds < 25) { Application.DoEvents(); Thread.Sleep(50); } }
+            if (wait) WaitQuit();
+        }
+
+        // arrêt du programme : encart « Transfert du log en cours » tant que l'envoi dure (90 s au plus ; le reste repart au prochain démarrage)
+        static void WaitQuit()
+        {
+            if (!busy) return;
+            using (Form f = new Form { Text = "HamRadioLink", ClientSize = new Size(430, 110), StartPosition = FormStartPosition.CenterScreen, FormBorderStyle = FormBorderStyle.FixedDialog, ControlBox = false, MaximizeBox = false, MinimizeBox = false, ShowInTaskbar = true, TopMost = true, Font = Ui.Normal })
+            {
+                f.Controls.Add(new Label { Left = 16, Top = 16, Width = 398, Height = 80, TextAlign = ContentAlignment.MiddleCenter, Font = new Font(Tr.T("Segoe UI"), 11f, FontStyle.Bold), Text = Tr.T("Transfert du log en cours...") + "\r\n\r\n" + Tr.T("HamRadioLink s'arrêtera dès qu'il sera terminé.") });
+                f.Show(); DateTime t0 = DateTime.UtcNow;
+                while (busy && (DateTime.UtcNow - t0).TotalSeconds < 90) { Application.DoEvents(); Thread.Sleep(50); }
+                f.Close();
+            }
         }
 
         static void Done(string err, int sent, long maxId, string wk, string sk)

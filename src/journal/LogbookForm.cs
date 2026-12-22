@@ -91,7 +91,7 @@ namespace HamRadioLink.Journal
             MenuStrip ms = new ClickMenuStrip();
             ToolStripMenuItem file = M("File", M(Tr.T("Fenêtre de télécommande"), (s, e) => { Action a = Hub.ShowMain; if (a != null) a(); }), new ToolStripSeparator(), M("Import ADIF...", (s, e) => ImportAdif()), M("Export ADIF (selection or all)...", (s, e) => ExportAdif()), M("New log...", (s, e) => NewLog("")), new ToolStripSeparator(), M(Tr.T("Réglages des ports..."), (s, e) => Ui.ShowFree(new PortsForm(), this)), new ToolStripSeparator(), M("Open database...", (s, e) => OpenDb()), M(Tr.T("Importer / partager une base..."), (s, e) => OpenSetup()), M(Tr.T("Sauvegarder la base maintenant..."), (s, e) => Ui.ShowFree(new DbBackupForm(this), this)), M(Tr.T("Restaurer la base maintenant..."), (s, e) => Ui.ShowFree(new DbRestoreForm(this), this)), M(Tr.T("Moteur MariaDB..."),(s, e) => Ui.ShowFree(new EngineForm(), this)), new ToolStripSeparator(), M("Exit", (s, e) => Close()));
             file.DropDownOpening += delegate { bool emb = App.Cfg.Get("db.mode", "") == "embedded"; ToolStripItem eng = null; foreach (ToolStripItem it in file.DropDownItems) if (it.Text.StartsWith("Moteur MariaDB") || it.Text.StartsWith("MariaDB engine")) eng = it; if (eng != null) eng.Visible = emb; };   // le moteur n'a de réglages que pour le MariaDB intégré
-            ToolStripMenuItem edit = M("Edit", M("Add\tCtrl+N", (s, e) => AddQso()), M("View / Edit\tEnter", (s, e) => EditSelected()), M("Delete\tDel", (s, e) => DeleteSelected()), new ToolStripSeparator(), M("Edit selections...", (s, e) => EditSelections()), M("Copy	Ctrl+C", (s, e) => CopyRows()), M("Cut	Ctrl+X", (s, e) => CutRows()), M("Paste	Ctrl+V", (s, e) => PasteRows()));
+            ToolStripMenuItem edit = M("Edit", M("Add\tCtrl+N", (s, e) => AddQso()), AddAgainItem(), M("View / Edit\tEnter", (s, e) => EditSelected()), M("Delete\tDel", (s, e) => DeleteSelected()), new ToolStripSeparator(), M("Edit selections...", (s, e) => EditSelections()), M("Copy	Ctrl+C", (s, e) => CopyRows()), M("Cut	Ctrl+X", (s, e) => CutRows()), M("Paste	Ctrl+V", (s, e) => PasteRows()));
             ToolStripMenuItem view = M("View", M("Refresh\tF5", (s, e) => Reload()), M("Show all", (s, e) => { where = ""; search.Text = ""; Reload(); }), M("Columns (Layout)...", (s, e) => ChooseColumns()));
             { ToolStripMenuItem hp = M(Tr.T("Masquer le « + » d'ajout de journal"), (EventHandler)((s, e) => { })); hp.Checked = LogTabs.HidePlus; hp.Click += (s, e) => { LogTabs.HidePlus = !LogTabs.HidePlus; hp.Checked = LogTabs.HidePlus; if (logTabs != null) logTabs.Invalidate(); }; view.DropDownItems.Add(hp); }
             view.DropDownOpening += (s, e) =>
@@ -847,10 +847,18 @@ namespace HamRadioLink.Journal
         }
 
         // ---------- actions ----------
+        // Après validation d'une fenêtre Add, une nouvelle fenêtre Add s'ouvre (coché par défaut ; Annuler / Échap ne rouvre rien)
+        static bool AddAgain { get { return App.Cfg.Get("add.again", "1") != "0"; } }
+        static ToolStripMenuItem AddAgainItem()
+        {
+            ToolStripMenuItem m = new ToolStripMenuItem(Tr.T("Add again after saving")) { CheckOnClick = true, Checked = AddAgain };
+            m.CheckedChanged += (s, e) => App.Cfg.Set("add.again", m.Checked ? "1" : "0");
+            return m;
+        }
         void AddQso()
         {
             if (App.Log == null) return;
-            ShowQso(new QsoForm(null, App.Cfg.Get("rig.freq", ""), App.Cfg.Get("rig.mode", "")), null);
+            ShowQso(new QsoForm(null, App.Cfg.Get("rig.freq", ""), App.Cfg.Get("rig.mode", "")), AddAgain ? (Action)(() => { Reload(); if (!IsDisposed) AddQso(); }) : null);
         }
 
         void EditSelected()
