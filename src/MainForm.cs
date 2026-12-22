@@ -51,7 +51,7 @@ namespace HamRadioLink
 
     public class MainForm : Form
     {
-        public const string Version = "2.31";
+        public const string Version = "2.32";
         const int DesignW = 1860, DesignH = 938; const double Ratio = DesignW / (double)DesignH;
         readonly List<RadioDef> radios = Radios.All(); RadioDef cur; Rig rig = new Rig();      // cur / rig / widgets = poste ACTIF (plusieurs postes peuvent être connectés en même temps)
         readonly Panel stage = new Panel(); readonly ToolTip tip = new ToolTip(), tipLink = new ToolTip();
@@ -1538,11 +1538,11 @@ namespace HamRadioLink
             {
                 t.Stop();
                 try { using (Bitmap b = new Bitmap(Width, Height)) { if (Environment.GetEnvironmentVariable("HRL_SCREEN") == "1") { Activate(); Application.DoEvents(); using (Graphics sg = Graphics.FromImage(b)) sg.CopyFromScreen(Left, Top, 0, 0, b.Size); } else { DrawToBitmap(b, new Rectangle(0, 0, b.Width, b.Height)); ShotFix.Paint(this, stage, b); } b.Save(path, System.Drawing.Imaging.ImageFormat.Png); } ShotEditor(path); } catch (Exception ex) { System.IO.File.WriteAllText(path + ".err", ex.ToString()); }
-                Close();
+                if (!keepOpen) Close();
             };
             t.Start();
         }
-        Form shotEd;
+        Form shotEd; bool keepOpen;
         // Essai réel en émission (--shot=…,rostx) : TUNE sur le poste connecté, alerte ROS à seuil bas, puissance réduite puis rétablie ; journal dans <données>\rostx.txt
         void RosTxTest()
         {
@@ -1752,6 +1752,22 @@ namespace HamRadioLink
                     case "mon": ShowMonitor(); System.Windows.Forms.Timer mt = new System.Windows.Forms.Timer(); mt.Interval = 2500; mt.Tick += delegate { mt.Stop(); System.IO.File.WriteAllText("mon.txt", "vis=" + monitor.Visible + " " + monitor.Bounds + " lines=" + monitor.Controls.Count); monitor.Close(); System.IO.File.AppendAllText("mon.txt", " closed=" + monitor.IsDisposed); }; mt.Start(); break;
                     case "backup": { string s = Backup.Dump(cur, rig); System.IO.File.WriteAllText("bk.txt", s); int n = Backup.Import(s); System.IO.File.AppendAllText("bk.txt", "# import=" + n + " pending=" + Cfg.Get("pending." + cur.Key, "").Length); } break;
                     case "noframes": foreach (HW w in widgets) if (w.Def.K == Kind.Frame) w.Visible = false; break;
+                    case "allfaces":
+                        {   // capture de la face de chaque poste (dossier faces\ à côté de l'exe) pour contrôler l'alignement
+                            string dir = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "faces"); System.IO.Directory.CreateDirectory(dir); int ix = 0, ph = 0; keepOpen = true; try { WindowState = FormWindowState.Normal; StartPosition = FormStartPosition.Manual; Screen sc2 = null; foreach (Screen sc in Screen.AllScreens) if (!sc.Primary && sc.Bounds.Width > sc.Bounds.Height && sc2 == null) sc2 = sc; if (sc2 != null) Location = sc2.WorkingArea.Location; } catch { }   // l'autre écran paysage (non principal), choisi par l'utilisateur
+                            System.Windows.Forms.Timer q = new System.Windows.Forms.Timer(); q.Interval = 1100;
+                            q.Tick += delegate
+                            {
+                                if (ph == 1)
+                                {
+                                    try { using (Bitmap b = new Bitmap(Width, Height)) { DrawToBitmap(b, new Rectangle(0, 0, b.Width, b.Height)); ShotFix.Paint(this, stage, b); b.Save(System.IO.Path.Combine(dir, radios[ix - 1].Key + ".png"), System.Drawing.Imaging.ImageFormat.Png); } } catch { }
+                                    ph = 0; if (ix >= radios.Count) { q.Stop(); Close(); return; }
+                                }
+                                if (ph == 0) { try { cbRadio.SelectedIndex = ix; } catch { } ix++; ph = 1; }
+                            };
+                            q.Start();
+                        }
+                        break;
                     case "dump": { StringBuilder sb = new StringBuilder(); sb.AppendLine("cur=" + cur.Key + " stage=" + stage.Visible + " " + stage.Bounds + " n=" + widgets.Count); int q = 0; foreach (HW w in widgets) if (q++ < 12) sb.AppendLine(w.Def.Id + " " + w.Def.K + " vis=" + w.Visible + " " + w.Bounds + " par=" + (w.Parent == stage)); foreach (HW w in widgets) if (w.Def.Id == "vox") { try { using (Bitmap bb = new Bitmap(w.Width, w.Height)) { w.DrawToBitmap(bb, new Rectangle(0, 0, w.Width, w.Height)); sb.AppendLine("paint ok idx=" + stage.Controls.GetChildIndex(w) + " frameidx=" + stage.Controls.GetChildIndex(widgets[0]) + " ctl=" + stage.Controls.Count); bb.Save("vox.png"); } } catch (Exception ex) { sb.AppendLine(ex.ToString()); } } System.IO.File.WriteAllText("dump.txt", sb.ToString()); } break;
                     case "align": AlignAll(); break;
                     case "log": ShowLog(); break;
