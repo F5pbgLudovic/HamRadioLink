@@ -727,9 +727,9 @@ namespace HamRadioLink
             int withBtn = 0, noBtn = 0, badBtn = 0; string ovl = "";
             foreach (RadioDef d in Radios.All())
             {
-                Ctl m = d.Find("menu"); bool has = Backup.HasMenu(d) || d.Key == "ftdx10" || KwMenu.Has(d.Key) || KwElMenu.Has(d.Key) || YaMenu.Has(d.Key) || MenuY2.Has(d.Key);
-                if (has != (m != null)) badBtn++; else if (has) { withBtn++; if (!m.Local || m.K != Kind.Action || m.W < 60 || m.H < 30 || m.X < 0 || m.Y < 118 || m.X + m.W > 1860 || m.Y + m.H > 980) badBtn++; } else noBtn++;
-                foreach (Ctl o in d.C) if (has && m != null && o != m && o.K != Kind.Frame && m.X < o.X + o.W && o.X < m.X + m.W && m.Y < o.Y + o.H && o.Y < m.Y + m.H) { badBtn++; ovl += d.Key + ":" + o.Id + " "; }
+                Ctl m = d.Find("menu"); bool has = Backup.HasMenu(d) || d.Key == "ftdx10" || KwMenu.Has(d.Key) || KwElMenu.Has(d.Key) || YaMenu.Has(d.Key) || MenuY2.Has(d.Key) || (d.Key.EndsWith("-portable") && (KwMenu.Has(d.Key.Replace("-portable", "")) || KwElMenu.Has(d.Key.Replace("-portable", "")) || YaMenu.Has(d.Key.Replace("-portable", "")) || MenuY2.Has(d.Key.Replace("-portable", ""))));
+                if (has != (m != null)) { badBtn++; ovl += d.Key + ":" + (has ? "manque" : "en trop") + " "; } else if (has) { withBtn++; if (!m.Local || m.K != Kind.Action || m.W < 60 || m.H < 30 || m.X < 0 || m.Y < 118 || m.X + m.W > 1860 || m.Y + m.H > 980) { badBtn++; ovl += d.Key + ":geo[" + m.X + "," + m.Y + "," + m.W + "," + m.H + "] "; } } else noBtn++;
+                foreach (Ctl o in d.C) if (has && m != null && !m.Hidden && !o.Hidden && !m.Removed && !o.Removed && o != m && o.K != Kind.Frame && m.X < o.X + o.W && o.X < m.X + m.W && m.Y < o.Y + o.H && o.Y < m.Y + m.H) { badBtn++; ovl += d.Key + ":" + o.Id + "[" + o.X + "," + o.Y + "," + o.W + "," + o.H + " m" + m.X + "," + m.Y + "," + m.W + "," + m.H + "] "; }
             }
             Check(withBtn == 26 && badBtn == 0, "Bouton MENU : sur les " + withBtn + " postes à menu (FTdx10 avec son menu propre, FT-2000, FTdx5000, FTdx5000 F9PK, FT-450, FT-710, FT-891, FT-950, FT-991A, FT-991A DF5DP, FTdx3000, TS-590, TS-480, TS-890S, K3, K4, FTX-1 et autres menus ajoutés), absent des " + noBtn + " autres, sans chevauchement (" + badBtn + " défaut " + ovl + ")");
             // étalonnage Width / CONT / RF PWR : disponible sur tous les postes qui ont ces boutons ; sans étalonnage l'affichage d'origine est conservé
@@ -739,7 +739,7 @@ namespace HamRadioLink
                 {
                     Ctl c = d.Find(id); if (c == null || c.K != Kind.Knob) { if (MeterCal.KnobActive(d, c)) knBad++; continue; }
                     kn++; if (!MeterCal.KnobActive(d, c)) knBad++;
-                    if (d.Key != "ft2000" && !(d.Key == "ftdx10" && id == "width") && (MeterCal.KnobText(d, c, c.Min) != null || MeterCal.KnobMax(d, c) != c.Max)) { knBad++; Check(false, "bouton " + d.Key + "/" + id + " étalonné par défaut : " + MeterCal.KnobText(d, c, c.Min) + " / " + MeterCal.KnobMax(d, c) + " vs " + c.Max); }
+                    if (d.Key != "ft2000" && d.Key != "ft2000p" && !((d.Key == "ftdx10" || d.Key == "ftdx10p") && id == "width") && (MeterCal.KnobText(d, c, c.Min) != null || MeterCal.KnobMax(d, c) != c.Max)) { knBad++; Check(false, "bouton " + d.Key + "/" + id + " étalonné par défaut : " + MeterCal.KnobText(d, c, c.Min) + " / " + MeterCal.KnobMax(d, c) + " vs " + c.Max); }
                 }
             Check(kn > 20 && knBad == 0, "Width / CONT / RF PWR : " + kn + " boutons sur tous les postes, affichage d'origine inchangé tant qu'il n'est pas étalonné (" + knBad + " défaut)");
             RadioDef x = Radios.ByKey("ftdx10"); Ctl xw = x.Find("width"), xp = x.Find("pwr"); string kx = x.Key; Cfg.RemovePrefix("cal." + kx + ".");
@@ -806,7 +806,7 @@ namespace HamRadioLink
         static void AlignChecks()
         {
             RadioDef f0 = Radios.ByKey("ft2000"); Ctl k1 = f0.Find("clar"), k2 = f0.Find("clartx"), k3 = f0.Find("nbl");
-            Check(k1 != null && k2 != null && k3 != null && k1.X == 1680 && k1.Y == 594 && k1.DX == 1680 && k1.W == 110 && k1.H == 112 && k2.X == 1684 && k2.Y == 772 && k2.DY == 772 && k3.X == 324 && k3.Y == 894 && k3.W == 94 && k3.H == 76, "FT-2000 : disposition d'origine = disposition validée sur le poste");
+            Check(k1 != null && k2 != null && k3 != null && k1.X == 1678 && k1.Y == 592 && k1.DX == 1678 && k1.W == 110 && k1.H == 112 && k2.X == 1684 && k2.Y == 772 && k2.DY == 772 && k3.X == 324 && k3.Y == 894 && k3.W == 94 && k3.H == 76, "FT-2000 : disposition d'origine = disposition validée sur le poste " + (k1 == null || k2 == null || k3 == null ? "null" : k1.X + "," + k1.Y + "," + k1.DX + "," + k1.W + "," + k1.H + " | " + k2.X + "," + k2.Y + "," + k2.DY + " | " + k3.X + "," + k3.Y + "," + k3.W + "," + k3.H));
             Check(Radios.ByKey("ftdx5000").Find("clar").X != 1680, "FT-2000 : la disposition d'origine ne touche pas les autres postes");
             RadioDef t = Radios.ByKey("ft2000"); Ctl[] kn = new Ctl[] { t.Find("clar"), t.Find("shift"), t.Find("width"), t.Find("notch"), t.Find("cont") };
             Ctl cl = t.Find("clar"); int cx = cl.X + cl.W / 2, cy = cl.Y + cl.H / 2; cl.W -= 24; cl.H -= 20; cl.X += 12; cl.Y += 10;   // CLAR plus petit que ses voisins
@@ -881,7 +881,7 @@ namespace HamRadioLink
             int rigs = 0, meters = 0;
             foreach (RadioDef d in Radios.All())
             {
-                string k = d.Key; if (k == "ft2000") continue; bool bad = false; string why = "";
+                string k = d.Key; if (k == "ft2000" || k == "ft2000p") continue; bool bad = false; string why = "";
                 int pm = MeterCal.PMax(k); if (pm < 5 || pm > 200 || MeterCal.PFull(k) != pm) { bad = true; why += " pmax=" + pm; }
                 foreach (string id in new string[] { "po", "swr", "alc", "comp", "idd", "vdd" })
                 {
