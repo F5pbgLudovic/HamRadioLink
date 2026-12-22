@@ -78,6 +78,7 @@ namespace HamRadioLink
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "menu") { MenuBackup(); MenuYa1Checks(); throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "log") { CatLogTest(); throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "srv") { ServerTest(); throw new OperationCanceledException(); }
+                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "alignaudit") { AlignAudit.Run(Info); throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "pttall") { foreach (RadioDef d in Radios.All()) { Ctl p = d.Find("ptt"); Check(p != null && p.K == Kind.Toggle, "touche PTT (menu clic droit : micro vers le poste) absente : " + d.Key + (d.Leg != null ? " [ancien]" : "")); } throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "lock") { foreach (RadioDef d in Radios.All()) LockChecks(d); throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "dead") { DeadReads(); throw new OperationCanceledException(); }

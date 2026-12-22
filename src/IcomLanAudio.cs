@@ -23,6 +23,7 @@ namespace HamRadioLink
 
         public IcomLanAudio(IcomLanLink lan) { this.lan = lan; }
 
+        public static string Report() { return Describe(true) + "  (réception=" + OwnsRx + ", émission=" + OwnsTx + ")"; }
         public static volatile bool OwnsRx, OwnsTx;   // le son passe par le LAN : l'écoute et le micro par la carte son USB du poste sont alors suspendus (détection automatique)
         public static bool Auto { get { return Cfg.GetBool("iclan.auto", true); } }
         // texte de la page Paramètres : liaison reconnue et chemin du son

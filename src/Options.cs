@@ -45,16 +45,24 @@ namespace HamRadioLink
     public class OptionsDlg : Form
     {
         public event Action<Dictionary<int, Color>> ThemeChanged; public event Action<bool> AllMeters; public event Action UnlockAll; public event Action OpenMonitor, TipsChanged; public event Action ResetAllLocks, VeilChanged, RunUpdate, LookChanged;
+        const int UpdId = 11, SearchId = 22; readonly List<string> pnames = new List<string>(); List<int> rowId; int lastRow;
+        void SelectId(int id) { int r = rowId.IndexOf(id); if (r >= 0) menu.SelectedIndex = r; }
         readonly Panel page = new Panel(); ListBox menu; List<string[]> sidx; readonly Rig rig; readonly Func<int> lockCount;
         public OptionsDlg(Rig rig, Func<int> lockCount)
         {
             this.rig = rig; this.lockCount = lockCount;
             Text = "Paramètres"; BackColor = T.Bg; ForeColor = T.Text; Font = new Font("Segoe UI", 9f); ClientSize = new Size(940, 580); StartPosition = FormStartPosition.CenterParent; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false; ShowInTaskbar = false;
             menu = new ListBox(); menu.SetBounds(0, 0, 300, 580); menu.BackColor = Color.FromArgb(14, 18, 26); menu.ForeColor = T.Text; menu.BorderStyle = BorderStyle.None; menu.Font = new Font("Segoe UI Semibold", 10f); menu.ItemHeight = 28; menu.IntegralHeight = false; Controls.Add(menu);
-            foreach (string s in new string[] { "  Couleurs de l'interface", "  Vumètres", "  Réglage molette souris", "  Verrous", "  Commande manuelle", "  Réinitialiser les verrous", "  Journal des commandes", "  Réglages des ports", "  Micro vers le poste", "  Bouton TUNE", "  Alerte ROS", "  Mise à jour", "  Réglage S-mètre puissance et Pmax", "  Réglage autres S-mètres", "  Réglage Width / CONT / RF PWR", "  Touche FT8/FT4", "  Look des boutons", "  Gestion interface Bluetooth", "  Fenêtres survolées", "  Programmes au démarrage", "  Heure de l'ordinateur (GPS FTX-1)", "  Réglages complémentaires IC7760", "  Rechercher un réglage…" }) menu.Items.Add(s);
-            menu.SelectedIndexChanged += delegate { ShowPage(menu.SelectedIndex); };
+            foreach (string s in new string[] { "  Couleurs de l'interface", "  Vumètres", "  Réglage molette souris", "  Verrous", "  Commande manuelle", "  Réinitialiser les verrous", "  Journal des commandes", "  Réglages des ports", "  Micro vers le poste", "  Bouton TUNE", "  Alerte ROS", "  Mise à jour", "  Réglage S-mètre puissance et Pmax", "  Réglage autres S-mètres", "  Réglage Width / CONT / RF PWR", "  Touche FT8/FT4", "  Look des boutons", "  Gestion interface Bluetooth", "  Fenêtres survolées", "  Programmes au démarrage", "  Heure de l'ordinateur (GPS FTX-1)", "  Réglages complémentaires IC7760", "  Rechercher un réglage…", "  Log de dépannage" }) pnames.Add(s.Trim());
+            {   // ordre alphabétique ; « Mise à jour » est mise à part tout en bas, après une ligne vide (rowId : ligne du menu -> numéro de page, -1 = ligne vide)
+                List<int> ids = new List<int>(); for (int k = 0; k < pnames.Count; k++) if (k != UpdId) ids.Add(k);
+                ids.Sort(delegate(int a, int b) { return string.Compare(pnames[a], pnames[b], System.Globalization.CultureInfo.GetCultureInfo("fr-FR"), System.Globalization.CompareOptions.IgnoreCase); });
+                ids.Add(-1); ids.Add(UpdId); rowId = ids;
+                foreach (int k in ids) menu.Items.Add(k < 0 ? "" : "  " + pnames[k]);
+            }
+            menu.SelectedIndexChanged += delegate { if (menu.SelectedIndex < 0) return; int pid = rowId[menu.SelectedIndex]; if (pid < 0) { menu.SelectedIndex = lastRow; return; } lastRow = menu.SelectedIndex; ShowPage(pid); };
             FormClosed += delegate { Cfg.Save(); };
-            page.SetBounds(310, 0, 630, 580); Controls.Add(page); { int op; menu.SelectedIndex = int.TryParse(Environment.GetEnvironmentVariable("HRL_OPTPAGE"), out op) ? op : 0; }
+            page.SetBounds(310, 0, 630, 580); Controls.Add(page); { int op; SelectId(int.TryParse(Environment.GetEnvironmentVariable("HRL_OPTPAGE"), out op) ? op : rowId[0]); }
         }
         public Action<int> OpenIc; public Func<bool> IcActive;
         // réglages propres à l'IC-7760 (ses 5 pages d'options), ouverts depuis cette roue dentée commune
@@ -94,7 +102,7 @@ namespace HamRadioLink
         void ShowPage(int i)
         {
             page.AutoScroll = false; page.AutoScrollMinSize = Size.Empty; page.AutoScrollPosition = Point.Empty;
-            switch (i) { case 7: PortsPage(); break; case 8: MicPage(); break; case 9: TunePage(); break; case 10: RosPage(); break; case 11: UpdatePage(); break; case 12: ScalePage(); break; case 13: OtherScalePage(); break; case 14: KnobScalePage(); break; case 15: Ft8Page(); break; case 16: LookPage(); break; case 17: BtPage(); break; case 18: TipsPage(); break; case 19: StartPage(); break; case 20: GpsTimePage(); break; case 21: IcPage(); break; case 22: SearchPage(); break; case 1: Meters(); break; case 2: Wheel(); break; case 3: Locks(); break; case 4: Manual(); break; case 5: ResetLocks(); break; case 6: LogPage(); break; default: Colors(); break; }
+            switch (i) { case 7: PortsPage(); break; case 8: MicPage(); break; case 9: TunePage(); break; case 10: RosPage(); break; case 11: UpdatePage(); break; case 12: ScalePage(); break; case 13: OtherScalePage(); break; case 14: KnobScalePage(); break; case 15: Ft8Page(); break; case 16: LookPage(); break; case 17: BtPage(); break; case 18: TipsPage(); break; case 19: StartPage(); break; case 20: GpsTimePage(); break; case 21: IcPage(); break; case 22: SearchPage(); break; case 23: DiagPage(); break; case 1: Meters(); break; case 2: Wheel(); break; case 3: Locks(); break; case 4: Manual(); break; case 5: ResetLocks(); break; case 6: LogPage(); break; default: Colors(); break; }
         }
         // Recherche d'un réglage : l'index est fabriqué une fois en construisant chaque page (textes des étiquettes, boutons et cases)
         static string SNorm(string t) { if (t == null) return ""; string d = t.ToLowerInvariant().Normalize(System.Text.NormalizationForm.FormD); System.Text.StringBuilder b = new System.Text.StringBuilder(); foreach (char ch in d) if (System.Globalization.CharUnicodeInfo.GetUnicodeCategory(ch) != System.Globalization.UnicodeCategory.NonSpacingMark) b.Append(ch); return b.ToString(); }
@@ -109,9 +117,10 @@ namespace HamRadioLink
         void SBuild()
         {
             sidx = new List<string[]>(); page.SuspendLayout();
-            for (int i = 0; i < menu.Items.Count - 1; i++)
+            for (int i = 0; i < pnames.Count; i++)
             {
-                string pn = menu.Items[i].ToString().Trim(); sidx.Add(new string[] { i.ToString(), pn, "" });
+                if (i == SearchId) continue;
+                string pn = pnames[i]; sidx.Add(new string[] { i.ToString(), pn, "" });
                 try { ShowPage(i); SHarvest(page, i, pn); } catch { }
             }
             page.Controls.Clear(); page.ResumeLayout();
@@ -137,7 +146,7 @@ namespace HamRadioLink
             };
             Action<int> go = delegate (int n)
             {
-                if (n < 0 || n >= res.Count) return; string[] e = res[n]; string want = e[2]; menu.SelectedIndex = int.Parse(e[0]);
+                if (n < 0 || n >= res.Count) return; string[] e = res[n]; string want = e[2]; SelectId(int.Parse(e[0]));
                 if (want.Length == 0) return; Control f = null; Action<Control> find = null; find = delegate (Control c) { foreach (Control k in c.Controls) { if (f == null && k.Text != null && k.Text.Replace("\r", " ").Replace("\n", " ").Trim() == want) f = k; if (f == null && k.HasChildren) find(k); } };
                 find(page); if (f == null) return; try { page.ScrollControlIntoView(f); if (f.CanFocus) f.Focus(); } catch { }
                 Color bc = f.BackColor, fc = f.ForeColor; int cnt = 0; System.Windows.Forms.Timer bl = new System.Windows.Forms.Timer(); bl.Interval = 220;
@@ -151,7 +160,7 @@ namespace HamRadioLink
             string pre = Environment.GetEnvironmentVariable("HRL_OPTSEARCH"); if (!string.IsNullOrEmpty(pre)) tb.Text = pre; else refresh();
             tb.Select();
         }
-        internal void TestPage(int i) { menu.SelectedIndex = i; }
+        internal void TestPage(int i) { SelectId(i); }
         internal void TestScroll(int y) { page.AutoScrollPosition = new Point(0, y); page.Invalidate(true); }
         Label Head(string t, string sub) { Label h = new Label(); h.Text = t; h.Font = new Font("Segoe UI Semibold", 12f); h.ForeColor = T.Amber; h.SetBounds(6, 8, 400, 26); page.Controls.Add(h); Label d = new Label(); d.Text = sub; d.SetBounds(6, 38, 586, 52); page.Controls.Add(d); return d; }
         Button Mk(string t, int x, int y, int w) { Button b = new Button(); b.Text = t; b.SetBounds(x, y, w, 30); b.FlatStyle = FlatStyle.Flat; b.BackColor = T.Panel2; b.ForeColor = T.Text; b.FlatAppearance.BorderColor = T.Edge; page.Controls.Add(b); return b; }
@@ -560,6 +569,20 @@ namespace HamRadioLink
             Label ex = Lbl("À jour : rien n'est dit. Sinon une fenêtre propose la mise à jour (un clic), avec la liste de ce qui peut être conservé ou remis à zéro, et une copie de sécurité des réglages.", 6, 140, 584); ex.Height = 54; ex.ForeColor = T.Dim;
             Button go = Mk("Vérifier et mettre à jour maintenant", 6, 210, 320); go.Click += delegate { Cursor = Cursors.WaitCursor; try { if (RunUpdate != null) RunUpdate(); } finally { Cursor = Cursors.Default; } };
             Button ig = Mk("Proposer de nouveau la version ignorée", 6, 252, 320); ig.Enabled = Cfg.Get("maj.ignore", "").Length > 0; ig.Click += delegate { Cfg.Set("maj.ignore", ""); Cfg.Save(); ig.Enabled = false; };
+        }
+        // Log de dépannage : rapport complet (ordinateur, réglages sans mots de passe, état de l'ampli et du son LAN, événements des dernières 24 h) à envoyer pour analyse
+        void DiagPage()
+        {
+            page.Controls.Clear(); Head("Log de dépannage", "Rapport de configuration et d'événements des dernières 24 h (les plus anciens sont effacés). Les mots de passe, jetons et clés sont masqués. Cliquez sur Exporter pour l'enregistrer dans un fichier à transmettre.");
+            TextBox tb = new TextBox(); tb.Multiline = true; tb.ReadOnly = true; tb.ScrollBars = ScrollBars.Both; tb.WordWrap = false; tb.Font = new Font("Consolas", 8.5f); tb.BackColor = Color.FromArgb(14, 18, 26); tb.ForeColor = T.Text; tb.BorderStyle = BorderStyle.FixedSingle; tb.SetBounds(6, 142, 586, 420); page.Controls.Add(tb);
+            Action fill = delegate { Cursor.Current = Cursors.WaitCursor; try { tb.Text = DiagLog.Build(); tb.SelectionStart = tb.TextLength; tb.ScrollToCaret(); } finally { Cursor.Current = Cursors.Default; } };
+            Button rf = Mk("Actualiser", 6, 104, 120); rf.Click += delegate { fill(); };
+            Button ex = Mk("Exporter…", 472, 104, 120); ex.Click += delegate
+            {
+                using (SaveFileDialog sd = new SaveFileDialog { Filter = "Texte (*.txt)|*.txt", FileName = "hamradiolink-depannage-" + DateTime.Now.ToString("yyyyMMdd-HHmm") + ".txt" })
+                    if (sd.ShowDialog(this) == DialogResult.OK) { try { System.IO.File.WriteAllText(sd.FileName, DiagLog.Build(), new System.Text.UTF8Encoding(true)); MessageBox.Show(this, "Rapport enregistré :\n" + sd.FileName, "Log de dépannage", MessageBoxButtons.OK, MessageBoxIcon.Information); } catch (Exception er) { MessageBox.Show(this, "Enregistrement impossible : " + er.Message, "Log de dépannage"); } }
+            };
+            fill();
         }
         void LogPage()
         {

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
@@ -70,6 +70,7 @@ foreach (string f in Directory.GetFiles(Dir, "hamradiolink-*.log*")) { try { if 
             }
         }
         public static void Event(string radio, string text) { Put(radio, "EVT", text); }
+        public static void FlushNow() { lock (lk) { try { if (w != null) w.Flush(); } catch { } } }
         // ordre envoyé au poste (poll = relecture périodique du moteur : écrite seulement en mode détaillé)
         public static void Tx(string radio, string text, bool poll) { if (!On || (poll && !Detail)) return; Put(radio, "TX", text); }
         // réponse du poste : en mode compact, seulement si elle diffère de la dernière du même genre

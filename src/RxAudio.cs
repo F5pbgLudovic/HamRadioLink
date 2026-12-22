@@ -36,6 +36,10 @@ namespace HamRadioLink
         // IC-7760 par le LAN : bouton AF = volume du son LAN sur le PC (réglage iclan.afpc), le poste n'est pas touché
         public static bool LanPc(Rig rig) { return rig != null && rig.Def != null && rig.Def.Key == "ic7760" && IcomLanAudio.OwnsRx && IcomLanAudio.AfPc; }
         static float LanGain(Ctl af, string v) { int n; if (af == null || !int.TryParse(v, out n)) return 1f; return Math.Max(0f, Math.Min(1f, (n - af.Min) / (float)Math.Max(1, af.Max - af.Min))); }
+        // face propre de l'IC-7760 (liaison directe) : même réglage, valeur 0..255
+        public static bool LanPcOn { get { return IcomLanAudio.OwnsRx && IcomLanAudio.AfPc; } }
+        public static void LanSet(int v) { v = Math.Max(0, Math.Min(255, v)); Cfg.Set("iclan.vol", v.ToString()); dirty = true; dirtyAt = DateTime.Now; IcomLanAudio.SetVolume(v / 255f); }
+        public static int LanGet() { int n; return int.TryParse(Cfg.Get("iclan.vol", "255"), out n) ? Math.Max(0, Math.Min(255, n)) : 255; }
         public static bool Local(Rig rig, Ctl c, string v)
         {
             if (c != null && c.Id == "af" && LanPc(rig)) { Cfg.Set("iclan.vol", v); dirty = true; dirtyAt = DateTime.Now; IcomLanAudio.SetVolume(LanGain(c, v)); return true; }

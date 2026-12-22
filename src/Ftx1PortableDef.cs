@@ -54,7 +54,7 @@ namespace HamRadioLink
             if (!exact) foreach (Ctl c in r.C) if (c.K == Kind.Choice && c.Row && !c.Removed && inLay.ContainsKey(c.Id)) { c.Row = false; c.Rows = 1; c.Spans = null; }   // rangée de petites cases (AG / NT / N…) : une seule touche qui change de valeur à chaque appui, comme sur le FTX-1 Portable
             { Ctl on = r.Find("onoff"), off = r.Find("poff"); if (on != null && off != null && !on.Removed && !off.Removed && off.X < on.X + on.W + 4 && on.X < off.X + off.W) { int e = off.X + off.W; off.X = off.DX = on.X + on.W + 4; off.W = off.DW = Math.Max(30, e - off.X); } }   // ON / OFF côte à côte, sans se toucher
             if (!exact) { AddPortableCustoms(r, bk); FillHoles(r); }
-            Tidy(r); SnapSizes(r);
+            Tidy(r); SnapSizes(r); SnapPos(r);
             return r;
         }
 

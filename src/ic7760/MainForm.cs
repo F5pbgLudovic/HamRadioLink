@@ -475,8 +475,8 @@ namespace HamRadioLink.IC7760
         Knob RKnob(Control parent, ref int x, string label, string key, int min, int max, Func<int, string> fmt, bool center, bool perRx)
         {
             Knob k = new Knob(); k.Label = label; k.Min = min; k.Max = max; k.Fmt = fmt; k.Center = center; k.Location = new Point(x, 22); k.Size = new Size(62, 74); if (center) k.Default = 128;
-            k.UserChanged += delegate(int v) { rig.Write(perRx ? Rx : 0, key, v); };
-            parent.Controls.Add(k); links.Add(delegate { k.SetValue(rig.Get(Rx, key)); }); x += 62; return k;
+            k.UserChanged += delegate(int v) { if (key == "14 01" && HamRadioLink.RxAudio.LanPcOn) { HamRadioLink.RxAudio.LanSet(v); return; } rig.Write(perRx ? Rx : 0, key, v); };   // AF = volume du son LAN sur le PC : le poste n'est pas touché
+            parent.Controls.Add(k); links.Add(delegate { k.SetValue(key == "14 01" && HamRadioLink.RxAudio.LanPcOn ? HamRadioLink.RxAudio.LanGet() : rig.Get(Rx, key)); }); x += 62; return k;
         }
         void Toggle(Control parent, int x, int y, int w, string key, string text, bool perRx)
         {

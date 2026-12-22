@@ -53,6 +53,13 @@ namespace HamRadioLink
             }
             return l;
         }
+        public static string Report()
+        {
+            StringBuilder b = new StringBuilder(); int n = 0;
+            foreach (KeyValuePair<string, Pw2Link> kv in links) { Pw2Link l = kv.Value; n++; b.AppendLine("poste " + kv.Key + " : hôte " + l.Host + ":" + l.Port + ", connecté=" + l.Connected + ", en cours=" + l.Connecting + ", état « " + l.Status + " », dernier résultat « " + l.LastResult + " »"); }
+            b.AppendLine(n == 0 ? "aucune liaison IC-PW2 créée depuis le lancement" : "panneaux ouverts : " + panels.Count);
+            return b.ToString().TrimEnd();
+        }
         public static void ShowPanel(Form owner, Action manage)
         {
             string err; Pw2Link l = EnsureLink(out err);
@@ -66,9 +73,23 @@ namespace HamRadioLink
         }
         public static void StartFor(Form owner, Action manage)
         {   // au démarrage : panneau et / ou connexion selon les réglages de l'ampli de ce poste
+            try { CatLog.Event("ampli", "IC-PW2 au démarrage : poste " + AcomCfg.Prof + ", adresse " + (Pw2Cfg.Host.Trim().Length == 0 ? "non saisie" : "saisie") + ", panneau au démarrage=" + AcomCfg.ShowAtStart + ", connexion au démarrage=" + AcomCfg.ConnectAtStart); } catch { }
             if (Pw2Cfg.Host.Trim().Length == 0) return;
             if (AcomCfg.ShowAtStart) ShowPanel(owner, manage);
             else if (AcomCfg.ConnectAtStart) { string err; Pw2Link l = EnsureLink(out err); if (l != null && !l.Connected && !l.Connecting) l.Connect(); }
+            if (AcomCfg.ShowAtStart || AcomCfg.ConnectAtStart) Retry(AcomCfg.Prof);
+        }
+        // réseau pas encore prêt au lancement : si la liaison n'est pas établie, nouvel essai toutes les 8 s (6 fois au plus)
+        static void Retry(string prof)
+        {
+            int n = 0; System.Windows.Forms.Timer t = new System.Windows.Forms.Timer(); t.Interval = 8000;
+            t.Tick += delegate
+            {
+                Pw2Link l = LinkOf(prof);
+                if (++n > 6 || (l != null && l.Connected)) { t.Stop(); t.Dispose(); return; }
+                if (l != null && !l.Connecting) { try { CatLog.Event("ampli", "IC-PW2 : nouvel essai de connexion automatique (" + n + "/6)"); l.Connect(); } catch { } }
+            };
+            t.Start();
         }
         // l'ampli du poste n'est plus un IC-PW2 (ou plus d'ampli) : liaison et panneau fermés
         public static void Drop(string prof)
