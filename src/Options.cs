@@ -53,7 +53,7 @@ namespace HamRadioLink
             this.rig = rig; this.lockCount = lockCount;
             Text = "Paramètres"; BackColor = T.Bg; ForeColor = T.Text; Font = new Font("Segoe UI", 9f); ClientSize = new Size(940, 580); StartPosition = FormStartPosition.CenterParent; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false; ShowInTaskbar = false;
             menu = new ListBox(); menu.SetBounds(0, 0, 300, 580); menu.BackColor = Color.FromArgb(14, 18, 26); menu.ForeColor = T.Text; menu.BorderStyle = BorderStyle.None; menu.Font = new Font("Segoe UI Semibold", 10f); menu.ItemHeight = 28; menu.IntegralHeight = false; Controls.Add(menu);
-            foreach (string s in new string[] { "  Couleurs de l'interface", "  Vumètres", "  Réglage molette souris", "  Verrous", "  Commande manuelle", "  Réinitialiser les verrous", "  Journal des commandes", "  Réglages des ports", "  Micro vers le poste", "  Bouton TUNE", "  Alerte ROS", "  Mise à jour", "  Réglage S-mètre puissance et Pmax", "  Réglage autres S-mètres", "  Réglage Width / CONT / RF PWR", "  Touche FT8/FT4", "  Look des boutons", "  Gestion interface Bluetooth", "  Fenêtres survolées", "  Programmes au démarrage", "  Heure de l'ordinateur (GPS FTX-1)", "  Réglages complémentaires IC7760", "  Rechercher un réglage…", "  Log de dépannage" }) pnames.Add(s.Trim());
+            foreach (string s in new string[] { "  Couleurs de l'interface", "  Vumètres", "  Réglage molette souris", "  Verrous", "  Commande manuelle", "  Réinitialiser les verrous", "  Journal des commandes", "  Réglages des ports", "  Micro vers le poste", "  Bouton TUNE", "  Alerte ROS", "  Mise à jour", "  Réglage S-mètre puissance et Pmax", "  Réglage autres S-mètres", "  Réglage Width / CONT / RF PWR", "  Touche FT8/FT4", "  Look des boutons", "  Gestion interface Bluetooth", "  Fenêtres survolées", "  Programmes au démarrage", "  Heure de l'ordinateur (GPS FTX-1)", "  Réglages complémentaires IC7760", "  Rechercher un réglage…", "  Log de dépannage", "  Raccourcis" }) pnames.Add(s.Trim());
             {   // ordre alphabétique ; « Mise à jour » est mise à part tout en bas, après une ligne vide (rowId : ligne du menu -> numéro de page, -1 = ligne vide)
                 List<int> ids = new List<int>(); for (int k = 0; k < pnames.Count; k++) if (k != UpdId) ids.Add(k);
                 ids.Sort(delegate(int a, int b) { return string.Compare(pnames[a], pnames[b], System.Globalization.CultureInfo.GetCultureInfo("fr-FR"), System.Globalization.CompareOptions.IgnoreCase); });
@@ -65,6 +65,26 @@ namespace HamRadioLink
             page.SetBounds(310, 0, 630, 580); Controls.Add(page); { int op; SelectId(int.TryParse(Environment.GetEnvironmentVariable("HRL_OPTPAGE"), out op) ? op : rowId[0]); }
         }
         public Action<int> OpenIc; public Func<bool> IcActive;
+        // Raccourcis clavier : l'opérateur remplit lui-même la case en face de chaque commande (aucune combinaison fournie)
+        void ShortPage()
+        {
+            page.Controls.Clear(); RadioDef d = rig != null ? rig.Def : null;
+            Head("Raccourcis", "Cliquez dans la case en face d'une commande, puis tapez la combinaison voulue (par exemple Ctrl + F5). Retour arrière ou Suppr = effacer. Actif quand HamRadioLink est la fenêtre active. Les touches du poste valent pour le poste affiché" + (d != null ? " (" + d.Name + ")." : "."));
+            Label msg = new Label(); msg.SetBounds(6, 96, 610, 20); msg.ForeColor = T.Red; page.Controls.Add(msg);
+            Panel sp = new Panel(); sp.SetBounds(6, 120, 612, 450); sp.AutoScroll = true; sp.BackColor = T.Panel; page.Controls.Add(sp);
+            List<Shortcuts.Cmd> all = Shortcuts.Fixed(); all.AddRange(Shortcuts.ForRig(d)); string cat = null; int y = 4;
+            foreach (Shortcuts.Cmd c in all)
+            {
+                if (c.Cat != cat) { cat = c.Cat; Label h = new Label(); h.Text = cat; h.Font = new Font("Segoe UI Semibold", 10f); h.ForeColor = T.Amber; h.SetBounds(4, y + 4, 580, 22); sp.Controls.Add(h); y += 30; }
+                Shortcuts.Cmd cc = c; Label l = new Label(); l.Text = c.Label; l.ForeColor = T.Text; l.SetBounds(12, y + 3, 330, 22); sp.Controls.Add(l);
+                KeyBox kb = new KeyBox(); kb.SetBounds(348, y, 170, 26); kb.BackColor = T.Panel2; kb.ForeColor = T.Cyan; kb.Show(Shortcuts.Get(d, cc.Id)); sp.Controls.Add(kb);
+                kb.Accept = delegate(Keys k) { if (Shortcuts.Reserved(k)) return "Cette touche seule reste réservée (flèches, Échap, Tab, Entrée, Espace) : ajoutez Ctrl, Alt ou Maj."; string u = Shortcuts.UsedBy(d, k, cc.Id); return u != null ? "Combinaison déjà utilisée par : " + u : null; };
+                kb.Refused = delegate(string why) { msg.Text = why; };
+                kb.Changed = delegate(Keys k) { msg.Text = ""; Shortcuts.Set(d, cc.Id, k); };
+                Button x = new Button(); x.Text = "Effacer"; x.SetBounds(524, y, 70, 26); x.FlatStyle = FlatStyle.Flat; x.BackColor = T.Panel2; x.ForeColor = T.Text; x.FlatAppearance.BorderColor = T.Edge; x.Click += delegate { msg.Text = ""; kb.Show(Keys.None); Shortcuts.Set(d, cc.Id, Keys.None); }; sp.Controls.Add(x);
+                y += 32;
+            }
+        }
         // réglages propres à l'IC-7760 (ses 5 pages d'options), ouverts depuis cette roue dentée commune
         void IcPage()
         {
@@ -102,7 +122,7 @@ namespace HamRadioLink
         void ShowPage(int i)
         {
             page.AutoScroll = false; page.AutoScrollMinSize = Size.Empty; page.AutoScrollPosition = Point.Empty;
-            switch (i) { case 7: PortsPage(); break; case 8: MicPage(); break; case 9: TunePage(); break; case 10: RosPage(); break; case 11: UpdatePage(); break; case 12: ScalePage(); break; case 13: OtherScalePage(); break; case 14: KnobScalePage(); break; case 15: Ft8Page(); break; case 16: LookPage(); break; case 17: BtPage(); break; case 18: TipsPage(); break; case 19: StartPage(); break; case 20: GpsTimePage(); break; case 21: IcPage(); break; case 22: SearchPage(); break; case 23: DiagPage(); break; case 1: Meters(); break; case 2: Wheel(); break; case 3: Locks(); break; case 4: Manual(); break; case 5: ResetLocks(); break; case 6: LogPage(); break; default: Colors(); break; }
+            switch (i) { case 7: PortsPage(); break; case 8: MicPage(); break; case 9: TunePage(); break; case 10: RosPage(); break; case 11: UpdatePage(); break; case 12: ScalePage(); break; case 13: OtherScalePage(); break; case 14: KnobScalePage(); break; case 15: Ft8Page(); break; case 16: LookPage(); break; case 17: BtPage(); break; case 18: TipsPage(); break; case 19: StartPage(); break; case 20: GpsTimePage(); break; case 21: IcPage(); break; case 22: SearchPage(); break; case 23: DiagPage(); break; case 24: ShortPage(); break; case 1: Meters(); break; case 2: Wheel(); break; case 3: Locks(); break; case 4: Manual(); break; case 5: ResetLocks(); break; case 6: LogPage(); break; default: Colors(); break; }
         }
         // Recherche d'un réglage : l'index est fabriqué une fois en construisant chaque page (textes des étiquettes, boutons et cases)
         static string SNorm(string t) { if (t == null) return ""; string d = t.ToLowerInvariant().Normalize(System.Text.NormalizationForm.FormD); System.Text.StringBuilder b = new System.Text.StringBuilder(); foreach (char ch in d) if (System.Globalization.CharUnicodeInfo.GetUnicodeCategory(ch) != System.Globalization.UnicodeCategory.NonSpacingMark) b.Append(ch); return b.ToString(); }

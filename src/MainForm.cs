@@ -51,7 +51,7 @@ namespace HamRadioLink
 
     public class MainForm : Form
     {
-        public const string Version = "2.33";
+        public const string Version = "2.34";
         const int DesignW = 1860, DesignH = 938; const double Ratio = DesignW / (double)DesignH;
         readonly List<RadioDef> radios = Radios.All(); RadioDef cur; Rig rig = new Rig();      // cur / rig / widgets = poste ACTIF (plusieurs postes peuvent être connectés en même temps)
         readonly Panel stage = new Panel(); readonly ToolTip tip = new ToolTip(), tipLink = new ToolTip();
@@ -1183,9 +1183,46 @@ namespace HamRadioLink
         }
 
         bool IsLocked(string id) { foreach (HW w in widgets) if (w.Def.Id == id) return w.Locked; return false; }
+        // ---- raccourcis clavier réglés par l'opérateur : les touches du poste passent par un vrai clic sur l'élément (verrous et confirmations respectés)
+        Keys pttHoldKey = Keys.None;
+        void ClickEl(string id, MouseButtons b) { foreach (HW w in widgets) if (w.Def.Id == id && w.Visible) { w.SimClick(b); return; } }
+        void StepFreq(long delta) { Ctl fa = cur.Find("fa"), fb = cur.Find("fb"); Ctl f = rig.Get("vs") == "1" && fb != null ? fb : fa; if (f == null || IsLocked(f.Id)) return; long cf = rig.GetL(f.Id); if (cf > 0) rig.Set(f, (cf + delta).ToString()); }
+        void RunShortcut(string id, Keys key)
+        {
+            Ctl p = cur.Find("ptt");
+            switch (id)
+            {
+                case "ptt-toggle": ClickEl("ptt", MouseButtons.Left); return;
+                case "ptt-hold": if (pttHoldKey == Keys.None && p != null && !rig.Tx) { pttHoldKey = key & Keys.KeyCode; ClickEl("ptt", MouseButtons.Left); } return;
+                case "ptt-off": if (p != null && rig.Tx) { rig.Set(p, p.OffSend); rig.PttButtonStop(); } return;
+                case "f-up": case "f-down": { long step = 100, sx; string sv = rig.Get("step"); if (sv != null && long.TryParse(sv, out sx)) step = sx; StepFreq(id == "f-up" ? step : -step); return; }
+                case "f-up1k": StepFreq(1000); return;
+                case "f-down1k": StepFreq(-1000); return;
+                case "connect": ToggleConnect(); return;
+                case "applock": ToggleAppLock(); return;
+                case "log": ShowLog(); return;
+                case "server": ShowServer(); return;
+                case "share": ShowShare(); return;
+                case "amp": AcomHub.ShowPanel(this, ManageAmp); return;
+                case "monitor": ShowMonitor(); return;
+                case "alerts": ShowAlerts(); return;
+                case "options": ShowOptions(); return;
+            }
+            if (id.Length < 3 || id[1] != ':') return; string cid = id.Substring(2); char kind = id[0]; Ctl c = cur.Find(cid); if (c == null) return;
+            if (kind == 't' || kind == 'a') { ClickEl(cid, MouseButtons.Left); return; }
+            if (kind == 'n' || kind == 'p')
+            {
+                if (IsLocked(cid)) return; Item[] it = c.ItemList; if (it.Length == 0) return; string v = rig.Get(cid) ?? "\u0001"; int ci = -1; for (int i = 0; i < it.Length; i++) if (it[i].Match(v)) { ci = i; break; }
+                int n = kind == 'n' ? (ci + 1) % it.Length : (ci <= 0 ? it.Length - 1 : ci - 1); rig.Set(c, it[n].Code);
+            }
+        }
+        protected override void OnKeyUp(KeyEventArgs e) { base.OnKeyUp(e); if (pttHoldKey != Keys.None && (e.KeyCode == pttHoldKey || (e.KeyCode == Keys.ControlKey || e.KeyCode == Keys.ShiftKey || e.KeyCode == Keys.Menu))) ReleasePttHold(); }
+        protected override void OnDeactivate(EventArgs e) { base.OnDeactivate(e); if (pttHoldKey != Keys.None) ReleasePttHold(); }
+        void ReleasePttHold() { pttHoldKey = Keys.None; try { if (rig != null && rig.Tx) ClickEl("ptt", MouseButtons.Left); } catch { } }
         protected override bool ProcessCmdKey(ref Message msg, Keys key)
         {
             if (AppLocked) return true;      // programme verrouillé : aucune touche du clavier n'agit
+            if (!HW.Edit && cur != null && !(ActiveControl is TextBox) && !(ActiveControl is KeyBox) && !(ActiveControl is ComboBox && ((ComboBox)ActiveControl).DroppedDown)) { string scId = Shortcuts.Find(key, cur); if (scId != null) { if ((msg.LParam.ToInt64() & 0x40000000L) == 0 || scId.StartsWith("f-")) RunShortcut(scId, key); return true; } }   // raccourcis réglés par l'opérateur (Paramètres > Raccourcis)
             if (HW.Edit && placing == null && alStage == 0 && gMode != 1 && gMode != 3 && gMode != 5 && (key & Keys.Control) == 0 && (key & Keys.Alt) == 0 && !(ActiveControl is TextBox) && !(ActiveControl is ComboBox && ((ComboBox)ActiveControl).DroppedDown))
             {
                 int st = (key & Keys.Shift) != 0 ? 10 : 1;      // flèches : déplace la sélection d'une unité (Maj = 10), au pixel près

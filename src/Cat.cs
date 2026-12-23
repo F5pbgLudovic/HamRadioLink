@@ -32,6 +32,7 @@ namespace HamRadioLink
             catch { }
         }
         public static void Remove(string k) { lock (d) d.Remove(k); }   // 2.04
+        public static List<KeyValuePair<string, string>> WithPrefix(string pre) { List<KeyValuePair<string, string>> l = new List<KeyValuePair<string, string>>(); lock (d) foreach (KeyValuePair<string, string> kv in d) if (kv.Key.StartsWith(pre, StringComparison.Ordinal)) l.Add(kv); return l; }
         public static int CountPrefix(string pre) { int n = 0; lock (d) foreach (KeyValuePair<string, string> kv in d) if (kv.Key.StartsWith(pre, StringComparison.Ordinal) && kv.Value == "1") n++; return n; }
         public static int RemovePrefix(string pre) { List<string> k = new List<string>(); lock (d) { foreach (string x in d.Keys) if (x.StartsWith(pre, StringComparison.Ordinal)) k.Add(x); foreach (string x in k) d.Remove(x); } return k.Count; }
         public static void Save()
