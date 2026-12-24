@@ -72,6 +72,8 @@ namespace HamRadioLink
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "copy") { CopyTest(); RotTest(); throw new OperationCanceledException(); }   // 2.04 : poste créé par copie
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "kns") { Ts890Test.Run(Check); throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "acom") { AcomTest.Run(Check); throw new OperationCanceledException(); }
+                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "autossb") { AutoSsbTest.Run(Check); throw new OperationCanceledException(); }
+                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "autosend") { AutoSendTest.Run(Check, AppDomain.CurrentDomain.BaseDirectory); throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "pw2") { Pw2Test.Run(Check); throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "ptt") { PttTimeoutTest(); throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "journal") { Journal.JournalTest.Run(Check, Info, tmp); throw new OperationCanceledException(); }   // journal (MariaDB intégré isolé)

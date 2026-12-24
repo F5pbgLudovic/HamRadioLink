@@ -53,7 +53,7 @@ namespace HamRadioLink
             this.rig = rig; this.lockCount = lockCount;
             Text = "Paramètres"; BackColor = T.Bg; ForeColor = T.Text; Font = new Font("Segoe UI", 9f); ClientSize = new Size(940, 580); StartPosition = FormStartPosition.CenterParent; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false; ShowInTaskbar = false;
             menu = new ListBox(); menu.SetBounds(0, 0, 300, 580); menu.BackColor = Color.FromArgb(14, 18, 26); menu.ForeColor = T.Text; menu.BorderStyle = BorderStyle.None; menu.Font = new Font("Segoe UI Semibold", 10f); menu.ItemHeight = 28; menu.IntegralHeight = false; Controls.Add(menu);
-            foreach (string s in new string[] { "  Couleurs de l'interface", "  Vumètres", "  Réglage molette souris", "  Verrous", "  Commande manuelle", "  Réinitialiser les verrous", "  Journal des commandes", "  Réglages des ports", "  Micro vers le poste", "  Bouton TUNE", "  Alerte ROS", "  Mise à jour", "  Réglage S-mètre puissance et Pmax", "  Réglage autres S-mètres", "  Réglage Width / CONT / RF PWR", "  Touche FT8/FT4", "  Look des boutons", "  Gestion interface Bluetooth", "  Fenêtres survolées", "  Programmes au démarrage", "  Heure de l'ordinateur (GPS FTX-1)", "  Réglages complémentaires IC7760", "  Rechercher un réglage…", "  Log de dépannage", "  Raccourcis" }) pnames.Add(s.Trim());
+            foreach (string s in new string[] { "  Couleurs de l'interface", "  Vumètres", "  Réglage molette souris", "  Verrous", "  Commande manuelle", "  Réinitialiser les verrous", "  Journal des commandes", "  Réglages des ports", "  Micro vers le poste", "  Bouton TUNE", "  Alerte ROS", "  Mise à jour", "  Réglage S-mètre puissance et Pmax", "  Réglage autres S-mètres", "  Réglage Width / CONT / RF PWR", "  Touche FT8/FT4", "  Look des boutons", "  Gestion interface Bluetooth", "  Fenêtres survolées", "  Programmes au démarrage", "  Heure de l'ordinateur (GPS FTX-1)", "  Réglages complémentaires IC7760", "  Rechercher un réglage…", "  Log de dépannage", "  Raccourcis", "  Paramètres auto USB/LSB" }) pnames.Add(s.Trim());
             {   // ordre alphabétique ; « Mise à jour » est mise à part tout en bas, après une ligne vide (rowId : ligne du menu -> numéro de page, -1 = ligne vide)
                 List<int> ids = new List<int>(); for (int k = 0; k < pnames.Count; k++) if (k != UpdId) ids.Add(k);
                 ids.Sort(delegate(int a, int b) { return string.Compare(pnames[a], pnames[b], System.Globalization.CultureInfo.GetCultureInfo("fr-FR"), System.Globalization.CompareOptions.IgnoreCase); });
@@ -84,6 +84,35 @@ namespace HamRadioLink
                 Button x = new Button(); x.Text = "Effacer"; x.SetBounds(524, y, 70, 26); x.FlatStyle = FlatStyle.Flat; x.BackColor = T.Panel2; x.ForeColor = T.Text; x.FlatAppearance.BorderColor = T.Edge; x.Click += delegate { msg.Text = ""; kb.Show(Keys.None); Shortcuts.Set(d, cc.Id, Keys.None); }; sp.Controls.Add(x);
                 y += 32;
             }
+        }
+        // Paramètres auto USB/LSB : ce que HamRadioLink règle une fois quand le poste passe en USB / LSB, change de bande ou quand on reclique sur USB / LSB (moteur : RigAuto.cs)
+        void AutoSsbPage()
+        {
+            page.Controls.Clear(); RadioDef d = rig != null ? rig.Def : null;
+            Head("Paramètres auto USB/LSB", "Cochez ce qui s'active tout seul, une seule fois, dès que le poste passe en USB ou en LSB, change de bande, ou quand vous recliquez sur USB ou LSB (même si le mode est déjà celui-là). Ce n'est pas une surveillance : après ce réglage, vous gardez la main.");
+            Label nm = Lbl(d != null ? "Poste : " + d.Name + " (les réglages sont propres à chaque poste)" : "Aucun poste", 6, 96, 600); nm.ForeColor = T.Cyan;
+            int y = 130; int n = 0;
+            string[] lab = { "COMP / MIC EQ", "DNR", "CONT", "DNF", "Bande passante d'émission (TX BPF)" };
+            string[] tip = { "Active le compresseur et l'égaliseur du micro ensemble (FT-2000 : PR1). Sur le FTdx5000, PROC et MIC EQ partagent une commande : seul PROC est activé.", "Réducteur de bruit numérique.", "Contour.", "Filtre notch numérique automatique.", "Choix du filtre passe-bande d'émission, appliqué s'il est différent de celui du poste." };
+            ToolTip tt = new ToolTip();
+            for (int i = 0; i < AutoSsb.Ids.Length; i++)
+            {
+                string id = AutoSsb.Ids[i]; if (d == null || !AutoSsb.Has(d, id)) continue; n++;
+                string k = AutoSsb.Key(d, id); RadioDef dd = d;
+                Label l = Lbl(lab[i], 6, y + 3, 250); tt.SetToolTip(l, tip[i]);
+                CheckBox cb = new CheckBox(); cb.SetBounds(262, y, 24, 24); cb.ForeColor = T.Text; cb.Checked = Cfg.GetBool(k, false); page.Controls.Add(cb); tt.SetToolTip(cb, tip[i]);
+                string kk = k; cb.CheckedChanged += delegate { Cfg.SetBool(kk, cb.Checked); Cfg.Save(); };
+                if (id == "bpf")
+                {
+                    ComboBox bc = new ComboBox(); bc.DropDownStyle = ComboBoxStyle.DropDownList; bc.SetBounds(300, y, 130, 24); bc.BackColor = T.Panel2; bc.ForeColor = T.Text;
+                    List<Item> its = AutoSsb.BpfItems(dd); foreach (Item it in its) bc.Items.Add(it.Label);
+                    string cur = Cfg.Get(AutoSsb.Key(dd, "bpfv"), ""); int ix = its.FindIndex(delegate(Item it) { return it.Code == cur; }); if (ix < 0) { ix = Math.Min(1, its.Count - 1); Cfg.Set(AutoSsb.Key(dd, "bpfv"), its[ix].Code); Cfg.Save(); }
+                    bc.SelectedIndex = ix; page.Controls.Add(bc);
+                    bc.SelectedIndexChanged += delegate { if (bc.SelectedIndex >= 0) { Cfg.Set(AutoSsb.Key(dd, "bpfv"), its[bc.SelectedIndex].Code); Cfg.Save(); } };
+                }
+                y += 38;
+            }
+            if (n == 0) { Label none = Lbl("Ce poste n'a aucune de ces fonctions : rien à régler ici.", 6, y, 600); none.ForeColor = T.Dim; }
         }
         // réglages propres à l'IC-7760 (ses 5 pages d'options), ouverts depuis cette roue dentée commune
         void IcPage()
@@ -122,7 +151,7 @@ namespace HamRadioLink
         void ShowPage(int i)
         {
             page.AutoScroll = false; page.AutoScrollMinSize = Size.Empty; page.AutoScrollPosition = Point.Empty;
-            switch (i) { case 7: PortsPage(); break; case 8: MicPage(); break; case 9: TunePage(); break; case 10: RosPage(); break; case 11: UpdatePage(); break; case 12: ScalePage(); break; case 13: OtherScalePage(); break; case 14: KnobScalePage(); break; case 15: Ft8Page(); break; case 16: LookPage(); break; case 17: BtPage(); break; case 18: TipsPage(); break; case 19: StartPage(); break; case 20: GpsTimePage(); break; case 21: IcPage(); break; case 22: SearchPage(); break; case 23: DiagPage(); break; case 24: ShortPage(); break; case 1: Meters(); break; case 2: Wheel(); break; case 3: Locks(); break; case 4: Manual(); break; case 5: ResetLocks(); break; case 6: LogPage(); break; default: Colors(); break; }
+            switch (i) { case 7: PortsPage(); break; case 8: MicPage(); break; case 9: TunePage(); break; case 10: RosPage(); break; case 11: UpdatePage(); break; case 12: ScalePage(); break; case 13: OtherScalePage(); break; case 14: KnobScalePage(); break; case 15: Ft8Page(); break; case 16: LookPage(); break; case 17: BtPage(); break; case 18: TipsPage(); break; case 19: StartPage(); break; case 20: GpsTimePage(); break; case 21: IcPage(); break; case 22: SearchPage(); break; case 23: DiagPage(); break; case 24: ShortPage(); break; case 25: AutoSsbPage(); break; case 1: Meters(); break; case 2: Wheel(); break; case 3: Locks(); break; case 4: Manual(); break; case 5: ResetLocks(); break; case 6: LogPage(); break; default: Colors(); break; }
         }
         // Recherche d'un réglage : l'index est fabriqué une fois en construisant chaque page (textes des étiquettes, boutons et cases)
         static string SNorm(string t) { if (t == null) return ""; string d = t.ToLowerInvariant().Normalize(System.Text.NormalizationForm.FormD); System.Text.StringBuilder b = new System.Text.StringBuilder(); foreach (char ch in d) if (System.Globalization.CharUnicodeInfo.GetUnicodeCategory(ch) != System.Globalization.UnicodeCategory.NonSpacingMark) b.Append(ch); return b.ToString(); }

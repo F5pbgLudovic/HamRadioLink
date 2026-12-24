@@ -76,7 +76,7 @@ namespace HamRadioLink.Journal
         public static readonly int[] DelayVals = { 0, 30, 60, 120, -1 };   // minutes ; -1 = à la fermeture du log
         public static int DelayIndex(int v) { for (int i = 0; i < DelayVals.Length; i++) if (DelayVals[i] == v) return i; return 0; }
 
-        static System.Windows.Forms.Timer tm; static LogbookForm owner; static volatile bool busy; static DateTime nextTry = DateTime.MinValue; static bool startup = true;
+        static System.Windows.Forms.Timer tm; static LogbookForm owner; static volatile bool busy; static volatile bool cancel, quitFlag; static volatile int pDone, pTotal; static volatile string pSvc = ""; static DateTime nextTry = DateTime.MinValue; static bool startup = true;
 
         public static void Attach(LogbookForm f)
         {
@@ -87,7 +87,7 @@ namespace HamRadioLink.Journal
         public static void ShowDialog(LogbookForm f) { Ui.ShowFree(new AutoSendDlg(f), f); }
         public static void Changed() { nextTry = DateTime.MinValue; }
         public static void OnLogClosed() { Tick(true, false); }     // fenêtre du journal fermée
-        public static void OnQuit() { Tick(true, true); }           // arrêt du programme : on attend la fin (25 s au plus)
+        public static void OnQuit() { quitFlag = true; if (busy) { WaitQuit(); return; } Tick(true, true); }           // arrêt du programme : encart de progression avec bouton Annuler (un envoi déjà en cours est attendu aussi)
 
         static string Nm() { return App.CurrentLog != null ? App.CurrentLog.Name : "log"; }
 
@@ -132,16 +132,24 @@ namespace HamRadioLink.Journal
                 string err = null; int sent = 0; Interlocked.Increment(ref SendAllForm.AutoWaiting);
                 try
                 {
+                    cancel = false; pDone = 0; pSvc = ""; { int tot = 0; foreach (SendSvc s0 in sv) { SendSvc sx = s0; tot += L.FindAll(q => !sx.Skip(q)).Count; } pTotal = tot; }   // total à envoyer, pour la barre de progression de l'encart de fermeture
                     foreach (SendSvc s in sv)
                     {
-                        List<Qso> mine = L.FindAll(q => !s.Skip(q)); int bsz = Math.Max(1, Math.Min(s.Batch, SendAllForm.SessionSize));
+                        List<Qso> mine = L.FindAll(q => !s.Skip(q)); int bsz = Math.Max(1, Math.Min(s.Batch, SendAllForm.SessionSize)); pSvc = s.Name;
                         for (int i = 0; i < mine.Count; i += bsz)
                         {
-                            if (i > 0) { int pause = s.PauseMs; if (i % SendAllForm.SessionSize == 0) pause = Math.Max(pause, SendAllForm.SessionPauseMs); if (quit && pause > 10000) { err = s.Name + Tr.T(" : reste à envoyer (reprise au prochain démarrage)"); break; } Thread.Sleep(pause); }
+                            if (cancel) { err = Tr.T("transfert annulé par l'opérateur : le reste sera envoyé plus tard"); break; }   // arrêt propre : les lots déjà partis sont marqués envoyés, le reste repart au prochain envoi
+                            if (i > 0)
+                            {
+                                int pause = s.PauseMs; if (i % SendAllForm.SessionSize == 0) pause = Math.Max(pause, SendAllForm.SessionPauseMs);
+                                if ((quit || quitFlag) && pause > 10000) { err = s.Name + Tr.T(" : reste à envoyer (reprise au prochain démarrage)"); break; }
+                                for (int w = 0; w < pause && !cancel; w += 100) Thread.Sleep(Math.Min(100, pause - w));   // pause coupée net par « Annuler »
+                                if (cancel) { err = Tr.T("transfert annulé par l'opérateur : le reste sera envoyé plus tard"); break; }
+                            }
                             List<Qso> part = mine.GetRange(i, Math.Min(bsz, mine.Count - i)); SendSvc ss = s;
                             HashSet<int> refused = null; try { lock (SendAllForm.WireFor(s.Key)) { s.Fn(part); refused = new HashSet<int>(Online.Refused); } }
                             catch (Exception ex) { err = s.Name + " : " + ex.Message; break; }
-                            sent += part.Count;
+                            sent += part.Count; pDone += part.Count;
                             try { o.Invoke(new Action(() => o.MarkSentTo(ss, part, refused))); } catch { err = err ?? Tr.T("marquage impossible"); break; }
                         }
                     }
@@ -159,11 +167,23 @@ namespace HamRadioLink.Journal
         static void WaitQuit()
         {
             if (!busy) return;
-            using (Form f = new Form { Text = "HamRadioLink", ClientSize = new Size(430, 110), StartPosition = FormStartPosition.CenterScreen, FormBorderStyle = FormBorderStyle.FixedDialog, ControlBox = false, MaximizeBox = false, MinimizeBox = false, ShowInTaskbar = true, TopMost = true, Font = Ui.Normal })
+            using (Form f = new Form { Text = "HamRadioLink", ClientSize = new Size(430, 190), StartPosition = FormStartPosition.CenterScreen, FormBorderStyle = FormBorderStyle.FixedDialog, ControlBox = false, MaximizeBox = false, MinimizeBox = false, ShowInTaskbar = true, TopMost = true, Font = Ui.Normal })
             {
-                f.Controls.Add(new Label { Left = 16, Top = 16, Width = 398, Height = 80, TextAlign = ContentAlignment.MiddleCenter, Font = new Font(Tr.T("Segoe UI"), 11f, FontStyle.Bold), Text = Tr.T("Transfert du log en cours...") + "\r\n\r\n" + Tr.T("HamRadioLink s'arrêtera dès qu'il sera terminé.") });
-                f.Show(); DateTime t0 = DateTime.UtcNow;
-                while (busy && (DateTime.UtcNow - t0).TotalSeconds < 90) { Application.DoEvents(); Thread.Sleep(50); }
+                Label msg = new Label { Left = 16, Top = 14, Width = 398, Height = 62, TextAlign = ContentAlignment.MiddleCenter, Font = new Font(Tr.T("Segoe UI"), 11f, FontStyle.Bold), Text = Tr.T("Transfert du log en cours...") + "\r\n\r\n" + Tr.T("HamRadioLink s'arrêtera dès qu'il sera terminé.") };
+                Label prog = new Label { Left = 16, Top = 82, Width = 398, Height = 20, TextAlign = ContentAlignment.MiddleCenter };
+                ProgressBar bar = new ProgressBar { Left = 16, Top = 108, Width = 398, Height = 16, Minimum = 0, Maximum = 100, Style = ProgressBarStyle.Marquee };
+                Button bc = new Button { Text = Tr.T("Annuler"), Left = 165, Top = 140, Width = 100, Height = 32 };
+                bc.Click += delegate { cancel = true; bc.Enabled = false; msg.Text = Tr.T("Annulation en cours...") + "\r\n\r\n" + Tr.T("Fin du lot en cours, le reste sera envoyé plus tard."); };
+                f.Controls.Add(msg); f.Controls.Add(prog); f.Controls.Add(bar); f.Controls.Add(bc);
+                f.Show(); DateTime t0 = DateTime.UtcNow; bool late = false;
+                while (busy && (DateTime.UtcNow - t0).TotalSeconds < (late ? 120 : 90))
+                {
+                    int tot = pTotal, dn = pDone; string sv = pSvc;
+                    if (tot > 0) { if (bar.Style != ProgressBarStyle.Continuous) bar.Style = ProgressBarStyle.Continuous; bar.Value = Math.Max(0, Math.Min(100, dn * 100 / tot)); prog.Text = (sv.Length > 0 ? sv + " : " : "") + dn + " / " + tot + Tr.T(" contact(s) envoyé(s)"); }
+                    else prog.Text = Tr.T("Préparation de l'envoi...");
+                    if (!late && (DateTime.UtcNow - t0).TotalSeconds >= 90) { late = true; cancel = true; bc.Enabled = false; msg.Text = Tr.T("Arrêt du transfert...") + "\r\n\r\n" + Tr.T("Fin du lot en cours, le reste sera envoyé plus tard."); }
+                    Application.DoEvents(); Thread.Sleep(50);
+                }
                 f.Close();
             }
         }

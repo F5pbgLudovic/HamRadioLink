@@ -136,7 +136,7 @@ namespace HamRadioLink
         public bool Connect(RadioDef def, ILink link, out string err)
         {
             Disconnect();
-            Def = def; Link = link; foreach (string k in new List<string>(V.Keys)) { Ctl lc = def.Find(k); string rm; if (lc == null || !lc.Local) V.TryRemove(k, out rm); } { Ctl f8 = def.Find("ft8"); if (f8 != null && f8.Local && Cfg.Get("ft8." + def.Key + ".act", "") == "1") V[f8.Id] = f8.OnSend; } { Ctl f8w = def.Find("ft8w"); if (f8w != null && f8w.Local && Cfg.Get("ft8w." + def.Key, "").Length > 0) V[f8w.Id] = f8w.OnSend; }   /* FT8w actif à l'arrêt : idem (l'état d'avant est sur disque) */ /* FT8 était actif à l'arrêt : le bouton le montre, un clic remet l'état d'avant */ loaded = false; ft8ChkAt = 0; ft8Next = 0; TxbpfHook(); lock (got) got.Clear(); LoadState(def); { string pk0 = Cfg.Get("pl." + def.Key, ""); if (pk0.Length > 0) plKeep = pk0; }   if (def.Fk == "ftdx10") { ClarRx = Cfg.GetInt("clar.ftdx10.rx", 0); ClarTx = Cfg.GetInt("clar.ftdx10.tx", 0); clarSent = int.MinValue; } next.Clear(); fails.Clear(); dead.Clear(); deadAt.Clear(); hold.Clear(); coal.Clear(); lock (sync) outq.Clear(); lock (rx) rx.Length = 0;
+            Def = def; Link = link; foreach (string k in new List<string>(V.Keys)) { Ctl lc = def.Find(k); string rm; if (lc == null || !lc.Local) V.TryRemove(k, out rm); } { Ctl f8 = def.Find("ft8"); if (f8 != null && f8.Local && Cfg.Get("ft8." + def.Key + ".act", "") == "1") V[f8.Id] = f8.OnSend; } { Ctl f8w = def.Find("ft8w"); if (f8w != null && f8w.Local && Cfg.Get("ft8w." + def.Key, "").Length > 0) V[f8w.Id] = f8w.OnSend; }   /* FT8w actif à l'arrêt : idem (l'état d'avant est sur disque) */ /* FT8 était actif à l'arrêt : le bouton le montre, un clic remet l'état d'avant */ loaded = false; ft8ChkAt = 0; ft8Next = 0; AutoReset(); TxbpfHook(); lock (got) got.Clear(); LoadState(def); { string pk0 = Cfg.Get("pl." + def.Key, ""); if (pk0.Length > 0) plKeep = pk0; }   if (def.Fk == "ftdx10") { ClarRx = Cfg.GetInt("clar.ftdx10.rx", 0); ClarTx = Cfg.GetInt("clar.ftdx10.tx", 0); clarSent = int.MinValue; } next.Clear(); fails.Clear(); dead.Clear(); deadAt.Clear(); hold.Clear(); coal.Clear(); lock (sync) outq.Clear(); lock (rx) rx.Length = 0;
             Errors = 0; LastError = ""; SeenId = ""; Gap = link.Baud >= 38400 ? 22 : (link.Baud >= 9600 ? 35 : 60);
             link.Data += OnData;
             if (!link.Open(out err)) { link.Data -= OnData; Link = null; Status = "Échec : " + err; Version++; CatLog.Event(def.Key, "connexion impossible : " + err + " (" + link.Name + ")"); return false; }
@@ -167,7 +167,10 @@ namespace HamRadioLink
             if (c != null && Def != null && Def.Fk == "ft2000" && c.Id == "swap" && !Loading) { Ctl v2 = Def.Find("vs"); if (v2 != null) { Set(v2, Get("vs") == "1" ? "0" : "1"); return; } }   // FT-2000 : A/B = changer de VFO actif (VS) ; l'émission suit (FT2 / FT3), plus de SV (échange des VFO)
             if (c != null && (c.Id == "ft8" || c.Id == "ft8w") && !ft8Quiet && clock.ElapsedMilliseconds < ft8Until) return;   // FT8/FT4 : pas de nouveau clic tant que les commandes précédentes ne sont pas toutes passées
             if (c != null && Def != null && c.Id == "md0" && v != null && !ft8Quiet && Ft8Active() && IsLsbMode(c, v)) { CatLog.Event(Def.Key, "LSB refusé : la touche FT8/FT4 est enclenchée"); return; }   // FT8/FT4 : pas de LSB (ni DATA-L) tant que la touche est active
+            bool autoMd = c != null && v != null && Def != null && c.Id == "md0" && AutoNoteMode(c, v);   // Paramètres auto USB/LSB : ordre de mode USB / LSB (aussi quand le poste y est déjà)
             Set0(c, v);
+            if (autoMd) AutoSoon();
+            if (c != null && v != null && Def != null && (c.Id == "fa" || c.Id == "fb")) AutoWatch();   // fréquence donnée depuis le programme : la bande est comparée tout de suite (la valeur est déjà à jour, la lecture ne la verra pas changer)
             if (c != null && v != null && IsVs(c) && Def != null && Def.Fk == "ft2000" && !Loading) { Ctl sp = Def.Find("split"); if (sp != null) Set0(sp, v == "1" ? "3" : "2"); }   // FT-2000 : l'émission passe sur le VFO choisi (FT3 = VFO-B, FT2 = VFO-A), clic sur A / B ou dans la fenêtre du VFO
             if (c != null && v != null && IsVs(c) && Def != null && !Loading) { Ctl tx = Def.Find("txsel"); if (tx != null) Set0(tx, v == "1" ? "3" : "2"); }   // poste à deux récepteurs (FTdx101 : FT P1 = 2 MAIN / 3 SUB) : l'émission se fait sur le VFO sélectionné
         }
@@ -582,7 +585,7 @@ namespace HamRadioLink
                 }
             }
             if (any && Def.Fk == "ftdx10") ClarSeen();
-            if (any) { Version++; TxbpfLimit(); }
+            if (any) { Version++; TxbpfLimit(); AutoWatch(); }
         }
         // Touche FT8/FT4 active : « Mode numérique sur VFO A » (retour sur A si le poste est sur B) et vérification des réglages (au démarrage, puis toutes les x minutes ; 0 = jamais)
         long ft8Next, ft8ChkAt;
