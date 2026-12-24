@@ -8,7 +8,7 @@ HamRadioLink est écrit en C# pour le .NET Framework 4 fourni avec Windows ; il 
 - `src/Catalogs.cs` et `src/CivCatalogs.cs` en sont des copies générées.
 
 ## IC7760Link
-`src/ic7760/` reprend le code d'IC7760Link (même auteur, GPL v3, https://github.com/F5pbgLudovic/IC7760Link) dans un espace de noms séparé, pour la fenêtre du poste IC-7760.
+`src/ic7760/` reprend le code d'IC7760Link (même auteur, GPL v3, ancien projet aujourd'hui intégré à HamRadioLink) dans un espace de noms séparé, pour la fenêtre du poste IC-7760.
 
 ## com0com
 `vendor/com0com/` contient les installateurs signés de **com0com 3.0.0.0** (paires de ports COM virtuels, Vyacheslav Frolov, licence GPL, https://sourceforge.net/projects/com0com/, version signée distribuée par CyberCircuits). Ils sont embarqués dans HamRadioLink.exe et lancés (programme séparé, installation silencieuse) seulement si l'utilisateur accepte, dans la fenêtre « Partage du poste ». Empreintes SHA-256 : x64 `26486b28604b49a9008c54feb11b9ece0008a8287ee5caf0bcf2a62f4317128f`, x86 `de917425e022839f6374b509e3d34f3f9e9773915a44996194442337eadf4a5a`. Le code source de com0com est disponible sur la page du projet.

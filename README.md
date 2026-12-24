@@ -136,7 +136,7 @@
 - **S-mètre à aiguille complet (1.17)** : ligne jaune Po / SWR / S sous l'aiguille, S du récepteur secondaire + mini-barregraphe dans la case SUB (FT-2000, FTdx5000, FTdx101, FTdx9000, TS-2000), échelle Po 0 → puissance max avec aiguille en watts, Vdd 50 V à 200 W ; liaison SDRLink sans blocage ; plein écran au premier démarrage, taille mémorisée ; journal CAT limité à 24 h ; RST 59+5 … 59+55.
 - **Commentaire sur plusieurs lignes (1.16)** : la colonne Commentaire du journal passe à la ligne (jamais au milieu d'un mot), la ligne s'agrandit ; ↔ limite à ~70 caractères.
 - **Moniteur CAT** et **journal des commandes** (un fichier par jour, purgé, envoyable pour diagnostiquer).
-- **IC-7760** : fenêtre complète reprise d'[IC7760Link](https://github.com/F5pbgLudovic/IC7760Link).
+- **IC-7760** : fenêtre complète reprise de l'ancien projet IC7760Link, désormais intégré à HamRadioLink.
 
 **Liaisons (accès complet seulement)**
 - **Port COM** (CAT / CI-V direct), **CAT sur TCP**, **poste virtuel** (simulateur strict) et **TCI** (ExpertSDR3 / SunSDR, Thetis : « Poste commandé en TCI »). Hamlib, OmniRig et FLRig (jeu de commandes réduit) ne sont volontairement pas proposés.
@@ -292,7 +292,7 @@ Utilise le compilateur .NET Framework 4 fourni avec Windows (C# 5) : rien à ins
 - **Complete needle S-meter (1.17)**: yellow Po / SWR / S line under the needle, sub-receiver S + mini bargraph in the SUB box (FT-2000, FTdx5000, FTdx101, FTdx9000, TS-2000), Po scale 0 → max power with needle in watts, Vdd 50 V at 200 W; SDRLink link without blocking; full screen on first start, size remembered; CAT log limited to 24 h; RST 59+5 … 59+55.
 - **Multi-line comments (1.16)**: the logbook Comment column wraps (never inside a word) and the row grows; ↔ limits it to ~70 characters.
 - **CAT monitor** and a **command log** (one file per day, purged, can be sent to diagnose a problem).
-- **IC-7760**: full window taken from [IC7760Link](https://github.com/F5pbgLudovic/IC7760Link).
+- **IC-7760**: full window taken from the former IC7760Link project, now part of HamRadioLink.
 
 *Links (full command access only)*
 - **COM port** (direct CAT / CI-V), **CAT over TCP**, a strict **virtual radio** and **TCI** (ExpertSDR3 / SunSDR, Thetis: "Poste commandé en TCI"). Hamlib / OmniRig / FLRig (reduced command set) are deliberately not offered.
