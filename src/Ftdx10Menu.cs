@@ -155,7 +155,7 @@ namespace HamRadioLink
             Controls.Add(banner); banner.BringToFront(); banner.Click += delegate { banner.Visible = false; };
             bannerTm = new System.Windows.Forms.Timer { Interval = 15000 }; bannerTm.Tick += delegate { bannerTm.Stop(); ClearBanner(); }; status.Click += delegate { bannerTm.Stop(); ClearBanner(); };
             deb = new System.Windows.Forms.Timer { Interval = 600 }; deb.Tick += delegate { deb.Stop(); Flush(); };
-            poll = new System.Windows.Forms.Timer { Interval = 5000 }; poll.Tick += delegate { if (grp >= 0) ReadVisible(false); else FillQuick(); }; poll.Start();
+            poll = new System.Windows.Forms.Timer { Interval = 5000 }; poll.Tick += delegate { if (WindowState == FormWindowState.Minimized) return; if (grp >= 0) ReadVisible(false); else FillQuick(); }; poll.Start();
             FormClosed += delegate { poll.Stop(); poll.Dispose(); bannerTm.Stop(); bannerTm.Dispose(); deb.Stop(); inst = null; };
             Shown += delegate { SelectGroup(-1); };
         }

@@ -23,7 +23,7 @@ public static int Half(int cur, int min) { return Math.Max(min, cur / 2); }
         static volatile int alarmUntil;           // instant (ms) de fin de l'alarme, 0 = arretee
         static Thread th;
 
-        public static void Start(Func<List<Rig>> g) { rigs = g; if (tm != null) return; tm = new System.Windows.Forms.Timer(); tm.Interval = 150; tm.Tick += delegate { try { Tick(Environment.TickCount); } catch { } }; tm.Start(); }
+        public static void Start(Func<List<Rig>> g) { rigs = g; if (tm != null) return; tm = new System.Windows.Forms.Timer(); Beat.Add(delegate { Tick(Environment.TickCount); }); }
 
         // bande de l'ampli (numero 1 a 10 : 160, 80, 40/60, 30, 20, 17, 15, 12, 10, 6) pour une frequence en Hz ; 0 = hors bandes
         static readonly int[][] bandKhz = { new[] { 1800, 2000, 1 }, new[] { 3500, 4000, 2 }, new[] { 5250, 5450, 3 }, new[] { 7000, 7300, 3 }, new[] { 10100, 10150, 4 }, new[] { 14000, 14350, 5 }, new[] { 18068, 18168, 6 }, new[] { 21000, 21450, 7 }, new[] { 24890, 24990, 8 }, new[] { 28000, 29700, 9 }, new[] { 50000, 54000, 10 } };

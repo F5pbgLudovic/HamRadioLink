@@ -60,7 +60,7 @@ namespace HamRadioLink.IC7760
 
             rig.Heard += delegate(byte src) { MonitorForm m = monitor; if (m != null && !m.IsDisposed) m.Heard(src); };
             rig.Log += delegate(string s, bool tx) { MonitorForm m = monitor; if (m != null && !m.IsDisposed) m.Add(s, tx); };
-            uiTimer.Interval = 10; uiTimer.Tick += OnTick; uiTimer.Start();
+            uiTimer.Interval = 20; uiTimer.Tick += OnTick; uiTimer.Start();
             Load += delegate { RestoreSettings(); ApplyScopeLayout(); };
             FormClosing += OnClosing;
         }

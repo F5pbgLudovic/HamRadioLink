@@ -292,7 +292,7 @@ namespace HamRadioLink
                 {
                     int rate; lock (gate) { if (txFrom != c) break; rate = audioRate; } int n = c.Samples;
                     while (sent < (long)(sw.Elapsed.TotalSeconds * rate) + 2L * n) { c.SendBinary(Packet(0, rate, 3, n * 2, 3, 2, new byte[n * 2 * 4])); sent += n; }
-                    Thread.Sleep(5);
+                    Thread.Sleep(10);
                 }
             });
             t.IsBackground = true; t.Name = "TCI émission"; lock (gate) chrono = t; t.Start(); CatLog.Event("TCI", "émission avec le son du client"); return true;

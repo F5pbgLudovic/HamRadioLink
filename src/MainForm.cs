@@ -51,7 +51,7 @@ namespace HamRadioLink
 
     public class MainForm : Form
     {
-        public const string Version = "2.34";
+        public const string Version = "2.35";
         const int DesignW = 1860, DesignH = 938; const double Ratio = DesignW / (double)DesignH;
         readonly List<RadioDef> radios = Radios.All(); RadioDef cur; Rig rig = new Rig();      // cur / rig / widgets = poste ACTIF (plusieurs postes peuvent être connectés en même temps)
         readonly Panel stage = new Panel(); readonly ToolTip tip = new ToolTip(), tipLink = new ToolTip();
@@ -98,7 +98,7 @@ namespace HamRadioLink
             act = NewSess(cur); Activate(act);
             tip.InitialDelay = 500; tip.ReshowDelay = 200; tip.AutoPopDelay = 12000; tipLink.InitialDelay = 500; tipLink.ReshowDelay = 200; tipLink.AutoPopDelay = 12000; tipLink.Active = Cfg.GetBool("tips", true);
             Resize += delegate { Relayout(); };
-            timer.Interval = 30; timer.Tick += OnTick; timer.Start();
+            timer.Interval = 50; timer.Tick += OnTick; timer.Start();
             Load += delegate { GpsTime.Finder = delegate { foreach (Sess z in sess) if (Radios.Fam(z.Def.Key) == "ftx1" && z.Rig.Link != null) return z.Rig; return null; }; System.Windows.Forms.Timer gt = new System.Windows.Forms.Timer(); gt.Interval = 30000; gt.Tick += delegate { GpsTime.Tick(); }; gt.Start(); Restore(); try { { List<string[]> ar = new List<string[]>(); foreach (Sess z in sess) ar.Add(new string[] { z.Def.Key, z.Def.Name }); if (ar.Count > 0) AcomCfg.Migrate(act != null ? act.Def.Key : ar[0][0]); AcomCfg.Prof = act != null ? act.Def.Key : ar[0][0]; AcomCfg.ProfName = act != null ? act.Def.Name : ar[0][1]; AcomHub.ConnectAtStart(this, ManageAmp, ar); UpdateAmpBtn(); } } catch { } try { MicRoute.Update(); } catch { } try { BtLink.Start(); } catch { } try { RxAudio.StartAll(); } catch { } try { Journal.WsjtListener.Start(); } catch { } Journal.Skin.FrameFix(this); RosGuard.Start(delegate { List<Rig> rl = new List<Rig>(); foreach (Sess z in sess) rl.Add(z.Rig); return rl; }); PmaxGuard.Start(delegate { List<Rig> rl = new List<Rig>(); foreach (Sess z in sess) rl.Add(z.Rig); return rl; }); AmpGuard.Start(delegate { List<Rig> rl = new List<Rig>(); foreach (Sess z in sess) rl.Add(z.Rig); return rl; }); BeginInvoke((Action)delegate { try { InitLog(); Journal.Hub.Prepare(); } catch { } try { Updater.CheckAtStart(this); } catch { } }); }; FormClosed += delegate { RosGuard.Stop(false); if (dde != null) { try { dde.Dispose(); } catch { } } TuneMic.Stop(null); MicRoute.Stop(); BtLink.Stop(); if (cmdSrv != null) { try { cmdSrv.Dispose(); } catch { } } if (cmdSrv2 != null) { try { cmdSrv2.Dispose(); } catch { } } }; FormClosing += OnClosing; loading = false;
         }
 
@@ -1146,6 +1146,8 @@ namespace HamRadioLink
         // ============================================================ boucle d'affichage
         void OnTick(object s, EventArgs e)
         {
+            // fenêtre réduite et aucun téléphone ne regarde : plus de synchronisation ni de peinture des éléments, minuteur ralenti (les gardes, le PTT et les alarmes continuent)
+            bool idle = WindowState == FormWindowState.Minimized && !RemoteSrv.Viewing; int wantIv = idle ? 250 : 50; if (timer.Interval != wantIv) timer.Interval = wantIv;
             int tick = Environment.TickCount; bool full = tick - lastFull > 90; if (full) lastFull = tick; bool anyTx = false;
             if (full && ic != null && cur != null && cur.Key == "ic7760" && btnConnect != null)
             {   // état de la liaison de l'IC-7760 reporté dans le bandeau commun
@@ -1159,7 +1161,7 @@ namespace HamRadioLink
                 if (x.Def.Key == "ic7760") { if (ic != null) { if (x.Rig.Ic != ic.CatRig) x.Rig.Ic = ic.CatRig; if (full) x.Rig.IcSync(ic.CatRig); } else if (x.Rig.Ic != null) { x.Rig.Ic = null; x.Rig.Connected = false; } }      // miroir de la liaison de l'IC-7760 dans le moteur commun
                 if (x != act && x.Rig.Link == null && !ServerBound(x.Def.Key) && !(x.Def.Key == "ic7760" && ic != null && ic.IsConnected)) { DropSess(x); continue; }      // poste en arrière-plan déconnecté : fermé
                 if (!x.Rig.Connected) x.PendingDone = false; else if (!x.PendingDone) { x.PendingDone = true; try { Backup.ApplyPending(x.Def, x.Rig); } catch { } }
-                int v = x.Rig.Version; if (x.Pane.Visible && (v != x.LastVer || full)) { x.LastVer = v; foreach (HW w in x.W) w.Sync(); }
+                int v = x.Rig.Version; if (!idle && x.Pane.Visible && (v != x.LastVer || full)) { x.LastVer = v; foreach (HW w in x.W) w.Sync(); }
                 if (x.Rig.Tx) anyTx = true; RxAudio.TxState(x.Def.Key, x.Rig.Tx);
                 if (x.Rig.PttCheck()) { notice = "Émission coupée automatiquement après " + HW.TimeoutLabel(x.Rig.PttLimit) + " (délai de sécurité, clic droit sur PTT pour le régler) — " + CmdServer.ModelName(x.Def); noticeUntil = Environment.TickCount + 15000; }
             }
@@ -1167,7 +1169,7 @@ namespace HamRadioLink
             { bool ra = RosGuard.Alarming; if (ra) { lbRos.Text = RosGuard.AlarmText; lbRos.ForeColor = (Environment.TickCount / 350) % 2 == 0 ? T.Red : Color.FromArgb(80, 0, 0); lbRos.BringToFront(); } if (lbRos.Visible != ra) lbRos.Visible = ra; }
             if (PmaxGuard.Notice != null) { notice = PmaxGuard.Notice; noticeUntil = Environment.TickCount + 20000; PmaxGuard.Notice = null; lastVer = -1; }
             if (RosGuard.Notice != null) { notice = RosGuard.Notice; noticeUntil = Environment.TickCount + 20000; RosGuard.Notice = null; lastVer = -1; }
-            int ver = rig.Version; if (ver == lastVer && !full) return; lastVer = ver;
+            if (idle) return; int ver = rig.Version; if (ver == lastVer && !full) return; lastVer = ver;
             lbClock.Text = DateTime.UtcNow.ToString("HH:mm:ss") + " UTC"; RxAudio.Tick(rig); { bool unr = AlertLog.Unread; if (btnAlert.Checked != unr) { btnAlert.Checked = unr; btnAlert.Invalidate(); tip.SetToolTip(btnAlert, unr ? "Alertes : " + AlertLog.UnreadCount + " nouveau(x) message(s) - clic pour les lire" : "Alertes : aucun nouveau message (clic : voir l'historique)"); } }
             string st = rig.Status; Color col = rig.Connected ? T.Green : (rig.Link != null ? T.Amber : T.Dim);
             string idn = rig.SeenId.Length > 0 ? Rig.IdName(rig.SeenId) : null;
@@ -1776,6 +1778,7 @@ namespace HamRadioLink
                     case "twinq": { Cfg.SetBool("auto." + cur.Key, true); if (rig.Link == null) { IfaceSet(2); ToggleConnect(); } string tn = cur.Name.EndsWith(" Portable") ? cur.Name.Substring(0, cur.Name.Length - 9) : cur.Name + " Portable"; RadioDef tw = radios.Find(delegate(RadioDef r) { return r.Name == tn; }); RadioDef first = cur; System.Windows.Forms.Timer tq = new System.Windows.Forms.Timer(); tq.Interval = 2500; int tstep = 0;   // essai : aller au jumeau puis revenir AVANT qu'il soit connecté
                         tq.Tick += delegate { if (tstep == 0) { OpenRadio(tw); tq.Interval = 120; tstep = 1; return; } if (tstep == 1) { OpenRadio(first); tq.Interval = 4000; tstep = 2; return; } tq.Stop(); StringBuilder tb = new StringBuilder(); foreach (Sess z in sess) tb.AppendLine(z.Def.Key + " auto=" + Cfg.GetBool("auto." + z.Def.Key, false) + " lien=" + (z.Rig.Link != null) + " conn=" + z.Rig.Connected + " act=" + (z == act)); System.IO.File.WriteAllText("twinq.txt", tb.ToString()); }; tq.Start(); } break;
                     case "paudit": { StringBuilder pb = new StringBuilder(); foreach (string pk in new string[] { "ft2000p", "ftdx10p", "ft991ap", "ftdx5000p", "ft950p" }) { RadioDef pd = Radios.ByKey(pk), bd = Radios.ByKey(Radios.Fam(pk)); pb.Append(pk + " retires : "); foreach (Ctl c in bd.C) { Ctl q = pd.Find(c.Id); if (c.K != Kind.Frame && c.Id != null && (q == null || q.Removed) && c.HasCat) pb.Append(c.Id + "(" + c.Label + ") "); } pb.AppendLine(); } foreach (string pk2 in new string[] { "ft2000p", "ftdx10p", "ft991ap", "ftdx5000p", "ft950p" }) { RadioDef p2 = Radios.ByKey(pk2); pb.AppendLine("== " + pk2); foreach (Ctl c in p2.C) if (!c.Removed && c.HasCat && c.Id.StartsWith("u")) pb.AppendLine(c.Id + " " + c.K + " " + c.Label + " Set=" + c.Set + " Read=" + c.Read + " Items=" + c.Items); } System.IO.File.WriteAllText("paudit.txt", pb.ToString()); } break;
+                    case "stale": keepOpen = true; PaintTest.Run(widgets, rig, System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "stale.txt"), delegate { Close(); }); break;
                     case "vsb": { System.Windows.Forms.Timer vq = new System.Windows.Forms.Timer(); vq.Interval = 800; vq.Tick += delegate { vq.Stop(); foreach (HW w in widgets) if (!w.Def.Removed && w.Def.Set == "VS{v};" && w.Def.Items.EndsWith("=1")) { rig.Set(w.Def, "1"); break; } System.Windows.Forms.Timer vq2 = new System.Windows.Forms.Timer(); vq2.Interval = 2000; vq2.Tick += delegate { vq2.Stop(); System.IO.File.WriteAllText("vsb.txt", "vs=" + rig.Get("vs") + " vsnow=" + rig.VsNow() + " fa=" + rig.Get("fa") + " fb=" + rig.Get("fb") + " split=" + rig.Get("split") + " link=" + (rig.Link != null)); }; vq2.Start(); }; vq.Start(); } break;
                     case "t5": { System.Windows.Forms.Timer q5 = new System.Windows.Forms.Timer(); q5.Interval = 800; q5.Tick += delegate { q5.Stop(); foreach (HW w in widgets) if (w.Def.Label == "5" && !w.Def.Removed) { if (Environment.GetEnvironmentVariable("T5RAW") == "1") rig.Raw("FA05357000;"); else if (w.Def.Id == "p5357") rig.Go5357(); else rig.Set(w.Def, null); break; } System.Windows.Forms.Timer q6 = new System.Windows.Forms.Timer(); q6.Interval = 7000; q6.Tick += delegate { q6.Stop(); string fw = ""; foreach (HW w in widgets) if (w.Def.Label == "5") fw += w.Def.Id + "/" + w.Def.K + "/" + w.Def.Removed + "/" + w.Def.Set + "/" + w.Visible + " "; System.IO.File.WriteAllText("t5.txt", "loading=" + rig.Loading + " fa=" + rig.Get("fa") + " md0=" + rig.Get("md0") + " found: " + fw); }; q6.Start(); }; q5.Start(); } break;
                     case "gpstest": { System.Threading.ThreadPool.QueueUserWorkItem(delegate { string m; try { m = GpsTime.Test(); } catch (Exception e) { m = "ERR " + e; } System.IO.File.WriteAllText("gpstest.txt", m); }); } break;

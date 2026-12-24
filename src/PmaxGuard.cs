@@ -63,7 +63,7 @@ namespace HamRadioLink
         static volatile bool beeping; static Thread th;
         public static void Start(Func<List<Rig>> g)
         {
-            rigs = g; if (tm != null) return; tm = new System.Windows.Forms.Timer(); tm.Interval = 100; tm.Tick += delegate { try { Tick(Environment.TickCount); } catch { } }; tm.Start();
+            rigs = g; if (tm != null) return; tm = new System.Windows.Forms.Timer(); Beat.Add(delegate { Tick(Environment.TickCount); });
         }
         public static void Tick(int now)
         {

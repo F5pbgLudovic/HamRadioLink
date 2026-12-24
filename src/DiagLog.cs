@@ -35,7 +35,7 @@ namespace HamRadioLink
             b.AppendLine("--- Réglages (settings.ini ; mots de passe, jetons et clés masqués) ---");
             b.AppendLine(Safe(delegate
             {
-                string p = Path.Combine(Cfg.Dir ?? ".", "settings.ini"); if (!File.Exists(p)) return "(fichier absent)";
+                Cfg.Flush(); string p = Path.Combine(Cfg.Dir ?? ".", "settings.ini"); if (!File.Exists(p)) return "(fichier absent)";
                 List<string> o = new List<string>();
                 using (StreamReader r = new StreamReader(new FileStream(p, FileMode.Open, FileAccess.Read, FileShare.ReadWrite), Encoding.UTF8))
                     for (string l; (l = r.ReadLine()) != null; )

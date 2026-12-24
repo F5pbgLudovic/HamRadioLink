@@ -87,7 +87,7 @@ namespace HamRadioLink
 
         public static void Start(Func<List<Rig>> getRigs)
         {
-            rigs = getRigs; if (tm != null) return; tm = new System.Windows.Forms.Timer(); tm.Interval = 100; tm.Tick += delegate { try { Tick(); } catch { } }; tm.Start();
+            rigs = getRigs; if (tm != null) return; tm = new System.Windows.Forms.Timer(); Beat.Add(delegate { Tick(); });
         }
         static void Tick() { Tick(Environment.TickCount); }
         public static bool Silent;                   // essais automatiques : ni bips ni fenêtre

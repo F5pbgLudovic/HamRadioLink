@@ -4,6 +4,7 @@ using System.Drawing;
 using System.Globalization;
 using System.IO;
 using System.Text;
+using System.Threading;
 using System.Text.RegularExpressions;
 
 namespace HamRadioLink
@@ -35,7 +36,19 @@ namespace HamRadioLink
         public static List<KeyValuePair<string, string>> WithPrefix(string pre) { List<KeyValuePair<string, string>> l = new List<KeyValuePair<string, string>>(); lock (d) foreach (KeyValuePair<string, string> kv in d) if (kv.Key.StartsWith(pre, StringComparison.Ordinal)) l.Add(kv); return l; }
         public static int CountPrefix(string pre) { int n = 0; lock (d) foreach (KeyValuePair<string, string> kv in d) if (kv.Key.StartsWith(pre, StringComparison.Ordinal) && kv.Value == "1") n++; return n; }
         public static int RemovePrefix(string pre) { List<string> k = new List<string>(); lock (d) { foreach (string x in d.Keys) if (x.StartsWith(pre, StringComparison.Ordinal)) k.Add(x); foreach (string x in k) d.Remove(x); } return k.Count; }
+        // écriture regroupée : une rafale de Save() (réglage en glissant, plusieurs options à la suite) donne UNE écriture 0,4 s après la dernière ; Flush() force l'écriture (fermeture, sauvegarde des données, lecture du fichier)
+        static int dirty; static System.Threading.Timer saveTm; static readonly object saveLk = new object(); static bool exitHook;
         public static void Save()
+        {
+            Interlocked.Exchange(ref dirty, 1);
+            lock (saveLk)
+            {
+                if (!exitHook) { exitHook = true; AppDomain.CurrentDomain.ProcessExit += delegate { Flush(); }; }
+                if (saveTm == null) saveTm = new System.Threading.Timer(delegate { Flush(); }, null, 400, System.Threading.Timeout.Infinite); else saveTm.Change(400, System.Threading.Timeout.Infinite);
+            }
+        }
+        public static void Flush() { if (Interlocked.Exchange(ref dirty, 0) == 0) return; SaveNow(); }
+        static void SaveNow()
         {
             try
             {

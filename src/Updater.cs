@@ -104,7 +104,7 @@ namespace HamRadioLink
         }
         // Copie de sécurité de tout ce qui est modifiable (dossier data\sauvegarde-avant-MAJ-<date>) ; retourne le dossier
         public static string BackupData(string dir)
-        {
+        { Cfg.Flush();
             string b = Path.Combine(dir, "sauvegarde-avant-MAJ-" + DateTime.Now.ToString("yyyy-MM-dd_HHmmss")); Directory.CreateDirectory(b);
             foreach (string f in Directory.GetFiles(dir, "*.ini")) File.Copy(f, Path.Combine(b, Path.GetFileName(f)), true);
             return b;

@@ -168,7 +168,7 @@ namespace HamRadioLink
             grid.CellEndEdit += delegate(object s, DataGridViewCellEventArgs e) { if (!editing) return; editing = false; if (e.ColumnIndex == 2) ApplyEdit(e.RowIndex, Convert.ToString(grid[2, e.RowIndex].Value)); };
             grid.CellMouseDown += delegate(object s, DataGridViewCellMouseEventArgs e) { if (e.Button == MouseButtons.Right && e.RowIndex >= 0) { grid.ClearSelection(); grid.Rows[e.RowIndex].Selected = true; grid.CurrentCell = grid[Math.Max(e.ColumnIndex, 0), e.RowIndex]; RowMenu(e.RowIndex, Cursor.Position); } };
             // lecture régulière des lignes affichées (comme le FTdx10) : à l'ouverture, au défilement, puis toutes les 5 s ; la main reste libre
-            poll = new System.Windows.Forms.Timer { Interval = 5000 }; poll.Tick += delegate { ReadVisible(false); };
+            poll = new System.Windows.Forms.Timer { Interval = 5000 }; poll.Tick += delegate { if (WindowState == FormWindowState.Minimized) return; ReadVisible(false); };
             scrollTm = new System.Windows.Forms.Timer { Interval = 400 }; scrollTm.Tick += delegate { scrollTm.Stop(); ReadVisible(true); };
             grid.Scroll += delegate { scrollTm.Stop(); scrollTm.Start(); };
             Resize += delegate { scrollTm.Stop(); scrollTm.Start(); };

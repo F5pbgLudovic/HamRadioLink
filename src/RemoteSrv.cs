@@ -31,7 +31,8 @@ namespace HamRadioLink
     {
         public static volatile bool Keyed;        // PTT tenu par la télécommande
         public static volatile bool Injecting;    // un toucher du téléphone est en cours de rejeu
-        public static RemoteSrv Instance;
+        public static RemoteSrv Instance; bool hadClients;
+        public static bool Viewing { get { RemoteSrv s = Instance; if (s == null) return false; lock (s.clients) foreach (Client c in s.clients) if (c.Auth && !c.Dead && (c.Video || c.Wins)) return true; return false; } }      // un téléphone regarde l'image : les éléments doivent rester à jour même fenêtre réduite
         public class Entry { public string Label; public bool Checked, Enabled = true; public Action Run; }
 
         public Control Ui; public Func<Control> GetPane; public Func<Rig> GetRig; public Func<List<string[]>> GetRadios; public Func<string> GetKey; public Func<bool> GetPortrait; public Action<string> Switch;
@@ -63,7 +64,7 @@ namespace HamRadioLink
             foreach (ImageCodecInfo c in ImageCodecInfo.GetImageEncoders()) if (c.MimeType == "image/jpeg") jpgCodec = c;
             jpgParams = new EncoderParameters(1); jpgParams.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 68L);
             Instance = this;
-            tWd.Interval = 100; tWd.Tick += delegate { try { Watch(); } catch (Exception ex) { CatLog.Event("télécommande", "surveillance : " + ex.Message); } }; tWd.Start();
+            tWd.Interval = 250; tWd.Tick += delegate { try { Watch(); } catch (Exception ex) { CatLog.Event("télécommande", "surveillance : " + ex.Message); } }; tWd.Start();
             tRender.Interval = 120; tRender.Tick += delegate { try { Render(); } catch (Exception ex) { CatLog.Event("télécommande", "image : " + ex.Message); } }; tRender.Start();
             if (ls != null) { Thread t = new Thread(delegate() { AcceptLoop(ls, false); }); t.IsBackground = true; t.Start(); }
             if (lsTls != null) { Thread t2 = new Thread(delegate() { AcceptLoop(lsTls, true); }); t2.IsBackground = true; t2.Start(); }
@@ -304,7 +305,10 @@ namespace HamRadioLink
                 if (!alive) ReleasePtt("appui non renouvelé par le téléphone");
                 else if (keyRig != null && !keyRig.Tx && (now - keyedAt).TotalSeconds > 4 && !keyRig.PttByButton) ReleasePtt("le poste n'émet plus");
             }
-            string info = InfoText(); if (info != lastInfo) { lastInfo = info; byte[] m = Msg('I', info); lock (clients) foreach (Client c in clients) if (c.Auth) Enq(c, m); EnsureRx(null); }
+            bool anyCl = false; lock (clients) foreach (Client c in clients) if (c.Auth && !c.Dead) { anyCl = true; break; }
+            if (tRender.Enabled != anyCl) tRender.Enabled = anyCl;      // aucun téléphone connecté : ni image ni texte d'état construits
+            if (!anyCl) { if (hadClients) { hadClients = false; lastInfo = null; EnsureRx(null); } return; }
+            hadClients = true; string info = InfoText(); if (info != lastInfo) { lastInfo = info; byte[] m = Msg('I', info); lock (clients) foreach (Client c in clients) if (c.Auth) Enq(c, m); EnsureRx(null); }
         }
 
         // ---------------------------------------------------------------- image

@@ -202,7 +202,11 @@ namespace HamRadioLink
         public void ApplyBounds() { if (PlacedByMaster()) return; float s = Scale > 0 ? Scale : T.Scale, sy = ScaleY > 0 ? ScaleY : s; Bounds = new Rectangle((int)Math.Round(Def.X * s), (int)Math.Round((Def.Y - HeaderH) * sy), Math.Max(4, (int)Math.Round(Def.W * s)), Math.Max(4, (int)Math.Round(Def.H * sy))); AfterBounds(); }
         public float ScaleY;   // échelle verticale de la face quand la fenêtre est plus haute que les proportions (0 = même échelle qu'en largeur)
 
-        protected override void OnPaint(PaintEventArgs e) { float o = UseScale(); try { PaintInner(e); } finally { T.Scale = o; } }
+        // essais seulement : instantané de la dernière peinture réelle, comparé à un rendu neuf pour repérer une touche restée figée (PaintTest)
+        public static bool Record; public Bitmap Painted;
+        void SnapPainted() { if (Width < 2 || Height < 2) return; Record = false; try { Bitmap b = Render(); if (Painted != null) Painted.Dispose(); Painted = b; } finally { Record = true; } }
+        public Bitmap Render() { Bitmap b = new Bitmap(Width, Height); using (Graphics g = Graphics.FromImage(b)) { float o = UseScale(); try { PaintInner(new PaintEventArgs(g, new Rectangle(0, 0, Width, Height))); } finally { T.Scale = o; } } return b; }
+        protected override void OnPaint(PaintEventArgs e) { float o = UseScale(); try { PaintInner(e); } finally { T.Scale = o; } if (Record) SnapPainted(); }
         void PaintInner(PaintEventArgs e)
         {
             Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
@@ -398,7 +402,20 @@ namespace HamRadioLink
                 finally { voxBusy = false; voxRead = DateTime.Now; }
             }) { IsBackground = true }.Start();
         }
-        public override void Sync() { if (BeaconBtn) BeaconApply(); Invalidate(); if (VoxBtn && Ready && (DateTime.Now - voxRead).TotalSeconds > 5) VoxAsync(); if (NotchBtn && Ready && (DateTime.Now - notchRead).TotalSeconds > 5) NotchAsync(false); }
+        // redessin seulement si ce que la touche affiche a changé (signature des entrées du dessin) ; rafraîchissement de sécurité toutes les 1,5 s
+        int sigLast = int.MinValue, sigAt;
+        static int Hs(string s) { return s == null ? 0 : s.GetHashCode(); }
+        int Sig()
+        {
+            int h = (Ready ? 1 : 0) * 2 + (Locked ? 1 : 0); if (!Ready) return h;
+            h = h * 31 + Hs(Lbl()); h = h * 31 + Hs(St(Def.Id)); h = h * 31 + Hs(St(Def.Ref)); h = h * 31 + (Rig.IsOn(Def) ? 1 : 0);
+            h = h * 31 + (TuneMic.ActiveFor(Rig) ? 1 : 0) + (TCall.ActiveFor(Rig) ? 2 : 0) + (ScopeBtn.Is(Def.Id) && ScopeBtn.On(Rig, Def.Id) ? 4 : 0);
+            h = h * 31 + Hs(Rig.VoxSrc) + F20Eq(); if (MemBtn) h = h * 31 + Hs(MemNote); if (BeaconBtn) h = h * 31 + Hs(St("beacon")) + Cfg.GetInt("beacon." + Rig.Def.Key, 10);
+            if (Rig.Def.Key == "ftdx5000-f9pk" && (Def.Id == "ctcss" || Def.Id == "os")) h = h * 31 + Hs(St("cn")) + Hs(St("rpt081")) + Hs(St("rpt082")) + Hs(St("fa"));
+            return h;
+        }
+        void SyncPaint() { int s = Sig(), t = Environment.TickCount; if (s != sigLast || unchecked(t - sigAt) > 1500) { sigLast = s; sigAt = t; Invalidate(); } }
+        public override void Sync() { if (BeaconBtn) BeaconApply(); SyncPaint(); if (VoxBtn && Ready && (DateTime.Now - voxRead).TotalSeconds > 5) VoxAsync(); if (NotchBtn && Ready && (DateTime.Now - notchRead).TotalSeconds > 5) NotchAsync(false); }
         // FTdx10 : clic droit sur NOTCH = largeur du notch IF large / étroit (menu EX030204 : 0 étroit, 1 large) ; Ctrl + clic droit = verrou. La largeur courante est affichée sur la touche.
         string notchW; DateTime notchRead = DateTime.MinValue; volatile bool notchBusy;
         bool NotchBtn { get { return Def.Id == "notch" && Rig != null && Rig.Def != null && Rig.Def.Fk == "ftdx10"; } }
@@ -591,7 +608,8 @@ namespace HamRadioLink
     public class HRow : HW
     {
         int hotI = -1; Rectangle[] cells = new Rectangle[0]; Rectangle tailR1, tailR2;
-        public override void Sync() { Invalidate(); }
+        string actLast; int actAt;
+        public override void Sync() { string a = ActiveCode(); int t = Environment.TickCount; if (a != actLast || unchecked(t - actAt) > 1500) { actLast = a; actAt = t; Invalidate(); } }
         internal Rectangle[] TestCells() { float o = UseScale(); try { Lay(); } finally { T.Scale = o; } return cells; }
         internal Rectangle TestTail1 { get { return tailR1; } }
         internal Rectangle TestTail2 { get { return tailR2; } }
