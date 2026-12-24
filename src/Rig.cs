@@ -152,6 +152,7 @@ namespace HamRadioLink
             SaveState(); run = false; if (Def != null && Def.Fk == Ts890Net.Key) { try { Ts890Net.Detach(this); } catch { } } ILink l = Link; Link = null; if (l != null) CatLog.Event(Def != null ? Def.Key : "?", "déconnexion de " + l.Name);
             if (l != null) { try { l.Data -= OnData; l.Close(); } catch { } }
             Connected = false; Status = "Déconnecté — choisissez l'interface et le port en haut à droite, puis CONNECTER (le poste virtuel sert de démonstration)"; Version++;
+            string oldPtt; V.TryRemove("ptt", out oldPtt);      // plus de liaison : l'état émission n'est plus connu (sinon la dernière valeur restait servie aux logiciels, « TX = 1 » à l'infini)
         }
 
         // ------------------------------------------------------------- écriture

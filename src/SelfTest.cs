@@ -1139,6 +1139,9 @@ namespace HamRadioLink
             long fa0 = rA.GetL("fa"); Check(CmdAsk(nB, "set frequency-hz 3573000", true) == "OK", "Deux serveurs : ordre au second poste"); Wait(delegate { return rB.GetL("fa") == 3573000; }, 6000);
             Check(rB.GetL("fa") == 3573000 && rA.GetL("fa") == fa0, "Deux serveurs : le second poste change, le premier reste à " + fa0 + " (" + rA.GetL("fa") + ")");
             Check(CmdAsk(nN, "get radio", true) == "ERROR", "Serveur sans poste ouvert : ERROR");
+            // poste déconnecté en pleine émission : plus jamais « TX = 1 » (dernière valeur lue) servi au logiciel client
+            Check(CmdAsk(nA, "set button-select TX 1", true) == "OK", "Poste perdu : émission lancée"); Wait(delegate { return rA.Tx; }, 4000); Check(rA.Tx && CmdAsk(nA, "get button-select TX", true) == "1", "Poste perdu : TX = 1 pendant l'émission");
+            rA.Disconnect(); Check(CmdAsk(nA, "get button-select TX", true) == "0" && !rA.Tx, "Poste perdu : TX = 0 après déconnexion (" + CmdAsk(nA, "get button-select TX", true) + ")");
             cA.Close(); cB.Close(); cN.Close(); sA.Dispose(); sB.Dispose(); sN.Dispose(); rA.Disconnect(); rB.Disconnect();
             Info("Serveur de commande (protocole IP v5 et v4) : ordres d'un client traduits vers un poste texte et un poste CI-V, verrous respectés");
         }

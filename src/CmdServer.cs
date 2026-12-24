@@ -173,7 +173,7 @@ namespace HamRadioLink
             if ((m = Regex.Match(cmd, @"^get button-select\s+(\S+)$", RegexOptions.IgnoreCase)).Success)
             {
                 string b = Clean(m.Groups[1].Value).ToUpperInvariant();
-                if ((b == "TX" || b == "MOX" || b == "PTT") && Ptt != null) return rig.Tx ? "1" : "0";
+                if ((b == "TX" || b == "MOX" || b == "PTT") && Ptt != null) return rig.Connected && rig.Tx ? "1" : "0";     // poste non joignable = pas d'émission (jamais la dernière valeur lue)
                 if (b == "SPLIT" && Split != null) return rig.IsOn(Split) ? "1" : "0";
                 if ((b == "MONI" || b == "MONITOR") && Moni != null) return rig.IsOn(Moni) ? "1" : "0";
                 if (IsFt8Name(b) && Ft8 != null) return rig.IsOn(Ft8) ? "1" : "0";

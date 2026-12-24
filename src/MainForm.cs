@@ -51,7 +51,7 @@ namespace HamRadioLink
 
     public class MainForm : Form
     {
-        public const string Version = "2.36";
+        public const string Version = "2.37";
         const int DesignW = 1860, DesignH = 938; const double Ratio = DesignW / (double)DesignH;
         readonly List<RadioDef> radios = Radios.All(); RadioDef cur; Rig rig = new Rig();      // cur / rig / widgets = poste ACTIF (plusieurs postes peuvent être connectés en même temps)
         readonly Panel stage = new Panel(); readonly ToolTip tip = new ToolTip(), tipLink = new ToolTip();
@@ -1410,6 +1410,16 @@ namespace HamRadioLink
         }
         // un poste lié à un serveur de commande n'est jamais fermé automatiquement (le logiciel client verrait le poste changer)
         Func<IC7760.Rig> IcOf(string cfgKey) { return delegate { return ic != null && Cfg.Get(cfgKey, "") == "ic7760" ? ic.CatRig : null; }; }
+        // poste servi aux logiciels (commandes IP, DDE, TCI) : celui choisi ; s'il n'a pas de liaison alors que son jumeau (classique <-> Portable) en a une, c'est le jumeau qui répond
+        // (changer de face ne doit pas laisser le logiciel client lire les dernières valeurs d'un poste déconnecté)
+        Rig ServerRig(string key, bool orFirst)
+        {
+            Sess[] all = sess.ToArray(); Sess x = null; foreach (Sess y in all) if (y.Def.Key == key) { x = y; break; }
+            if (x != null && !SessConn(x))
+                foreach (Sess z in all) { string a = z.Def.Name, b = x.Def.Name; if (z != x && (b == a + " Portable" || a == b + " Portable") && SessConn(z)) return z.Rig; }
+            if (x == null && orFirst && all.Length > 0) x = all[0];
+            return x != null ? x.Rig : null;
+        }
         bool ServerBound(string key) { return (Cfg.GetBool("srv.on", false) && Cfg.Get("srv.radio", "") == key) || (Cfg.GetBool("srv2.on", false) && Cfg.Get("srv2.radio", "") == key); }
         // Télécommande Android (src\RemoteSrv.cs) : serveur Wi-Fi qui envoie la face avant du poste affiché + le son, et reçoit touchers, PTT et micro du téléphone
         RemoteSrv remote;
@@ -1441,7 +1451,7 @@ namespace HamRadioLink
             if (cmdSrv != null) { cmdSrv.Dispose(); cmdSrv = null; } if (cmdSrv2 != null) { cmdSrv2.Dispose(); cmdSrv2 = null; }
             StartRemote(); NoIp.Start();
             if (dde != null) { try { dde.Dispose(); } catch { } dde = null; }
-            if (Cfg.GetBool("dde.on", false)) { try { dde = new DdeHrdServer(delegate { string k1 = Cfg.Get("srv.radio", ""); Sess x = sess.Find(delegate(Sess y) { return y.Def.Key == k1; }); if (x == null && sess.Count > 0) x = sess[0]; return x != null ? x.Rig : null; }); } catch (Exception ex) { MessageBox.Show(this, "Serveur DDE HRD impossible : " + ex.Message, "Serveur de commande"); } }
+            if (Cfg.GetBool("dde.on", false)) { try { dde = new DdeHrdServer(delegate { return ServerRig(Cfg.Get("srv.radio", ""), true); }); } catch (Exception ex) { MessageBox.Show(this, "Serveur DDE HRD impossible : " + ex.Message, "Serveur de commande"); } }
             if (Cfg.GetBool("srv.on", false) && Cfg.Get("srv.radio", "").Length == 0 && sess.Count > 0) { Cfg.Set("srv.radio", sess[0].Def.Key); Cfg.Save(); }      // le premier serveur est lié à UN poste, mémorisé
             if (btnSrv != null) { btnSrv.Checked = false; btnSrv.Invalidate(); }
             CmdServersUp(0);
@@ -1453,9 +1463,9 @@ namespace HamRadioLink
             {
                 if (cmdSrv != null) { cmdSrv.Dispose(); cmdSrv = null; } if (cmdSrv2 != null) { cmdSrv2.Dispose(); cmdSrv2 = null; }
                 // le premier serveur reste sur le PREMIER poste ouvert ; le second serveur (autre port) pilote le poste choisi dans la fenêtre Serveur
-                if (Cfg.GetBool("srv.on", false)) cmdSrv = new CmdServer(delegate { string k1 = Cfg.Get("srv.radio", ""); Sess x = sess.Find(delegate(Sess y) { return y.Def.Key == k1; }); return x != null ? x.Rig : null; }, Cfg.GetInt("srv.port", 7809), Cfg.GetBool("srv.net", false));
+                if (Cfg.GetBool("srv.on", false)) cmdSrv = new CmdServer(delegate { return ServerRig(Cfg.Get("srv.radio", ""), false); }, Cfg.GetInt("srv.port", 7809), Cfg.GetBool("srv.net", false));
                 if (cmdSrv != null) cmdSrv.IcRig = IcOf("srv.radio");
-                if (Cfg.GetBool("srv2.on", false)) { string key = Cfg.Get("srv2.radio", ""); cmdSrv2 = new CmdServer(delegate { Sess x = sess.Find(delegate(Sess y) { return y.Def.Key == key; }); return x != null ? x.Rig : null; }, Cfg.GetInt("srv2.port", 7810), Cfg.GetBool("srv.net", false)); cmdSrv2.IcRig = IcOf("srv2.radio"); }
+                if (Cfg.GetBool("srv2.on", false)) { string key = Cfg.Get("srv2.radio", ""); cmdSrv2 = new CmdServer(delegate { return ServerRig(key, false); }, Cfg.GetInt("srv2.port", 7810), Cfg.GetBool("srv.net", false)); cmdSrv2.IcRig = IcOf("srv2.radio"); }
                 TciUp();
                 if (btnSrv != null) { btnSrv.Checked = cmdSrv != null || cmdSrv2 != null; btnSrv.Invalidate(); }
             }
@@ -1473,7 +1483,7 @@ namespace HamRadioLink
             if (!Cfg.GetBool("tci.on", false)) return;
             try
             {
-                TciHost h = new TciHost(delegate { string k1 = Cfg.Get("srv.radio", ""); Sess x = sess.Find(delegate(Sess y) { return y.Def.Key == k1; }); if (x == null && sess.Count > 0) x = sess[0]; return x != null ? x.Rig : null; }, Cfg.GetInt("tci.port", 41002), Cfg.GetBool("tci.net", false));
+                TciHost h = new TciHost(delegate { return ServerRig(Cfg.Get("srv.radio", ""), true); }, Cfg.GetInt("tci.port", 41002), Cfg.GetBool("tci.net", false));
                 h.AllowTuning = Cfg.GetBool("tci.tune", true); h.AllowPtt = Cfg.GetBool("tci.ptt", true); h.AllowPower = Cfg.GetBool("tci.power", false); h.AllowVolume = Cfg.GetBool("tci.volume", false); h.AllowRxAudio = Cfg.GetBool("tci.rx", true); h.AllowTxAudio = Cfg.GetBool("tci.tx", false); h.Start(); tciHost = h;
             }
             catch (Exception ex) { CatLog.Event("TCI", "serveur TCI impossible : " + ex.Message); MessageBox.Show(this, "Serveur TCI impossible : " + ex.Message + "\n(un autre programme occupe-t-il déjà le port " + Cfg.GetInt("tci.port", 41002) + " ?)", "Serveur TCI", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
