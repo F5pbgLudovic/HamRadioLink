@@ -24,8 +24,8 @@ namespace HamRadioLink.Journal
         // Clic droit sur un ancien contact : supprimer
         void PrevMenu(int row, Point p)
         {
-            if (row < 0 || row >= prevQsos.Count) return; prev.ClearSelection(); prev.Rows[row].Selected = true;
-            ContextMenuStrip m = new ContextMenuStrip(); Qso q = prevQsos[row];
+            Qso q = PrevAt(row); if (q == null) return; prev.ClearSelection(); prev.Rows[row].Selected = true;
+            ContextMenuStrip m = new ContextMenuStrip();
             m.Items.Add(Tr.T("Supprimer le contact"), null, delegate
             {
                 if (MessageBox.Show(this, Tr.T("Supprimer le contact ") + q.S("COL_CALL") + " du " + q.S("COL_TIME_ON") + " ?", "Supprimer", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
@@ -92,8 +92,8 @@ namespace HamRadioLink.Journal
             dEnd.MouseDown += (s, e) => kEndNow.Checked = false; dEnd.KeyDown += (s, e) => { if (e.KeyCode != Keys.Tab) kEndNow.Checked = false; };   // modifier l'heure à la main décoche « now »
             Ui.Lbl(top, Tr.T("(F5) Call:"), 8, 100); tCall = Ui.Txt(top, 86, 98, 140); tCall.BackColor = Color.FromArgb(255, 255, 200); tCall.CharacterCasing = CharacterCasing.Upper;
             tCall.Leave += (s, e) => { callTimer.Stop(); OnCallLeft(); };
-            // Dès qu'on modifie l'indicatif : on efface les infos de l'ancien ; les nouvelles s'affichent 0,5 s après la fin de la frappe.
-            callTimer.Tick += delegate { callTimer.Stop(); OnCallLeft(); };
+            // Dès qu'on modifie l'indicatif : on efface les infos de l'ancien ; les nouvelles s'affichent aussitôt.
+            callTimer.Tick += delegate { callTimer.Stop(); typing = ActiveControl == tCall; try { OnCallLeft(); } finally { typing = false; } };
             tCall.TextChanged += (s, e) =>
             {
                 if (!isNew) return;
@@ -137,7 +137,8 @@ namespace HamRadioLink.Journal
             Controls.Add(tabs);
             TabPage tLog = new TabPage("Logbook"), tQsl = new TabPage("QSL"), tCon = new TabPage("Contest"), tNot = new TabPage(Tr.T("Notes")), tEq = new TabPage("eQSL.cc"), tLo = new TabPage("LOTW");
             tabs.TabPages.AddRange(new[] { tLog, tQsl, tCon, tEq, tLo, tNot });
-            prev = new DataGridView { Dock = DockStyle.Fill, ReadOnly = true, AllowUserToAddRows = false, RowHeadersVisible = false, SelectionMode = DataGridViewSelectionMode.FullRowSelect, BackgroundColor = Color.White, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.AllCells }; prev.CellClick += (s, e) => CopyFromPrevious(e.RowIndex); prev.CellMouseDown += (s, e) => { if (e.Button == MouseButtons.Right && e.RowIndex >= 0) PrevMenu(e.RowIndex, prev.PointToClient(Cursor.Position)); }; prev.CellDoubleClick +=(s, e) => { if (e.RowIndex >= 0 && e.RowIndex < prevQsos.Count && OpenQso != null) OpenQso(prevQsos[e.RowIndex]); }; prev.Cursor = Cursors.Hand; new ToolTip().SetToolTip(prev, Tr.T("Clic : copie les infos de ce contact (nom, QTH, locator, pays...) dans le contact en cours"));
+            prev = new DataGridView { Dock = DockStyle.Fill, ReadOnly = true, AllowUserToAddRows = false, RowHeadersVisible = false, SelectionMode = DataGridViewSelectionMode.FullRowSelect, BackgroundColor = Color.White, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.DisplayedCells }; prev.CellClick += (s, e) => CopyFromPrevious(e.RowIndex); prev.CellMouseDown += (s, e) => { if (e.Button == MouseButtons.Right && e.RowIndex >= 0) PrevMenu(e.RowIndex, prev.PointToClient(Cursor.Position)); }; prev.CellDoubleClick +=(s, e) => { Qso o = PrevAt(e.RowIndex); if (o != null && OpenQso != null && !JustPicked) OpenQso(o); }; prev.Cursor = Cursors.Hand; new ToolTip().SetToolTip(prev, Tr.T("Clic : copie les infos de ce contact (nom, QTH, locator, pays...) dans le contact en cours"));
+            typeof(DataGridView).GetProperty("DoubleBuffered", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).SetValue(prev, true, null);   // dessin de la liste : 16 ms au lieu de 83
             foreach (string h in new[] { Tr.T("QSO date"), Tr.T("Time on"), "Call", "Mode", "Sent", "Rcvd", "Band", "Freq", "Name", "Country", "Comment" }) prev.Columns.Add(h, h);
             tLog.Controls.Add(prev);
             string[] st = { "N", "Y", "R", "Q", "I" };
@@ -199,7 +200,7 @@ namespace HamRadioLink.Journal
                 c.Text = isNew && untouched ? def : t;
             }
         }
-        void SetDefaultRst() { string def; string[] l = RstFor(cMode != null ? cMode.Text : "", out def); rstCur = l; rstDef = def; foreach (ComboBox c in new[] { tRstS, tRstR }) { c.Items.Clear(); c.Items.AddRange(l); c.Text = def; } }
+        void SetDefaultRst() { string def; string[] l = RstFor(cMode != null ? cMode.Text : "", out def); foreach (ComboBox c in new[] { tRstS, tRstR }) { if (l != rstCur || c.Items.Count != l.Length) { c.Items.Clear(); c.Items.AddRange(l); } if (c.Text != def) c.Text = def; } rstCur = l; rstDef = def; }
 
         public bool IsNewQso { get { return isNew; } }
         public void PrefillCall(string call) { tCall.Text = call; OnCallLeft(); }
@@ -237,11 +238,11 @@ namespace HamRadioLink.Journal
         }
 
         bool tLoc_TextChangedHook;
-        string lastCall = ""; readonly System.Windows.Forms.Timer callTimer = new System.Windows.Forms.Timer { Interval = 50 };
+        string lastCall = ""; readonly System.Windows.Forms.Timer callTimer = new System.Windows.Forms.Timer { Interval = 15 };
         void ClearCallInfo()
         {
             foreach (TextBox t in new[] { tName, tComment, tCountry, tCont, tDxcc, tCq, tItu, tIota, tLoc, tState, tQth, tWpx, tDist, tAz, tVia, tQslMsg }) t.Text = "";
-            SetDefaultRst(); prev.Rows.Clear(); prevQsos = new List<Qso>();
+            SetDefaultRst(); prevQsos = new List<Qso>(); if (tCall.Text.Trim().Length == 0) prev.Rows.Clear();   // pendant la frappe, la liste reste jusqu'à la suivante : pas de clignotement
         }
         void OnCallLeft()
         {
@@ -313,13 +314,41 @@ namespace HamRadioLink.Journal
             {
                 string b = BaseCall(tCall.Text);   // l'indicatif seul + ses variantes /P /M /MM /QRP, préfixes de pays…
                 prevQsos = log.Fetch("COL_CALL=" + MySqlClient.Quote(b) + " OR COL_CALL LIKE " + MySqlClient.Quote(b + "/%") + (kDeep != null && kDeep.Checked ? " OR COL_CALL LIKE " + MySqlClient.Quote("%/" + b) + " OR COL_CALL LIKE " + MySqlClient.Quote("%/" + b + "/%") : ""), "COL_TIME_ON DESC", 0, 100);
-                foreach (Qso q in prevQsos)
-                {
-                    DateTime d; DateTime.TryParse(q.S("COL_TIME_ON"), CultureInfo.InvariantCulture, DateTimeStyles.None, out d);
-                    prev.Rows.Add(d.ToString("dd/MM/yyyy"), d.ToString("HH:mm:ss"), q.S("COL_CALL"), q.S("COL_MODE"), q.S("COL_RST_SENT"), q.S("COL_RST_RCVD"), q.S("COL_BAND"), Ui.FreqText(q.S("COL_FREQ")), q.S("COL_NAME"), q.S("COL_COUNTRY"), q.S("COL_COMMENT"));
-                }
+                AddPrevRows(prevQsos, false); if (typing) AddCandidates();
             }
             catch (Exception ex) { Ui.Err(this, ex); }
+        }
+
+        void AddPrevRows(List<Qso> list, bool cand)
+        {
+            if (list.Count == 0) return; DataGridViewRow[] rows = new DataGridViewRow[list.Count];
+            for (int i = 0; i < rows.Length; i++)
+            {
+                Qso q = list[i]; DateTime d; DateTime.TryParse(q.S("COL_TIME_ON"), CultureInfo.InvariantCulture, DateTimeStyles.None, out d);
+                rows[i] = new DataGridViewRow(); rows[i].CreateCells(prev, d.ToString("dd/MM/yyyy"), d.ToString("HH:mm:ss"), q.S("COL_CALL"), q.S("COL_MODE"), q.S("COL_RST_SENT"), q.S("COL_RST_RCVD"), q.S("COL_BAND"), Ui.FreqText(q.S("COL_FREQ")), q.S("COL_NAME"), q.S("COL_COUNTRY"), q.S("COL_COMMENT"));
+                rows[i].Tag = cand ? (object)q.S("COL_CALL") : q;   // Qso = ancien contact avec cet indicatif ; texte = indicatif proposé pendant la frappe
+            }
+            prev.Rows.AddRange(rows);
+        }
+        Qso PrevAt(int row) { return row >= 0 && row < prev.Rows.Count ? prev.Rows[row].Tag as Qso : null; }
+
+        // Pendant la frappe, dès 3 caractères : les indicatifs du journal qui commencent ainsi (une ligne par indicatif, son dernier contact).
+        // L'affichage ne doit pas se voir : deux recherches de suite au-delà de 0,1 s (base distante ou lente) arrêtent les propositions jusqu'au prochain lancement.
+        bool typing; DateTime picked = DateTime.MinValue; static int slowCand; public static double CandMs;
+        void AddCandidates()
+        {
+            string t = tCall.Text.Trim(); if (!isNew || t.Length < 3 || slowCand >= 2) return;
+            System.Diagnostics.Stopwatch w = System.Diagnostics.Stopwatch.StartNew();
+            HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase); foreach (Qso q in prevQsos) seen.Add(q.S("COL_CALL"));
+            AddPrevRows(log.CallsLike(t, 100).FindAll(q => seen.Add(q.S("COL_CALL"))), true);
+            CandMs = w.Elapsed.TotalMilliseconds; slowCand = CandMs > 100 ? slowCand + 1 : 0;
+        }
+        bool JustPicked { get { return (DateTime.UtcNow - picked).TotalMilliseconds < 2 * SystemInformation.DoubleClickTime; } }   // second clic d'un double-clic sur une proposition : ignoré, la liste vient de changer
+        // Clic sur un indicatif proposé : il devient celui du contact en cours (ses anciens contacts et ses infos s'affichent)
+        bool PickCandidate(int row)
+        {
+            string c = row >= 0 && row < prev.Rows.Count ? prev.Rows[row].Tag as string : null; if (c == null) return false;
+            picked = DateTime.UtcNow; BeginInvoke(new Action(() => { if (IsDisposed) return; tCall.Text = c; callTimer.Stop(); OnCallLeft(); tCall.Focus(); tCall.SelectionStart = c.Length; })); return true;
         }
 
         // "track" : la 1re case suit la frequence et la bande de la radio, la 2e suit le mode, en temps reel (nouveau contact seulement).
@@ -371,7 +400,7 @@ namespace HamRadioLink.Journal
         // Un clic sur un ancien contact (liste du bas) : copie ses infos (nom, QTH, locator, pays, zones, etat, IOTA, commentaire) dans le contact en cours.
         void CopyFromPrevious(int row)
         {
-            if (row < 0 || row >= prevQsos.Count) return; Qso q = prevQsos[row];
+            if (PickCandidate(row) || JustPicked) return; Qso q = PrevAt(row); if (q == null) return;
             Action<TextBox, string> put = (t, v) => { if (!string.IsNullOrEmpty(v) && v != "0") t.Text = v; };
             put(tName, q.S("COL_NAME")); put(tQth, q.S("COL_QTH")); put(tLoc, q.S("COL_GRIDSQUARE")); put(tCountry, q.S("COL_COUNTRY")); put(tCont, q.S("COL_CONT"));
             put(tDxcc, q.S("COL_DXCC")); put(tCq, q.S("COL_CQZ")); put(tItu, q.S("COL_ITUZ")); put(tState, q.S("COL_STATE")); put(tIota, q.S("COL_IOTA")); put(tComment, q.S("COL_COMMENT"));

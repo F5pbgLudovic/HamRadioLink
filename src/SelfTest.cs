@@ -77,6 +77,7 @@ namespace HamRadioLink
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "pw2") { Pw2Test.Run(Check); throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "ptt") { PttTimeoutTest(); throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "journal") { Journal.JournalTest.Run(Check, Info, tmp); throw new OperationCanceledException(); }   // journal (MariaDB intégré isolé)
+                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "addsearch") { Journal.AddSearchTest.Run(Check, Info, tmp); throw new OperationCanceledException(); }   // indicatifs proposés dans Add + commentaire FT8
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "menu") { MenuBackup(); MenuYa1Checks(); throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "log") { CatLogTest(); throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "srv") { ServerTest(); throw new OperationCanceledException(); }

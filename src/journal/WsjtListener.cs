@@ -123,10 +123,10 @@ namespace HamRadioLink.Journal
                 if (dest != null)
                 {   // autre journal que celui affiché : connexion séparée, le journal affiché ne change pas
                     string h, u, p; int pt; App.ServerOf(dest, out h, out pt, out u, out p);
-                    using (MySqlClient db2 = new MySqlClient(h, pt, u, p, dest.Schema)) { db2.Open(); int a2, d2; AdifImport.Text(new PeerLog(db2, dest.Schema), adif, out a2, out d2); }
+                    using (MySqlClient db2 = new MySqlClient(h, pt, u, p, dest.Schema)) { db2.Open(); int a2, d2; AdifImport.Live(new PeerLog(db2, dest.Schema), adif, out a2, out d2); }
                     return;
                 }
-                int a, du; AdifImport.Text(App.Log, adif, out a, out du);
+                int a, du; AdifImport.Live(App.Log, adif, out a, out du);
                 Hub.Refresh();
             }
             catch (Exception ex) { Error = ex.Message; }
