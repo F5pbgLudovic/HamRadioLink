@@ -157,10 +157,10 @@ namespace HamRadioLink
             string c2; Ent e = Find(cmd, out c2); if (e == null) return Fail(cmd);
             if (Kw) { string k = Kenwood(cmd, c2, e); if (k != null) return k; }
             if (c2 == "IF" && cmd.Length == 2) return Compose();
-            if (c2 == "EX" && (Def.Catalog == "ft891" || Def.Catalog == "ft710") && e.Read != null)
-            {   // FT-891 (EX + 4 chiffres) et FT-710 (EX + 6 chiffres) : lecture et écriture d'un menu par le poste simulé (fenêtre Menu du poste)
+            if (c2 == "EX" && (Def.Catalog == "ft891" || Def.Catalog == "ft710" || Def.Catalog == "ftx1") && e.Read != null)
+            {   // FT-891 (EX + 4 chiffres), FT-710 et FTX-1 (EX + 6 chiffres) : lecture et écriture d'un menu par le poste simulé (fenêtre Menu du poste)
                 int kl = e.Read.Count; if (cmd.Length == kl) { string xw; return "EX" + cmd.Substring(2) + (st.TryGetValue("EXW" + cmd.Substring(2), out xw) ? xw : "0") + ";"; }
-                if (cmd.Length > kl && e.SetRx != null && e.SetRx.IsMatch(cmd)) { st["EXW" + cmd.Substring(2, kl - 2)] = cmd.Substring(kl); return ""; }
+                if (cmd.Length > kl && (Def.Catalog == "ftx1" || e.SetRx != null && e.SetRx.IsMatch(cmd))) { st["EXW" + cmd.Substring(2, kl - 2)] = cmd.Substring(kl); return ""; }
             }
             if (c2 == "EX" && cmd.Length == 9) { string xv9; return "EX" + cmd.Substring(2) + (st.TryGetValue("EXV" + cmd.Substring(2, 3), out xv9) && xv9.Length > 4 ? xv9.Substring(4) : "0") + ";"; }   // Kenwood : lecture d'un menu EXnnn0000 (fenêtre Menu du poste)
             if (c2 == "EX" && cmd.Length == 5) { string xv; if (st.TryGetValue("EXV" + cmd.Substring(2), out xv)) return "EX" + cmd.Substring(2) + xv + ";"; if (cmd == "EX073") return "EX073050;"; if (cmd == "EX090") return "EX0901;"; }
@@ -179,6 +179,7 @@ namespace HamRadioLink
             // ---- envoi
             if (e.SetRx != null && (e.Variable || cmd.Length == e.Set.Count) && e.SetRx.IsMatch(cmd))
             {
+                if (c2 == "RF" && cmd.Length == 4 && (Def.Fk == "ftdx3000" || Def.Fk == "ftdx9000") && cmd[3] >= '0' && cmd[3] <= '5') cmd = cmd.Substring(0, 3) + "512378"[cmd[3] - '0'];      // roofing : la réponse n'a pas la même table que l'envoi (5 = AUTO 6 kHz, 7 = 600 Hz, 8 = 300 Hz)
                 if (e.Read != null && !e.Variable) { string k = KeyOf(e, cmd); st[k] = cmd + ";"; S[k.ToLowerInvariant()] = cmd.Length >= k.Length ? cmd.Substring(k.Length) : ""; }
                 if (c2 == "TX" || c2 == "MX") S["tx"] = cmd[2] == '0' ? "0" : "1";
                 if (c2 == "PS") S["ps"] = cmd.Substring(2);

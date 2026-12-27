@@ -49,7 +49,8 @@ namespace HamRadioLink.Journal
         public static Func<long> HzFn; public static Func<string> ModeFn; public static Func<string> NameFn;
         public static long Hz { get { try { return Enabled && HzFn != null ? HzFn() : 0; } catch { return 0; } } }
         public static bool Enabled = true;   // faux quand la télécommande est fermée : plus aucun lien avec le poste
-        public static Func<long> HzBFn; public static Action<long, string> TuneFn, TuneBFn;   // TuneFn(Hz, « mode1|mode2 »)
+        public static Func<long> HzAFn, HzBFn; public static Action<long, string> TuneFn, TuneBFn;   // TuneFn(Hz, « mode1|mode2 »)
+        public static long HzA { get { try { return Enabled && HzAFn != null ? HzAFn() : 0; } catch { return 0; } } }      // VFO A, même quand le VFO B est en service (Hz = fréquence de travail)
         public static long HzB { get { try { return Enabled && HzBFn != null ? HzBFn() : 0; } catch { return 0; } } }
         public static string Mode { get { try { return Enabled && ModeFn != null ? ModeFn() : ""; } catch { return ""; } } }
         public static string Radio { get { try { return Enabled && NameFn != null ? NameFn() : ""; } catch { return ""; } } }

@@ -79,6 +79,8 @@ namespace HamRadioLink
     {
         public string Label, Code; public string[] Alias = new string[0];
         public bool Match(string v) { if (v == Code) return true; foreach (string a in Alias) if (a == v) return true; return false; }
+        // place, dans une liste de choix, de la valeur gardée par Rig.V : son propre code d'abord, les codes équivalents ensuite. Filtre de tête des FTdx3000, FTdx5000 et FTdx9000 : « 4 » envoyé veut dire 600 Hz, « 4 » reçu veut dire AUTO (rangé « 0 »).
+        public static int At(Item[] l, string v) { if (v == null) return -1; int i = Array.FindIndex(l, delegate(Item x) { return x.Code == v; }); return i >= 0 ? i : Array.FindIndex(l, delegate(Item x) { return x.Match(v); }); }
         // "LSB=1,USB=2,AUTO=4|5|6"
         public static Item[] ParseList(string s)
         {

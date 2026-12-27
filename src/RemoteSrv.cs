@@ -644,18 +644,18 @@ namespace HamRadioLink
         void OfferFreq(Client c, Control ch)
         {
             Rig rig = GetRig != null ? GetRig() : null; HW w = ch as HW; if (rig == null || w == null) return;
-            string id = w.Def.Id, label = id == "fa" ? "VFO A" : id == "fb" ? "VFO B" : id;
-            Enq(c, Msg('K', id + "\n" + label + "\n" + rig.GetL(id)));
+            HFreq h = w as HFreq; string id = h != null ? h.Side : w.Def.Id, label = id == "fa" ? "VFO A" : id == "fb" ? "VFO B" : id;
+            Enq(c, Msg('K', id + "\n" + label + "\n" + rig.GetL(rig.Vfo(id))));
         }
         void SetFreqFromClient(Client c, string s)
         {
             Rig rig = GetRig != null ? GetRig() : null; string[] p = s.Split('\n'); long f;
             if (rig == null || rig.Def == null || p.Length < 2 || !long.TryParse(p[1].Trim(), out f)) return;
             Ctl ct = rig.Def.Find(p[0]); if (ct == null || ct.K != Kind.Freq) return;
-            if (Cfg.GetBool("lock." + rig.Def.Key + "." + ct.Id, false)) { Enq(c, Msg('E', "Cet afficheur de fréquence est verrouillé dans HamRadioLink")); return; }
+            if (Cfg.GetBool("lock." + rig.Def.Key + "." + rig.FreqCase(rig.Vfo(ct.Id)), false)) { Enq(c, Msg('E', "Cet afficheur de fréquence est verrouillé dans HamRadioLink")); return; }
             if (!rig.Connected) { Enq(c, Msg('E', "Poste non connecté")); return; }
             if (f < 1000 || f > rig.Def.MaxFreq) { Enq(c, Msg('E', "Fréquence hors des limites du poste")); return; }
-            rig.Set(ct, f.ToString()); CatLog.Event(rig.Def.Key, "télécommande : fréquence " + ct.Id + " = " + f + " Hz (clavier du téléphone)");
+            rig.Set(rig.Def.Find(rig.Vfo(ct.Id)) ?? ct, f.ToString()); CatLog.Event(rig.Def.Key, "télécommande : fréquence " + ct.Id + " = " + f + " Hz (clavier du téléphone)");
         }
 
         Control Hit(Control pane, Point pt, Client cl = null)

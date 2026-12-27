@@ -45,6 +45,7 @@ namespace HamRadioLink
             catch { }
         }
 
+        public static event Action<string, string> Added;   // message nouveau (poste, texte) : dit à voix haute si la voix est activée
         // Ajoute un message (le même message du même poste n'est pas répété dans la minute qui suit).
         public static void Add(string radio, string text)
         {
@@ -55,6 +56,7 @@ namespace HamRadioLink
                     Load(); string key = (radio ?? "") + "|" + text; if (key == lastKey && (DateTime.Now - lastAt).TotalSeconds < 60) return; lastKey = key; lastAt = DateTime.Now;
                     items.Add(new Item { T = DateTime.Now, Radio = radio ?? "", Text = text }); Purge(); Save();
                 }
+                Action<string, string> h = Added; if (h != null) h(radio, text);
             }
             catch { }
         }

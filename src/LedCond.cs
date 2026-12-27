@@ -65,7 +65,7 @@ namespace HamRadioLink
                     }
                 case "split": { Ctl s = r.Def.Find("split"); return s != null && r.IsOn(s); }
                 case "ft8": return PmaxGuard.Ft8On(r);
-                case "outband": { long hz = r.GetL(r.G90B ? "fb" : "fa"); return hz > 0 && AmpGuard.BandId(hz) == 0; }
+                case "outband": { long hz = r.ActiveHz; return hz > 0 && AmpGuard.BandId(hz) == 0; }
                 case "txlong": { long s0; lock (txStart) { if (!txStart.TryGetValue(r, out s0)) return false; } return unchecked(Environment.TickCount - (int)s0) > t * 60000; }
             }
             return false;

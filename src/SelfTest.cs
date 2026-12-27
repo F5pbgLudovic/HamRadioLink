@@ -73,9 +73,13 @@ namespace HamRadioLink
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "kns") { Ts890Test.Run(Check); throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "acom") { AcomTest.Run(Check); throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "autossb") { AutoSsbTest.Run(Check); throw new OperationCanceledException(); }
+                if ((Environment.GetEnvironmentVariable("HRL_ONLY") ?? "").StartsWith("voix")) { VoiceTest.Run(Check, Info, Environment.GetEnvironmentVariable("HRL_ONLY")); throw new OperationCanceledException(); }   // voixt = textes de tous les postes ; voixf = file d'attente et son ; voixp = annonces et touches sur le poste virtuel ; voix = tout
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "autosend") { AutoSendTest.Run(Check, AppDomain.CurrentDomain.BaseDirectory); throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "pw2") { Pw2Test.Run(Check); throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "ptt") { PttTimeoutTest(); throw new OperationCanceledException(); }
+                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "vfo") { VfoTest.Run(Check, Info); throw new OperationCanceledException(); }
+                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "chiffres") { VfoTest.Digits(Check, Info); throw new OperationCanceledException(); }
+                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "pages") { PageTest.Run(Check, Info); throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "journal") { Journal.JournalTest.Run(Check, Info, tmp); throw new OperationCanceledException(); }   // journal (MariaDB intégré isolé)
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "addsearch") { Journal.AddSearchTest.Run(Check, Info, tmp); throw new OperationCanceledException(); }   // indicatifs proposés dans Add + commentaire FT8
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "menu") { MenuBackup(); MenuYa1Checks(); throw new OperationCanceledException(); }
@@ -105,7 +109,7 @@ namespace HamRadioLink
                 CustomTest(); CopyTest(); RotTest(); Strictness();
                 Editors();
                 DeadReads(); MenuBackup(); UpdateChecks(); AlertChecks(); RosRestoreChecks(); ScaleChecks(); foreach (RadioDef d in Radios.All()) { PickChecks(d); RosChecks(d); }
-                ShareTest(); ShareCfgTest(); ServerTest(); Com0ComTest(); CatLogTest(); PttTimeoutTest();
+                ShareTest(); ShareCfgTest(); ServerTest(); Com0ComTest(); CatLogTest(); PttTimeoutTest(); VoiceTest.Run(Check, Info, "voix");
             }
             catch (OperationCanceledException) { }
             catch (Exception ex) { ko++; sb.AppendLine("EXCEPTION : " + ex); }

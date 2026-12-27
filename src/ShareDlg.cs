@@ -8,7 +8,7 @@ namespace HamRadioLink
     // Fenêtre « Partage du poste » : port COM virtuel (paires com0com) et / ou serveur TCP
     public class ShareDlg : Form
     {
-        readonly string[] radioPorts; readonly string rk, rn; CheckBox chOn, chCom, chTcp, chNet; DarkCombo cbPair, cbBaud, cbStop; TextBox tbPort; Label lbInfo, lbCom; Btn btnCreate, btnDelete; List<Com0Com.Pair> pairs = new List<Com0Com.Pair>(); bool loading = true, offered;
+        readonly string[] radioPorts; readonly string rk, rn; CheckBox chOn, chCom, chTcp, chNet; DarkCombo cbPair, cbBaud, cbStop; TextBox tbPort; Label lbInfo, lbCom; Btn btnCreate, btnDelete; List<Com0Com.Pair> pairs = new List<Com0Com.Pair>(); bool loading = true, offered; int blocked;   // blocked : code d'erreur quand Windows refuse le pilote com0com, 0 sinon
         static Label L(Form f, string t, int x, int y, int w, int h, Color c) { Label l = new Label(); l.Text = t; l.SetBounds(x, y, w, h); l.ForeColor = c; l.BackColor = Color.Transparent; f.Controls.Add(l); return l; }
         CheckBox C(string t, int x, int y, int w) { CheckBox c = new CheckBox(); c.Text = t; c.SetBounds(x, y, w, 24); c.ForeColor = T.Text; c.BackColor = Color.Transparent; Controls.Add(c); return c; }
 
@@ -44,8 +44,14 @@ namespace HamRadioLink
             if (MessageBox.Show(this, q, "Partage du poste — com0com", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return false;
             string err; Cursor = Cursors.WaitCursor; bool ok; try { ok = Com0Com.Install(out err); } finally { Cursor = Cursors.Default; }
             if (!ok) { MessageBox.Show(this, "Installation de com0com impossible : " + err + "\n\nVous pouvez l'installer à la main (sourceforge.net/projects/com0com, version « signed ») ou n'utiliser que le serveur TCP.", "Partage du poste", MessageBoxButtons.OK, MessageBoxIcon.Warning); return false; }
-            int bc = Com0Com.BlockedCode(); if (bc != 0 && Com0Com.AuthorizeDriver(this, bc)) return false;   // Windows 11 refuse le pilote : une question, puis redémarrage
+            blocked = Com0Com.BlockedCode(); if (blocked != 0) { Refused(); return false; }
             MessageBox.Show(this, "com0com est installé.", "Partage du poste"); return true;
+        }
+        // Windows refuse le pilote com0com : explication et deux solutions ; la première remplace ici le port COM virtuel par le serveur TCP
+        void Refused()
+        {
+            using (RefusedDlg d = new RefusedDlg(blocked, tbPort.Text.Trim())) if (d.ShowDialog(this) != DialogResult.Yes) return;
+            chCom.Checked = false; chOn.Checked = true; chTcp.Checked = true; tbPort.Focus();
         }
 
         void RefreshPairs(bool enabled)
@@ -54,7 +60,7 @@ namespace HamRadioLink
             if (!enabled) { lbCom.Text = ""; lbInfo.Text = ""; return; }
             if (!Com0Com.Installed) { lbCom.Text = "com0com n'est pas installé."; lbInfo.Text = ""; return; }
             Cursor = Cursors.WaitCursor;
-            try { Dictionary<string, string> hd; lock (ShareLink.Held) hd = new Dictionary<string, string>(ShareLink.Held, StringComparer.OrdinalIgnoreCase); pairs = Com0Com.AllComPairs(radioPorts, hd, rn); } finally { Cursor = Cursors.Default; }
+            try { Dictionary<string, string> hd; lock (ShareLink.Held) hd = new Dictionary<string, string>(ShareLink.Held, StringComparer.OrdinalIgnoreCase); pairs = Com0Com.AllComPairs(radioPorts, hd, rn); blocked = pairs.Count == 0 ? Com0Com.BlockedCode() : 0; } finally { Cursor = Cursors.Default; }
             string saved = Cfg.Get(ShareOpts.K(rk, "com"), ""); int sel = -1, firstFree = -1, nFree = 0, nOwn = 0, nBusy = 0;
             for (int i = 0; i < pairs.Count; i++)
             {
@@ -66,7 +72,7 @@ namespace HamRadioLink
             if (pairs.Count > 0) { lbCom.Text = pairs.Count + " paire(s) : " + nFree + " libre(s), " + nOwn + " tenue(s) par HamRadioLink, " + nBusy + " occupée(s) par un autre programme."; cbPair.SelectedIndex = sel; }
             else
             {
-                lbCom.Text = "Aucune paire de ports COM virtuels."; UpdateInfo();
+                lbCom.Text = blocked != 0 ? "Windows refuse le pilote com0com (code d'erreur " + blocked + ") : pas de port COM virtuel." : "Aucune paire de ports COM virtuels."; UpdateInfo();
                 if (!offered) { offered = true; BeginInvoke(new Action(delegate { Create(); })); }
             }
         }
@@ -77,7 +83,7 @@ namespace HamRadioLink
             if (p != null && p.Status == 2) { lbInfo.Text = "La paire " + p.A + " \u2194 " + p.B + " existe toujours, mais le port " + p.A + " est ouvert par un autre programme (ExpertSDR3, un logiciel de log…) : choisissez une autre paire, ou fermez ce programme. Rien n'a été supprimé."; return; }
             if (p != null && p.Status == 1) { lbInfo.Text = "Cette paire est en ce moment tenue ouverte par le partage de CE poste (" + p.Owner + ") : elle le reste tant qu'il est connecté.\n\nDans l'autre logiciel : port " + p.B + "."; return; }
             if (p != null && p.Status == 3) { lbInfo.Text = "Cette paire est déjà utilisée par le partage d'un AUTRE poste de HamRadioLink (" + p.Owner + ") : choisissez une autre paire pour " + rn + ", ou déconnectez " + p.Owner + "."; return; }
-            lbInfo.Text = p == null ? "Cliquez sur « Créer une paire… » : HamRadioLink vous proposera deux numéros de ports COM libres."
+            lbInfo.Text = p == null ? (blocked != 0 ? "Deux solutions : cochez « Serveur TCP » ci-dessous, ou cliquez sur « Créer une paire… » pour lire l'explication complète." : "Cliquez sur « Créer une paire… » : HamRadioLink vous proposera deux numéros de ports COM libres.")
                 : "HamRadioLink utilisera " + p.A + ".\nDans OmniRig, OpsLog ou tout autre logiciel à brancher sur le poste, choisissez le port " + p.B + " (même vitesse que ci-dessus, 8 bits, sans parité).\nLes deux logiciels pilotent alors le même poste en même temps.";
         }
         void Delete()
@@ -93,13 +99,14 @@ namespace HamRadioLink
         void Create()
         {
             if (!Com0Com.Installed && !AskInstall(false)) return;
+            if (blocked != 0) { Refused(); return; }   // inutile d'essayer encore : chaque essai laisserait dans Windows une paire arrêtée et deux numéros de ports pris
             int[] n = Com0Com.FreeNumbers(); string a = "COM" + n[0], b = "COM" + n[1];
             using (PairDlg d = new PairDlg(a, b))
             {
                 if (d.ShowDialog(this) != DialogResult.OK) return; a = d.A; b = d.B;
             }
             string err; Cursor = Cursors.WaitCursor; bool ok; try { ok = Com0Com.CreatePair(a, b, out err); } finally { Cursor = Cursors.Default; }
-            if (!ok) { int bc = Com0Com.BlockedCode(); if (bc != 0) { Com0Com.AuthorizeDriver(this, bc); return; } MessageBox.Show(this, "Création de la paire impossible : " + err, "Partage du poste", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
+            if (!ok) { blocked = Com0Com.BlockedCode(); if (blocked != 0) { offered = true; RefreshPairs(true); Refused(); return; } MessageBox.Show(this, "Création de la paire impossible : " + err, "Partage du poste", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
             Cfg.Set(ShareOpts.K(rk, "com"), a); RefreshPairs(true);
             MessageBox.Show(this, "Paire créée : " + a + " ↔ " + b + ".\n\nHamRadioLink utilisera " + a + ".\nDans OmniRig, OpsLog ou tout autre logiciel, choisissez " + b + ".", "Partage du poste");
         }
@@ -122,6 +129,33 @@ namespace HamRadioLink
             Cfg.SetBool(ShareOpts.K(rk, "tcpOn"), chTcp.Checked); Cfg.SetInt(ShareOpts.K(rk, "tcpPort"), port); Cfg.SetBool(ShareOpts.K(rk, "net"), chNet.Checked); Cfg.Save();
             if (chOn.Checked && chCom.Checked && Current != null) MessageBox.Show(this, "Au prochain CONNECTER, HamRadioLink ouvrira " + Current.A + ".\nDans OmniRig, OpsLog ou tout autre logiciel, choisissez " + Current.B + ".", "Partage du poste");
             DialogResult = DialogResult.OK; Close();
+        }
+    }
+
+    // Windows refuse le pilote com0com : dit pourquoi et donne deux solutions. « Utiliser le serveur TCP » renvoie Yes ; HamRadioLink ne touche pas lui-même aux protections de Windows.
+    public class RefusedDlg : Form
+    {
+        public const string Page = "https://support.microsoft.com/fr-fr/windows/hardware/drivers/the-windows-driver-policy";
+        int y = 14;
+        void Txt(string t, Color c, bool title)
+        {
+            Label l = new Label(); l.Text = t; l.ForeColor = c; l.BackColor = Color.Transparent; l.Font = new Font(title ? "Segoe UI Semibold" : "Segoe UI", title ? 11f : 9.5f); l.MaximumSize = new Size(ClientSize.Width - 32, 0); l.AutoSize = true; l.Location = new Point(16, y);
+            Controls.Add(l); y += l.GetPreferredSize(new Size(ClientSize.Width - 32, 0)).Height + (title ? 4 : 10);
+        }
+        Btn Key(string t, int x, int w, Color c, EventHandler run) { Btn b = new Btn(); b.Text = t; b.Accent = c; b.SetBounds(x, y, w, 32); b.Click += run; Controls.Add(b); return b; }
+        public RefusedDlg(int code, string tcpPort)
+        {
+            Text = "Partage du poste — com0com refusé par Windows"; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = MinimizeBox = false; StartPosition = FormStartPosition.CenterParent; BackColor = T.Panel; ClientSize = new Size(620, 400); ShowInTaskbar = false;
+            Txt("Windows refuse le pilote com0com (code d'erreur " + code + ")", T.Amber, true);
+            Txt("Depuis sa mise à jour d'avril 2026, Windows 11 bloque ce pilote ancien, nécessaire au port COM virtuel. Vos réglages ne sont pas en cause, et lancer HamRadioLink ou com0com en administrateur n'y change rien.", T.Text, false); y += 6;
+            Txt("1. Sans rien changer à Windows : passer par le réseau de l'ordinateur", T.Cyan, true);
+            Txt("• L'autre logiciel sait joindre le poste par une adresse TCP : donnez-lui 127.0.0.1, port " + tcpPort + ".\n• Logiciel de modes numériques (FT8…) : bouton « Serveur » de la fenêtre principale, adresse 127.0.0.1, port " + Cfg.GetInt("srv.port", 7809) + ".", T.Text, false);
+            Key("Utiliser le serveur TCP", 16, 210, T.Green, delegate { DialogResult = DialogResult.Yes; Close(); }); y += 50;
+            Txt("2. Garder le port COM virtuel : désactiver ce blocage de Windows", T.Cyan, true);
+            Txt("Microsoft donne la marche à suivre sur sa page, à la question « Comment faire désactiver la stratégie de pilote Windows ? ». Microsoft prévient que l'ordinateur est alors moins bien protégé : à vous de décider. Après le redémarrage, rouvrez la fenêtre Partage : la paire y est, ou recréez-la.", T.Text, false);
+            Key("Ouvrir la page de Microsoft", 16, 210, T.Amber, delegate { try { System.Diagnostics.Process.Start(Page); } catch { MessageBox.Show(this, "Page à ouvrir dans votre navigateur :\n" + Page, Text); } });
+            Btn end = Key("Fermer", ClientSize.Width - 116, 100, T.Dim, delegate { DialogResult = DialogResult.Cancel; Close(); }); ClientSize = new Size(ClientSize.Width, end.Bottom + 16);
+            CatLog.Event("com0com", "refus de Windows expliqué à l'utilisateur (code d'erreur " + code + ")");
         }
     }
 

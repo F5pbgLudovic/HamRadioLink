@@ -10,6 +10,7 @@ namespace HamRadioLink
         [STAThread]
         static void Main(string[] args)
         {
+            if (args.Length > 1 && args[0] == VoiceEar.Arg) { VoiceEar.Run(args[1]); return; }      // programme d'écoute des ordres parlés : ni fenêtre, ni réglages, ni poste
             DemoSim = !Array.Exists(args, delegate(string x) { return x.StartsWith("--selftest"); });
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);

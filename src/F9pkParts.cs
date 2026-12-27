@@ -42,7 +42,7 @@ namespace HamRadioLink
         public static string Label(Rig rig, string id)
         {
             Ctl c = C(rig, id); if (c == null) return ""; string v = V(rig, id); if (v == null) return "";
-            if (c.K == Kind.Choice) foreach (Item it in c.ItemList) if (it.Match(v)) return it.Label; return "";
+            if (c.K != Kind.Choice) return ""; Item[] l = c.ItemList; int i = Item.At(l, v); return i < 0 ? "" : l[i].Label;
         }
         // valeur suivante / précédente d'un choix (rotation)
         public static void Cycle(Rig rig, string id, int dir)
@@ -50,7 +50,7 @@ namespace HamRadioLink
             Ctl c = C(rig, id); if (c == null) return;
             if (c.K == Kind.Toggle) { Flip(rig, id); return; }
             if (c.K == Kind.Action) { rig.Set(c, null); return; }
-            Item[] it = c.ItemList; if (it.Length == 0) return; string v = V(rig, id); int i = -1; for (int j = 0; j < it.Length; j++) if (it[j].Match(v ?? "\u0001")) { i = j; break; }
+            Item[] it = c.ItemList; if (it.Length == 0) return; int i = Item.At(it, V(rig, id));
             i = i < 0 ? 0 : (i + dir + it.Length) % it.Length; rig.Set(c, it[i].Code);
         }
         public static string Num(Rig rig, string id, int v) { Ctl c = C(rig, id); return c == null ? v.ToString() : HW.FmtVal(c, v, rig); }

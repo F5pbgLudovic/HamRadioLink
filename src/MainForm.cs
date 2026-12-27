@@ -51,7 +51,7 @@ namespace HamRadioLink
 
     public class MainForm : Form
     {
-        public const string Version = "2.38";
+        public const string Version = "2.39";
         const int DesignW = 1860, DesignH = 938; const double Ratio = DesignW / (double)DesignH;
         readonly List<RadioDef> radios = Radios.All(); RadioDef cur; Rig rig = new Rig();      // cur / rig / widgets = poste ACTIF (plusieurs postes peuvent être connectés en même temps)
         readonly Panel stage = new Panel(); readonly ToolTip tip = new ToolTip(), tipLink = new ToolTip();
@@ -99,11 +99,18 @@ namespace HamRadioLink
             tip.InitialDelay = 500; tip.ReshowDelay = 200; tip.AutoPopDelay = 12000; tipLink.InitialDelay = 500; tipLink.ReshowDelay = 200; tipLink.AutoPopDelay = 12000; tipLink.Active = Cfg.GetBool("tips", true);
             Resize += delegate { Relayout(); };
             timer.Interval = 50; timer.Tick += OnTick; timer.Start();
-            Load += delegate { GpsTime.Finder = delegate { foreach (Sess z in sess) if (Radios.Fam(z.Def.Key) == "ftx1" && z.Rig.Link != null) return z.Rig; return null; }; System.Windows.Forms.Timer gt = new System.Windows.Forms.Timer(); gt.Interval = 30000; gt.Tick += delegate { GpsTime.Tick(); }; gt.Start(); Restore(); try { { List<string[]> ar = new List<string[]>(); foreach (Sess z in sess) ar.Add(new string[] { z.Def.Key, z.Def.Name }); if (ar.Count > 0) AcomCfg.Migrate(act != null ? act.Def.Key : ar[0][0]); AcomCfg.Prof = act != null ? act.Def.Key : ar[0][0]; AcomCfg.ProfName = act != null ? act.Def.Name : ar[0][1]; AcomHub.ConnectAtStart(this, ManageAmp, ar); UpdateAmpBtn(); } } catch { } try { MicRoute.Update(); } catch { } try { BtLink.Start(); } catch { } try { RxAudio.StartAll(); } catch { } try { Journal.WsjtListener.Start(); } catch { } Journal.Skin.FrameFix(this); RosGuard.Start(delegate { List<Rig> rl = new List<Rig>(); foreach (Sess z in sess) rl.Add(z.Rig); return rl; }); PmaxGuard.Start(delegate { List<Rig> rl = new List<Rig>(); foreach (Sess z in sess) rl.Add(z.Rig); return rl; }); AmpGuard.Start(delegate { List<Rig> rl = new List<Rig>(); foreach (Sess z in sess) rl.Add(z.Rig); return rl; }); BeginInvoke((Action)delegate { try { InitLog(); Journal.Hub.Prepare(); } catch { } try { Updater.CheckAtStart(this); } catch { } }); }; FormClosed += delegate { RosGuard.Stop(false); if (dde != null) { try { dde.Dispose(); } catch { } } TuneMic.Stop(null); MicRoute.Stop(); BtLink.Stop(); if (cmdSrv != null) { try { cmdSrv.Dispose(); } catch { } } if (cmdSrv2 != null) { try { cmdSrv2.Dispose(); } catch { } } }; FormClosing += OnClosing; loading = false;
+            Load += delegate { GpsTime.Finder = delegate { foreach (Sess z in sess) if (Radios.Fam(z.Def.Key) == "ftx1" && z.Rig.Link != null) return z.Rig; return null; }; System.Windows.Forms.Timer gt = new System.Windows.Forms.Timer(); gt.Interval = 30000; gt.Tick += delegate { GpsTime.Tick(); }; gt.Start(); Restore(); try { { List<string[]> ar = new List<string[]>(); foreach (Sess z in sess) ar.Add(new string[] { z.Def.Key, z.Def.Name }); if (ar.Count > 0) AcomCfg.Migrate(act != null ? act.Def.Key : ar[0][0]); AcomCfg.Prof = act != null ? act.Def.Key : ar[0][0]; AcomCfg.ProfName = act != null ? act.Def.Name : ar[0][1]; AcomHub.ConnectAtStart(this, ManageAmp, ar); UpdateAmpBtn(); } } catch { } try { MicRoute.Update(); } catch { } try { BtLink.Start(); } catch { } try { RxAudio.StartAll(); } catch { } try { Journal.WsjtListener.Start(); } catch { } Journal.Skin.FrameFix(this); RosGuard.Start(delegate { List<Rig> rl = new List<Rig>(); foreach (Sess z in sess) rl.Add(z.Rig); return rl; }); PmaxGuard.Start(delegate { List<Rig> rl = new List<Rig>(); foreach (Sess z in sess) rl.Add(z.Rig); return rl; }); AmpGuard.Start(delegate { List<Rig> rl = new List<Rig>(); foreach (Sess z in sess) rl.Add(z.Rig); return rl; }); VoiceWatch.Start(BtLink.ActiveRig, BtLink.AllRigs); VoiceCmd.Start(this, BtLink.ActiveRig, delegate(string s) { notice = s.Length > 0 ? "Ordre parlé : " + s : null; noticeUntil = Environment.TickCount + 10000; lastVer = -1; }); BeginInvoke((Action)delegate { try { InitLog(); Journal.Hub.Prepare(); } catch { } try { Updater.CheckAtStart(this); } catch { } }); }; FormClosed += delegate { VoiceCmd.Stop(); RosGuard.Stop(false); if (dde != null) { try { dde.Dispose(); } catch { } } TuneMic.Stop(null); MicRoute.Stop(); BtLink.Stop(); if (cmdSrv != null) { try { cmdSrv.Dispose(); } catch { } } if (cmdSrv2 != null) { try { cmdSrv2.Dispose(); } catch { } } }; FormClosing += OnClosing; loading = false;
         }
 
         // ============================================================ en-tête
-        T0 Add<T0>(T0 c, int x, int y, int w, int h, float pt) where T0 : Control { stage.Controls.Add(c); hdr[c] = new Rectangle(x, y, w, h); hdrPt[c] = pt; return c; }
+        T0 Add<T0>(T0 c, int x, int y, int w, int h, float pt) where T0 : Control { stage.Controls.Add(c); hdr[c] = new Rectangle(x, y, w, h); hdrPt[c] = pt; c.VisibleChanged += delegate { StatusRoom(); }; return c; }
+        // message d'état et réponses aux ordres parlés : quatre lignes si rien n'est affiché dessous ; sinon (cases des postes, alerte ROS, vue config) sa seule rangée, en lettres plus petites si le texte n'y tient pas, juste assez pour en montrer deux lignes
+        float hdrK = 1;
+        void StatusRoom()
+        {
+            Rectangle a; if (lbStatus == null || !hdr.TryGetValue(lbStatus, out a)) return; int low = 56; foreach (KeyValuePair<Control, Rectangle> kv in hdr) { Rectangle r = kv.Value; if (kv.Key != lbStatus && r.Right > a.X && r.X < a.Right && r.Y > 20 && r.Y < low && kv.Key.Visible) low = r.Y; }
+            int h = (int)Math.Round((low < 56 ? a.Height : 54) * hdrK); if (lbStatus.Height != h) lbStatus.Height = h; float pt = hdrPt[lbStatus], old = T.Scale; T.Scale = hdrK; Font f = T.Fn("Segoe UI", pt); Size z = new Size(lbStatus.Width, int.MaxValue); while (pt > 6 && TextRenderer.MeasureText("Ép\nÉp", f).Height > h && TextRenderer.MeasureText(lbStatus.Text, f, z, TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl).Height > h) f = T.Fn("Segoe UI", pt -= 0.25f); T.Scale = old; if (lbStatus.Font != f) lbStatus.Font = f;
+        }
         Label Lab(string t, int x, int y, int w, int h, float pt, Color col, bool bold)
         {
             Label l = new Label(); l.Text = t; l.ForeColor = col; l.BackColor = Color.Transparent; l.AutoSize = false; l.TextAlign = ContentAlignment.MiddleLeft; l.Font = new Font("Segoe UI", pt, bold ? FontStyle.Bold : FontStyle.Regular);
@@ -154,7 +161,7 @@ namespace HamRadioLink
             btnKns = Bt("Réglages LAN…", 1110, 42, 250, 24, delegate { OpenKns(false); }); btnKns.Visible = false;
             tbHost = Tb(1110, 42, 250); tbPort = Tb(1372, 42, 90); tbHost.Text = "127.0.0.1"; tbPort.Text = "4532";
             lbCiv = Lab("CI-V hex", 1560, 44, 62, 22, 9f, T.Dim, false); tbCiv = Tb(1624, 42, 44); lbCiv.Visible = tbCiv.Visible = false;
-            lbStatus = Lab("", 784, 0, 316, 26, 8f, T.Dim, false); lbStatus.TextAlign = ContentAlignment.TopLeft; lbStatus.MouseUp += StatusMenu;
+            lbStatus = Lab("", 784, 0, 316, 26, 8f, T.Dim, false); lbStatus.TextAlign = ContentAlignment.TopLeft; lbStatus.MouseUp += StatusMenu; lbStatus.TextChanged += delegate { StatusRoom(); };
             lbRos = Lab("ALERTE ROS", 784, 28, 316, 24, 12f, T.Red, true); lbRos.TextAlign = ContentAlignment.MiddleCenter; lbRos.Visible = false; lbRos.Paint += delegate(object o, PaintEventArgs pe) { using (Pen p = new Pen(T.Red, 3)) pe.Graphics.DrawRectangle(p, 1, 1, lbRos.Width - 3, lbRos.Height - 3); };
             { ContextMenuStrip pm = new ContextMenuStrip(); pm.BackColor = T.Panel2; pm.ForeColor = T.Text; ToolStripItem pa = pm.Items.Add("Actualiser la liste des ports COM"); pa.Click += delegate { RefreshPorts(); }; cbPort.ContextMenuStrip = pm; }   // clic droit sur le port COM : relit les ports présents
             RefreshPorts(); RefillIface(); IfaceSet(0); cbBaud.Text = "38400";
@@ -1163,7 +1170,7 @@ namespace HamRadioLink
                 if (!x.Rig.Connected) x.PendingDone = false; else if (!x.PendingDone) { x.PendingDone = true; try { Backup.ApplyPending(x.Def, x.Rig); } catch { } }
                 int v = x.Rig.Version; if (!idle && x.Pane.Visible && (v != x.LastVer || full)) { x.LastVer = v; foreach (HW w in x.W) w.Sync(); }
                 if (x.Rig.Tx) anyTx = true; RxAudio.TxState(x.Def.Key, x.Rig.Tx);
-                if (x.Rig.PttCheck()) { notice = "Émission coupée automatiquement après " + HW.TimeoutLabel(x.Rig.PttLimit) + " (délai de sécurité, clic droit sur PTT pour le régler) — " + CmdServer.ModelName(x.Def); noticeUntil = Environment.TickCount + 15000; }
+                if (x.Rig.PttCheck()) { notice = "Émission coupée automatiquement après " + HW.TimeoutLabel(x.Rig.PttLimit) + " (délai de sécurité, clic droit sur PTT pour le régler) — " + CmdServer.ModelName(x.Def); noticeUntil = Environment.TickCount + 15000; VoiceWatch.Tell("Émission coupée automatiquement après " + HW.TimeoutLabel(x.Rig.PttLimit)); }
             }
             BackColor = anyTx ? Color.FromArgb(40, 8, 8) : T.Bg; stage.BackColor = BackColor; UpdateConnColor();
             { bool ra = RosGuard.Alarming; if (ra) { lbRos.Text = RosGuard.AlarmText; lbRos.ForeColor = (Environment.TickCount / 350) % 2 == 0 ? T.Red : Color.FromArgb(80, 0, 0); lbRos.BringToFront(); } if (lbRos.Visible != ra) lbRos.Visible = ra; }
@@ -1174,7 +1181,7 @@ namespace HamRadioLink
             string st = rig.Status; Color col = rig.Connected ? T.Green : (rig.Link != null ? T.Amber : T.Dim);
             string idn = rig.SeenId.Length > 0 ? Rig.IdName(rig.SeenId) : null;
             canIgnId = false; canIgnErr = false;
-            if (rig.Connected && rig.SeenId.Length > 0 && cur.IdValue.Length > 0 && rig.SeenId != cur.IdValue && (" " + cur.IdAlt + " ").IndexOf(" " + rig.SeenId + " ") < 0 && !(cur.Fk == "ft2000" && rig.SeenId == "0252") && Cfg.Get("ignore." + cur.Key + ".id", "") != rig.SeenId) { canIgnId = true; st = "Attention : le poste répond " + (cur.Civ >= 0 ? "à l'identifiant CI-V " : "ID") + rig.SeenId + (idn != null ? " (" + idn + ")" : "") + " mais « " + cur.Name + " » est choisi. Choisissez le bon poste."; col = T.Red; }
+            if (rig.Connected && rig.SeenId.Length > 0 && cur.IdValue.Length > 0 && rig.SeenId != cur.IdValue && (" " + cur.IdAlt + " ").IndexOf(" " + rig.SeenId + " ") < 0 && !(cur.Fk == "ft2000" && rig.SeenId == "0252") && Cfg.Get("ignore." + cur.Key + ".id", "") != rig.SeenId) { canIgnId = true; st = "Attention : le poste répond " + (cur.Civ >= 0 ? "à l'identifiant CI-V " : "ID") + rig.SeenId + (idn != null ? " (" + idn + ")" : "") + " mais « " + cur.Name + " » est choisi. Choisissez le bon poste."; col = T.Red; VoiceWatch.Warn(st); }
             else if (rig.Connected) { st = "Connecté — " + (rig.Link != null ? rig.Link.Name : "") + (rig.SeenId.Length > 0 ? "  (" + (cur.Civ >= 0 ? "identifiant " : "ID") + rig.SeenId + ")" : "") + (rig.Errors > 0 && !Cfg.GetBool("ignore." + cur.Key + ".err", false) ? "   ?; reçus : " + rig.Errors + " (dernier : " + rig.LastError + ")" : ""); canIgnErr = rig.Errors > 0 && !Cfg.GetBool("ignore." + cur.Key + ".err", false); }
             if (notice != null && Environment.TickCount - noticeUntil < 0) { st = notice; col = T.Amber; } if (!IcShown) { if (lbStatus.Text != st) { lbStatus.Text = st; tip.SetToolTip(lbStatus, st); } lbStatus.ForeColor = col; }
             if (IcShown) return;      // IC-7760 : le bouton CONNECTER et la ligne d'état viennent de sa propre liaison (bloc du début), pas du moteur CAT commun
@@ -1188,7 +1195,7 @@ namespace HamRadioLink
         // ---- raccourcis clavier réglés par l'opérateur : les touches du poste passent par un vrai clic sur l'élément (verrous et confirmations respectés)
         Keys pttHoldKey = Keys.None;
         void ClickEl(string id, MouseButtons b) { foreach (HW w in widgets) if (w.Def.Id == id && w.Visible) { w.SimClick(b); return; } }
-        void StepFreq(long delta) { Ctl fa = cur.Find("fa"), fb = cur.Find("fb"); Ctl f = rig.Get("vs") == "1" && fb != null ? fb : fa; if (f == null || IsLocked(f.Id)) return; long cf = rig.GetL(f.Id); if (cf > 0) rig.Set(f, (cf + delta).ToString()); }
+        void StepFreq(long delta) { Ctl f = rig.ActiveFreq; if (f == null || IsLocked(rig.FreqCase(f.Id))) return; long cf = rig.GetL(f.Id); if (cf > 0) rig.Set(f, (cf + delta).ToString()); }
         void RunShortcut(string id, Keys key)
         {
             Ctl p = cur.Find("ptt");
@@ -1214,15 +1221,17 @@ namespace HamRadioLink
             if (kind == 't' || kind == 'a') { ClickEl(cid, MouseButtons.Left); return; }
             if (kind == 'n' || kind == 'p')
             {
-                if (IsLocked(cid)) return; Item[] it = c.ItemList; if (it.Length == 0) return; string v = rig.Get(cid) ?? "\u0001"; int ci = -1; for (int i = 0; i < it.Length; i++) if (it[i].Match(v)) { ci = i; break; }
+                if (IsLocked(cid)) return; Item[] it = c.ItemList; if (it.Length == 0) return; int ci = Item.At(it, rig.Get(cid));
                 int n = kind == 'n' ? (ci + 1) % it.Length : (ci <= 0 ? it.Length - 1 : ci - 1); rig.Set(c, it[n].Code);
             }
         }
         protected override void OnKeyUp(KeyEventArgs e) { base.OnKeyUp(e); if (pttHoldKey != Keys.None && (e.KeyCode == pttHoldKey || (e.KeyCode == Keys.ControlKey || e.KeyCode == Keys.ShiftKey || e.KeyCode == Keys.Menu))) ReleasePttHold(); }
-        protected override void OnDeactivate(EventArgs e) { base.OnDeactivate(e); if (pttHoldKey != Keys.None) ReleasePttHold(); }
+        protected override void OnDeactivate(EventArgs e) { base.OnDeactivate(e); VoiceCmd.Cancel("la fenêtre de HamRadioLink n'est plus active"); if (pttHoldKey != Keys.None) ReleasePttHold(); }
         void ReleasePttHold() { pttHoldKey = Keys.None; try { if (rig != null && rig.Tx) ClickEl("ptt", MouseButtons.Left); } catch { } }
         protected override bool ProcessCmdKey(ref Message msg, Keys key)
         {
+            if (VoiceCmd.Key(key, (msg.LParam.ToInt64() & 0x1000000L) != 0, (msg.LParam.ToInt64() & 0x40000000L) != 0)) return true;      // ordres parlés : touche tenue pendant que l'opérateur parle
+            if (VoiceWatch.Key(key, (msg.LParam.ToInt64() & 0x40000000L) != 0)) return true;      // voix : elle ne fait que lire, ses touches répondent aussi programme verrouillé
             if (AppLocked) return true;      // programme verrouillé : aucune touche du clavier n'agit
             if (!HW.Edit && cur != null && !(ActiveControl is TextBox) && !(ActiveControl is KeyBox) && !(ActiveControl is ComboBox && ((ComboBox)ActiveControl).DroppedDown)) { string scId = Shortcuts.Find(key, cur); if (scId != null) { if ((msg.LParam.ToInt64() & 0x40000000L) == 0 || scId.StartsWith("f-")) RunShortcut(scId, key); return true; } }   // raccourcis réglés par l'opérateur (Paramètres > Raccourcis)
             if (HW.Edit && placing == null && alStage == 0 && gMode != 1 && gMode != 3 && gMode != 5 && (key & Keys.Control) == 0 && (key & Keys.Alt) == 0 && !(ActiveControl is TextBox) && !(ActiveControl is ComboBox && ((ComboBox)ActiveControl).DroppedDown))
@@ -1252,9 +1261,9 @@ namespace HamRadioLink
             }
             if (HW.Edit && key == Keys.Delete && placing == null && HW.Selected != null && !(ActiveControl is TextBox) && !(ActiveControl is ComboBox && ((ComboBox)ActiveControl).DroppedDown)) { DeleteSelected(); return true; }
             if (ActiveControl is TextBox || ActiveControl is ComboBox || HW.Edit) return base.ProcessCmdKey(ref msg, key);
-            Ctl fa = cur.Find("fa"), fb = cur.Find("fb"); bool b = rig.Get("vs") == "1"; Ctl f = b ? fb : fa; long cf = rig.GetL(f.Id);
+            Ctl f = rig.ActiveFreq; if (f == null) return base.ProcessCmdKey(ref msg, key); long cf = rig.GetL(f.Id);
             long step = 100; string sv = rig.Get("step"); long sx; if (sv != null && long.TryParse(sv, out sx)) step = sx;
-            bool fl = IsLocked(f.Id);      // VFO verrouillé : les flèches ne changent plus la fréquence (Échap reste actif)
+            bool fl = IsLocked(rig.FreqCase(f.Id));      // VFO verrouillé : les flèches ne changent plus la fréquence (Échap reste actif)
             if (fl && (key == Keys.Left || key == Keys.Right || key == Keys.Up || key == Keys.Down)) return true;
             switch (key)
             {
@@ -1280,6 +1289,7 @@ namespace HamRadioLink
                 c.Font = T.Fn(c is Label && ((Label)c).Font.Bold ? "Segoe UI Semibold" : "Segoe UI", hdrPt[c], FontStyle.Regular);
                 DarkCombo dc = c as DarkCombo; if (dc != null) dc.ItemHeight = Math.Max(10, (int)Math.Round(20 * s));
             }
+            hdrK = s; StatusRoom();
             // face avant : sous l'en-tête, un panneau par poste affiché ; en mode scindé chacun garde les proportions de l'ensemble
             int hdrH = HW.HeaderH - HW.Shift, bodyH = DesignH - hdrH; int top = (int)Math.Round(hdrH * s);
             // fenêtre plus haute que les proportions de la face : la face s'étire en hauteur (jusqu'à 25 %) au lieu de laisser des bandes vides en haut et en bas
@@ -1383,6 +1393,7 @@ namespace HamRadioLink
         {
             Journal.RigState.NameFn = delegate { if (ic != null && cur != null && cur.Key == "ic7760") return ic.MainHz > 0 ? "IC-7760" : ""; return act == null ? "" : CmdServer.ModelName(act.Def); };
             Journal.RigState.HzFn = delegate { if (ic != null && cur != null && cur.Key == "ic7760") return ic.MainHz; return act == null ? 0 : act.Rig.GetL("fa"); };
+            Journal.RigState.HzAFn = delegate { return act == null || (ic != null && cur != null && cur.Key == "ic7760") ? Journal.RigState.Hz : act.Rig.GetL(act.Rig.Vfo("fa")); };
             Journal.RigState.TuneFn = delegate(long hz, string modes)
             {
                 try
@@ -1397,7 +1408,7 @@ namespace HamRadioLink
             {
                 try
                 {
-                    if (!Journal.RigState.Enabled || act == null || (ic != null && cur != null && cur.Key == "ic7760")) return; Ctl f = act.Def.Find("fb"); if (f != null) act.Rig.Set(f, hz.ToString());
+                    if (!Journal.RigState.Enabled || act == null || (ic != null && cur != null && cur.Key == "ic7760")) return; Ctl f = act.Def.Find(act.Rig.Vfo("fb")); if (f != null) act.Rig.Set(f, hz.ToString());
                     Ctl m = act.Def.Find("md1"); if (m == null || m.ItemList == null || string.IsNullOrEmpty(modes)) return;
                     foreach (string want in modes.Split('|')) foreach (Item it in m.ItemList) if (string.Equals(it.Label, want, StringComparison.OrdinalIgnoreCase)) { act.Rig.Set(m, it.Code); return; }
                 }
@@ -1405,7 +1416,7 @@ namespace HamRadioLink
             };
             Journal.Hub.ShowMain = BringBack;
             Journal.Hub.LogClosed = delegate { if (!Visible && !quitting) { quitting = true; Close(); } };
-            Journal.RigState.HzBFn = delegate { if (ic != null && cur != null && cur.Key == "ic7760") return ic.SubHz; return act == null ? 0 : act.Rig.GetL("fb"); };
+            Journal.RigState.HzBFn = delegate { if (ic != null && cur != null && cur.Key == "ic7760") return ic.SubHz; return act == null ? 0 : act.Rig.GetL(act.Rig.Vfo("fb")); };
             Journal.RigState.ModeFn = delegate { try { if (act == null) return ""; Ctl m = act.Def.Find("md0"); string v = act.Rig.Get("md0"); if (m == null || v == null || m.ItemList == null) return ""; foreach (Item it in m.ItemList) if (it.Match(v)) return it.Label; } catch { } return ""; };
         }
         // un poste lié à un serveur de commande n'est jamais fermé automatiquement (le logiciel client verrait le poste changer)
@@ -1645,9 +1656,9 @@ namespace HamRadioLink
                             int step = 0; System.Windows.Forms.Timer q = new System.Windows.Forms.Timer(); q.Interval = 1200;
                             q.Tick += delegate
                             {
-                                string st = "etape " + step + " B=" + rig.G90B + " fa(selectionne)=" + rig.Get("fa") + " fb(autre)=" + rig.Get("fb") + "\r\n";
-                                if (step == 1 || step == 4) dw.TestBump(10); if (step == 2) rig.Set(sw, "");
-                                System.IO.File.AppendAllText(lg, st); step++; if (step > 6) q.Stop();
+                                string st = "etape " + step + " B=" + rig.G90B + " fa(selectionne)=" + rig.Get("fa") + " fb(autre)=" + rig.Get("fb") + "\r\n"; Message km = new Message();
+                                if (step == 1 || step == 4) dw.TestBump(10); if (step == 2) rig.Set(sw, ""); if (step == 5) RunShortcut("f-up1k", Keys.None); if (step >= 6) ActiveControl = null; if (step == 6) ProcessCmdKey(ref km, Keys.Up); if (step == 7) ProcessCmdKey(ref km, Keys.Left);
+                                System.IO.File.AppendAllText(lg, st); step++; if (step > 8) q.Stop();
                             }; q.Start();
                         }
                         break;
@@ -1729,6 +1740,7 @@ namespace HamRadioLink
                         }
                         break;
                     case "ros": RosGuard.Test(rig); break;
+                    case "rosmuet": RosGuard.Silent = true; RosGuard.Test(rig); break;      // alerte affichée dans le bandeau, sans bips ni fenêtre
                     case "rostx": RosTxTest(); break;
                     case "menu5": { RigMenu.Open(rig, this); System.Windows.Forms.Timer q = new System.Windows.Forms.Timer(); q.Interval = 9000; q.Tick += delegate { q.Stop(); foreach (Form f in Application.OpenForms) if (f is MenuDlg) { try { using (Bitmap bm = new Bitmap(f.Width, f.Height)) { f.DrawToBitmap(bm, new Rectangle(0, 0, bm.Width, bm.Height)); bm.Save(System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "menu5.png")); } } catch { } } }; q.Start(); } break;
                     case "maj": UpdateNow(); break;
@@ -1739,6 +1751,20 @@ namespace HamRadioLink
                     case "lock": { int n = 0; foreach (HW w in widgets) if ((w.Def.K == Kind.Knob || w.Def.K == Kind.Toggle) && n++ < 3) w.Locked = true; } break;
                     case "opts": ShowOptions(); break;
                     case "share": { ShareDlg sd = new ShareDlg(cur.Key, CmdServer.ModelName(cur), new string[0]); sd.StartPosition = FormStartPosition.CenterScreen; sd.Show(this); } break;
+                    case "refuse":
+                        {   // essai : Windows refuse com0com (refus simulé, aucun port lu ni ouvert) ; la fenêtre Partage l'explique, puis on clique « Utiliser le serveur TCP » ; captures refuse_*.png et refuse.txt à côté de l'exe
+                            Com0Com.TestCode = 52; Cfg.SetBool(ShareOpts.K(cur.Key, "comOn"), true); ShareDlg sd = new ShareDlg(cur.Key, CmdServer.ModelName(cur), new string[0]); sd.StartPosition = FormStartPosition.CenterScreen;
+                            System.Windows.Forms.Timer q = new System.Windows.Forms.Timer(); q.Interval = 1500; int st = 0; string dir = AppDomain.CurrentDomain.BaseDirectory;
+                            Action<Form, string> cap = delegate(Form f, string n) { using (Bitmap bm = new Bitmap(f.Width, f.Height)) { f.DrawToBitmap(bm, new Rectangle(0, 0, bm.Width, bm.Height)); bm.Save(System.IO.Path.Combine(dir, n), System.Drawing.Imaging.ImageFormat.Png); } };
+                            q.Tick += delegate
+                            {
+                                st++; RefusedDlg rd = null; foreach (Form f in Application.OpenForms) if (f is RefusedDlg) rd = (RefusedDlg)f;
+                                if (st == 1) { if (rd != null) { cap(rd, "refuse_1.png"); foreach (Control c in rd.Controls) if (c is Btn && c.Text.StartsWith("Utiliser")) typeof(Control).GetMethod("OnClick", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(c, new object[] { EventArgs.Empty }); } else System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "refuse.txt"), "ECHEC : fenêtre d'explication absente"); }
+                                else if (st == 2) { cap(sd, "refuse_2.png"); string r = "fermée=" + (rd == null); foreach (Control c in sd.Controls) if (c is CheckBox) r += "\r\n" + (((CheckBox)c).Checked ? "[x] " : "[ ] ") + c.Text; System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "refuse.txt"), r); sd.Close(); q.Stop(); }
+                            };
+                            q.Start(); sd.Show(this);
+                        }
+                        break;
                     case "server": { ServerDlg sv = new ServerDlg(); sv.StartPosition = FormStartPosition.CenterScreen; sv.Show(this); } break;
                     case "applock": ToggleAppLock(); break;
                     case "txbtn": { Ctl p = cur.Find("ptt"); if (p != null) { Cfg.SetInt("ptt.timeout." + cur.Key, 300); rig.Set(p, p.OnSend); rig.PttButtonStart(); } } break;

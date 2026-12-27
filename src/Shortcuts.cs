@@ -5,7 +5,7 @@ using System.Windows.Forms;
 
 namespace HamRadioLink
 {
-    // Raccourcis clavier réglés par l'opérateur (Paramètres > Raccourcis) : AUCUNE combinaison n'est fournie d'office.
+    // Raccourcis clavier réglés par l'opérateur (Paramètres > Raccourcis) : AUCUNE combinaison n'est fournie d'office, sauf Ctrl + Maj + V (voix marche / arrêt) et les touches que la voix propose quand on l'active (VoiceWatch).
     // Stockage dans settings.ini : « sc.<commande> = <Keys en nombre> » (commandes du programme) ou « sc.<poste>.<commande> = … » (touches du poste).
     public static class Shortcuts
     {
@@ -33,6 +33,7 @@ namespace HamRadioLink
             l.Add(new Cmd("monitor", p, "Ouvrir le Moniteur CAT"));
             l.Add(new Cmd("alerts", p, "Ouvrir les Alertes"));
             l.Add(new Cmd("options", p, "Ouvrir les Paramètres"));
+            for (int i = 0; i < VoiceWatch.Reads.GetLength(0); i++) l.Add(new Cmd(VoiceWatch.Reads[i, 0], "Voix (si elle est activée)", VoiceWatch.Reads[i, 1])); l.Add(new Cmd(VoiceCmd.KeyId, "Ordres parlés (s'ils sont activés)", "Donner un ordre : tenir la touche en parlant"));
             return l;
         }
 
@@ -55,7 +56,7 @@ namespace HamRadioLink
         public static string CfgKey(RadioDef d, string id) { return IsRig(id) ? "sc." + (d != null ? d.Key : "") + "." + id : "sc." + id; }
         public static Keys Get(RadioDef d, string id) { int v; return int.TryParse(Cfg.Get(CfgKey(d, id), ""), out v) ? (Keys)v : Keys.None; }
         public static void Set(RadioDef d, string id, Keys k) { if (k == Keys.None) Cfg.Remove(CfgKey(d, id)); else Cfg.Set(CfgKey(d, id), ((int)k).ToString()); Cfg.Save(); }
-        public static string Name(Keys k) { if (k == Keys.None) return ""; try { return new KeysConverter().ConvertToString(k).Replace("Oemcomma", ",").Replace("OemPeriod", "."); } catch { return k.ToString(); } }
+        public static string Name(Keys k) { if (k == Keys.None) return ""; if (k == Keys.RControlKey) return "Ctrl droite"; try { return new KeysConverter().ConvertToString(k).Replace("Oemcomma", ",").Replace("OemPeriod", "."); } catch { return k.ToString(); } }
 
         // touches réservées : les flèches et Échap gardent leur rôle fixe (fréquence, coupure de l'émission)
         public static bool Reserved(Keys k) { Keys c = k & Keys.KeyCode; bool plain = (k & (Keys.Control | Keys.Alt | Keys.Shift)) == 0; return plain && (c == Keys.Left || c == Keys.Right || c == Keys.Up || c == Keys.Down || c == Keys.Escape || c == Keys.Tab || c == Keys.Return || c == Keys.Space); }
@@ -63,7 +64,7 @@ namespace HamRadioLink
         // commande déjà associée à cette combinaison (pour le poste d, commandes du programme comprises), sinon null
         public static string UsedBy(RadioDef d, Keys k, string exceptId)
         {
-            if (k == Keys.None) return null;
+            if (k == Keys.None) return null; if (k == VoiceWatch.ToggleKey) return "Voix marche / arrêt";
             List<Cmd> all = Fixed(); all.AddRange(ForRig(d));
             foreach (Cmd c in all) if (c.Id != exceptId && Get(d, c.Id) == k) return c.Label;
             return null;
@@ -87,11 +88,11 @@ namespace HamRadioLink
     public class KeyBox : TextBox
     {
         public Func<Keys, string> Accept;   // renvoie null si la combinaison est acceptée, sinon le motif du refus
-        public Action<Keys> Changed; public Action<string> Refused; public Keys Value;
+        public Action<Keys> Changed; public Action<string> Refused; public Keys Value; public bool RightCtrl;      // RightCtrl : la touche Ctrl de droite est acceptée seule (touche à tenir des ordres parlés)
         public KeyBox() { ReadOnly = true; ShortcutsEnabled = false; TextAlign = HorizontalAlignment.Center; Cursor = Cursors.Hand; }
         public void Show(Keys k) { Value = k; Text = Shortcuts.Name(k); }
         protected override bool IsInputKey(Keys keyData) { return true; }
-        protected override bool ProcessCmdKey(ref Message m, Keys keyData) { Capture(keyData); return true; }
+        protected override bool ProcessCmdKey(ref Message m, Keys keyData) { if (RightCtrl && keyData == (Keys.Control | Keys.ControlKey) && (m.LParam.ToInt64() & 0x1000000L) != 0) keyData = Keys.RControlKey; Capture(keyData); return true; }
         protected override void OnKeyPress(KeyPressEventArgs e) { e.Handled = true; }
         void Capture(Keys kd)
         {

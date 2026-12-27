@@ -20,7 +20,7 @@ namespace HamRadioLink
             return key.EndsWith(PortSfx) ? key.Substring(0, key.Length - PortSfx.Length) : key;
         }
         public static bool IsPortable(string key) { return key != null && (Array.IndexOf(PortLegacyKeys, key) >= 0 || key.EndsWith(PortSfx)); }
-        static string PortKey(string baseKey) { int i = Array.IndexOf(PortLegacyBases, baseKey); return i >= 0 ? PortLegacyKeys[i] : baseKey + PortSfx; }
+        internal static string PortKey(string baseKey) { int i = Array.IndexOf(PortLegacyBases, baseKey); return i >= 0 ? PortLegacyKeys[i] : baseKey + PortSfx; }
         static bool CanPortable(string bk) { return bk != null && !bk.StartsWith("u-") && !IsPortable(bk) && Array.IndexOf(PortNo, bk) < 0; }
 
         static RadioDef BuildPortable(string pkey) { RadioDef r = ByKey0(Fam(pkey)); return r == null ? null : PortableFrom(r); }

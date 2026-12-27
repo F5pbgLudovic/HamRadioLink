@@ -45,12 +45,12 @@ namespace HamRadioLink
             { if (string.IsNullOrEmpty(pf)) continue; string p = Path.Combine(pf, "com0com\\setupc.exe"); if (File.Exists(p)) return p; }
             return null;
         }
-        public static bool Installed { get { return SetupC() != null; } }
+        public static bool Installed { get { return TestCode != 0 || SetupC() != null; } }
 
         // paires déclarées dans le registre (lecture seule, sans droits d'administrateur)
         public static List<Pair> Pairs()
         {
-            List<Pair> l = new List<Pair>();
+            List<Pair> l = new List<Pair>(); if (TestCode != 0) return l;
             try
             {
                 using (RegistryKey k = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Enum\COM0COM\PORT"))
@@ -162,6 +162,7 @@ namespace HamRadioLink
             if (outp.Length > 0) CatLog.Event("com0com", "sortie de setupc : " + outp.Replace("\r", " ").Replace("\n", " | "));
             for (int i = 0; i < 50; i++)
             {
+                if ((i == 5 || i == 15) && BlockedCode() != 0) break;   // pilote refusé par Windows : inutile d'attendre davantage
                 foreach (Pair p in Pairs()) if (p.A.Equals(a, StringComparison.OrdinalIgnoreCase) && p.B.Equals(b, StringComparison.OrdinalIgnoreCase)) { for (int j = 0; j < 20; j++) { bool ok = false; foreach (string s in PortsNow()) if (s.Equals(a, StringComparison.OrdinalIgnoreCase)) ok = true; if (ok) return true; System.Threading.Thread.Sleep(300); } return true; }
                 System.Threading.Thread.Sleep(500);
             }
@@ -173,7 +174,7 @@ namespace HamRadioLink
                 CatLog.Event("com0com", "nom de port réservé dans ComDB : " + nm); return false;
             }
             string why = outp.Length > 0 ? " Réponse de com0com : " + (outp.Length > 300 ? outp.Substring(0, 300) : outp) : "";
-            err = "la paire n'est pas apparue (autorisation refusée ou pilote non confirmé ?)." + why + " Si le Gestionnaire de périphériques montre « com0com - bus for serial port pair emulator » avec un triangle jaune et « Code 52 » (signature du pilote non vérifiable), c'est Windows 11 qui bloque ce pilote ancien (mise à jour d'avril 2026) : HamRadioLink propose alors de l'autoriser (une seule question, Secure Boot et intégrité de la mémoire restent actifs). Sinon, créez la paire avec « Setup Command Prompt » de com0com.";
+            err = "la paire n'est pas apparue (autorisation refusée ou pilote non confirmé ?)." + why + " Vous pouvez aussi créer la paire avec « Setup Command Prompt » de com0com.";
             return false;
         }
         // supprime la paire n (CNCAn / CNCBn) : seulement une paire que la fenêtre a listée
@@ -189,68 +190,44 @@ namespace HamRadioLink
             }
             err = "la paire est toujours présente (autorisation refusée, ou port encore utilisé par un logiciel ?)"; return false;
         }
-        // Windows 11 (mise à jour d'avril 2026) ne fait plus confiance aux anciens pilotes « à signature croisée », dont com0com 3.0.0.0 : le pilote reste arrêté (code 52),
-        // la paire n'apparaît pas. Renvoie le code d'erreur Windows (37, 38, 39 ou 52) d'un périphérique com0com refusé, 0 si aucun (lecture seule, sans droits d'administrateur).
+        // Windows 11 (mise à jour d'avril 2026) bloque les anciens pilotes « à signature croisée », dont com0com 3.0.0.0 : le pilote reste arrêté (code 52) et la paire
+        // n'apparaît pas. Renvoie le code d'erreur Windows (37, 38, 39 ou 52) quand aucun périphérique com0com ne marche, 0 sinon (lecture seule, sans droits d'administrateur).
+        // HamRadioLink ne lève pas ce blocage lui-même : la procédure de Microsoft touche à la partition de démarrage (voir RefusedDlg).
+        public static int TestCode;   // essais seulement : fait croire à un refus, sans lire ni ouvrir aucun port
         public static int BlockedCode()
         {
+            if (TestCode != 0) return TestCode;
+            int bad = 0; string ids = "";
             try
             {
                 using (System.Management.ManagementObjectSearcher s = new System.Management.ManagementObjectSearcher("SELECT DeviceID, ConfigManagerErrorCode FROM Win32_PnPEntity WHERE DeviceID LIKE 'ROOT\\\\COM0COM\\\\%'"))
                     foreach (System.Management.ManagementBaseObject o in s.Get())
                     {
-                        int c = Convert.ToInt32(o["ConfigManagerErrorCode"]);
-                        if (c == 37 || c == 38 || c == 39 || c == 52) { CatLog.Event("com0com", "périphérique " + o["DeviceID"] + " refusé par Windows : code d'erreur " + c); return c; }
+                        int c = Convert.ToInt32(o["ConfigManagerErrorCode"]); if (c == 0) return 0;
+                        if (c == 37 || c == 38 || c == 39 || c == 52) { if (bad == 0) bad = c; ids += (ids.Length > 0 ? ", " : "") + o["DeviceID"]; }
                     }
             }
             catch { }
-            return 0;
+            if (bad != 0) CatLog.Event("com0com", "pilote refusé par Windows : code d'erreur " + bad + " (" + ids + ") ; " + WindowsState());
+            return bad;
         }
-        const string PolicyGuid = "{8F9CB695-5D48-48D6-A329-7202B44607E3}";
-        static string CiTool()
+        // version de Windows, Secure Boot et valeurs de la règle des pilotes : pour comprendre un blocage d'après le journal envoyé par un utilisateur (lecture seule)
+        public static string WindowsState()
         {
-            string sys = Environment.GetFolderPath(Environment.SpecialFolder.Windows), d = (!Environment.Is64BitProcess && Environment.Is64BitOperatingSystem) ? "Sysnative" : "System32";
-            string p = Path.Combine(sys, d, "CiTool.exe"); return File.Exists(p) ? p : null;
-        }
-        // Une seule question : autoriser com0com en retirant UNIQUEMENT la politique Windows des pilotes à signature croisée (Secure Boot et intégrité de la mémoire restent actifs),
-        // puis redémarrage. Renvoie true si la politique a été retirée (redémarrage nécessaire). Jamais sans réponse Oui de l'utilisateur.
-        public static bool AuthorizeDriver(IWin32Window owner, int code)
-        {
-            string ci = CiTool();
-            if (ci == null)
-            {
-                MessageBox.Show(owner, "Windows refuse de charger le pilote com0com (code d'erreur " + code + ") : depuis la mise à jour d'avril 2026, Windows 11 n'accorde plus sa confiance à ce pilote ancien, et la paire ne peut pas être créée.\n\n" +
-                    "L'outil CiTool.exe, qui permet de l'autoriser en gardant les protections, est absent : il vient avec la mise à jour de juillet 2026 de Windows. Installez les mises à jour de Windows puis réessayez, ou retirez la politique à la main (page Microsoft « The Windows Driver Policy »).", "Partage du poste — com0com", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                CatLog.Event("com0com", "CiTool.exe absent : autorisation automatique impossible"); return false;
-            }
-            string q = "Windows 11 refuse le pilote com0com (code d'erreur " + code + ") : depuis la mise à jour d'avril 2026, il ne fait plus confiance à ce pilote ancien, nécessaire au partage par port COM virtuel.\n\n" +
-                "HamRadioLink peut l'autoriser en retirant UNIQUEMENT la règle Windows qui bloque ces anciens pilotes. Secure Boot et l'intégrité de la mémoire restent actifs. Windows demandera l'autorisation d'administrateur, puis un redémarrage de l'ordinateur sera nécessaire.\n\nAutoriser maintenant ?";
-            if (MessageBox.Show(owner, q, "Partage du poste — com0com", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) { CatLog.Event("com0com", "autorisation du pilote refusée par l'utilisateur"); return false; }
-            string log = Path.Combine(Path.GetTempPath(), "HamRadioLink-citool-sortie.txt"); try { File.Delete(log); } catch { }
-            CatLog.Event("com0com", "retrait de la politique Windows " + PolicyGuid + " (CiTool)");
-            int rc; string err;
-            if (!RunAdminCode("cmd.exe", "/c \"\"" + ci + "\" --remove-policy " + PolicyGuid + " > \"" + log + "\" 2>&1\"", Path.GetTempPath(), 60000, out rc, out err)) { CatLog.Event("com0com", "CiTool non lancé : " + err); MessageBox.Show(owner, "Autorisation impossible : " + err, "Partage du poste — com0com", MessageBoxButtons.OK, MessageBoxIcon.Warning); return false; }
-            string outp = ""; try { if (File.Exists(log)) outp = File.ReadAllText(log).Trim(); } catch { }
-            CatLog.Event("com0com", "CiTool : code de sortie " + rc + (outp.Length > 0 ? " — " + outp.Replace("\r", " ").Replace("\n", " | ") : ""));
-            if (rc != 0) { MessageBox.Show(owner, "Windows n'a pas retiré la règle (code " + rc + ")." + (outp.Length > 0 ? "\n\n" + (outp.Length > 300 ? outp.Substring(0, 300) : outp) : ""), "Partage du poste — com0com", MessageBoxButtons.OK, MessageBoxIcon.Warning); return false; }
-            if (MessageBox.Show(owner, "Autorisation faite.\n\nRedémarrer l'ordinateur maintenant ? (Enregistrez d'abord votre travail dans les autres logiciels.)\n\nAprès le redémarrage, relancez HamRadioLink et recréez la paire.", "Partage du poste — com0com", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
-            {
-                CatLog.Event("com0com", "redémarrage de l'ordinateur demandé");
-                try { Process.Start(new ProcessStartInfo("shutdown.exe", "/r /t 15 /c \"HamRadioLink : redémarrage pour autoriser le pilote com0com\"") { UseShellExecute = false, CreateNoWindow = true }); } catch { }
-            }
-            return true;
-        }
-        static bool RunAdminCode(string exe, string args, string workDir, int timeoutMs, out int code, out string err)
-        {
-            err = null; code = -1;
+            string r = "";
             try
             {
-                ProcessStartInfo psi = new ProcessStartInfo(exe, args); psi.Verb = "runas"; psi.UseShellExecute = true; psi.WorkingDirectory = workDir; psi.WindowStyle = ProcessWindowStyle.Hidden;
-                using (Process p = Process.Start(psi)) { if (p == null) { err = "démarrage impossible"; return false; } if (!p.WaitForExit(timeoutMs)) { err = "délai dépassé"; return false; } code = p.ExitCode; }
-                return true;
+                using (RegistryKey hk = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, Environment.Is64BitOperatingSystem ? RegistryView.Registry64 : RegistryView.Default))
+                {
+                    using (RegistryKey k = hk.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion")) if (k != null) r = "Windows " + k.GetValue("DisplayVersion") + " (" + k.GetValue("CurrentBuild") + "." + k.GetValue("UBR") + ")";
+                    using (RegistryKey k = hk.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\SecureBoot\State")) if (k != null) r += ", Secure Boot " + (Convert.ToInt32(k.GetValue("UEFISecureBootEnabled", 0)) != 0 ? "actif" : "coupé");
+                    using (RegistryKey k = hk.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\CI\WhqlOnlyEvaluation")) if (k != null) foreach (string n in k.GetValueNames()) { object v = k.GetValue(n); if (v is int || v is long) r += ", " + n + " = " + v; }
+                }
             }
-            catch (Win32Exception ex) { err = ex.NativeErrorCode == 1223 ? "autorisation administrateur refusée" : ex.Message; return false; }
-            catch (Exception ex) { err = ex.Message; return false; }
-        }        static bool RunAdmin(string exe, string args, string workDir, int timeoutMs, out string err)
+            catch { }
+            return r;
+        }
+        static bool RunAdmin(string exe, string args, string workDir, int timeoutMs, out string err)
         {
             err = null;
             try

@@ -370,7 +370,7 @@ namespace HamRadioLink.Journal
             state.Text = DxCluster.Status + (band.SelectedIndex == 0 ? "\r\nBande : " + b + (RigState.Hz > 0 ? "" : " (poste non connecté)") : "");
             int hh = TextRenderer.MeasureText(state.Text, state.Font, new Size(Math.Max(20, state.Width), 2000), TextFormatFlags.WordBreak).Height + 6; if (state.Height != hh) state.Height = hh;   // hauteur selon le texte : deux clusters + bande = plusieurs lignes, rien n'est coupé
             List<Spot> l = new List<Spot>(); lock (DxCluster.Spots) { DateTime lim = DateTime.Now.AddMinutes(-(dur.SelectedIndex + 1) * 5); foreach (Spot s in DxCluster.Spots) if (s.Band == b && s.Got >= lim && DxCluster.Allowed(s)) l.Add(s); }
-            ruler.Set(WsjtListener.Bands[bi][0] * 1000, WsjtListener.Bands[bi][1] * 1000, l, DxCluster.ShowVfoA ? RigState.Hz / 1000.0 : 0, DxCluster.ShowVfoB ? RigState.HzB / 1000.0 : 0);
+            ruler.Set(WsjtListener.Bands[bi][0] * 1000, WsjtListener.Bands[bi][1] * 1000, l, DxCluster.ShowVfoA ? RigState.HzA / 1000.0 : 0, DxCluster.ShowVfoB ? RigState.HzB / 1000.0 : 0);
         }
     }
 

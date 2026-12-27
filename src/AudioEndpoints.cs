@@ -116,6 +116,14 @@ namespace HamRadioLink
             return Activate(null, iid, out name);
         }
 
+        // Identifiant de la sortie par défaut de Windows ("" s'il n'y en a pas)
+        public static string DefaultOutputId()
+        {
+            IMMDeviceEnumerator en = (IMMDeviceEnumerator)new MMDeviceEnumeratorCom(); IMMDevice d = null;
+            try { string id; if (en.GetDefaultAudioEndpoint(eRender, 0, out d) != 0 || d == null) return ""; d.GetId(out id); return id ?? ""; }
+            finally { if (d != null) Marshal.ReleaseComObject(d); Marshal.ReleaseComObject(en); }
+        }
+
         // Même chose pour un périphérique donné par son identifiant (entrée d'une carte son, par exemple).
         public static IntPtr ActivateDevice(string id, Guid iid, out string name)
         {
