@@ -54,7 +54,7 @@ namespace HamRadioLink.Journal
                 else if (b.KeyCode == Keys.Enter) { Launch(); b.Handled = b.SuppressKeyPress = true; }
                 else if (b.KeyCode == Keys.Escape) { Close(); b.Handled = b.SuppressKeyPress = true; }
             };
-            lv.DoubleClick += (a, b) => Launch();
+            lv.DoubleClick += (a, b) => Launch(); NavList.Of(this).Enter = NavList.Of(lv).Enter = Launch; lv.KeyDown += (a, b) => { if (b.KeyCode == Keys.Enter) { Launch(); b.Handled = b.SuppressKeyPress = true; } };
             Shown += (a, b) => tb.Focus();
             Refilter();
         }

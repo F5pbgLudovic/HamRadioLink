@@ -39,9 +39,9 @@ namespace HamRadioLink
     {
         public event Action<byte[]> Received;
         public bool IsOpen { get; private set; }
-        public int Mode = 5, Band = 9; public bool AutoTx = true, ForceTx; public int Model = AcomProto.Model500S;
+        public int Mode = 5, Band = 9; public bool AutoTx = true, ForceTx; public int Model = AcomProto.Model500S; public int FaultCode = 255;      // défaut simulé, 255 = aucun
         long clock = 11 * 86400L + 17 * 3600L + 10 * 60L + 50;
-        Timer tmr; bool telemetry; int tick; readonly object lk = new object(); readonly AcomProto.Parser parser = new AcomProto.Parser();
+        Timer tmr; bool telemetry; int tick, off; readonly object lk = new object(); readonly AcomProto.Parser parser = new AcomProto.Parser();      // off : l'extinction demandée prend deux secondes
         public static readonly int[][] Bands = new int[][] { new[] { 1800, 2000 }, new[] { 3500, 4000 }, new[] { 7000, 7300 }, new[] { 10100, 10150 }, new[] { 14000, 14350 }, new[] { 18068, 18168 }, new[] { 21000, 21450 }, new[] { 24890, 24990 }, new[] { 28000, 29700 } };
 
         public bool Open(string name, out string error) { error = null; IsOpen = true; return true; }
@@ -61,7 +61,7 @@ namespace HamRadioLink
             {
                 byte a = f[3], arg = f[5];
                 if (a == 1) { Reply(arg); }
-                else if (a == 2) { if (arg == 5 || arg == 6) { if (Mode != 10) Mode = arg; } else if (arg == 10) { Mode = 10; } }
+                else if (a == 2) { if (arg == 5 || arg == 6) { if (Mode != 10) Mode = arg; } else if (arg == 10) { off = tick + 5; Mode = 10; } }
                 else if (a == 9)
                 {
                     if (arg == 128) Band = Band >= Bands.Length ? 1 : Band + 1; else if (arg == 64) Band = Band <= 1 ? Bands.Length : Band - 1; else if (arg >= 1 && arg <= Bands.Length) Band = arg;
@@ -81,7 +81,7 @@ namespace HamRadioLink
         {
             if (!IsOpen || !telemetry) return;
             tick++; clock++;
-            if (Mode == 10 && tick % 6 == 0) { Mode = 5; telemetry = false; return; }
+            if (Mode == 10 && tick >= off) { Mode = 5; telemetry = false; return; }
             Send(StateFrame()); if (tick % 3 == 0) Send(BandFrame());
         }
 
@@ -102,7 +102,7 @@ namespace HamRadioLink
             P(f, 44, tx ? 15600 : (mode == 6 ? 700 : 0)); P(f, 46, 0);
             P(f, 48, tx ? 28500 : 0);
             for (int i = 0; i < 8; i++) P(f, 50 + 2 * i, mode >= 6 && i < 2 ? 2650 : 0);
-            f[66] = 255; f[67] = AcomProto.Checksum(f); return f;
+            f[66] = (byte)FaultCode; f[67] = AcomProto.Checksum(f); return f;
         }
         byte[] BandFrame()
         {

@@ -353,7 +353,7 @@ namespace HamRadioLink.Journal
             y += 42; log = new TextBox { Left = 12, Top = y, Width = 616, Height = 470 - y - 12, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Font = Ui.Mono }; Controls.Add(log);
             log.Text = Tr.T("La sauvegarde est un fichier .sql daté (structure + QSO), restaurable avec le client MariaDB.") + "\r\n";
             foreach (LogRef l in DbBackup.Targets()) { long t; string er = App.Cfg.Get("bak.err." + l.Name, ""); log.Text += Tr.T("Dernière sauvegarde de « ") + l.Name + " » : " + (long.TryParse(App.Cfg.Get("bak.last." + l.Name, ""), out t) ? new DateTime(t).ToString("dd/MM/yyyy HH:mm") : Tr.T("jamais")) + (er.Length > 0 ? "\r\n   " + Tr.T("en échec, ") + er : "") + "\r\n"; }
-            FormClosing += (s, e) => { try { Save(); } catch { } };
+            FormClosing += (s, e) => { try { Save(); } catch { } }; NavList.Of(this).Enter = Close;
         }
         void Save()
         {

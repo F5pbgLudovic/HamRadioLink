@@ -108,7 +108,7 @@ namespace HamRadioLink
                 List<string> bn = new List<string>(); foreach (Range b in Bands) if (HasBand(b)) { string s = VoiceLang.To(pk.Code, b.Name); int n = int.Parse(b.Name.Split(' ')[0]); if (b.Name.EndsWith("centimètres")) bn.Add(Xml(pk.SpellAll(s))); else foreach (string x in pk.MegaWays(n)) bn.Add(Star(pk.Band, x)); } if (bn.Count > 0) top.Add(r.Add("bande", Opt(Heads(pk.Go)) + " " + Any(bn)));
                 if (vfos) top.Add(Opt(Heads(pk.Go)) + " V F O " + Any("A|B"));
             }
-            if (spots.Count > 0) top.Add(r.Add("aller", Heads(pk.Place) + " " + SpotNames(pk.Article, pk.Code == "it")));
+            if (spots.Count > 0) top.Add(r.Add("aller", Heads(pk.Place) + " " + SpotNames(pk.Article, pk.Code == "it"))); string alone = Alone(); if (alone.Length > 0) top.Add(r.Add("ici", alone));
             List<string> talk = new List<string>(); foreach (string s in new string[] { pk.Repeat, pk.Quiet, pk.Help, pk.Undo }) talk.AddRange(Xml(s).Split('|')); top.Add(r.Add("dire", Any(talk)));
             return Head(lang) + "<rule id=\"ordre\" scope=\"public\">" + Any(top) + "</rule>\n" + r + "</grammar>\n";
         }

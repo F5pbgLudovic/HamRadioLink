@@ -224,7 +224,7 @@ namespace HamRadioLink.IC7760
             search.SetBounds(92, 9, 300, 24); search.BackColor = T.Panel2; search.ForeColor = T.Text; search.BorderStyle = BorderStyle.FixedSingle; Controls.Add(search); search.TextChanged += delegate { Fill(); };
             lv.SetBounds(10, 40, 640, 510); lv.View = View.Details; lv.FullRowSelect = true; lv.HideSelection = false; lv.BackColor = Color.FromArgb(10, 13, 18); lv.ForeColor = T.Text; lv.BorderStyle = BorderStyle.FixedSingle; lv.MultiSelect = false;
             lv.Columns.Add("Cmd", 90); lv.Columns.Add("Fonction", 540); lv.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left; Controls.Add(lv);
-            lv.SelectedIndexChanged += delegate { Pick(); };
+            lv.AccessibleName = "commandes du poste"; lv.SelectedIndexChanged += delegate { Pick(); };
             int x = 666;
             info.SetBounds(x, 40, 360, 150); info.ForeColor = T.Text; Controls.Add(info);
             Label lr = new Label(); lr.Text = "Voie :"; lr.SetBounds(x, 200, 44, 18); Controls.Add(lr);

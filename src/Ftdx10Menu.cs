@@ -146,7 +146,7 @@ namespace HamRadioLink
                 if (e.Index < 0) return; bool sel = (e.State & DrawItemState.Selected) != 0; using (SolidBrush bg = new SolidBrush(sel ? Color.FromArgb(80, 84, 96) : Pan)) e.Graphics.FillRectangle(bg, e.Bounds);
                 TextRenderer.DrawText(e.Graphics, (string)subs.Items[e.Index], subs.Font, new Rectangle(e.Bounds.X + 10, e.Bounds.Y, e.Bounds.Width - 10, e.Bounds.Height), sel ? Color.White : Txt, TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
             };
-            subs.SelectedIndexChanged += delegate { if (!loading && subs.SelectedIndex >= 0) { sub = subs.SelectedIndex; LoadRows(); } }; Controls.Add(subs);
+            subs.AccessibleName = "chapitres du menu"; subs.SelectedIndexChanged += delegate { if (!loading && subs.SelectedIndex >= 0) { sub = subs.SelectedIndex; LoadRows(); } }; Controls.Add(subs);
             rows = new Panel { Left = 218, Top = 58, Width = ClientSize.Width - 228, Height = ClientSize.Height - 112, Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right, AutoScroll = true, BackColor = Back }; Controls.Add(rows);
             status = new Label { Left = 10, Top = ClientSize.Height - 46, Width = ClientSize.Width - 320, Height = 40, Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right, ForeColor = Color.FromArgb(170, 170, 170) }; Controls.Add(status);
             btnExp = new Button { Text = "Exporter (TXT)…", Left = ClientSize.Width - 300, Top = ClientSize.Height - 44, Width = 140, Height = 32, FlatStyle = FlatStyle.Flat, BackColor = Pan, ForeColor = Txt, Anchor = AnchorStyles.Bottom | AnchorStyles.Right, UseVisualStyleBackColor = false }; btnExp.Click += delegate { ExportTxt(); }; Controls.Add(btnExp);
@@ -197,7 +197,7 @@ namespace HamRadioLink
 
         void SelectGroup(int g)
         {
-            grp = g; for (int i = 0; i < 5; i++) { tabs[i].BackColor = i == g + 1 ? Color.FromArgb(40, 70, 150) : Pan; }
+            grp = g; for (int i = 0; i < 5; i++) { tabs[i].BackColor = i == g + 1 ? Color.FromArgb(40, 70, 150) : Pan; tabs[i].AccessibleName = tabs[i].Text + (i == g + 1 ? ", choisi" : ""); }
             loading = true; subs.Items.Clear(); if (g >= 0) foreach (string s in MenuData.Subs[g]) subs.Items.Add(s); else subs.Items.Add("FONCTIONS"); subs.SelectedIndex = 0; loading = false; sub = 0; LoadRows();
         }
 
@@ -248,7 +248,7 @@ namespace HamRadioLink
                     {
                         busy = false; if (g0 != grp || s0 != sub || IsDisposed) return; if (!first && (DateTime.Now - lastEdit).TotalSeconds < 6) return; loading = true;
                         foreach (KeyValuePair<MenuLine, string> kv in got) Show(kv.Key, kv.Value); loading = false;
-                        if (first) Say(bad == 0 ? "Valeurs lues dans le poste (relues toutes les 5 s)." : "Certaines valeurs n'ont pas pu être lues (" + bad + ").");
+                        if (first) Say(bad == 0 ? "Valeurs lues dans le poste (relues toutes les 5 s)." : bad > 1 ? bad + " valeurs n'ont pas pu être lues." : "Une valeur n'a pas pu être lue.");
                     }));
                 }
                 catch { busy = false; }
@@ -363,7 +363,7 @@ namespace HamRadioLink
                 else if (ctl.K == Kind.Knob) { NumericUpDown n = new NumericUpDown { Left = 350, Top = 6, Width = 110, Minimum = ctl.Min, Maximum = ctl.Max, Increment = Math.Max(1, ctl.Step), BackColor = Edit, ForeColor = Acc, BorderStyle = BorderStyle.FixedSingle, TextAlign = HorizontalAlignment.Center, Font = new Font(Font.FontFamily, 10f, FontStyle.Bold) }; n.ValueChanged += delegate { if (!loading) { lastEdit = DateTime.Now; rig.Set(ctl, ((int)n.Value).ToString()); } }; c = n; }
                 else if (ctl.K == Kind.Toggle) { ComboBox cb = new ComboBox { Left = 350, Top = 6, Width = 110, DropDownStyle = ComboBoxStyle.DropDownList, BackColor = Edit, ForeColor = Acc, FlatStyle = FlatStyle.Flat, Font = new Font(Font.FontFamily, 10f, FontStyle.Bold) }; cb.Items.Add("OFF"); cb.Items.Add("ON"); cb.SelectedIndexChanged += delegate { if (!loading && cb.SelectedIndex >= 0) { lastEdit = DateTime.Now; rig.Set(ctl, cb.SelectedIndex == 1 ? ctl.OnSend : ctl.OffSend); } }; c = cb; }
                 else continue;
-                row.Controls.Add(c); qctl[id] = c; y += 42;
+                c.AccessibleName = ctl != null ? VoiceText.Name(rig.Def, ctl) : name; row.Controls.Add(c); qctl[id] = c; y += 42;
             }
             loading = false; FillQuick(); QuickReadExtra(); Say("Réglages rapides : valeurs lues par le programme.");
         }

@@ -10,7 +10,7 @@ using System.Windows.Forms;
 namespace HamRadioLink.Journal
 {
     // Onglets des journaux (en haut du Logbook) : un clic passe d'un journal a l'autre, « + » en cree un nouveau.
-    public class LogTabs : Control
+    public class LogTabs : Control, INavParts, INavMenu
     {
         public event Action<LogRef> TabSelected; public event Action AddClicked; public event Action<LogRef> RenameRequested; public event Action<LogRef> RemoveRequested, DeleteRequested;
         readonly List<Rectangle> rects = new List<Rectangle>(); Rectangle plus; int hot = -2;
@@ -102,15 +102,38 @@ items.Clear(); box = null;   // la zone de recherche n'est plus affichée (elle 
             if (i == -1 && e.Button == MouseButtons.Left) { Action a = AddClicked; if (a != null) a(); return; }
             if (i < 0) return; LogRef l = App.Logs[shown[i]];
             if (e.Button == MouseButtons.Left) { Action<LogRef> h = TabSelected; if (h != null) h(l); }
-            else if (e.Button == MouseButtons.Right)
+            else if (e.Button == MouseButtons.Right) LogMenu(l, e.Location);
+        }
+        void LogMenu(LogRef l, Point p)
+        {
+            ContextMenuStrip m = new ContextMenuStrip();
+            m.Items.Add(Ui.French ? "Renommer..." : "Rename...", null, (s, a) => { Action<LogRef> h = RenameRequested; if (h != null) h(l); });
+            m.Items.Add(Ui.French ? Tr.T("Retirer de la liste (la base n'est pas supprimée)") : Tr.T("Remove from list (database is kept)"), null, (s, a) => { Action<LogRef> h = RemoveRequested; if (h != null) h(l); });
+            ToolStripMenuItem del = new ToolStripMenuItem(Ui.French ? Tr.T("Retirer de la liste ET SUPPRIMER la base...") : Tr.T("Remove from list AND DELETE database..."), null, (s, a) => { Action<LogRef> h = DeleteRequested; if (h != null) h(l); }) { ForeColor = Color.FromArgb(190, 0, 0), Font = new Font(Font, FontStyle.Bold) };
+            m.Items.Add(new ToolStripSeparator()); m.Items.Add(del);
+            m.Show(this, p);
+        }
+        // ---------- voix : cette ligne est dessinée, elle décrit elle-même ses onglets et ses boutons
+        Rectangle Shown() { int i = shown.FindIndex(k => k < App.Logs.Count && App.Logs[k] == App.CurrentLog); return i >= 0 && i < rects.Count ? rects[i] : ClientRectangle; }
+        public void NavMenu() { if (App.CurrentLog != null) LogMenu(App.CurrentLog, new Point(Shown().Left + 10, Height)); }
+        // ordre parlé « aller sur ajouter » : la fenêtre s'ouvre tout de suite ; ce qui agit sur les contacts (supprimer, envoyer) est seulement choisi, + le lance et la question habituelle est posée
+        static readonly HashSet<string> Doors = new HashSet<string>(new[] { "ajouter", "suivi des diplômes", "filtre", "filtrer", "chercher un contact" }, StringComparer.OrdinalIgnoreCase);
+        static NavItem Door(NavItem s) { s.Opens = true; return s; }
+        public void NavParts(List<NavStop> l)
+        {
+            List<LogRef> logs = App.Logs.FindAll(x => !x.Hidden || x == App.CurrentLog);
+            if (logs.Count > 0)
             {
-                ContextMenuStrip m = new ContextMenuStrip();
-                m.Items.Add(Ui.French ? "Renommer..." : "Rename...", null, (s, a) => { Action<LogRef> h = RenameRequested; if (h != null) h(l); });
-                m.Items.Add(Ui.French ? Tr.T("Retirer de la liste (la base n'est pas supprimée)") : Tr.T("Remove from list (database is kept)"), null, (s, a) => { Action<LogRef> h = RemoveRequested; if (h != null) h(l); });
-                ToolStripMenuItem del = new ToolStripMenuItem(Ui.French ? Tr.T("Retirer de la liste ET SUPPRIMER la base...") : Tr.T("Remove from list AND DELETE database..."), null, (s, a) => { Action<LogRef> h = DeleteRequested; if (h != null) h(l); }) { ForeColor = Color.FromArgb(190, 0, 0), Font = new Font(Font, FontStyle.Bold) };
-                m.Items.Add(new ToolStripSeparator()); m.Items.Add(del);
-                m.Show(this, e.Location);
+                NavItem t = new NavItem("log:tabs", this, "journal affiché", () => App.CurrentLog == null ? "aucun" : VoiceNames.Say(App.CurrentLog.Name, "", true), d => { int n = logs.IndexOf(App.CurrentLog) + d; Action<LogRef> h = TabSelected; if (n >= 0 && n < logs.Count && h != null) h(logs[n]); return null; });
+                t.Always = true; t.Part = Shown; l.Add(t);
             }
+            if (!HidePlus) l.Add(Door(NavItem.Push("log:new", this, "nouveau journal", () => { Action a = AddClicked; if (a != null) a(); }, () => plus)));
+            for (int i = 0; i < items.Count; i++)
+            {
+                TabItem it = items[i]; if (it.Kind != 0 || !it.Src.Enabled) continue; string n = VoiceNames.Label(string.IsNullOrEmpty(it.Src.AccessibleName) ? it.Text : it.Src.AccessibleName); if (n.Length == 0) continue; NavItem b = NavItem.Push("log:" + i, this, n, it.Src.PerformClick, () => it.R); l.Add(Doors.Contains(n) ? Door(b) : b);
+            }
+            NavItem z = new NavItem("log:zoom", this, "taille du texte de la liste", () => LogZoom.Get("main") + " pour cent", d => { Action<int> a = ZoomStep; if (a != null) a(d); return null; }); z.Always = z.Rep = true; z.Part = () => Rectangle.Union(zMinus, zPlus); l.Add(z);
+            l.Add(NavItem.Push("log:zoom0", this, "tailles d'origine", () => { Action a = ZoomReset; if (a != null) a(); }, () => zReset));
         }
     }
 
@@ -142,12 +165,12 @@ items.Clear(); box = null;   // la zone de recherche n'est plus affichée (elle 
         {
             bool fr = Ui.French; Text = fr ? Tr.T("Nouveau journal") : Tr.T("New log"); Font = Ui.Normal; Icon = Ui.AppIcon; ClientSize = new Size(560, 400); StartPosition = FormStartPosition.CenterParent; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false;
             Ui.Lbl(this, fr ? Tr.T("Nom du journal :") : Tr.T("Log name:"), 14, 16); tName = Ui.Txt(this, 130, 14, 250);
-            rEmpty = new RadioButton { Left = 14, Top = 52, Width = 530, Text = fr ? Tr.T("Journal vide") : Tr.T("Empty log"), Checked = true }; Controls.Add(rEmpty);
+            rEmpty = new RadioButton { Left = 14, Top = 52, Width = 530, Text = fr ? Tr.T("Journal vide") : Tr.T("Empty log"), Checked = true, AccessibleDescription = "contenu du journal" }; Controls.Add(rEmpty);
             rAdif = new RadioButton { Left = 14, Top = 80, Width = 530, Text = fr ? Tr.T("Journal vide, puis importer un fichier ADIF (.adi)") : Tr.T("Empty log, then import an ADIF file") }; Controls.Add(rAdif);
             rAttach = new RadioButton { Left = 14, Top = 108, Width = 530, Text = fr ? Tr.T("Attacher une base MariaDB existante (journal au format compatible)") : Tr.T("Attach an existing MariaDB database (compatible format)") }; Controls.Add(rAttach);
             Ui.Lbl(this, fr ? "Serveur" : "Server", 34, 204); tHost = Ui.Txt(this, 100, 202, 130); tHost.Text = "127.0.0.1"; Ui.Lbl(this, Tr.T("Port"), 240, 204); tPort = Ui.Txt(this, 275, 202, 60); tPort.Text = "3306";
             Ui.Lbl(this, fr ? "Utilisateur" : "User", 34, 238); tUser = Ui.Txt(this, 100, 236, 130); tUser.Text = "root"; Ui.Lbl(this, fr ? Tr.T("Mot de passe") : "Password", 240, 238); tPass = Ui.Txt(this, 330, 236, 150); tPass.UseSystemPasswordChar = true;
-            Ui.Lbl(this, fr ? Tr.T("Base (schema)") : "Database", 34, 272); tSchema = Ui.Txt(this, 130, 270, 200);
+            Ui.Lbl(this, fr ? Tr.T("Base (schéma)") : "Database", 34, 272); tSchema = Ui.Txt(this, 130, 270, 200);
             Ui.Lbl(this, fr ? Tr.T("Le nouveau journal apparaît comme un onglet en haut du Logbook. Une base de plus est créée sur le serveur actuel : le journal en cours n'est pas touché.") : Tr.T("The new log appears as a tab at the top of the Logbook. A new database is created on the current server; the current log is not touched."), 14, 312, 530).Height = 34;
             Button ok = Ui.Btn(this, "OK", 370, 358, 80, 30, (s, e) => Validate2()); Ui.Btn(this, fr ? "Annuler" : "Cancel", 460, 358, 80, 30, (s, e) => { DialogResult = DialogResult.Cancel; Close(); }); AcceptButton = ok;
         }

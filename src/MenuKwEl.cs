@@ -92,8 +92,10 @@ namespace HamRadioLink
             Controls.Add(grid); Controls.Add(top); Controls.Add(status);
             if (k3) foreach (string e in KwElMenuData.For(key)) { string[] q = e.Split('|'); rows.Add(new string[] { q[0], q[1], "", q[2] }); }   // numéro MN, nom, valeur, 1 = lisible par MP
             Fill();
-            btnRead.Click += delegate { Start(false); }; btnStop.Click += delegate { stop = true; }; btnExp.Click += delegate { Export(); }; btnImp.Click += delegate { Import(); }; btnSet.Click += delegate { SetSel(); };
+            btnRead.Click += delegate { Start(false); }; btnStop.Click += delegate { stop = true; }; btnExp.Click += delegate { Export(); }; btnImp.Click += delegate { Import(); }; btnSet.Click += delegate { SetSel(); }; NavList.Of(tbVal).Enter = SetSel;
             FormClosed += delegate { stop = true; };
+            grid.AccessibleName = "menus du poste"; NavList nav = NavList.Of(grid); nav.Row = delegate(int i) { int no; string v = i < rows.Count ? rows[i][2] : ""; return i >= rows.Count ? null : "menu " + (int.TryParse(rows[i][0], out no) ? no.ToString() : rows[i][0]) + ", " + VoiceNames.Raw(VoiceNames.Clean(rows[i][1])) + ", " + (v.Length > 0 ? VoiceNames.Say(v, "") : "valeur pas encore lue"); };
+            nav.Enter = delegate { if (grid.CurrentRow != null) tbVal.Text = Convert.ToString(grid.CurrentRow.Cells[2].Value); tbVal.SelectAll(); tbVal.Focus(); };      // Entrée sur une ligne : sa valeur à modifier, puis « Écrire »
         }
         Button Mk(string t, int x) { Button b = new Button(); b.Text = t; b.Left = x; b.Top = 8; b.Width = 88; b.Height = 28; b.FlatStyle = FlatStyle.Flat; b.BackColor = Color.FromArgb(44, 50, 70); b.ForeColor = Color.White; return b; }
         void Fill() { grid.Rows.Clear(); foreach (string[] r in rows) grid.Rows.Add(r[0], r[1], r[2]); }
@@ -117,7 +119,7 @@ namespace HamRadioLink
             });
             t.IsBackground = true; t.Start();
         }
-        bool Confirm(string name) { return !KwElMenu.Critical(key, name) || MessageBox.Show(this, "« " + name + " » est un réglage sensible (liaison, étalonnage, options, inhibition d'émission). Écrire quand même ?", "Menu du poste", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes; }
+        bool Confirm(string name) { return !KwElMenu.Critical(key, name) || MessageBox.Show(this, "« " + name + " » est un réglage sensible (liaison CAT, étalonnage, options, inhibition d'émission). Écrire quand même ?", "Menu du poste", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes; }
         string Send(int idx, string val)
         {
             if (k3) { if (rows[idx][3] != "1") return null; string r = KwElMenu.WriteK3(rig, int.Parse(rows[idx][0]), val); KwElMenu.CloseK3(rig); return r; }

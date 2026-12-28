@@ -8,7 +8,7 @@ namespace HamRadioLink
     public partial class OptionsDlg
     {
         // « aller sur paramètres… » : nom parlé de chaque page, dans l'ordre de leurs numéros
-        internal static readonly string[] Spoken = { "couleurs", "vumètres", "molette de la souris", "verrous", "commande manuelle", "réinitialiser les verrous", "journal des commandes", "ports", "micro", "bouton tune", "alerte R O S", "mise à jour", "S mètre et puissance", "autres S mètres", "largeur du filtre", "touche F T 8", "look des boutons",
+        internal static readonly string[] Spoken = { "couleurs", "vumètres", "molette de la souris", "verrous", "commande manuelle", "réinitialiser les verrous", "journal des commandes", "ports", "cartes son", "bouton tune", "alerte R O S", "mise à jour", "S mètre et puissance", "autres S mètres", "largeur du filtre", "touche F T 8", "look des boutons",
             "bluetooth", "fenêtres survolées", "programmes au démarrage", "heure de l'ordinateur", "I C 7760", "rechercher un réglage", "log de dépannage", "raccourcis", "U S B L S B automatique", "voix", "ordres parlés" };
         internal void GoPage(int id) { SelectId(id); }
         void VoiceCmdPage()

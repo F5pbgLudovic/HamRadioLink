@@ -1,9 +1,19 @@
-# HamRadioLink 2.45 — télécommande de postes radio
+# HamRadioLink 2.50 — télécommande de postes radio
 
 Programme Windows portable (un seul .exe, rien à installer) qui reproduit la face avant d'un poste radio et le pilote par CAT, comme si on était devant.
 Projet indépendant : il ne dépend d aucun autre logiciel de pilotage de poste.
 Télécommande à distance (Serveur > Télécommande Android) : application Android [PhoneHamRadioLink](https://github.com/F5pbgLudovic/PhoneHamRadioLink) et programme Windows [WebHamRadioLink](https://github.com/F5pbgLudovic/WebHamRadioLink), en réseau local ou par Internet chiffré (TLS).
-Même philosophie et même aspect que IC7760Link. Postes disponibles : **Yaesu** FT-2000, FTdx5000 (face avant complète), FTdx10, FT-450D, FT-710, FT-891, FT-950, FT-991A, FTdx101D/MP, FTdx3000 et **Kenwood** TS-480HX/SAT, TS-890S. Voir plus bas pour les Icom, Xiegu, Kenwood, Elecraft et les anciens Yaesu. Un **journal de trafic** est intégré (bouton LOG, voir `AIDE.md`).
+Postes disponibles : **Yaesu** FT-2000, FTdx5000 (face avant complète), FTdx10, FT-450D, FT-710, FT-891, FT-950, FT-991A, FTdx101D/MP, FTdx3000 et **Kenwood** TS-480HX/SAT, TS-890S. Voir plus bas pour les Icom, Xiegu, Kenwood, Elecraft et les anciens Yaesu. Un **journal de trafic** est intégré (bouton LOG, voir `AIDE.md`).
+
+Nouveauté 2.50 : voix activée, en français, le journal se dit dans un bon français : pays, sigles, langues, thèmes. Mode d'emploi : AIDE.md, section 3 bis. Détail : CHANGELOG.md.
+
+Nouveauté 2.49 : IC-7760 et TS-890S par le réseau : le micro du PC arrive au poste et un court arrêt du réseau ne coupe plus l'écoute (essayé avec des postes simulés, pas encore sur un vrai). Toutes les cartes son se choisissent dans Paramètres > Cartes son, avec l'état du son en tête. Mode d'emploi : AIDE.md, section 2. Détail : CHANGELOG.md.
+
+Nouveauté 2.48 : voix activée, l'ampli se fait entendre partout, même fenêtre fermée ; tout le bandeau de la fenêtre principale se règle au clavier ; NVDA ou JAWS se tait pendant que HamRadioLink parle ; dans le journal, le tri par colonne se fait au clavier. Mode d'emploi : AIDE.md, section 3 bis. Détail : CHANGELOG.md.
+
+Nouveauté 2.47 : voix activée, dans les fenêtres autres que la principale, deux appuis rapides sur + valident, Échap ferme aussi le journal, l'ampli et le spectre, et les ordres parlés connaissent les boutons et les menus du journal (« aller sur supprimer », « ajouter », « statistiques »). Mode d'emploi : AIDE.md, section 3 bis. Détail : CHANGELOG.md.
+
+Nouveauté 2.46 : voix activée, Tab, ², + et − marchent aussi dans le journal, la fiche de contact, le cluster, les mémoires, la mesure du ROS, les menus, les égaliseurs, l'ampli et les Paramètres ; F11 lit toute la fenêtre et la touche Menu remplace le clic droit. Mode d'emploi : AIDE.md, section 3 bis. Détail : CHANGELOG.md.
 
 Nouveauté 2.45 : si le poste ne répond plus quand vous lâchez le PTT (câble CAT débranché, par exemple), l'ordre d'arrêt est gardé et part dès que le poste répond de nouveau. Détail : CHANGELOG.md.
 
@@ -213,12 +223,12 @@ Options : `--virtual`, `--radio=ft2000|ftdx5000|ftdx10|ft450|ft710|ft891|ft950|f
 - **Point faible** : aucun manuel CAT de ces postes n'était disponible ; le jeu de base vient de la connaissance du protocole. Le sens exact des bits des octets E7 / F7 (squelch, émission, SWR élevé) est à confirmer sur le poste. 2 bits de stop, 4800 / 9600 / 38400 bauds selon le menu CAT RATE.
 - Les anciens FT-847, FT-650, FT-100, FT-600, FT-736R, FT-747 à FT-1000 utilisent des protocoles à bloc d'état repris de Hamlib, **sans manuel vérifié**.
 
-## Icom IC-7760 (identique à IC7760Link)
-Le poste **Icom IC-7760** reprend à l'identique la fenêtre d'IC7760Link (cascade, vumètres, commandes, export/import ⇅, options ⚙, monitoring CI-V). Les autres postes gardent la face avant habituelle. Réglages de cette vue : `data\ic7760.ini`.
+## Icom IC-7760
+Le poste **Icom IC-7760** a sa propre fenêtre (cascade, vumètres, commandes, export/import ⇅, options ⚙, monitoring CI-V). Les autres postes gardent la face avant habituelle. Réglages de cette vue : `data\ic7760.ini`.
 
 ## Vumètres, verrous, paramètres, export / import pour tous les postes
 Vumètres barres/aiguille (clic droit), verrous (clic droit, cadre rouge), fenêtre **Paramètres ⚙** (couleurs, vumètres, molette, verrous, commande manuelle) et **Export/import ⇅** (réglages, dispositions, réglages du poste). Le poste virtuel est disponible pour tous les postes.
 
 ## Bouton TUNE (1.1)
-En bas à droite de la face avant : un clic émet une tonalité de 1500 Hz sur la carte son d'émission du poste (choisie dans Paramètres ⚙ > Micro vers le poste) avec le PTT par CAT ou le VOX du poste, 5 à 60 s ; second clic = arrêt. Niveau, durée, VOX et couleurs : Paramètres ⚙ > Bouton TUNE. Détail : `AIDE.md` (français), `HELP.md` (English).
+En bas à droite de la face avant : un clic émet une tonalité de 1500 Hz sur la carte son du poste (choisie dans Paramètres ⚙ > Cartes son) avec le PTT par CAT ou le VOX du poste, 5 à 60 s ; second clic = arrêt. Niveau, durée, VOX et couleurs : Paramètres ⚙ > Bouton TUNE. Détail : `AIDE.md` (français), `HELP.md` (English).
 

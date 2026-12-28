@@ -240,7 +240,7 @@ namespace HamRadioLink
                         if (volDb > -999) c.SendText("volume:" + volDb + ";"); return;
                     }
                 case "audio_start":
-                    if (!AllowRxAudio || RxCardNow().Length == 0) { c.SendText("audio_stop:0;"); Report(RxCardNow().Length == 0 ? "Serveur TCI : son demandé, mais aucune carte son du poste n'est choisie (clic droit sur le bouton de volume AF)" : "Serveur TCI : son de réception non autorisé"); return; }
+                    if (!AllowRxAudio || RxCardNow().Length == 0) { c.SendText("audio_stop:0;"); Report(RxCardNow().Length == 0 ? "Serveur TCI : son demandé, mais aucune carte son du poste n'est choisie (Paramètres > Cartes son)" : "Serveur TCI : son de réception non autorisé"); return; }
                     c.Audio = true; c.SendText("audio_start:0;"); UpdateRx(); return;
                 case "audio_stop": c.Audio = false; c.SendText("audio_stop:0;"); UpdateRx(); return;
                 case "audio_samplerate":
@@ -286,7 +286,7 @@ namespace HamRadioLink
         bool StartTxAudio(Client c, Rig r)
         {
             string card = MicRoute.CardFor(r.Def.Key);
-            if (card.Length == 0) { Report("Serveur TCI : émission avec le son du client demandée, mais aucune carte son d'émission n'est choisie (clic droit sur PTT > Carte son d'émission de ce poste)"); return false; }
+            if (card.Length == 0) { Report("Serveur TCI : émission avec le son du client demandée, mais aucune carte son d'émission n'est choisie (Paramètres > Cartes son)"); return false; }
             lock (gate) { if (txMon != null && txCard != card) { try { txMon.Stop(); } catch { } txMon = null; } if (txMon == null) { RigMonitor m = new RigMonitor(null, card, true, true, "Serveur TCI : son d'émission"); m.Problem += delegate(string msg) { if (msg != null) Report("Serveur TCI : carte son d'émission indisponible (" + msg + ")"); }; txMon = m; txCard = card; } txMon.Muted = false; txFrom = c; txSince = txHeard = Environment.TickCount; }
             int id = ++chronoId;      // un seul cadenceur : un second ordre d'émission remplace le premier
             Thread t = new Thread(delegate()

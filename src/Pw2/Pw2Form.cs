@@ -34,6 +34,7 @@ namespace HamRadioLink
         static readonly Dictionary<string, Pw2Form> panels = new Dictionary<string, Pw2Form>();
         public static Action Changed;
         public static Pw2Link LinkOf(string prof) { Pw2Link l; return links.TryGetValue(prof ?? "", out l) ? l : null; }
+        public static ICollection<Pw2Link> Links { get { return links.Values; } } public static Pw2Form PanelOf(string prof) { Pw2Form f; return panels.TryGetValue(prof ?? "", out f) && f != null && !f.IsDisposed ? f : null; }      // voix (AmpVoice)
         public static bool Connected { get { Pw2Link l = LinkOf(AcomCfg.Prof); return l != null && l.Connected; } }
         static void Fire() { Action h = Changed; if (h != null) { try { h(); } catch { } } try { Action a = AcomHub.Changed; if (a != null) a(); } catch { } }
 
@@ -106,8 +107,11 @@ namespace HamRadioLink
     }
 
     // Panneau de l'IC-PW2 : alimentation, OPERATE / STANDBY, accordeur, entree, antennes, niveau, voyants et six vumetres.
-    public class Pw2Form : Form
+    public class Pw2Form : Form, INavNews
     {
+        // voix : les refus et ce qui est demandé à l'ampli ; ce qu'il fait ensuite est annoncé par AmpVoice, que cette fenêtre soit devant ou non. La ligne du bas (heure de l'ampli, air entrant) bouge sans cesse : elle est dans « mesures de l'ampli »
+        public string NavNews() { string r = link.LastResult ?? ""; Pw2State s = link.State; string on = s != null ? s.Power : ""; return r.Length == 0 || r.StartsWith("Commande exécutée") || r.StartsWith("Déjà ") || (r.StartsWith("Arrêt") && on == "off") || (r.StartsWith("Mise sous tension") && on == "on") ? "" : VoiceText.Message(r.Replace("180–264 V", "de 180 à 264 volts").Replace("1 kW", "1 kilowatt")) + new string(' ', link.Results % 2); }      // une espace de plus une fois sur deux : le même refus se redit
+        public bool OnMode { get { return bOper.Focused; } }
         readonly Pw2Link link; readonly Timer tmr = new Timer(); public Action ManageRequested; int lastVer = -1;
         Btn bDTx, bDProt, bDAuto; Label lbTitle, lbStatus, lbResult, lbFoot, lbF1, lbF2, lbWarn; Btn bConn, bOn, bOff, bOper, bTuner, bTune, bIn1, bIn2, b500, b1k, bManage; readonly Btn[] ant = new Btn[6]; Pw2View view;
         static Label L(Control p, string t, int x, int y, int w, int h, Color c, float size, FontStyle st)
@@ -150,6 +154,8 @@ namespace HamRadioLink
             lbResult = L(this, "", 14, 496, 672, 20, T.Amber, 9f, FontStyle.Regular);
             lbFoot = L(this, "", 14, 518, 672, 18, T.Dim, 9f, FontStyle.Regular);
             lbWarn = L(this, "Non essayé sur un vrai IC-PW2 (liaison reconstituée d'après des observations). Aucune commande n'est rejouée.", 14, 536, 672, 18, T.Dim, 8f, FontStyle.Italic);
+            bOn.AccessibleName = "allumer l'ampli"; bOn.AccessibleDescription = "l'ampli va s'allumer"; bOff.AccessibleName = "éteindre l'ampli"; bOper.AccessibleName = "mode de l'ampli"; bOper.AccessibleDescription = "l'ampli va se mettre en marche"; bOper.Says = delegate { return bOper.Checked ? "en marche" : "en attente"; }; bTuner.AccessibleName = "accordeur de l'ampli"; bTune.AccessibleName = "lancer l'accord de l'ampli"; bTune.AccessibleDescription = "l'ampli va s'accorder";
+            b500.AccessibleName = "niveau 500 watts"; b1k.AccessibleName = "niveau 1 kilowatt"; bIn1.AccessibleName = "entrée 1"; bIn2.AccessibleName = "entrée 2"; for (int i = 0; i < 6; i++) ant[i].AccessibleName = "antenne " + (i + 1); foreach (Btn b in new Btn[] { bOper, bTuner, bIn1, bIn2, b500, b1k, bDTx, bDAuto, bDProt }) b.Toggles = b.Asks = true; foreach (Btn b in ant) b.Toggles = b.Asks = true; bConn.Says = delegate { return null; };      // « Connecter » ou « Déconnecter » : son texte dit déjà tout
             link.Changed += OnChanged; tmr.Interval = 250; tmr.Tick += delegate { Refresh2(); }; tmr.Start();
             FormClosing += delegate { try { if (WindowState == FormWindowState.Normal) { Cfg.SetInt("pw2.x", Left); Cfg.SetInt("pw2.y", Top); } Cfg.Save(); } catch { } tmr.Stop(); try { link.Changed -= OnChanged; } catch { } };
             Refresh2();
@@ -160,13 +166,13 @@ namespace HamRadioLink
         {
             if (IsDisposed) return; Pw2State s = link.State; bool c = link.Connected, on = c && s != null && s.Power == "on";
             lbStatus.Text = link.Status + (c && s != null && s.Power == "off" ? " - ampli éteint" : "");
-            bConn.Text = c || link.Connecting ? "Déconnecter" : "Connecter"; bConn.Checked = c;
+            bConn.Text = c || link.Connecting ? "Déconnecter" : "Connecter"; bConn.Checked = c; bConn.Toggles = false;
             bOn.Enabled = c && (s == null || s.Power != "on"); bOff.Enabled = on;
             foreach (Btn b in new Btn[] { bOper, bTuner, bTune, bIn1, bIn2, b500, b1k }) b.Enabled = on;
             bOn.Checked = on; bOn.Fill = on ? Color.FromArgb(34, 130, 58) : Color.Empty; bool off = c && s != null && s.Power == "off"; bOff.Checked = off; bOff.Fill = off ? Color.FromArgb(160, 38, 38) : Color.Empty;
             bool oper = on && s.Operate; bOper.Text = oper ? "OPERATE" : "STANDBY"; bOper.Checked = oper; bOper.Accent = oper ? T.Green : T.Amber;
             bTuner.Checked = on && s.TunerOn; bTune.Checked = on && s.Tuning;
-            bIn1.Checked = on && s.Input == 1; bIn2.Checked = on && s.Input == 2; b500.Checked = on && s.Level == "500"; b1k.Checked = on && s.Level == "1k";
+            bOn.Toggles = bOff.Toggles = false; bIn1.Checked = on && s.Input == 1; bIn2.Checked = on && s.Input == 2; b500.Checked = on && s.Level == "500"; b1k.Checked = on && s.Level == "1k";
             lbF1.Text = on ? F(s.FreqMHz[0]) : ""; lbF2.Text = on ? F(s.FreqMHz[1]) : "";
             int cur = on && s.Input >= 1 ? s.Ant[s.Input - 1] : 0; for (int i = 0; i < 6; i++) { ant[i].Enabled = on && s.Input >= 1; ant[i].Checked = cur == i + 1; }
             bool demo = link.IsSim; bDTx.Visible = bDAuto.Visible = bDProt.Visible = demo; if (demo) { Pw2Sim sm = link.Sim; bDTx.Enabled = bDAuto.Enabled = bDProt.Enabled = sm != null; bDTx.Checked = sm != null && sm.ForceTx; bDAuto.Checked = sm != null && sm.AutoTx; bDProt.Checked = sm != null && sm.Prot; }
@@ -178,8 +184,20 @@ namespace HamRadioLink
     }
 
     // Voyants et vumetres en barres de l'IC-PW2 (les valeurs en W, A, V et ROS sont des estimations d'apres l'echelle de l'afficheur).
-    public class Pw2View : Control
+    public class Pw2View : Control, INavParts
     {
+        // voix : les voyants et les mesures, d'une traite
+        public void NavParts(List<NavStop> l) { NavItem s = new NavItem("pw2", this, "mesures de l'ampli", Told, delegate { return null; }); s.Always = true; l.Add(s); }
+        string Told()
+        {
+            Pw2State s = link.State; if (!link.Connected || s == null) return "déconnecté"; if (s.Power != "on") return "ampli éteint"; string t = (s.Protection ? "protection, " : "") + (s.Tuning ? "accord en cours, " : "") + (s.Operate ? "en marche" : "en attente") + (s.TxKnown ? s.Tx ? ", émission" : ", réception" : ""); if (!s.Bars) return t + ", mesures non transmises, afficheur en vue aiguille" + Rest(s);
+            if (s.OutW >= 0) t += ", puissance " + AmpVoice.Count(s.OutW, "watt"); if (s.Swr > 0) t += ", R O S " + VoiceNames.Clean(s.Swr.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)); if (s.PaA >= 0) t += ", courant " + AmpVoice.Count(s.PaA, "ampère"); if (s.PaV > 0) t += ", tension " + AmpVoice.Count(s.PaV, "volt"); if (s.Raw[5] >= 0) t += ", température " + Math.Round(100 * Pw2Proto.Fill(s, 5)) + " pour cent"; return t + Rest(s);
+        }
+        // entrée, antenne et bande utilisées, dernière émission, air entrant : ce que la fenêtre montre ailleurs, en un seul arrêt
+        string Rest(Pw2State s)
+        {
+            string b = s.Input >= 1 && s.FreqMHz[s.Input - 1] > 0 ? VoiceText.Band((long)(s.FreqMHz[s.Input - 1] * 1e6)) : ""; return (s.Tx ? "" : AmpVoice.LastTx(link)) + (s.Input >= 1 ? ", entrée " + s.Input : "") + (s.TxAnt >= 1 ? ", antenne " + s.TxAnt : "") + (b.Length > 0 ? ", " + b : "") + (!double.IsNaN(s.Temp) ? ", air entrant " + AmpVoice.Count(s.Temp, "degré") : "");
+        }
         readonly Pw2Link link;
         public Pw2View(Pw2Link l) { link = l; SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true); BackColor = T.Bg; }
         static void Lamp(Graphics g, int x, int y, string t, bool on, Color c)

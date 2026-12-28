@@ -365,8 +365,8 @@ namespace HamRadioLink.Journal
             top.Controls.Add(band); top.Controls.Add(dur);
             state = new Label { Dock = DockStyle.Bottom, Height = 34, ForeColor = SystemColors.GrayText };
             ruler = new Ruler { Dock = DockStyle.Fill };
-            zp = new ZoomPair { Dock = DockStyle.Top, Height = 26, Right = true }; zp.Step += delegate(int d) { LogZoom.Step("cl", d); ApplyZoom(); };
-            Controls.Add(ruler); Controls.Add(zp); Controls.Add(top); Controls.Add(state); ApplyZoom();
+            zp = new ZoomPair { Dock = DockStyle.Top, Height = 26, Right = true, Zone = "cl", Named = "taille du texte du cluster" }; zp.Step += delegate(int d) { LogZoom.Step("cl", d); ApplyZoom(); };
+            Controls.Add(ruler); Controls.Add(zp); Controls.Add(top); Controls.Add(state); ApplyZoom(); band.AccessibleName = "bande du cluster"; dur.AccessibleName = "durée d'affichage des spots"; top.TabIndex = 0; ruler.TabIndex = 1; zp.TabIndex = 2; state.TabIndex = 3;
             DxCluster.Changed += Fill; Disposed += delegate { DxCluster.Changed -= Fill; };
             System.Windows.Forms.Timer t = new System.Windows.Forms.Timer { Interval = 700 }; t.Tick += delegate { Fill(); }; t.Start(); Disposed += delegate { t.Dispose(); };
             Fill();
@@ -386,7 +386,7 @@ namespace HamRadioLink.Journal
 
     // Échelle verticale : molette = zoom (le texte garde sa taille, seule l'échelle s'étire), glisser = déplacer, clic sur un indicatif = régler le poste,
     // clic droit = filtres de modes.
-    class Ruler : Control
+    class Ruler : Control, INavParts, INavMenu
     {
         double lo, hi, vlo, vhi, a, bb; List<Spot> spots = new List<Spot>(); string key = ""; readonly List<KeyValuePair<RectangleF, Spot>> hits = new List<KeyValuePair<RectangleF, Spot>>();
         bool drag; int dragY; double dragLo; bool moved;
@@ -432,6 +432,28 @@ namespace HamRadioLink.Journal
             Spot s = HitAt(e.Location); if (s != null && RigState.TuneBFn != null) RigState.TuneBFn((long)Math.Round(s.Khz * 1000), DxCluster.ModeCandidates(s));
         }
         Spot HitAt(Point p) { foreach (KeyValuePair<RectangleF, Spot> h in hits) if (h.Key.Contains(p)) return h.Value; return null; }
+        // ---------- voix : un seul arrêt pour tous les spots ; + et − passent de l'un à l'autre dans l'ordre des fréquences, Entrée règle le poste dessus (comme un clic)
+        Spot chosen; static bool Same(Spot p, Spot q) { return p == q || (p.Call == q.Call && Math.Abs(p.Khz - q.Khz) < 0.5); }
+        public void NavMenu() { Menu(new Point(20, 40)); }
+        public void NavParts(List<NavStop> l)
+        {
+            NavItem s = new NavItem("ruler", this, "spots du cluster", Said, Next); s.Always = s.Rep = true; s.Sort = "liste, " + VoiceNames.Lines(spots.Count); s.Go = Tune; s.Keep = delegate { Spot was = chosen; return delegate { chosen = was; Invalidate(); }; };
+            s.Part = delegate { foreach (KeyValuePair<RectangleF, Spot> h in hits) if (chosen != null && Same(h.Value, chosen)) return Rectangle.Round(h.Key); return ClientRectangle; }; l.Add(s);
+        }
+        string Said()
+        {
+            if (chosen == null) return null; Country c = null; try { c = Countries.Find(chosen.Call); } catch { } string land = c != null ? VoiceNames.Place(c.Name, chosen.Call) : ""; return VoiceNames.Spell(chosen.Call) + ", " + VoiceText.Freq((long)Math.Round(chosen.Khz * 1000)) + (land.Length > 0 ? ", " + land : "");
+        }
+        string Next(int dir)
+        {
+            List<Spot> o = new List<Spot>(spots); if (o.Count == 0) { chosen = null; return "aucun spot"; } o.Sort((p, q) => p.Khz.CompareTo(q.Khz)); int i = chosen == null ? -1 : o.FindIndex(x => Same(x, chosen));
+            if (i < 0) i = chosen == null ? (dir > 0 ? 0 : o.Count - 1) : Math.Max(0, Math.Min(o.Count - 1, o.FindAll(x => x.Khz < chosen.Khz).Count - (dir < 0 ? 1 : 0))); else i = Math.Max(0, Math.Min(o.Count - 1, i + dir));      // le spot choisi a disparu de la liste : son voisin
+            chosen = o[i]; if (chosen.Khz < vlo || chosen.Khz > vhi) View(chosen.Khz - (vhi - vlo) / 2, vhi - vlo); return null;
+        }
+        string Tune()
+        {
+            if (chosen == null) return "aucune ligne choisie"; if (RigState.TuneFn == null || RigState.Hz <= 0) return "aucun poste connecté"; RigState.TuneFn((long)Math.Round(chosen.Khz * 1000), DxCluster.ModeCandidates(chosen)); DxCluster.RaiseSpotClicked(chosen); return "envoyé";
+        }
         void Menu(Point p)
         {
             ContextMenuStrip m = new ContextMenuStrip();
@@ -478,8 +500,9 @@ namespace HamRadioLink.Journal
 
     // Trames brutes du cluster, partie basse du journal.
     // Bouton de même forme que les onglets du journal (F5PBG, +).
-    class TabButton : Control
+    class TabButton : Control, INavPress, INavMenu
     {
+        public void NavPress() { if (Clicked != null) Clicked(); } public void NavMenu() { if (RightClicked != null) RightClicked(); }
         bool hot; public Action Clicked, RightClicked; public bool Active; MouseButtons lastBtn;
         public TabButton(string text, int w) { SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true); Text = text; Size = new Size(w, 28); Cursor = Cursors.Hand; Theme.Changed += Reshape; Disposed += delegate { Theme.Changed -= Reshape; }; }
         protected override void OnMouseEnter(EventArgs e) { hot = true; Invalidate(); }
@@ -507,8 +530,15 @@ namespace HamRadioLink.Journal
     }
     // Activité des bandes (160 m à 70 cm) en équaliseur : une colonne de 10 petits rectangles par bande, qui monte avec le nombre de spots du cluster
     // reçus dans la durée d'affichage des spots. Fait partie de la zone des trames : pas de trames affichées = pas de bargraphes.
-    class BandMeter : Control
+    class BandMeter : Control, INavParts
     {
+        // voix : + et − passent d'une bande à l'autre, en commençant par la plus active
+        int band = -1; int[] counts = new int[13];
+        public void NavParts(List<NavStop> l)
+        {
+            NavItem s = new NavItem("bands", this, "activité des bandes", delegate { if (band < 0) { band = 0; for (int i = 1; i < 13; i++) if (counts[i] > counts[band]) band = i; } int n = counts[band]; return VoiceNames.Say(WsjtListener.BandNames[band], "") + ", " + (n == 0 ? "aucun spot" : n == 1 ? "1 spot" : n + " spots"); }, delegate(int d) { band = Math.Max(0, Math.Min(12, band + d)); return null; });
+            s.Always = s.Rep = true; s.Part = delegate { int w = Math.Max(9, (Width - 8) / 13); return new Rectangle(4 + Math.Max(0, band) * w, 2, w, Height - 4); }; l.Add(s);
+        }
         const int Seg = 10, ColW = 33; readonly float[] shown = new float[13]; readonly int[] target = new int[13]; Control like; readonly System.Windows.Forms.Timer tm;
         public BandMeter(Control like)
         {
@@ -523,7 +553,7 @@ namespace HamRadioLink.Journal
             if (!Visible || !DxCluster.ShowFrames) return;
             int[] cnt = new int[13]; DateTime lim = DateTime.Now.AddMinutes(-Math.Max(5, App.Cfg.GetInt("cl.spotmin", 15)));
             lock (DxCluster.Spots) foreach (Spot sp in DxCluster.Spots) { if (sp.Got < lim || !DxCluster.ContOk(sp)) continue; int i = Array.IndexOf(WsjtListener.BandNames, sp.Band); if (i >= 0) cnt[i]++; }
-            bool ch = false;
+            bool ch = false; counts = cnt;
             for (int i = 0; i < 13; i++)
             {
                 target[i] = Level(cnt[i]); float v = shown[i];
@@ -567,7 +597,7 @@ namespace HamRadioLink.Journal
             bSp = new TabButton("SPOT", 64) { Anchor = AnchorStyles.Top | AnchorStyles.Right }; bSp.Clicked = delegate { Ui.ShowFree(new SpotForm("", 0, ""), FindForm()); };
             bCl = new TabButton(Tr.T("Aucun cluster"), 96) { Anchor = AnchorStyles.Top | AnchorStyles.Right }; bCl.Clicked = delegate { SetView(0); }; bCl.RightClicked = delegate { ClusterMenu(0); };
             bCl2 = new TabButton("2", 96) { Anchor = AnchorStyles.Top | AnchorStyles.Right, Visible = false }; bCl2.Clicked = delegate { SetView(1); }; bCl2.RightClicked = delegate { ClusterMenu(1); };
-            zp = new ZoomPair { Width = 56 }; zp.Step += delegate(int d) { LogZoom.Step("bot", d); ApplyZoom(); };
+            zp = new ZoomPair { Width = 56, Zone = "bot", Named = "taille du texte des trames" }; zp.Step += delegate(int d) { LogZoom.Step("bot", d); ApplyZoom(); }; tb.AccessibleName = "trames du cluster"; bSp.AccessibleName = "envoyer un spot"; bAl.AccessibleName = "alertes du cluster";
             meter = new BandMeter(tb); Splitter sp = new Splitter { Dock = DockStyle.Right, Width = 4, MinSize = 120, MinExtra = 150, BackColor = Color.FromArgb(120, 126, 134), Cursor = Cursors.VSplit }; sp.SplitterMoved += delegate { App.Cfg.Set("cl.mw", meter.Width.ToString()); App.Cfg.Save(); meter.Invalidate(); };
             Controls.Add(tb); Controls.Add(sp); Controls.Add(meter); tb.BringToFront(); Controls.Add(bAl); Controls.Add(bSp); Controls.Add(bCl); Controls.Add(bCl2); Controls.Add(zp); bAl.BringToFront(); bSp.BringToFront(); bCl.BringToFront(); bCl2.BringToFront(); zp.BringToFront(); ApplyZoom();
             Layout += delegate { zp.Location = new Point(Width - meter.Width - zp.Width - 22, 0); bAl.Location = new Point(zp.Left - bAl.Width - 4, 2); bSp.Location = new Point(bAl.Left - bSp.Width - 4, 2); bCl.Location = new Point(bSp.Left - bCl.Width - 4, 2); bCl2.Location = new Point(bCl.Visible ? bCl.Left - bCl2.Width - 4 : bCl.Left, 2); };
@@ -579,10 +609,10 @@ namespace HamRadioLink.Journal
         void ClusterMenu(int slot)
         {
             ContextMenuStrip m = new ContextMenuStrip(); DxCluster.ClSlot sl = DxCluster.Slots[slot];
-            m.Items.Add(new ToolStripMenuItem(sl.Run && sl.Current != null ? Tr.T("Cluster consulté : ") + sl.Current.Name + " (" + sl.Current.Host + ":" + sl.Current.Port + ")" : Tr.T("Aucun cluster consulté")) { Enabled = false }); m.Items.Add(new ToolStripSeparator());
+            m.Items.Add(new ToolStripMenuItem(sl.Run && sl.Current != null ? Tr.T("Cluster consulté : ") + sl.Current.Name + " (" + sl.Current.Host + ":" + sl.Current.Port + ")" : Tr.T("Aucun cluster consulté")) { Enabled = false, AccessibleName = sl.Run && sl.Current != null ? Tr.T("Cluster consulté : ") + sl.Current.Name : null }); m.Items.Add(new ToolStripSeparator());
             foreach (ClusterDef d in DxCluster.Load())
             {
-                ClusterDef c = d; ToolStripMenuItem mi = new ToolStripMenuItem(d.Name + "  (" + d.Host + ":" + d.Port + ")") { Checked = sl.Run && sl.Current != null && sl.Current.Name == d.Name, Enabled = !(DxCluster.Slots[1 - slot].Run && DxCluster.Slots[1 - slot].Current != null && DxCluster.Slots[1 - slot].Current.Name == d.Name) };
+                ClusterDef c = d; ToolStripMenuItem mi = new ToolStripMenuItem(d.Name + "  (" + d.Host + ":" + d.Port + ")") { AccessibleName = d.Name, Checked = sl.Run && sl.Current != null && sl.Current.Name == d.Name, Enabled = !(DxCluster.Slots[1 - slot].Run && DxCluster.Slots[1 - slot].Current != null && DxCluster.Slots[1 - slot].Current.Name == d.Name) };
                 int sn = slot; mi.Click += delegate { DxCluster.Connect(sn, c); }; m.Items.Add(mi);
             }
             m.Items.Add(new ToolStripSeparator());
@@ -596,7 +626,7 @@ namespace HamRadioLink.Journal
             // Un bouton par cluster connecté ; aucun bouton quand aucun cluster n'est connecté
             bool v0 = s0.Run, v1 = s1.Run; if (DxCluster.View == 1 && !v1) DxCluster.View = 0; if (DxCluster.View == 0 && !v0 && v1) DxCluster.View = 1;
             string n0 = s0.Current != null ? s0.Current.Name : Tr.T("Aucun cluster"); if (bCl.Text != n0) bCl.Text = n0;
-            string n1 = s1.Current != null ? s1.Current.Name : ""; if (n1.Length > 0 && bCl2.Text != n1) bCl2.Text = n1;
+            string n1 = s1.Current != null ? s1.Current.Name : ""; if (n1.Length > 0 && bCl2.Text != n1) bCl2.Text = n1; bCl.AccessibleName = (s0.Current != null ? "cluster, " + n0 : "aucun cluster") + (bCl.Active ? ", affiché" : ""); bCl2.AccessibleName = "cluster, " + n1 + (bCl2.Active ? ", affiché" : "");
             if (bCl.Visible != v0 || bCl2.Visible != v1) { bCl.Visible = v0; bCl2.Visible = v1; PerformLayout(); }
             bCl.Active = v0 && v1 && DxCluster.View == 0; bCl2.Active = v0 && v1 && DxCluster.View == 1; bCl.Invalidate(); bCl2.Invalidate();
             string[] a; lock (DxCluster.Frames) a = DxCluster.Frames.ToArray(); int from = Math.Max(0, a.Length - 100); tb.Text = string.Join("\r\n", a, from, a.Length - from); tb.SelectionStart = tb.TextLength; tb.ScrollToCaret();
@@ -642,8 +672,8 @@ namespace HamRadioLink.Journal
             List<DxCluster.AlertLine> a = DxCluster.LoadAlerts(); int y = 90;
             for (int i = 0; i < N; i++)
             {
-                op[i] = Ui.Combo(this, 12, y - 2, 60, new[] { Tr.T("ou"), Tr.T("et") }); op[i].DropDownStyle = ComboBoxStyle.DropDownList; op[i].SelectedIndex = i < a.Count && a[i].Op == "et" ? 1 : 0; if (i == 0) { op[i].Visible = false; Ui.Lbl(this, Tr.T("Alerte :"), 12, y); }
-                tb[i] = Ui.Txt(this, 80, y - 2, 460); tb[i].Text = i < a.Count ? a[i].Text : ""; y += 30;
+                op[i] = Ui.Combo(this, 12, y - 2, 60, new[] { Tr.T("ou"), Tr.T("et") }); op[i].DropDownStyle = ComboBoxStyle.DropDownList; op[i].SelectedIndex = i < a.Count && a[i].Op == "et" ? 1 : 0; op[i].AccessibleName = "entre " + i + " et " + (i + 1); if (i == 0) { op[i].Visible = false; Ui.Lbl(this, Tr.T("Alerte :"), 12, y); }
+                tb[i] = Ui.Txt(this, 80, y - 2, 460); tb[i].Text = i < a.Count ? a[i].Text : ""; tb[i].AccessibleName = "texte cherché " + (i + 1); y += 30;
             }
             Ui.Btn(this, Tr.T("Tester le bip"), 12, 330, 110, 28, (s, e) => DxCluster.Beep());
             Button ok = Ui.Btn(this, "OK", 370, 330, 80, 28, (s, e) => Save()); Ui.Btn(this, Tr.T("Annuler"), 458, 330, 80, 28, (s, e) => Close()); AcceptButton = ok;
@@ -705,7 +735,7 @@ namespace HamRadioLink.Journal
             {
                 int rr = r, y = 14 + r * 36; dot[r] = new Dot { Left = 12, Top = y + 3 }; Controls.Add(dot[r]);
                 Label l = Ui.Lbl(this, Tr.T(Cap[r]), 36, y + 3); l.AutoSize = false; l.Width = 192; l.Height = 20;
-                cb[r] = new ComboBox { Left = 232, Top = y, Width = 262, DropDownStyle = ComboBoxStyle.DropDownList }; Controls.Add(cb[r]);
+                cb[r] = new ComboBox { Left = 232, Top = y, Width = 262, DropDownStyle = ComboBoxStyle.DropDownList }; Controls.Add(cb[r]); NavList.Of(cb[r]).Row = i => i > 0 || rr == 0 ? VoiceNames.Say(cb[rr].Items[i] as string, "", true) : null;      // voix : le nom d'un cluster
                 cb[r].Enter += delegate { lastRow = rr; }; cb[r].SelectedIndexChanged += delegate
                 {
                     if (loading) return; lastRow = rr; string n = Name(rr);
@@ -727,7 +757,7 @@ namespace HamRadioLink.Journal
             Ui.Btn(this, Tr.T("Tester..."), 506, 182, 122, 28, (s, e) => { using (ClusterTestForm f = new ClusterTestForm(defs, delegate { DxCluster.Save(defs); FillCombos(null, null); Stat(); })) f.ShowDialog(this); });
             cAuto = Ui.Chk(this, Tr.T("Connexion automatique au démarrage du journal"), 12, 232, 500); cAuto.Checked = DxCluster.AutoConnect;
             cReco = Ui.Chk(this, Tr.T("Reconnexion automatique toutes les"), 12, 260, 300); cReco.Checked = DxCluster.AutoReconnect;
-            cSec = new ComboBox { Left = 316, Top = 258, Width = 70, DropDownStyle = ComboBoxStyle.DropDownList }; Controls.Add(cSec); for (int v = 15; v <= 90; v += 15) cSec.Items.Add(v + " s"); cSec.SelectedIndex = DxCluster.ReconSec / 15 - 1;
+            cSec = new ComboBox { Left = 316, Top = 258, Width = 70, DropDownStyle = ComboBoxStyle.DropDownList }; Controls.Add(cSec); for (int v = 15; v <= 90; v += 15) cSec.Items.Add(v + " s"); cSec.SelectedIndex = DxCluster.ReconSec / 15 - 1; cSec.AccessibleName = "délai avant de se reconnecter";
             cReco.CheckedChanged += delegate { cSec.Enabled = cReco.Checked; }; cSec.Enabled = cReco.Checked;
             cStrip = Ui.Chk(this, Tr.T("Afficher la réglette à droite (indicatifs de la bande ; Auto = bande du poste, ou bande choisie)"), 12, 288, 620); cStrip.Checked = DxCluster.ShowStrip;
             cFrames = Ui.Chk(this, Tr.T("Afficher les trames du cluster dans la partie basse du journal"), 12, 316, 620); cFrames.Checked = DxCluster.ShowFrames;
@@ -738,8 +768,8 @@ namespace HamRadioLink.Journal
             Ui.Lbl(this, Tr.T("Afficher les spots envoyés par des stations de (l'expéditeur du spot, pas la station spottée) :"), 12, 404).Width = 480;
             lCty = Ui.Lbl(this, "", 12, 430); lCty.AutoSize = false; lCty.Width = 616; lCty.Height = 20; CtyLine();
             Ui.Btn(this, Tr.T("Pays..."), 506, 398, 122, 28, (s, e) => { using (CountryPickForm f = new CountryPickForm()) f.ShowDialog(this); CtyLine(); });
-            string[] cn = { Tr.T("Europe"), Tr.T("Am. Nord"), Tr.T("Am. Sud"), Tr.T("Asie"), Tr.T("Afrique"), Tr.T("Océanie"), Tr.T("Antarct.") };
-            for (int i = 0; i < DxCluster.Conts.Length; i++) { string k = DxCluster.Conts[i]; CheckBox cc = Ui.Chk(this, cn[i], 12 + i * 88, 454, 88); cc.Checked = DxCluster.SpotterCont(k); cc.CheckedChanged += delegate { DxCluster.SetSpotterCont(k, cc.Checked); CtyLine(); }; }
+            string[] cn = { Tr.T("Europe"), Tr.T("Am. Nord"), Tr.T("Am. Sud"), Tr.T("Asie"), Tr.T("Afrique"), Tr.T("Océanie"), Tr.T("Antarct.") }, whole = { "Europe", "Amérique du Nord", "Amérique du Sud", "Asie", "Afrique", "Océanie", "Antarctique" };
+            for (int i = 0; i < DxCluster.Conts.Length; i++) { string k = DxCluster.Conts[i]; CheckBox cc = Ui.Chk(this, cn[i], 12 + i * 88, 454, 88); cc.AccessibleName = "spots envoyés depuis : " + whole[i]; cc.Checked = DxCluster.SpotterCont(k); cc.CheckedChanged += delegate { DxCluster.SetSpotterCont(k, cc.Checked); CtyLine(); }; }
             status = Ui.Lbl(this, "", 12, 488, 616); status.Height = 34;
             Ui.Btn(this, "OK", 460, 528, 80, 28, (s, e) => { Apply(); Close(); }); Ui.Btn(this, Tr.T("Annuler"), 548, 528, 80, 28, (s, e) => Close());
             DxCluster.Changed += Stat; Disposed += delegate { DxCluster.Changed -= Stat; tip.Dispose(); }; Stat();
@@ -850,7 +880,7 @@ namespace HamRadioLink.Journal
             cl = new CheckedListBox { Left = 12, Top = 76, Width = 536, Height = 290, CheckOnClick = true }; Controls.Add(cl);
             bAll = Ui.Btn(this, Tr.T("Tout cocher"), 12, 378, 110, 28, (s, e) => { for (int i = 0; i < cl.Items.Count; i++) cl.SetItemChecked(i, true); });
             bAdd = Ui.Btn(this, Tr.T("Ajouter"), 340, 378, 100, 28, (s, e) => Add());
-            Ui.Btn(this, Tr.T("Fermer"), 448, 378, 100, 28, (s, e) => Close()); bAdd.Enabled = bAll.Enabled = false;
+            Ui.Btn(this, Tr.T("Fermer"), 448, 378, 100, 28, (s, e) => Close()); bAdd.Enabled = bAll.Enabled = false; NavList.Of(this).Ok = bAdd;
             Shown += delegate
             {
                 ThreadPool.QueueUserWorkItem(delegate
@@ -951,7 +981,7 @@ namespace HamRadioLink.Journal
             Text = Tr.T("Pays des stations qui postent les spots"); ClientSize = new Size(460, 412); StartPosition = FormStartPosition.CenterParent; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false; Font = Ui.Normal; Icon = Ui.AppIcon;
             Label l = Ui.Lbl(this, Tr.T("Cochez les pays dont on garde les spots (en plus des continents cochés). Pour seulement les USA : décochez tous les continents, puis cochez États-Unis."), 12, 8); l.AutoSize = false; l.Width = 436; l.Height = 36;
             Ui.Lbl(this, Tr.T("Chercher :"), 12, 46); find = Ui.Txt(this, 90, 43, 200); find.TextChanged += delegate { Refill(); };
-            Controls.Add(cl); cl.ItemCheck += (s, e) => { if (loading || e.Index >= shown.Count) return; if (e.NewValue == CheckState.Checked) chk.Add(shown[e.Index].Dxcc); else chk.Remove(shown[e.Index].Dxcc); };
+            Controls.Add(cl); cl.ItemCheck += (s, e) => { if (loading || e.Index >= shown.Count) return; if (e.NewValue == CheckState.Checked) chk.Add(shown[e.Index].Dxcc); else chk.Remove(shown[e.Index].Dxcc); }; NavList.Of(cl).Row = i => { string p = VoiceNames.Spell(shown[i].Prefix), n = VoiceNames.Land(shown[i].Name, shown[i].Prefix); return n == p ? p : n + ", " + p; };
             Ui.Btn(this, Tr.T("Tout décocher"), 12, 372, 120, 28, (s, e) => { chk.Clear(); Refill(); });
             Ui.Btn(this, "OK", 280, 372, 80, 28, (s, e) => { DxCluster.SetSpCountries(chk); Close(); }); Ui.Btn(this, Tr.T("Annuler"), 368, 372, 80, 28, (s, e) => Close());
             if (!Countries.Loaded) { Ui.Lbl(this, Tr.T("La table des pays n'est pas encore chargée (téléchargement au lancement)."), 12, 346); }

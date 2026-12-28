@@ -135,7 +135,7 @@ namespace HamRadioLink.Journal
             destCb = Ui.Combo(this, 330, y, 330, dn); destCb.DropDownStyle = ComboBoxStyle.DropDownList; { string w = HamRadioLink.Cfg.Get("wsjt.log", ""); int ix = w.Length == 0 ? 0 : dn.IndexOf(w); destCb.SelectedIndex = ix < 0 ? 0 : ix; }
             y += 32;
             status = Ui.Lbl(this, "", 12, y + 6); status.Width = 856; status.Height = 40;
-            Ui.Btn(this, Tr.T("Appliquer"), 660, 470 - 40, 100, 28, (s, e) => Apply()); Ui.Btn(this, Tr.T("Fermer"), 768, 470 - 40, 100, 28, (s, e) => Close());
+            NavList.Of(this).Enter = Apply; Ui.Btn(this, Tr.T("Appliquer"), 660, 470 - 40, 100, 28, (s, e) => Apply()); Ui.Btn(this, Tr.T("Fermer"), 768, 470 - 40, 100, 28, (s, e) => Close());
             Ui.Btn(this, Tr.T("Valeurs par défaut"), 12, 470 - 40, 140, 28, (s, e) => { for (int i = 0; i < tb.Length; i++) tb[i].Text = WsjtListener.Ports[i].Default.ToString(); });
             ShowState();
         }

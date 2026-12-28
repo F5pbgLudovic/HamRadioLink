@@ -28,15 +28,15 @@ namespace HamRadioLink
             if (TuneMic.ActiveFor(r)) { MessageBox.Show(owner, "Un TUNE est en cours : arrêtez-le d'abord.", "Mesure ROS"); return; }
             if (r.Def.Find("swr") == null || r.Def.Find("fa") == null) { MessageBox.Show(owner, "Ce poste ne donne pas le ROS ou la fréquence par CAT.", "Mesure ROS"); return; }
             bool vox = TuneMic.Vox; Ctl ptt = r.Def.Find("ptt");
-            if (MicRoute.CardFor(r.Def.Key).Length == 0) { MessageBox.Show(owner, "Choisissez d'abord la carte son d'émission du poste (Paramètres > Micro vers le poste).", "Mesure ROS"); return; }
+            if (MicRoute.CardFor(r.Def.Key).Length == 0) { MessageBox.Show(owner, "Choisissez d'abord la carte son d'émission du poste (Paramètres > Cartes son).", "Mesure ROS"); return; }
             if (!vox && (ptt == null || ptt.K != Kind.Toggle)) { MessageBox.Show(owner, "Ce poste n'a pas de touche PTT : choisissez « VOX du poste » dans Paramètres > TUNE.", "Mesure ROS"); return; }
             long f0 = r.ActiveHz, lo, hi; customStep = 0;
             if (!BandOf(f0, out lo, out hi))
             {
                 long cs; if (!AskRange(owner, f0, out lo, out hi, out cs)) return; customStep = cs;
-                if (MessageBox.Show(owner, "Mesure du ROS de " + (lo / 1000) + " à " + (hi / 1000) + " kHz, de " + (cs / 1000) + " kHz en " + (cs / 1000) + " kHz, avec la puissance de la touche TUNE.\nLe poste va émettre une porteuse à chaque pas. Branchez la charge ou l'antenne voulue. Continuer ?", "Mesure ROS", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+                if (MessageBox.Show(owner, "Mesure du ROS de " + (lo / 1000) + " à " + (hi / 1000) + " kHz, par pas de " + (cs / 1000) + " kHz, avec la puissance de la touche TUNE.\nLe poste va émettre une porteuse à chaque pas. Branchez la charge ou l'antenne voulue. Continuer ?", "Mesure ROS", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
             }
-            else if (MessageBox.Show(owner, "Mesure du ROS sur la bande en cours : " + (lo / 1e6).ToString("0.###", CultureInfo.InvariantCulture) + " à " + (hi / 1e6).ToString("0.###", CultureInfo.InvariantCulture) + " MHz, de " + (StepOf(lo, hi) / 1000) + " kHz en " + (StepOf(lo, hi) / 1000) + " kHz, avec la puissance de la touche TUNE.\nLe poste va émettre une porteuse à chaque pas. Branchez la charge ou l'antenne voulue. Continuer ?", "Mesure ROS", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+            else if (MessageBox.Show(owner, "Mesure du ROS sur la bande en cours : " + (lo / 1e6).ToString("0.###", CultureInfo.InvariantCulture) + " à " + (hi / 1e6).ToString("0.###", CultureInfo.InvariantCulture) + " MHz, par pas de " + (StepOf(lo, hi) / 1000) + " kHz, avec la puissance de la touche TUNE.\nLe poste va émettre une porteuse à chaque pas. Branchez la charge ou l'antenne voulue. Continuer ?", "Mesure ROS", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
             busy = true; try { RosForm rf = new RosForm(r, lo, hi, f0); curForm = rf; rf.FormClosed += delegate { busy = false; if (curForm == rf) curForm = null; }; rf.Show(owner); } catch { busy = false; curForm = null; throw; }   // fenêtre non bloquante : la fenêtre principale reste utilisable pendant la mesure
         }
 
@@ -86,7 +86,14 @@ namespace HamRadioLink
             readonly Panel chart = new DoubleBuf(); readonly Label status = new Label(); readonly Button bSave = new Button(), bExit = new Button();
             volatile bool cancel, done; int hover = -1, view = 0; readonly Button bV3 = new Button(), bVH = new Button(); readonly DateTime started = DateTime.Now; string powerInfo = "", saveMsg = "";
             Thread th; ManualResetEvent answerEv = new ManualResetEvent(false); volatile bool retry;
-            sealed class DoubleBuf : Panel { public DoubleBuf() { DoubleBuffered = true; ResizeRedraw = true; } }
+            sealed class DoubleBuf : Panel, INavParts { public Action<List<NavStop>> Parts; public DoubleBuf() { DoubleBuffered = true; ResizeRedraw = true; } public void NavParts(List<NavStop> l) { if (Parts != null) Parts(l); } }
+            // voix : la courbe fait un arrêt ; + et − vont d'un point mesuré à l'autre, en partant du plus bas
+            int Best() { int b = 0; lock (pts) for (int i = 1; i < pts.Count; i++) if (pts[i][1] < pts[b][1]) b = i; return b; }
+            string Told(int i) { double[] p; lock (pts) { if (i < 0 || i >= pts.Count) return null; p = pts[i]; } return VoiceText.Freq((long)p[0]) + ", R O S " + VoiceNames.Clean(p[1].ToString("0.0", CultureInfo.InvariantCulture)); }
+            void Curve(List<NavStop> l)
+            {
+                int n; lock (pts) n = pts.Count; if (n == 0) return; NavItem s = new NavItem("ros", chart, "courbe du R O S", delegate { return Told(hover < 0 ? Best() : hover); }, delegate(int d) { int i = (hover < 0 ? Best() : hover) + d; if (i >= 0 && i < n) { hover = i; chart.Invalidate(); } return null; }); s.Always = s.Rep = true; l.Add(s);
+            }
 
             public RosForm(Rig r, long lo, long hi, long f0)
             {
@@ -95,12 +102,12 @@ namespace HamRadioLink
                 status.Dock = DockStyle.Top; status.Height = 30; status.Padding = new Padding(10, 6, 0, 0); status.ForeColor = T.Amber;
                 Panel bar = new Panel(); bar.Dock = DockStyle.Bottom; bar.Height = 48; bar.BackColor = T.Panel;
                 foreach (Button b in new[] { bSave, bExit, bV3, bVH }) { b.FlatStyle = FlatStyle.Flat; b.BackColor = T.Panel2; b.ForeColor = T.Text; b.Width = 130; b.Height = 32; b.Top = 8; b.FlatAppearance.BorderColor = T.Edge; }
-                bSave.Text = "Enregistrer (PDF)"; bSave.Left = 12; bSave.Enabled = false; bExit.Text = "Exit"; bExit.Left = 152; bV3.Text = "Vue ROS Max 3"; bV3.Left = 330; bV3.Width = 140; bVH.Text = "Vue ROS > 3"; bVH.Left = 480; bVH.Width = 140; bVH.Enabled = false;
+                bSave.Text = "Enregistrer (PDF)"; bSave.Left = 12; bSave.Enabled = false; bExit.Text = "Exit"; bExit.Left = 152; bV3.Text = "Vue ROS Max 3"; bV3.Left = 330; bV3.Width = 140; bVH.Text = "Vue ROS > 3"; bVH.AccessibleName = "vue ROS au-dessus de 3"; bVH.Left = 480; bVH.Width = 140; bVH.Enabled = false;
                 bV3.Click += delegate { view = 0; hover = -1; chart.Invalidate(); }; bVH.Click += delegate { view = 1; hover = -1; chart.Invalidate(); };
                 bSave.Click += delegate { SavePdf(); }; bExit.Click += delegate { Close(); };
                 bar.Controls.Add(bSave); bar.Controls.Add(bExit); bar.Controls.Add(bV3); bar.Controls.Add(bVH);
                 chart.Dock = DockStyle.Fill; chart.BackColor = T.Bg; chart.Paint += Paint; chart.MouseMove += delegate(object s, MouseEventArgs e) { Hover(e.X); }; chart.MouseLeave += delegate { hover = -1; chart.Invalidate(); };
-                Controls.Add(chart); Controls.Add(status); Controls.Add(bar);
+                Controls.Add(chart); Controls.Add(status); Controls.Add(bar); ((DoubleBuf)chart).Parts = Curve;
                 Shown += delegate { th = new Thread(Run); th.IsBackground = true; th.Start(); };
                 FormClosing += delegate(object s, FormClosingEventArgs e) { if (!done) { cancel = true; answerEv.Set(); if (th != null) th.Join(15000); } };
             }
@@ -144,7 +151,7 @@ namespace HamRadioLink
                 UI(delegate
                 {
                     bSave.Enabled = n > 0; double mn = double.MaxValue, fm = 0; lock (pts) foreach (double[] p in pts) if (p[1] < mn) { mn = p[1]; fm = p[0]; }
-                    status.Text = (cancel ? "Mesure arrêtée" : aborted ? "Test terminé (échec de mesure)" : "Mesure terminée") + " — " + n + " points" + (n > 0 ? " — ROS mini " + mn.ToString("0.00", CultureInfo.InvariantCulture) + " à " + (fm / 1e6).ToString("0.000", CultureInfo.InvariantCulture) + " MHz" : "") + ". Survolez la courbe pour lire les valeurs.";
+                    status.Text = (cancel ? "Mesure arrêtée" : aborted ? "Test terminé (échec de mesure)" : "Mesure terminée") + " — " + n + " points" + (n > 0 ? " — ROS mini " + mn.ToString("0.00", CultureInfo.InvariantCulture) + " à " + (fm / 1e6).ToString("0.000", CultureInfo.InvariantCulture) + " MHz. Survolez la courbe pour lire les valeurs" : "") + ".";
                     chart.Invalidate();
                 });
             }

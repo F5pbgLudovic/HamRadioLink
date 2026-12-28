@@ -268,8 +268,9 @@ namespace HamRadioLink
         public static double CompPos(double db) { db = Math.Max(0, db); return Math.Min(1, db <= 10 ? db / 20.0 : 0.5 + (db - 10) / 40.0); }
     }
 
+    // Les fenêtres d'étalonnage ne bloquent pas le programme (Show) : DialogResult seul ne les ferme pas, « Abandonner » et Échap demandent Close (2.46)
     // Étalonnage du wattmètre : l'opérateur règle 10 W, 20 W… et valide quand l'émission est stable ; la lecture brute du poste est mémorisée à chaque palier
-    public class CalDlg : Form
+    public class CalDlg : Form, INavAir
     {
         Rig rig; string key; int pmax; List<int> steps; int idx; List<double[]> got = new List<double[]>();
         Label lbl, live; Button ok, cancel; System.Windows.Forms.Timer tm;
@@ -281,7 +282,7 @@ namespace HamRadioLink
             lbl = new Label(); lbl.SetBounds(14, 12, 532, 100); lbl.Font = new Font("Segoe UI", 11f, FontStyle.Bold); Controls.Add(lbl);
             live = new Label(); live.SetBounds(14, 118, 532, 40); live.ForeColor = T.Dim; Controls.Add(live);
             ok = new Button(); ok.Text = "OK : l'émission est à la bonne puissance"; ok.SetBounds(14, 170, 340, 44); ok.FlatStyle = FlatStyle.Flat; ok.BackColor = T.Panel2; ok.ForeColor = T.Text; ok.Click += delegate { Take(); }; Controls.Add(ok);
-            cancel = new Button(); cancel.Text = "Abandonner"; cancel.SetBounds(366, 170, 180, 44); cancel.FlatStyle = FlatStyle.Flat; cancel.BackColor = T.Panel2; cancel.ForeColor = T.Text; cancel.DialogResult = DialogResult.Cancel; Controls.Add(cancel); CancelButton = cancel;
+            cancel = new Button(); cancel.Text = "Abandonner"; cancel.SetBounds(366, 170, 180, 44); cancel.FlatStyle = FlatStyle.Flat; cancel.BackColor = T.Panel2; cancel.ForeColor = T.Text; cancel.DialogResult = DialogResult.Cancel; cancel.Click += delegate { Close(); }; Controls.Add(cancel); CancelButton = cancel;
             tm = new System.Windows.Forms.Timer(); tm.Interval = 200; tm.Tick += delegate { Refresh2(); }; tm.Start(); FormClosed += delegate { tm.Stop(); tm.Dispose(); };
             Show2();
         }
@@ -311,7 +312,7 @@ namespace HamRadioLink
     }
 
     // Étalonnage d'un autre vumètre (SWR, ALC, COMP, Id, Vdd) : à chaque point, l'opérateur lit la valeur réelle sur le poste et la saisit ; la lecture brute est mémorisée
-    public class MeterTestDlg : Form
+    public class MeterTestDlg : Form, INavAir
     {
         Rig rig; string key, id, unit; List<double[]> got = new List<double[]>();
         Label lbl, live, pts; TextBox val; Button add, done, cancel; System.Windows.Forms.Timer tm;
@@ -341,7 +342,7 @@ namespace HamRadioLink
             add = new Button(); add.Text = "OK : ajouter ce point"; add.SetBounds(450, 140, 136, 34); add.FlatStyle = FlatStyle.Flat; add.BackColor = T.Panel2; add.ForeColor = T.Text; add.Click += delegate { Take(); }; Controls.Add(add); AcceptButton = add;
             pts = new Label(); pts.SetBounds(14, 184, 572, 70); pts.ForeColor = T.Dim; Controls.Add(pts);
             done = new Button(); done.Text = "Terminer et enregistrer"; done.SetBounds(14, 270, 280, 44); done.FlatStyle = FlatStyle.Flat; done.BackColor = T.Panel2; done.ForeColor = T.Text; done.Click += delegate { Finish(); }; Controls.Add(done);
-            cancel = new Button(); cancel.Text = "Abandonner"; cancel.SetBounds(306, 270, 280, 44); cancel.FlatStyle = FlatStyle.Flat; cancel.BackColor = T.Panel2; cancel.ForeColor = T.Text; cancel.DialogResult = DialogResult.Cancel; Controls.Add(cancel); CancelButton = cancel;
+            cancel = new Button(); cancel.Text = "Abandonner"; cancel.SetBounds(306, 270, 280, 44); cancel.FlatStyle = FlatStyle.Flat; cancel.BackColor = T.Panel2; cancel.ForeColor = T.Text; cancel.DialogResult = DialogResult.Cancel; cancel.Click += delegate { Close(); }; Controls.Add(cancel); CancelButton = cancel;
             tm = new System.Windows.Forms.Timer(); tm.Interval = 200; tm.Tick += delegate { Refresh2(); }; tm.Start(); FormClosed += delegate { tm.Stop(); tm.Dispose(); };
             Refresh2(); List2();
         }
@@ -373,7 +374,7 @@ namespace HamRadioLink
 
     // Étalonnage du ROS (valable pour tous les postes qui lisent le ROS) : on émet sur une charge de ROS connu (ou on lit le ROS sur un appareil de mesure), on saisit le ROS réel,
     // le programme relève la lecture brute du vumètre SWR du poste et la fait coïncider avec cette valeur. Plusieurs mesures possibles ; « Passer » saute une étape ; le reste est extrapolé.
-    public class SwrCalDlg : Form
+    public class SwrCalDlg : Form, INavAir
     {
         Rig rig; string key; Ctl sw; List<double[]> got = new List<double[]>(); int idx;
         static readonly double[] Steps = { 1.5, 2.0, 3.0, 5.0 };
@@ -392,7 +393,7 @@ namespace HamRadioLink
             ok = Btn("OK : relever", 14, 276, 140); ok.Click += delegate { Take(); }; AcceptButton = ok;
             skip = Btn("Passer", 162, 276, 110); skip.Click += delegate { Next(); };
             done = Btn("Terminer et enregistrer", 280, 276, 190); done.Click += delegate { Finish(); };
-            cancel = Btn("Abandonner", 478, 276, 108); cancel.DialogResult = DialogResult.Cancel; CancelButton = cancel;
+            cancel = Btn("Abandonner", 478, 276, 108); cancel.DialogResult = DialogResult.Cancel; cancel.Click += delegate { Close(); }; CancelButton = cancel;
             tm = new System.Windows.Forms.Timer(); tm.Interval = 200; tm.Tick += delegate { Refresh2(); }; tm.Start(); FormClosed += delegate { tm.Stop(); tm.Dispose(); };
             Show2();
         }
@@ -429,7 +430,7 @@ namespace HamRadioLink
     }
 
     // Étalonnage des boutons Width (largeur de filtre en Hz) et RF PWR (puissance en W) : l'opérateur règle le poste sur chaque valeur, le programme relève la position correspondante
-    public class KnobCalDlg : Form
+    public class KnobCalDlg : Form, INavAir
     {
         Rig rig; RadioDef r0 { get { return rig.Def; } } string key, id, unit; Ctl ctl; List<double> steps = new List<double>(); int idx; List<double[]> got = new List<double[]>();
         Label lbl, live, pts; Button ok, skip, done, cancel; System.Windows.Forms.Timer tm;
@@ -448,7 +449,7 @@ namespace HamRadioLink
             ok = new Button(); ok.Text = "OK : le poste est réglé"; ok.SetBounds(14, 262, 190, 50); ok.FlatStyle = FlatStyle.Flat; ok.BackColor = T.Panel2; ok.ForeColor = T.Text; ok.Click += delegate { Take(); }; Controls.Add(ok); AcceptButton = ok;
             skip = new Button(); skip.Text = "Passer"; skip.SetBounds(212, 262, 110, 50); skip.FlatStyle = FlatStyle.Flat; skip.BackColor = T.Panel2; skip.ForeColor = T.Text; skip.Click += delegate { Next(); }; Controls.Add(skip);
             done = new Button(); done.Text = "Terminer"; done.SetBounds(330, 262, 120, 50); done.FlatStyle = FlatStyle.Flat; done.BackColor = T.Panel2; done.ForeColor = T.Text; done.Click += delegate { Finish(); }; Controls.Add(done);
-            cancel = new Button(); cancel.Text = "Abandonner"; cancel.SetBounds(458, 262, 128, 50); cancel.FlatStyle = FlatStyle.Flat; cancel.BackColor = T.Panel2; cancel.ForeColor = T.Text; cancel.DialogResult = DialogResult.Cancel; Controls.Add(cancel); CancelButton = cancel;
+            cancel = new Button(); cancel.Text = "Abandonner"; cancel.SetBounds(458, 262, 128, 50); cancel.FlatStyle = FlatStyle.Flat; cancel.BackColor = T.Panel2; cancel.ForeColor = T.Text; cancel.DialogResult = DialogResult.Cancel; cancel.Click += delegate { Close(); }; Controls.Add(cancel); CancelButton = cancel;
             tm = new System.Windows.Forms.Timer(); tm.Interval = 200; tm.Tick += delegate { Refresh2(); }; tm.Start(); FormClosed += delegate { tm.Stop(); tm.Dispose(); };
             Show2();
         }

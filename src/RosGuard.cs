@@ -122,12 +122,14 @@ namespace HamRadioLink
             th = new Thread(delegate() { BeepLoop(0); }); th.IsBackground = true; th.Start();
             ShowForm(r, ro);
         }
+        // Échap y coupe d'abord l'émission ; l'alerte s'éteint alors d'elle-même et la puissance revient. Le poste n'émet plus : Échap arrête l'alerte
+        sealed class Window : Form, INavAir { }
         static void ShowForm(Rig r, double ro)
         {
-            Form f = new Form(); alertForm = f; f.Text = "ALERTE ROS"; f.TopMost = true; f.FormBorderStyle = FormBorderStyle.FixedDialog; f.ControlBox = false; f.MaximizeBox = false; f.MinimizeBox = false; f.StartPosition = FormStartPosition.CenterScreen;
+            Form f = new Window(); alertForm = f; f.Text = "ALERTE ROS"; f.TopMost = true; f.FormBorderStyle = FormBorderStyle.FixedDialog; f.ControlBox = false; f.MaximizeBox = false; f.MinimizeBox = false; f.StartPosition = FormStartPosition.CenterScreen;
             f.BackColor = Color.FromArgb(150, 0, 0); f.ForeColor = Color.White; f.ClientSize = new Size(520, 190); f.Font = new Font("Segoe UI", 11f, FontStyle.Bold);
             alertLbl = new Label(); alertLbl.SetBounds(12, 12, 496, 90); alertLbl.Font = new Font("Segoe UI", 14f, FontStyle.Bold); alertLbl.Text = Msg(r, ro); f.Controls.Add(alertLbl);
-            Button b = new Button(); b.Text = "ARRÊTER L'ALERTE"; b.SetBounds(12, 120, 240, 54); b.FlatStyle = FlatStyle.Flat; b.BackColor = Color.White; b.ForeColor = Color.Black; b.Click += delegate { Stop(false); }; f.Controls.Add(b);
+            Button b = new Button(); b.Text = "ARRÊTER L'ALERTE"; b.AccessibleName = "arrêter l'alerte"; b.SetBounds(12, 120, 240, 54); b.FlatStyle = FlatStyle.Flat; b.BackColor = Color.White; b.ForeColor = Color.Black; b.Click += delegate { Stop(false); }; f.Controls.Add(b);
             btnRest = new Button(); btnRest.Text = "Arrêter et rétablir la puissance"; btnRest.SetBounds(262, 120, 246, 54); btnRest.FlatStyle = FlatStyle.Flat; btnRest.BackColor = Color.FromArgb(230, 230, 230); btnRest.ForeColor = Color.Black; btnRest.Enabled = dropCtl != null; btnRest.Click += delegate { Stop(true); }; f.Controls.Add(btnRest);
             f.FormClosing += delegate(object s, FormClosingEventArgs e) { if (alarm && e.CloseReason == CloseReason.UserClosing) e.Cancel = true; };
             f.Show();

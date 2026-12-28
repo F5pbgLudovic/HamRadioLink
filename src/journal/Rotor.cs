@@ -308,7 +308,7 @@ namespace HamRadioLink.Journal
             lHost = Ui.Lbl(this, Tr.T("Adresse :"), 12, 82); tHost = Ui.Txt(this, 100, 80, 200); lTport = Ui.Lbl(this, Tr.T("Port TCP :"), 320, 82); tTport = Ui.Txt(this, 400, 80, 70);
             kAuto = Ui.Chk(this, Tr.T("Suivre automatiquement le correspondant (fenêtre Add)"), 12, 116, 540);
             lAz = new Label { Left = 12, Top = 150, Width = 536, Height = 40, Font = new Font(Font.FontFamily, 18, FontStyle.Bold), Text = Tr.T("Azimut actuel : ---") }; Controls.Add(lAz);
-            Ui.Lbl(this, Tr.T("Cap voulu (°) :"), 12, 206); tCap = Ui.Txt(this, 130, 204, 60); Ui.Btn(this, Tr.T("Aller"), 200, 202, 90, 28, (s, e) => { double v; if (double.TryParse(tCap.Text.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out v)) Go(v); else St(Tr.T("Cap illisible.")); });
+            Ui.Lbl(this, Tr.T("Cap voulu (°) :"), 12, 206); tCap = Ui.Txt(this, 130, 204, 60); Button bGo = Ui.Btn(this, Tr.T("Aller"), 200, 202, 90, 28, (s, e) => { double v; if (double.TryParse(tCap.Text.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out v)) Go(v); else St(Tr.T("Cap illisible.")); }); NavList.Of(tCap).Enter = bGo.PerformClick; NavList.Of(this).Enter = Close;
             bSel = Ui.Btn(this, "", 12, 244, 360, 30, (s, e) => { if (!double.IsNaN(selAz)) Go(selAz); }); bLong = Ui.Btn(this, Tr.T("Chemin long"), 382, 244, 166, 30, (s, e) => { if (!double.IsNaN(selAz)) Go(selAz + 180); });
             Button stop = Ui.Btn(this, "STOP", 12, 290, 150, 44, (s, e) => { Do(() => Rotor.StopSync(), Tr.T("Arrêt demandé.")); }); stop.Font = new Font(Font, FontStyle.Bold);
             Button bCal = Ui.Btn(this, Tr.T("Étalonnage"), 458, 296, 90, 28, (s, e) => { if (MessageBox.Show(this, Tr.T("Attention : l'étalonnage peut dérégler le calage de l'antenne.\r\nContinuer ?"), Tr.T("Étalonnage du rotor"), MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK) return; if (calWin == null || calWin.IsDisposed) { calWin = new CalibForm(); calWin.Show(this); } else calWin.Activate(); }); bCal.Tag = "red";
@@ -365,11 +365,11 @@ namespace HamRadioLink.Journal
             Text = Tr.T("Étalonnage du rotor"); ClientSize = new Size(480, 440); StartPosition = FormStartPosition.CenterParent; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false; Font = Ui.Normal; Icon = Ui.AppIcon;
             lCal = new Label { Left = 12, Top = 10, Width = 456, Height = 24, Font = new Font(Font, FontStyle.Bold) }; Controls.Add(lCal);
             Ui.Lbl(this, Tr.T("A. Vous connaissez le cap réel de l'antenne"), 12, 44).Font = new Font(Font, FontStyle.Bold);
-            Ui.Lbl(this, Tr.T("Position réelle de l'antenne (°) :"), 12, 74); tReal = Ui.Txt(this, 250, 72, 60);
+            Ui.Lbl(this, Tr.T("Position réelle de l'antenne (°) :"), 12, 74); tReal = Ui.Txt(this, 250, 72, 60); NavList.Of(tReal).Enter = Direct;
             Ui.Btn(this, Tr.T("Valider"), 320, 68, 100, 28, (s, e) => Direct());
             Ui.Lbl(this, Tr.T("B. Pas à pas"), 12, 116).Font = new Font(Font, FontStyle.Bold);
             Label h = new Label { Left = 12, Top = 142, Width = 456, Height = 48, Font = Ui.Normal, Text = Tr.T("Choisissez un cap que vous savez repérer (le nord, une balise, un repère visible), envoyez le rotor dessus, corrigez avec − / + jusqu'à ce que l'antenne pointe vraiment ce cap, puis validez.") }; Controls.Add(h);
-            Ui.Lbl(this, Tr.T("Cap de référence (°) :"), 12, 198); tRef = Ui.Txt(this, 170, 196, 60); tRef.Text = App.Cfg.Get("rotor.calref", "0");
+            Ui.Lbl(this, Tr.T("Cap de référence (°) :"), 12, 198); tRef = Ui.Txt(this, 170, 196, 60); tRef.Text = App.Cfg.Get("rotor.calref", "0"); NavList.Of(tRef).Enter = Start;
             Ui.Btn(this, Tr.T("Envoyer le rotor sur ce cap"), 244, 192, 224, 28, (s, e) => Start());
             lCmd = new Label { Left = 12, Top = 234, Width = 456, Height = 28, Font = new Font(Font.FontFamily, 13, FontStyle.Bold), Text = Tr.T("Rotor commandé : ---") }; Controls.Add(lCmd);
             int[] st = { -5, -1, 1, 5 };

@@ -52,8 +52,8 @@ namespace HamRadioLink
         {
             this.rig = rig; this.lockCount = lockCount;
             Text = "Paramètres"; BackColor = T.Bg; ForeColor = T.Text; Font = new Font("Segoe UI", 9f); ClientSize = new Size(940, 580); StartPosition = FormStartPosition.CenterParent; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false; ShowInTaskbar = false;
-            menu = new ListBox(); menu.SetBounds(0, 0, 300, 580); menu.BackColor = Color.FromArgb(14, 18, 26); menu.ForeColor = T.Text; menu.BorderStyle = BorderStyle.None; menu.Font = new Font("Segoe UI Semibold", 10f); menu.ItemHeight = 28; menu.IntegralHeight = false; Controls.Add(menu);
-            foreach (string s in new string[] { "  Couleurs de l'interface", "  Vumètres", "  Réglage molette souris", "  Verrous", "  Commande manuelle", "  Réinitialiser les verrous", "  Journal des commandes", "  Réglages des ports", "  Micro vers le poste", "  Bouton TUNE", "  Alerte ROS", "  Mise à jour", "  Réglage S-mètre puissance et Pmax", "  Réglage autres S-mètres", "  Réglage Width / CONT / RF PWR", "  Touche FT8/FT4", "  Look des boutons", "  Gestion interface Bluetooth", "  Fenêtres survolées", "  Programmes au démarrage", "  Heure de l'ordinateur (GPS FTX-1)", "  Réglages complémentaires IC7760", "  Rechercher un réglage…", "  Log de dépannage", "  Raccourcis", "  Paramètres auto USB/LSB", "  Voix", "  Ordres parlés" }) pnames.Add(s.Trim());
+            menu = new ListBox(); menu.AccessibleName = "pages"; menu.SetBounds(0, 0, 300, 580); menu.BackColor = Color.FromArgb(14, 18, 26); menu.ForeColor = T.Text; menu.BorderStyle = BorderStyle.None; menu.Font = new Font("Segoe UI Semibold", 10f); menu.ItemHeight = 28; menu.IntegralHeight = false; Controls.Add(menu);
+            foreach (string s in new string[] { "  Couleurs de l'interface", "  Vumètres", "  Réglage molette souris", "  Verrous", "  Commande manuelle", "  Réinitialiser les verrous", "  Journal des commandes", "  Réglages des ports", "  Cartes son", "  Bouton TUNE", "  Alerte ROS", "  Mise à jour", "  Réglage S-mètre puissance et Pmax", "  Réglage autres S-mètres", "  Réglage Width / CONT / RF PWR", "  Touche FT8/FT4", "  Look des boutons", "  Gestion interface Bluetooth", "  Fenêtres survolées", "  Programmes au démarrage", "  Heure de l'ordinateur (GPS FTX-1)", "  Réglages complémentaires IC7760", "  Rechercher un réglage…", "  Log de dépannage", "  Raccourcis", "  Paramètres auto USB/LSB", "  Voix", "  Ordres parlés" }) pnames.Add(s.Trim());
             {   // ordre alphabétique ; « Mise à jour » est mise à part tout en bas, après une ligne vide (rowId : ligne du menu -> numéro de page, -1 = ligne vide)
                 List<int> ids = new List<int>(); for (int k = 0; k < pnames.Count; k++) if (k != UpdId) ids.Add(k);
                 ids.Sort(delegate(int a, int b) { return string.Compare(pnames[a], pnames[b], System.Globalization.CultureInfo.GetCultureInfo("fr-FR"), System.Globalization.CompareOptions.IgnoreCase); });
@@ -61,7 +61,7 @@ namespace HamRadioLink
                 foreach (int k in ids) menu.Items.Add(k < 0 ? "" : "  " + pnames[k]);
             }
             menu.SelectedIndexChanged += delegate { if (menu.SelectedIndex < 0) return; int pid = rowId[menu.SelectedIndex]; if (pid < 0) { menu.SelectedIndex = lastRow; return; } lastRow = menu.SelectedIndex; ShowPage(pid); };
-            FormClosed += delegate { Cfg.Save(); };
+            FormClosed += delegate { Cfg.Save(); }; NavList.Of(this).Enter = Close; NavList.Of(menu).Enter = delegate { FormFace f = FormFace.Of(this); List<NavStop> l = f.NavStops(); int i = l.FindIndex(delegate(NavStop x) { return x.Box == menu; }); if (i >= 0 && i + 1 < l.Count) f.Focus(l[i + 1]); };      // valider une page : le premier de ses réglages
             page.SetBounds(310, 0, 630, 580); Controls.Add(page); { int op; SelectId(int.TryParse(Environment.GetEnvironmentVariable("HRL_OPTPAGE"), out op) ? op : rowId[0]); }
         }
         public Action<int> OpenIc; public Func<bool> IcActive;
@@ -83,11 +83,11 @@ namespace HamRadioLink
             {
                 if (c.Cat != cat) { cat = c.Cat; Label h = new Label(); h.Text = cat; h.Font = new Font("Segoe UI Semibold", 10f); h.ForeColor = T.Amber; h.SetBounds(4, y + 4, 580, 22); sp.Controls.Add(h); y += 30; }
                 Shortcuts.Cmd cc = c; Label l = new Label(); l.Text = c.Label; l.ForeColor = T.Text; l.SetBounds(12, y + 3, 330, 22); sp.Controls.Add(l);
-                KeyBox kb = new KeyBox(); kb.SetBounds(348, y, 170, 26); kb.BackColor = T.Panel2; kb.ForeColor = T.Cyan; kb.Show(Shortcuts.Get(d, cc.Id)); kb.RightCtrl = cc.Id == VoiceCmd.KeyId; sp.Controls.Add(kb);
+                KeyBox kb = new KeyBox(); kb.AccessibleName = c.Said; kb.SetBounds(348, y, 170, 26); kb.BackColor = T.Panel2; kb.ForeColor = T.Cyan; kb.Show(Shortcuts.Get(d, cc.Id)); kb.RightCtrl = cc.Id == VoiceCmd.KeyId; sp.Controls.Add(kb);
                 kb.Accept = delegate(Keys k) { if (Shortcuts.Reserved(k)) return "Cette touche seule reste réservée (flèches, Échap, Tab, Entrée, Espace) : ajoutez Ctrl, Alt ou Maj."; string u = Shortcuts.UsedBy(d, k, cc.Id); return u != null ? "Combinaison déjà utilisée par : " + u : null; };
                 kb.Refused = delegate(string why) { msg.Text = why; };
                 kb.Changed = delegate(Keys k) { msg.Text = ""; Shortcuts.Set(d, cc.Id, k); };
-                Button x = new Button(); x.Text = "Effacer"; x.SetBounds(524, y, 70, 26); x.FlatStyle = FlatStyle.Flat; x.BackColor = T.Panel2; x.ForeColor = T.Text; x.FlatAppearance.BorderColor = T.Edge; x.Click += delegate { msg.Text = ""; kb.Show(Keys.None); Shortcuts.Set(d, cc.Id, Keys.None); }; sp.Controls.Add(x);
+                Button x = new Button(); x.Text = "Effacer"; x.AccessibleName = "effacer, " + c.Said; x.SetBounds(524, y, 70, 26); x.FlatStyle = FlatStyle.Flat; x.BackColor = T.Panel2; x.ForeColor = T.Text; x.FlatAppearance.BorderColor = T.Edge; x.Click += delegate { msg.Text = ""; kb.Show(Keys.None); Shortcuts.Set(d, cc.Id, Keys.None); }; sp.Controls.Add(x);
                 y += 32;
             }
         }
@@ -131,19 +131,12 @@ namespace HamRadioLink
                 int k = i; Button b = new Button(); b.Text = nm[i]; b.SetBounds(6, 110 + i * 46, 320, 36); b.FlatStyle = FlatStyle.Flat; b.BackColor = T.Panel2; b.ForeColor = T.Text; b.FlatAppearance.BorderColor = T.Edge;
                 b.Enabled = OpenIc != null && IcActive != null && IcActive(); b.Click += delegate { if (OpenIc != null) OpenIc(k); }; page.Controls.Add(b);
             }
-            // son de la liaison réseau Icom (pris en compte à la prochaine connexion)
-            Label sh = Lbl("Son par le LAN Icom", 6, 300, 300); sh.Font = new Font("Segoe UI Semibold", 11f); sh.ForeColor = T.Amber;
-            CheckBox ca = new CheckBox(); ca.Text = "Détection auto : LAN = son par le réseau, USB = carte son"; ca.SetBounds(6, 328, 600, 24); ca.ForeColor = T.Text; ca.Checked = Cfg.GetBool("iclan.auto", true); page.Controls.Add(ca); ca.CheckedChanged += delegate { Cfg.SetBool("iclan.auto", ca.Checked); Cfg.Save(); try { IcomLanAudio.Refresh(); } catch { } };
-            CheckBox cr = new CheckBox(); cr.Text = "Son du poste par le LAN (réception)"; cr.SetBounds(6, 354, 400, 24); cr.ForeColor = T.Text; cr.Checked = Cfg.GetBool("iclan.audio", true); page.Controls.Add(cr); cr.CheckedChanged += delegate { Cfg.SetBool("iclan.audio", cr.Checked); Cfg.Save(); };
-            CheckBox ct = new CheckBox(); ct.Text = "Micro du PC vers le poste par le LAN (émission)"; ct.SetBounds(6, 380, 400, 24); ct.ForeColor = T.Text; ct.Checked = Cfg.GetBool("iclan.txaudio", true); page.Controls.Add(ct); ct.CheckedChanged += delegate { Cfg.SetBool("iclan.txaudio", ct.Checked); Cfg.Save(); };
-            Lbl("Niveau du micro (%)", 6, 410, 200); NumericUpDown cg = Num(1m, 200m, 5m, 0, Math.Max(1, Math.Min(200, Cfg.GetInt("iclan.txgain", 50))), 210, 408, 70); cg.ValueChanged += delegate { Cfg.SetInt("iclan.txgain", (int)cg.Value); Cfg.Save(); };
-            LanCombo("Sortie du son reçu", false, "iclan.outid", "iclan.outname", "Sortie par défaut de Windows", 438);
-            LanCombo("Micro envoyé au poste", true, "iclan.micid", "iclan.micname", "Celui de « Micro vers le poste » (clic droit sur PTT)", 466);
-            CheckBox cle = new CheckBox(); cle.Text = "Octets du son inversés (à cocher si l'on n'entend qu'un souffle)"; cle.SetBounds(6, 494, 600, 24); cle.ForeColor = T.Text; cle.Checked = Cfg.GetBool("iclan.le", false); page.Controls.Add(cle); cle.CheckedChanged += delegate { Cfg.SetBool("iclan.le", cle.Checked); Cfg.Save(); };
-            CheckBox cap = new CheckBox(); cap.Text = "Le bouton AF règle le volume du son LAN sur le PC (le poste n'est pas touché)"; cap.SetBounds(6, 520, 600, 24); cap.ForeColor = T.Text; cap.Checked = Cfg.GetBool("iclan.afpc", false); page.Controls.Add(cap); cap.CheckedChanged += delegate { Cfg.SetBool("iclan.afpc", cap.Checked); Cfg.Save(); };
-            Label cs = Lbl(IcomLanAudio.Describe(IcActive != null && IcActive()), 6, 550, 590); cs.ForeColor = T.Dim; cs.Height = 52;
-            System.Windows.Forms.Timer lt = new System.Windows.Forms.Timer(); lt.Interval = 1000; lt.Tick += delegate { if (cs.Parent == null || cs.IsDisposed) { lt.Stop(); lt.Dispose(); return; } cs.Text = IcomLanAudio.Describe(IcActive != null && IcActive()); }; lt.Start();
-            page.AutoScroll = true; page.AutoScrollMinSize = new Size(0, 610);
+            // son de la liaison réseau Icom : l'état d'abord ; les cartes son sont dans leur propre page
+            SoundState(296, "ic7760"); Button sc = Mk("Cartes son…", 6, 410, 160); sc.Click += delegate { SelectId(SoundId); };
+            Lbl("Niveau du micro (%)", 200, 414, 150); NumericUpDown cg = Num(1m, 200m, 5m, 0, Cfg.GetInt("iclan.txgain", 50), 352, 412, 70); cg.ValueChanged += delegate { Cfg.SetInt("iclan.txgain", (int)cg.Value); Cfg.Save(); };
+            CheckBox ca = Box("Détection auto : LAN = son par le réseau, USB = carte son", 448, IcomLanAudio.Auto); ca.CheckedChanged += delegate { Cfg.SetBool("iclan.auto", ca.Checked); SoundCards.Changed(); };
+            CheckBox cap = Box("Le bouton AF règle le volume du son LAN sur le PC (le poste n'est pas touché)", 474, IcomLanAudio.AfPc); cap.CheckedChanged += delegate { Cfg.SetBool("iclan.afpc", cap.Checked); SoundCards.Changed(); };
+            Label hint = Lbl("Pas de modulation en émission par le réseau ? Dans le poste, SET > Connectors > MOD Input doit être sur LAN : « DATA OFF MOD » pour la voix, « DATA MOD » pour les modes DATA. Essayez à faible puissance ou sur charge fictive.", 6, 506, 600); hint.ForeColor = T.Dim; hint.Height = 56;
         }
         // liste déroulante d'une entrée ou d'une sortie son de Windows (réglage id + nom dans settings.ini) ; l'étiquette, devant la liste à l'écran, s'arrête avant elle
         ComboBox LanCombo(string label, bool capture, string kId, string kName, string dflt, int y, int x = 210, int w = 400)
@@ -157,7 +150,7 @@ namespace HamRadioLink
         void ShowPage(int i)
         {
             page.AutoScroll = false; page.AutoScrollMinSize = Size.Empty; page.AutoScrollPosition = Point.Empty;
-            switch (i) { case 7: PortsPage(); break; case 8: MicPage(); break; case 9: TunePage(); break; case 10: RosPage(); break; case 11: UpdatePage(); break; case 12: ScalePage(); break; case 13: OtherScalePage(); break; case 14: KnobScalePage(); break; case 15: Ft8Page(); break; case 16: LookPage(); break; case 17: BtPage(); break; case 18: TipsPage(); break; case 19: StartPage(); break; case 20: GpsTimePage(); break; case 21: IcPage(); break; case 22: SearchPage(); break; case 23: DiagPage(); break; case 24: ShortPage(); break; case 25: AutoSsbPage(); break; case 26: VoicePage(); break; case 27: VoiceCmdPage(); break; case 1: Meters(); break; case 2: Wheel(); break; case 3: Locks(); break; case 4: Manual(); break; case 5: ResetLocks(); break; case 6: LogPage(); break; default: Colors(); break; }
+            switch (i) { case 7: PortsPage(); break; case SoundId: SoundPage(); break; case 9: TunePage(); break; case 10: RosPage(); break; case 11: UpdatePage(); break; case 12: ScalePage(); break; case 13: OtherScalePage(); break; case 14: KnobScalePage(); break; case 15: Ft8Page(); break; case 16: LookPage(); break; case 17: BtPage(); break; case 18: TipsPage(); break; case 19: StartPage(); break; case 20: GpsTimePage(); break; case 21: IcPage(); break; case 22: SearchPage(); break; case 23: DiagPage(); break; case 24: ShortPage(); break; case 25: AutoSsbPage(); break; case 26: VoicePage(); break; case 27: VoiceCmdPage(); break; case 1: Meters(); break; case 2: Wheel(); break; case 3: Locks(); break; case 4: Manual(); break; case 5: ResetLocks(); break; case 6: LogPage(); break; default: Colors(); break; }
         }
         // Recherche d'un réglage : l'index est fabriqué une fois en construisant chaque page (textes des étiquettes, boutons et cases)
         static string SNorm(string t) { if (t == null) return ""; string d = t.ToLowerInvariant().Normalize(System.Text.NormalizationForm.FormD); System.Text.StringBuilder b = new System.Text.StringBuilder(); foreach (char ch in d) if (System.Globalization.CharUnicodeInfo.GetUnicodeCategory(ch) != System.Globalization.UnicodeCategory.NonSpacingMark) b.Append(ch); return b.ToString(); }
@@ -186,7 +179,7 @@ namespace HamRadioLink
             Wipe(); page.AutoScroll = false; page.AutoScrollMinSize = Size.Empty; page.AutoScrollPosition = Point.Empty;
             Head("Rechercher un réglage", "Tapez un mot : les réglages correspondants s'affichent au fil de la frappe, avec le menu qui les contient. Cliquez sur une ligne (ou Entrée) pour ouvrir ce menu.");
             TextBox tb = new TextBox(); tb.SetBounds(6, 100, 586, 26); tb.Font = new Font("Segoe UI", 11f); tb.BackColor = T.Panel2; tb.ForeColor = T.Text; tb.BorderStyle = BorderStyle.FixedSingle; page.Controls.Add(tb);
-            ListBox lb = new ListBox(); lb.SetBounds(6, 136, 586, 430); lb.BackColor = Color.FromArgb(14, 18, 26); lb.ForeColor = T.Text; lb.BorderStyle = BorderStyle.FixedSingle; lb.IntegralHeight = false; lb.ItemHeight = 20; page.Controls.Add(lb);
+            ListBox lb = new ListBox(); lb.AccessibleName = "réglages trouvés"; lb.SetBounds(6, 136, 586, 430); lb.BackColor = Color.FromArgb(14, 18, 26); lb.ForeColor = T.Text; lb.BorderStyle = BorderStyle.FixedSingle; lb.IntegralHeight = false; lb.ItemHeight = 20; page.Controls.Add(lb);
             List<string[]> res = new List<string[]>();
             Action refresh = delegate
             {
@@ -203,12 +196,13 @@ namespace HamRadioLink
             {
                 if (n < 0 || n >= res.Count) return; string[] e = res[n]; string want = e[2]; SelectId(int.Parse(e[0]));
                 if (want.Length == 0) return; Control f = null; Action<Control> find = null; find = delegate (Control c) { foreach (Control k in c.Controls) { if (f == null && k.Text != null && k.Text.Replace("\r", " ").Replace("\n", " ").Trim() == want) f = k; if (f == null && k.HasChildren) find(k); } };
-                find(page); if (f == null) return; try { page.ScrollControlIntoView(f); if (f.CanFocus) f.Focus(); } catch { }
+                find(page); if (f == null) return; Control to = f; for (int hop = 0; hop < 3 && to != null && !(to.CanSelect && to.Visible && to.TabStop); hop++) to = page.GetNextControl(to, true);      // une étiquette ne se règle pas : le clavier va au réglage qui la suit
+                try { page.ScrollControlIntoView(f); if (to != null && to.CanSelect) to.Focus(); } catch { }
                 Color bc = f.BackColor, fc = f.ForeColor; int cnt = 0; System.Windows.Forms.Timer bl = new System.Windows.Forms.Timer(); bl.Interval = 220;
                 bl.Tick += delegate { cnt++; if (cnt > 6 || f.IsDisposed) { bl.Stop(); bl.Dispose(); if (!f.IsDisposed) { f.BackColor = bc; f.ForeColor = fc; } return; } if (cnt % 2 == 1) { f.BackColor = T.Amber; f.ForeColor = Color.Black; } else { f.BackColor = bc; f.ForeColor = fc; } };
                 bl.Start();
             };
-            tb.TextChanged += delegate { refresh(); };
+            tb.TextChanged += delegate { refresh(); }; NavList.Of(tb).Enter = delegate { go(lb.SelectedIndex >= 0 ? lb.SelectedIndex : 0); }; NavList.Of(lb).Enter = delegate { go(lb.SelectedIndex); };
             tb.KeyDown += delegate (object o, KeyEventArgs ke) { if (ke.KeyCode == Keys.Enter) { ke.SuppressKeyPress = true; go(lb.SelectedIndex >= 0 ? lb.SelectedIndex : 0); } else if (ke.KeyCode == Keys.Down && lb.Items.Count > 0) { ke.Handled = true; lb.Focus(); if (lb.SelectedIndex < 0) lb.SelectedIndex = 0; } };
             lb.KeyDown += delegate (object o, KeyEventArgs ke) { if (ke.KeyCode == Keys.Enter) { ke.SuppressKeyPress = true; go(lb.SelectedIndex); } };
             lb.MouseUp += delegate (object o, MouseEventArgs me) { int n = lb.IndexFromPoint(me.Location); if (n >= 0) go(n); };
@@ -220,21 +214,7 @@ namespace HamRadioLink
         Label Head(string t, string sub) { Label h = new Label(); h.Text = t; h.Font = new Font("Segoe UI Semibold", 12f); h.ForeColor = T.Amber; h.SetBounds(6, 8, 400, 26); page.Controls.Add(h); Label d = new Label(); d.Text = sub; d.SetBounds(6, 38, 586, 52); page.Controls.Add(d); return d; }
         Button Mk(string t, int x, int y, int w) { Button b = new Button(); b.Text = t; b.SetBounds(x, y, w, 30); b.FlatStyle = FlatStyle.Flat; b.BackColor = T.Panel2; b.ForeColor = T.Text; b.FlatAppearance.BorderColor = T.Edge; page.Controls.Add(b); return b; }
         Color Ask(Color c, string title) { using (IC7760.ColorPickForm f = new IC7760.ColorPickForm(c, title)) return f.ShowDialog(this) == DialogResult.OK ? f.Result : c; }
-        // bouton « Choisir le micro… » + rappel de la configuration actuelle juste en dessous (mis à jour à la fermeture du menu)
-        void MicBlock(int y) { MicBlock(y, true); }
-        void MicBlock(int y, bool state)
-        {
-            Button b = Mk("Choisir le micro, la carte son, activer…", 6, y, 300);
-            Label cur = new Label(); cur.SetBounds(6, y + 36, 720, 66); cur.ForeColor = T.Amber; cur.Text = MicRoute.Summary(state); page.Controls.Add(cur);
-            b.Click += delegate { ContextMenuStrip m = new ContextMenuStrip(); m.BackColor = T.Panel2; m.ForeColor = T.Text; MicRoute.AddItems(m); if (m.Items.Count > 0 && m.Items[0] is ToolStripSeparator) m.Items.RemoveAt(0); if (!state && m.Items.Count > 0) m.Items.RemoveAt(0); m.Closed += delegate { cur.Text = MicRoute.Summary(state); }; m.Show(b, new Point(0, b.Height)); };
-        }
-        // page Bouton TUNE : le choix de la carte son d'émission du poste, rien d'autre
-        void CardBlock(int y)
-        {
-            Button b = Mk("Choisir la carte son d'émission…", 6, y, 300);
-            Label cur = new Label(); cur.SetBounds(6, y + 36, 720, 26); cur.ForeColor = T.Amber; cur.Text = MicRoute.CardSummary(); page.Controls.Add(cur);
-            b.Click += delegate { ContextMenuStrip m = new ContextMenuStrip(); m.BackColor = T.Panel2; m.ForeColor = T.Text; MicRoute.AddCardsOnly(m); m.Closed += delegate { cur.Text = MicRoute.CardSummary(); }; m.Show(b, new Point(0, b.Height)); };
-        }
+
         // Gestion de l'interface Bluetooth (reprise de PartageCOM) : désactivée d'office ; activable seulement si le port COM du poste actif est relié à une interface Bluetooth
         // Fenêtres survolées (info-bulles) : une coche pour les afficher ou non, appliquée tout de suite
         void TipsPage()
@@ -290,6 +270,17 @@ namespace HamRadioLink
             NumericUpDown dl = new NumericUpDown(); dl.SetBounds(310, 472, 60, 24); dl.Minimum = 0; dl.Maximum = 120; dl.Value = StartupProgs.Delay; dl.BackColor = T.Panel2; dl.ForeColor = T.Text; page.Controls.Add(dl);
             dl.ValueChanged += delegate { StartupProgs.Delay = (int)dl.Value; };
         }
+        // plusieurs périphériques Bluetooth : lequel ? -1 = annulé
+        int PickBt(List<string[]> c)
+        {
+            using (Form f = new Form())
+            {
+                f.Text = "Choisir le périphérique Bluetooth à redémarrer"; f.StartPosition = FormStartPosition.CenterParent; f.ClientSize = new Size(700, 250); f.BackColor = T.Panel; f.ForeColor = T.Text;
+                ListBox lb = new ListBox(); lb.SetBounds(8, 8, 684, 190); lb.BackColor = T.Panel2; lb.ForeColor = T.Text; foreach (string[] e in c) lb.Items.Add(e[0] + "   |   " + e[1]); lb.SelectedIndex = 0; f.Controls.Add(lb);
+                Button ok = new Button(); ok.Text = "Choisir"; ok.SetBounds(500, 208, 90, 30); ok.DialogResult = DialogResult.OK; Button no = new Button(); no.Text = "Annuler"; no.SetBounds(600, 208, 90, 30); no.DialogResult = DialogResult.Cancel; f.Controls.Add(ok); f.Controls.Add(no); f.AcceptButton = ok; f.CancelButton = no;
+                return f.ShowDialog(this) == DialogResult.OK ? lb.SelectedIndex : -1;
+            }
+        }
         void BtPage()
         {
             Wipe(); Head("Gestion interface Bluetooth", "Pour un poste relié par un port COM Bluetooth : réinitialise la liaison (réouverture du port) à la main ou toutes les N heures, et peut redémarrer le périphérique Bluetooth. Pendant ce temps le partage vers les autres logiciels reste ouvert : aucune déconnexion visible. Désactivé par défaut.");
@@ -307,14 +298,7 @@ namespace HamRadioLink
             {
                 Cursor = Cursors.WaitCursor; List<string[]> c; try { c = BtLink.Candidates(port); } finally { Cursor = Cursors.Default; }
                 if (c.Count == 0) { MessageBox.Show(this, "Aucune interface Bluetooth" + (port.Length > 0 ? " associée au port " + port : "") + " n'a été trouvée. Saisissez l'identifiant à la main si besoin.", "Gestion interface Bluetooth"); return; }
-                if (c.Count == 1) { id.Text = c[0][1]; return; }
-                using (Form f = new Form())
-                {
-                    f.Text = "Choisir le périphérique Bluetooth à redémarrer"; f.StartPosition = FormStartPosition.CenterParent; f.ClientSize = new Size(700, 250); f.BackColor = T.Panel; f.ForeColor = T.Text;
-                    ListBox lb = new ListBox(); lb.SetBounds(8, 8, 684, 190); lb.BackColor = T.Panel2; lb.ForeColor = T.Text; foreach (string[] e in c) lb.Items.Add(e[0] + "   |   " + e[1]); lb.SelectedIndex = 0; f.Controls.Add(lb);
-                    Button ok = new Button(); ok.Text = "Choisir"; ok.SetBounds(500, 208, 90, 30); ok.DialogResult = DialogResult.OK; Button no = new Button(); no.Text = "Annuler"; no.SetBounds(600, 208, 90, 30); no.DialogResult = DialogResult.Cancel; f.Controls.Add(ok); f.Controls.Add(no); f.AcceptButton = ok; f.CancelButton = no;
-                    if (f.ShowDialog(this) == DialogResult.OK && lb.SelectedIndex >= 0) id.Text = c[lb.SelectedIndex][1];
-                }
+                int n = c.Count == 1 ? 0 : PickBt(c); if (n >= 0) id.Text = c[n][1];
             };
             Button bCyc = Mk("Redémarrer le périphérique Bluetooth maintenant", 6, 274, 380); grp.Add(bCyc);
             bCyc.Click += delegate { if (!BtLink.Admin && !System.IO.File.Exists(@"C:\USBDeview.exe")) { MessageBox.Show(this, "Le redémarrage du périphérique demande les droits administrateur : lancez HamRadioLink en administrateur (ou installez USBDeview sous C:\\USBDeview.exe).", "Gestion interface Bluetooth"); return; } BtLink.CycleNow(); };
@@ -342,18 +326,14 @@ namespace HamRadioLink
             on.CheckedChanged += delegate { Cfg.SetBool("bt.on", on.Checked); Cfg.Save(); apply(); BtLink.Configure(); };
             apply();
         }
-        void MicPage()
-        {
-            Wipe(); Head("Micro vers le poste", "Envoie le micro du PC sur la carte son reliée au poste, seulement pendant l'émission (PTT enfoncé, ou VOX du poste allumé). Micro commun ; la carte son se choisit pour chaque poste (celui qui est actif) ; aussi par clic droit sur la touche PTT.");
-            MicBlock(100);
-        }
+
         void Colors()
         {
             Wipe(); Head("Couleurs de l'interface", "Cliquez sur une couleur pour la modifier (palette 64 couleurs ou RVB). Le changement est immédiat et mémorisé.");
             for (int i = 0; i < Theme.Names.Length; i++)
             {
                 if (i == 12) continue; int k = i; int j = i > 12 ? i - 1 : i; int x = 6 + (j / 9) * 296, y = 92 + (j % 9) * 32;
-                Panel p = new Panel(); p.SetBounds(x, y, 60, 28); p.BorderStyle = BorderStyle.FixedSingle; p.Cursor = Cursors.Hand; p.BackColor = Theme.Get(k); page.Controls.Add(p);
+                Panel p = new ColourBox(); p.SetBounds(x, y, 60, 28); p.BorderStyle = BorderStyle.FixedSingle; p.Cursor = Cursors.Hand; p.BackColor = Theme.Get(k); page.Controls.Add(p);
                 Label l = new Label(); l.Text = Theme.Names[k]; l.SetBounds(x + 66, y + 4, 222, 20); page.Controls.Add(l);
                 p.Click += delegate
                 {
@@ -367,8 +347,8 @@ namespace HamRadioLink
             Action refreshTitle = delegate { foreach (Form f in Application.OpenForms) { MainForm mf = f as MainForm; if (mf != null) mf.DarkBar(); } };
             Label tl = new Label(); tl.Text = w11 ? "Fond du bandeau" : "Fond du bandeau (Windows 11 seulement)"; tl.SetBounds(76, 432, 250, 20); page.Controls.Add(tl);
             Label tl2 = new Label(); tl2.Text = w11 ? "Écriture du bandeau" : "Écriture du bandeau (Windows 11 seulement)"; tl2.SetBounds(76, 464, 250, 20); page.Controls.Add(tl2);
-            pb = new Panel(); pb.SetBounds(6, 428, 60, 28); pb.BorderStyle = BorderStyle.FixedSingle; pb.Cursor = Cursors.Hand; pb.BackColor = Color.FromArgb(255, Color.FromArgb(MainForm.TitleBack)); page.Controls.Add(pb);
-            pt = new Panel(); pt.SetBounds(6, 460, 60, 28); pt.BorderStyle = BorderStyle.FixedSingle; pt.Cursor = Cursors.Hand; pt.BackColor = Color.FromArgb(255, Color.FromArgb(MainForm.TitleText)); page.Controls.Add(pt);
+            pb = new ColourBox(); pb.SetBounds(6, 428, 60, 28); pb.BorderStyle = BorderStyle.FixedSingle; pb.Cursor = Cursors.Hand; pb.BackColor = Color.FromArgb(255, Color.FromArgb(MainForm.TitleBack)); page.Controls.Add(pb);
+            pt = new ColourBox(); pt.SetBounds(6, 460, 60, 28); pt.BorderStyle = BorderStyle.FixedSingle; pt.Cursor = Cursors.Hand; pt.BackColor = Color.FromArgb(255, Color.FromArgb(MainForm.TitleText)); page.Controls.Add(pt);
             pb.Enabled = pt.Enabled = tl.Enabled = tl2.Enabled = w11 && tb.Checked;
             pb.Click += delegate { Color c = Ask(pb.BackColor, "Fond du bandeau de titre"); Cfg.SetInt("titre.fond", c.ToArgb() & 0xFFFFFF); Cfg.Save(); pb.BackColor = c; refreshTitle(); };
             pt.Click += delegate { Color c = Ask(pt.BackColor, "Écriture du bandeau de titre"); Cfg.SetInt("titre.texte", c.ToArgb() & 0xFFFFFF); Cfg.Save(); pt.BackColor = c; refreshTitle(); };
@@ -385,7 +365,7 @@ namespace HamRadioLink
             for (int q = 0; q < AcomColors.Names.Length; q++)
             {
                 int k = q; int x = 6 + (k / 9) * 296, y = 570 + (k % 9) * 32;
-                Panel p = new Panel(); p.SetBounds(x, y, 60, 28); p.BorderStyle = BorderStyle.FixedSingle; p.Cursor = Cursors.Hand; p.BackColor = AcomColors.Get(k); page.Controls.Add(p);
+                Panel p = new ColourBox(); p.SetBounds(x, y, 60, 28); p.BorderStyle = BorderStyle.FixedSingle; p.Cursor = Cursors.Hand; p.BackColor = AcomColors.Get(k); page.Controls.Add(p);
                 Label l = new Label(); l.Text = AcomColors.Names[k]; l.SetBounds(x + 66, y + 4, 222, 20); page.Controls.Add(l);
                 p.Click += delegate { Color c = Ask(AcomColors.Get(k), AcomColors.Names[k]); if (c.ToArgb() == AcomColors.Get(k).ToArgb()) return; AcomColors.Set(k, c); p.BackColor = c; };
             }
@@ -445,11 +425,11 @@ namespace HamRadioLink
         // journal des commandes : un fichier par jour, les plus vieux sont supprimés
         void TunePage()
         {
-            Wipe(); Head("Bouton TUNE", "Émet une tonalité de 1500 Hz sur la carte son d'émission du poste (celle de « Micro vers le poste »), avec le PTT par CAT ou le VOX du poste. Réglages communs à tous les postes.");
+            Wipe(); Head("Bouton TUNE", "Émet une tonalité de 1500 Hz sur la carte son du poste (page « Cartes son »), avec le PTT par CAT ou le VOX du poste. Réglages communs à tous les postes.");
             Label l1 = new Label(); l1.Text = "Niveau de la tonalité (%)"; l1.SetBounds(6, 104, 220, 24); page.Controls.Add(l1);
             NumericUpDown n1 = new NumericUpDown(); n1.Minimum = 1; n1.Maximum = 100; n1.Value = TuneMic.Level; n1.SetBounds(230, 101, 70, 24); n1.BackColor = T.Panel2; n1.ForeColor = T.Text; page.Controls.Add(n1);
             n1.ValueChanged += delegate { Cfg.SetInt("tune.niveau", (int)n1.Value); Cfg.Save(); TuneMic.ApplyLevel(); };
-            Button tst = Mk("Test (1 min max)", 310, 100, 230); tst.Click += delegate { TuneMic.StartTest(rig); };
+            Button tst = Mk("Test (1 min max)", 310, 100, 230); tst.AccessibleDescription = "le poste va émettre"; tst.Click += delegate { TuneMic.StartTest(rig); };
             Action tstUpd = delegate { bool on = TuneMic.TestingFor(rig); tst.Text = on ? "Arrêter le test (" + TuneMic.Left + " s)" : "Test (1 min max)"; tst.BackColor = on ? TuneMic.ColOn : T.Panel2; };
             TuneMic.Changed += tstUpd; tst.Disposed += delegate { TuneMic.Changed -= tstUpd; }; tstUpd();
             Label l2 = new Label(); l2.Text = "Durée de l'émission (5 à 60 s)"; l2.SetBounds(6, 138, 220, 24); page.Controls.Add(l2);
@@ -460,7 +440,7 @@ namespace HamRadioLink
             CheckBox pw = new CheckBox(); pw.Text = "Changer la puissance pendant le TUNE, puis la remettre :"; pw.SetBounds(6, 204, 470, 24); pw.ForeColor = T.Text; pw.Checked = Cfg.GetBool("tune.pwron", false); page.Controls.Add(pw);
             NumericUpDown pn = Num(1, 100, 1, 0, Cfg.GetInt("tune.pwr", 10), 482, 202, 60); Lbl("W", 548, 204, 30);
             pw.CheckedChanged += delegate { Cfg.SetBool("tune.pwron", pw.Checked); Cfg.Save(); }; pn.ValueChanged += delegate { Cfg.SetInt("tune.pwr", (int)pn.Value); Cfg.Save(); };
-            Lbl("Carte son d'émission du poste (celle de « Micro vers le poste », propre à chaque poste) :", 6, 238, 700); CardBlock(264);
+            string tk = rig != null && rig.Def != null ? rig.Def.Key : ""; Lbl("Carte son du poste, pour l'émission (propre à chaque poste) :", 6, 240, 600); Lbl(MicRoute.CardFor(tk).Length > 0 ? MicRoute.CardNameFor(tk) : "(aucune)", 6, 264, 600).ForeColor = T.Amber; Mk("Cartes son…", 6, 292, 160).Click += delegate { SelectId(SoundId); };
             Button c1 = Mk("Couleur au repos…", 6, 372, 200), c2 = Mk("Couleur pendant le TUNE…", 216, 372, 220), c3 = Mk("Couleurs par défaut (vert / rouge)", 6, 412, 300);
             c1.BackColor = TuneMic.ColOff; c2.BackColor = TuneMic.ColOn;
             c1.Click += delegate { Color c = Ask(TuneMic.ColOff, "TUNE : couleur au repos"); Cfg.SetInt("tune.coff", Color.FromArgb(255, c).ToArgb()); Cfg.Save(); c1.BackColor = c; TuneMic.Refresh(); };
@@ -603,7 +583,7 @@ namespace HamRadioLink
             Label npl = Lbl(npc.Value + " %", 544, 282, 50);
             npc.ValueChanged += delegate { Cfg.SetInt("ros.pct", npc.Value); Cfg.Save(); npl.Text = npc.Value + " %"; RosGuard.ReapplyDrop(); };
             CheckBox tv = new CheckBox(); tv.Text = "Test en VOX du poste (sinon PTT par CAT)"; tv.SetBounds(6, 332, 380, 24); tv.ForeColor = T.Text; tv.Checked = RosGuard.TestVox; page.Controls.Add(tv); tv.CheckedChanged += delegate { Cfg.SetBool("ros.vox", tv.Checked); Cfg.Save(); };
-            Button tt = Mk("Test : TUNE 1500 Hz à la puissance de sécurité", 6, 360, 380); tt.Click += delegate { TuneMic.StartSafe(rig, tv.Checked); };
+            Button tt = Mk("Test : TUNE 1500 Hz à la puissance de sécurité", 6, 360, 380); tt.AccessibleDescription = "le poste va émettre"; tt.Click += delegate { TuneMic.StartSafe(rig, tv.Checked); };
             // rouge pendant l'émission du test (puissance de sécurité), comme le bouton TUNE
             Action recolor = delegate { bool act = TuneMic.SafeActiveFor(rig); tt.BackColor = act ? TuneMic.ColOn : T.Panel2; tt.Text = act ? "● TEST EN COURS (" + TuneMic.Left + " s) — cliquer pour arrêter" : "Test : TUNE 1500 Hz à la puissance de sécurité"; };
             Action rc = delegate { if (!tt.IsDisposed) { try { tt.BeginInvoke(recolor); } catch { } } }; TuneMic.Changed += rc; tt.Disposed += delegate { TuneMic.Changed -= rc; }; recolor();
@@ -647,11 +627,10 @@ namespace HamRadioLink
             CheckBox on = new CheckBox(); on.Text = "Écrire le journal"; on.SetBounds(6, 100, 400, 24); on.ForeColor = T.Text; on.Checked = Cfg.GetBool("log.on", true); page.Controls.Add(on);
             CheckBox det = new CheckBox(); det.Text = "Journal détaillé (toutes les relectures périodiques : fichier beaucoup plus gros)"; det.SetBounds(6, 130, 580, 24); det.ForeColor = T.Text; det.Checked = Cfg.GetBool("log.detail", false); page.Controls.Add(det);
             Label ld = new Label(); ld.Text = "Archives : 24 h au plus (réinitialisé à 25 Mo)"; ld.SetBounds(6, 166, 400, 24); page.Controls.Add(ld);
-            NumericUpDown nd = new NumericUpDown(); nd.Minimum = 1; nd.Maximum = 60; nd.Value = Math.Max(1, Math.Min(60, Cfg.GetInt("log.days", 7))); nd.SetBounds(140, 163, 70, 24); nd.Visible = false; nd.BackColor = T.Panel2; nd.ForeColor = T.Text; page.Controls.Add(nd);
             Label info = new Label(); info.SetBounds(6, 204, 584, 60); info.ForeColor = T.Cyan; page.Controls.Add(info);
             Action upd = delegate { string f = CatLog.TodayFile; info.Text = "Fichier du jour : " + f + (System.IO.File.Exists(f) ? "  (" + (new System.IO.FileInfo(f).Length / 1024) + " Ko)" : "  (pas encore créé)"); };
-            Action save = delegate { Cfg.SetBool("log.on", on.Checked); Cfg.SetBool("log.detail", det.Checked); Cfg.SetInt("log.days", (int)nd.Value); Cfg.Save(); CatLog.Reload(); upd(); };
-            on.CheckedChanged += delegate { save(); }; det.CheckedChanged += delegate { save(); }; nd.ValueChanged += delegate { save(); }; upd();
+            Action save = delegate { Cfg.SetBool("log.on", on.Checked); Cfg.SetBool("log.detail", det.Checked); Cfg.Save(); CatLog.Reload(); upd(); };
+            on.CheckedChanged += delegate { save(); }; det.CheckedChanged += delegate { save(); }; upd();
             Button op = Mk("Ouvrir le dossier du journal", 6, 270, 260); op.Click += delegate { try { System.IO.Directory.CreateDirectory(CatLog.Dir); System.Diagnostics.Process.Start(CatLog.Dir); } catch { } };
             Button cl = Mk("Fermer", 500, 380, 90); cl.Click += delegate { Close(); };
         }
@@ -675,7 +654,7 @@ namespace HamRadioLink
                 for (int i = 0; i < tb.Length; i++) ps[i].Value = int.Parse(tb[i].Text.Trim());
                 Cfg.Save(); Journal.WsjtListener.Restart(); show();
             };
-            Button df = Mk("Valeurs par défaut", 126, 380, 150); df.Click += delegate { for (int i = 0; i < tb.Length; i++) tb[i].Text = ps[i].Default.ToString(); };
+            NavList.Of(this).Ok = ap; Button df = Mk("Valeurs par défaut", 126, 380, 150); df.Click += delegate { for (int i = 0; i < tb.Length; i++) tb[i].Text = ps[i].Default.ToString(); };
             Button cl = Mk("Fermer", 500, 380, 90); cl.Click += delegate { Close(); };
         }
         void Manual()
@@ -683,7 +662,7 @@ namespace HamRadioLink
             Wipe(); Head("Commande manuelle", "Envoie une commande brute au poste (CAT texte, ex. FA;  — pour un poste CI-V : octets en hexadécimal, ex. 03). Les réponses apparaissent dans le moniteur. À manier avec précaution : la commande agit sur le vrai poste.");
             TextBox t = new TextBox(); t.SetBounds(6, 100, 400, 24); t.BackColor = T.Panel2; t.ForeColor = T.Text; t.BorderStyle = BorderStyle.FixedSingle; page.Controls.Add(t);
             Button s = Mk("Envoyer", 416, 96, 110); s.Click += delegate { if (rig.Link == null) { MessageBox.Show(this, "Le poste n'est pas connecté.", "Commande"); return; } if (t.Text.Trim().Length > 0) rig.Raw(t.Text.Trim()); };
-            Button m = Mk("Ouvrir le moniteur CAT", 6, 140, 220); m.Click += delegate { if (OpenMonitor != null) OpenMonitor(); };
+            NavList.Of(t).Enter = s.PerformClick; Button m = Mk("Ouvrir le moniteur CAT", 6, 140, 220); m.Click += delegate { if (OpenMonitor != null) OpenMonitor(); };
             Button cl = Mk("Fermer", 500, 380, 90); cl.Click += delegate { Close(); };
         }
     }

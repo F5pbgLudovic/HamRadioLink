@@ -607,6 +607,7 @@ namespace HamRadioLink.IC7760
             if (RxIndex != Rig.Sel) Rig.SelectRx(RxIndex);
             Rig.SetFreq(RxIndex, Rig.Rx[RxIndex].Freq + dir * step);
         }
+        public bool Range(out long lo, out long hi) { lo = (long)winLo; hi = (long)winHi; return haveWin; }      // plage affichée, pour la voix
         public long StepHz()
         {
             switch (Rig.Get(0, "10")) { case 0: return 10; case 1: return 100; case 2: return 1000; case 3: return 5000; case 4: return 9000; case 5: return 10000; case 6: return 12500; case 7: return 20000; case 8: return 25000; }

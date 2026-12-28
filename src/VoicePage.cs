@@ -35,13 +35,14 @@ namespace HamRadioLink
             LanCombo("Sortie", false, "voix.sortie", "voix.sortienom", "Sortie par défaut de Windows", 160, 100, 290).AccessibleName = "Sortie son de la voix"; Lbl("Volume", 400, 163, 50); VoiceBar("Volume de la voix", "voix.volume", 5, 100, Voice.Volume, 450, 160, 158);
             VoiceCheck("J'écoute au casque : la voix parle aussi pendant l'émission et avec le VOX", "voix.casque", false, 6, 192, 590);
             Label why = Lbl("Sans casque, elle se tait tant que le poste émet ou que son VOX écoute le micro : elle partirait sur l'air.", 24, 216, 590); why.ForeColor = T.Dim;
+            VoiceCheck("Lecteur d'écran NVDA ou JAWS : il se tait pendant que HamRadioLink parle", VoiceReaders.Key, true, 6, 240, 590).Height = 22;
             // ---- annonces
-            Label a = Lbl("Annoncer", 6, 246, 200); a.Font = new Font("Segoe UI Semibold", 11f); a.ForeColor = T.Amber;
-            for (int i = 0; i < VoiceWatch.Kinds.GetLength(0); i++) VoiceCheck(VoiceWatch.Kinds[i, 1], "voix.dire." + VoiceWatch.Kinds[i, 0], true, 6 + i % 2 * 300, 272 + i / 2 * 26, 294);
+            Label a = Lbl("Annoncer", 6, 266, 200); a.Font = new Font("Segoe UI Semibold", 11f); a.ForeColor = T.Amber;
+            for (int i = 0; i < VoiceWatch.Kinds.GetLength(0); i++) VoiceCheck(VoiceWatch.Kinds[i, 1], "voix.dire." + VoiceWatch.Kinds[i, 0], true, 6 + i % 2 * 300, 289 + i / 2 * 22, 294).Height = 22;
             // ---- touches
-            Label kh = Lbl("Touches (fenêtre principale active)", 6, 408, 400); kh.Font = new Font("Segoe UI Semibold", 11f); kh.ForeColor = T.Amber; string[] col = new string[2]; Label[] kl = { Lbl("", 6, 434, 290), Lbl("", 306, 434, 300) };
-            Action keys = delegate { col[0] = "Tab, Maj+Tab : touche suivante, précédente\n"; col[1] = "+ ou − : changer la touche choisie\n"; foreach (string l in VoiceWatch.KeyList().Split('\n')) { string[] p = l.Split('\t'); col[0] += p[0] + "\n"; col[1] += (p.Length > 1 ? p[1] : "") + "\n"; } for (int i = 0; i < 2; i++) { kl[i].Height = 112; kl[i].Text = col[i]; } }; keys();
-            Button pk = Mk("Mettre les touches proposées", 6, 548, 210); Lbl("Touches F à changer dans « Raccourcis », rubrique « Voix ».", 226, 554, 380).ForeColor = T.Dim;
+            Label kh = Lbl("Touches, dans toutes les fenêtres du programme", 6, 424, 385); kh.Font = new Font("Segoe UI Semibold", 11f); kh.ForeColor = T.Amber; string[] col = new string[2]; Label[] kl = { Lbl("", 6, 450, 290), Lbl("", 306, 450, 300) };
+            Action keys = delegate { col[0] = "Tab, Maj+Tab : touche suivante, précédente\n"; col[1] = "+ ou − : changer la touche choisie\n"; col[0] += "+ + rapide : valider la fenêtre ouverte\n"; col[1] += "Échap : fermer la fenêtre ouverte\n"; foreach (string l in VoiceWatch.KeyList().Split('\n')) { string[] p = l.Split('\t'); col[0] += p[0] + "\n"; col[1] += (p.Length > 1 ? p[1] : "") + "\n"; } for (int i = 0; i < 2; i++) { kl[i].Height = 122; kl[i].Text = col[i]; } }; keys();
+            Button pk = Mk("Mettre les touches proposées", 396, 420, 210); pk.Height = 26; new ToolTip().SetToolTip(pk, "Touches F à changer dans « Raccourcis », rubrique « Voix ».");
             pk.Click += delegate { int n = VoiceWatch.ProposeKeys(); keys(); if (n == 0) MessageBox.Show(this, "Rien à changer : chaque commande de la voix a déjà sa touche, ou la touche proposée sert à autre chose.", "Voix"); };
             // ---- état, rafraîchi pendant que la page est ouverte
             Label st = Lbl("", 486, 92, 140); st.Height = 34; st.ForeColor = T.Dim; ToolTip tt = new ToolTip(); Timer tm = new Timer(); tm.Interval = 400;

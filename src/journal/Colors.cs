@@ -7,8 +7,9 @@ using System.Windows.Forms;
 namespace HamRadioLink.Journal
 {
     // Petit carré de couleur (dessiné par lui-même : le thème ne le repeint pas).
-    public class Swatch : Control
+    public class Swatch : Control, INavPress, INavColour
     {
+        public Color NavColour { get { return Col; } } public void NavPress() { OnClick(EventArgs.Empty); }
         public Color Col = Color.Gray; public bool Sel;
         public Swatch() { SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true); Cursor = Cursors.Hand; Size = new Size(28, 28); }
         protected override void OnPaint(PaintEventArgs e)
@@ -40,28 +41,29 @@ namespace HamRadioLink.Journal
             Ui.Lbl(this, Tr.T("Tablette de 64 couleurs :"), 12, 10);
             // 8 colonnes : ligne des gris, puis 7 lignes (clair -> sombre) pour 8 teintes
             double[] hues = { 0, 28, 52, 120, 172, 215, 270, 320 }; double[] lights = { 0.86, 0.74, 0.62, 0.5, 0.4, 0.3, 0.2 };
-            for (int col = 0; col < 8; col++) { int g = (int)Math.Round(col * 255.0 / 7); AddSwatch(12 + col * Cell, 34, Color.FromArgb(g, g, g)); }
-            for (int row = 0; row < 7; row++) for (int col = 0; col < 8; col++) AddSwatch(12 + col * Cell, 34 + (row + 1) * Cell, Hsl(hues[col], 0.78, lights[row]));
-            Ui.Lbl(this, Tr.T("Récentes (personnalisées) :"), 12, 34 + 8 * Cell + 8);
-            List<Color> rec = Recents(); for (int i = 0; i < 8; i++) { Swatch s = new Swatch { Location = new Point(12 + i * Cell, 34 + 8 * Cell + 32), Col = i < rec.Count ? rec[i] : Color.FromArgb(60, 60, 60), Tag = i < rec.Count ? (object)1 : null }; s.Click += delegate { if (s.Tag != null) Set(s.Col); }; Controls.Add(s); }
+            pal = new Palette { Location = new Point(12, 34), Size = new Size(8 * Cell, 8 * Cell), AccessibleName = "palette de 64 couleurs" }; Controls.Add(pal);
+            for (int col = 0; col < 8; col++) { int g = (int)Math.Round(col * 255.0 / 7); AddSwatch(col * Cell, 0, Color.FromArgb(g, g, g)); }
+            for (int row = 0; row < 7; row++) for (int col = 0; col < 8; col++) AddSwatch(col * Cell, (row + 1) * Cell, Hsl(hues[col], 0.78, lights[row]));
+            Ui.Lbl(this, Tr.T("Récentes (personnalisées) :"), 12, 34 + 8 * Cell + 8); Palette last = new Palette { Location = new Point(12, 34 + 8 * Cell + 32), Size = new Size(8 * Cell, Cell), AccessibleName = "couleurs récentes" }; Controls.Add(last);
+            List<Color> rec = Recents(); for (int i = 0; i < 8; i++) { Swatch s = new Swatch { Location = new Point(i * Cell, 0), Col = i < rec.Count ? rec[i] : Color.FromArgb(60, 60, 60), Enabled = i < rec.Count }; s.Click += delegate { Set(s.Col); }; last.Controls.Add(s); }
             int x = 290; Ui.Lbl(this, Tr.T("Couleur personnalisée (RVB) :"), x, 10);
             string[] nm = { "Rouge", "Vert", "Bleu" };
             for (int i = 0; i < 3; i++)
             {
                 int k = i, y = 40 + i * 44; Ui.Lbl(this, nm[i], x, y + 4);
                 tr[i] = new TrackBar { Left = x + 50, Top = y, Width = 170, Minimum = 0, Maximum = 255, TickStyle = TickStyle.None, Value = 0 }; Controls.Add(tr[i]);
-                nu[i] = new NumericUpDown { Left = x + 228, Top = y + 3, Width = 52, Minimum = 0, Maximum = 255 }; Controls.Add(nu[i]);
+                nu[i] = new NumericUpDown { Left = x + 228, Top = y + 3, Width = 52, Minimum = 0, Maximum = 255 }; Controls.Add(nu[i]); nu[i].AccessibleName = nm[i].ToLowerInvariant() + ", valeur";
                 tr[i].ValueChanged += delegate { if (!busy) FromRgb(tr[k].Value, -1, -1, k); };
                 nu[i].ValueChanged += delegate { if (!busy) { busy = true; tr[k].Value = (int)nu[k].Value; busy = false; FromSliders(); } };
             }
             Ui.Lbl(this, Tr.T("Code :"), x, 180); hex = Ui.Txt(this, x + 50, 178, 90); hex.TextChanged += delegate { if (busy) return; Color c; if (TryHex(hex.Text, out c)) { busy = true; Apply(c, false); busy = false; } };
             Ui.Lbl(this, Tr.T("Ancienne"), x + 50, 222); pOld.Location = new Point(x + 50, 244); pOld.Col = start; Controls.Add(pOld);
-            Ui.Lbl(this, Tr.T("Nouvelle"), x + 140, 222); pNew.Location = new Point(x + 140, 244); Controls.Add(pNew);
+            Ui.Lbl(this, Tr.T("Nouvelle"), x + 140, 222); pNew.Location = new Point(x + 140, 244); Controls.Add(pNew); pOld.AccessibleName = "ancienne couleur"; pNew.AccessibleName = "nouvelle couleur";
             Button ok = Ui.Btn(this, "OK", 404, 356, 90, 28, (s, e) => { AddRecent(Result); DialogResult = DialogResult.OK; Close(); }); Ui.Btn(this, Tr.T("Annuler"), 502, 356, 86, 28, (s, e) => { DialogResult = DialogResult.Cancel; Close(); }); AcceptButton = ok;
             Set(start);
         }
 
-        void AddSwatch(int x, int y, Color c) { Swatch s = new Swatch { Location = new Point(x, y), Col = c, Size = new Size(Cell - 2, Cell - 2) }; s.Click += delegate { Set(s.Col); }; Controls.Add(s); all.Add(s); }
+        readonly Palette pal; void AddSwatch(int x, int y, Color c) { Swatch s = new Swatch { Location = new Point(x, y), Col = c, Size = new Size(Cell - 2, Cell - 2) }; s.Click += delegate { Set(s.Col); }; pal.Controls.Add(s); all.Add(s); }
         static bool TryHex(string t, out Color c)
         {
             c = Color.Black; t = (t ?? "").Trim().TrimStart('#'); int v; if (t.Length != 6 || !int.TryParse(t, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out v)) return false;
@@ -116,7 +118,7 @@ namespace HamRadioLink.Journal
                 hx[i] = Ui.Lbl(this, "", 392, y + 4, 90); y += 28;
             }
             Ui.Btn(this, Tr.T("Rétablir les couleurs d'origine de ce thème"), 12, 524, 300, 28, (s, e) => { if (MessageBox.Show(this, Tr.T("Rétablir toutes les couleurs d'origine du thème « ") + Theme.Cur.Name + " » ?", Tr.T("Thèmes"), MessageBoxButtons.YesNo) == DialogResult.Yes) { Theme.ResetTheme(Theme.Index); Fill(); } });
-            Ui.Btn(this, Tr.T("Fermer"), 458, 524, 90, 28, (s, e) => Close());
+            Ui.Btn(this, Tr.T("Fermer"), 458, 524, 90, 28, (s, e) => Close()); NavList.Of(this).Enter = Close;
             ClientSize = new Size(560, 600);
             Ui.Btn(this, Tr.T("Créer un nouveau thème..."), 12, 560, 200, 28, (s, e) =>
             {

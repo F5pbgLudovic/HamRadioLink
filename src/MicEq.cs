@@ -72,18 +72,18 @@ namespace HamRadioLink
                 ComboBox c = new ComboBox { Left = x, Top = 50, Width = 68, DropDownStyle = ComboBoxStyle.DropDownList, BackColor = Edit, ForeColor = Txt, FlatStyle = FlatStyle.Flat }; c.Items.Add("- off -"); for (int v = 1; v <= Count[b]; v++) c.Items.Add(FreqOf(b, v).ToString()); c.SelectedIndex = 0;
                 c.SelectedIndexChanged += delegate { if (!loading) Changed(bi, 0, c.SelectedIndex); }; pr.Controls.Add(c); cf[b] = c;
                 NumericUpDown g = Num(x + 74, 50, 56, gMin, 10); g.ValueChanged += delegate { if (!loading) Changed(bi, 1, (int)g.Value); }; pr.Controls.Add(g); ng[b] = g;
-                NumericUpDown w = Num(x + 134, 50, 56, wMin, 10); w.ValueChanged += delegate { if (!loading) Changed(bi, 2, (int)w.Value); }; pr.Controls.Add(w); nb[b] = w;
+                NumericUpDown w = Num(x + 134, 50, 56, wMin, 10); w.ValueChanged += delegate { if (!loading) Changed(bi, 2, (int)w.Value); }; pr.Controls.Add(w); nb[b] = w; string z = new string[] { "des graves", "des médiums", "des aigus" }[b]; c.AccessibleName = "fréquence " + z + " (Hz)"; g.AccessibleName = "gain " + z; w.AccessibleName = "largeur " + z;
             }
             status = new Label { Left = 14, Top = 82, Width = 628, Height = 18, ForeColor = Color.FromArgb(170, 170, 170) }; pr.Controls.Add(status);
 
             Panel ps = new Panel { Left = 120, Top = 508, Width = 656, Height = 74, BackColor = Color.FromArgb(64, 64, 64) }; Controls.Add(ps);
             ps.Controls.Add(new Label { Text = "Set Microphone Equalizer with ...", Left = 10, Top = 6, Width = 220, ForeColor = Txt });
             rOff = new RadioButton { Text = "Speech Processor off", Left = 14, Top = 26, Width = 200, ForeColor = Txt }; rOn = new RadioButton { Text = "Speech Processor on", Left = 14, Top = 48, Width = 200, ForeColor = Txt }; ps.Controls.Add(rOff); ps.Controls.Add(rOn);
-            ps.Controls.Add(new Label { Text = "Plot ...", Left = 250, Top = 6, Width = 80, ForeColor = Txt });
-            rLines = new RadioButton { Text = "Lines", Left = 254, Top = 26, Width = 100, Checked = true, ForeColor = Txt }; rBars = new RadioButton { Text = "Bars", Left = 254, Top = 48, Width = 100, ForeColor = Txt }; ps.Controls.Add(rLines); ps.Controls.Add(rBars);
+            Panel pt = new Panel { Left = 250, Top = 0, Width = 120, Height = 74 }; ps.Controls.Add(pt); pt.Controls.Add(new Label { Text = "Plot ...", Left = 0, Top = 6, Width = 80, ForeColor = Txt });      // à part : sinon « Lines » et « Bars » décochent le choix de gauche
+            rLines = new RadioButton { Text = "Lines", Left = 4, Top = 26, Width = 100, Checked = true, ForeColor = Txt }; rBars = new RadioButton { Text = "Bars", Left = 4, Top = 48, Width = 100, ForeColor = Txt }; pt.Controls.Add(rLines); pt.Controls.Add(rBars);
             rLines.CheckedChanged += delegate { plot.Bars = rBars.Checked; plot.Invalidate(); };
             Button restore = Flat("Restore old menu settings", 380, 40, 150, 26); restore.Click += delegate { Restore(); }; ps.Controls.Add(restore);
-            Button close = Flat("Close", 540, 40, 100, 26); close.Click += delegate { Close(); }; ps.Controls.Add(close);
+            Button close = Flat("Close", 540, 40, 100, 26); close.Click += delegate { Close(); }; ps.Controls.Add(close); NavList.Of(this).Enter = Close;
             Ctl pr0 = rig.Def != null ? rig.Def.Find("proc") : null; set = pr0 != null && rig.IsOn(pr0) ? 1 : 0; (set == 1 ? rOn : rOff).Checked = true;
             rOff.CheckedChanged += delegate { if (rOff.Checked) { set = 0; ShowSet(); } }; rOn.CheckedChanged += delegate { if (rOn.Checked) { set = 1; ShowSet(); } };
             BuildPresets(); ShowSet(); Shown += delegate { ReadAll(); StartPoll(); }; FormClosed += delegate { inst = null; };
@@ -103,7 +103,7 @@ namespace HamRadioLink
             mL.Click += delegate { LoadPreset(); }; mR.Click += delegate { RenamePreset(); }; mD.Click += delegate { DeletePreset(); };
             lstPre.MouseDown += delegate(object o, MouseEventArgs e) { if (e.Button == MouseButtons.Right) { int i = lstPre.IndexFromPoint(e.Location); if (i >= 0) lstPre.SelectedIndex = i; } };
             cm.Opening += delegate(object o, System.ComponentModel.CancelEventArgs e) { if (lstPre.SelectedIndex < 0) e.Cancel = true; };
-            lstPre.ContextMenuStrip = cm; lstPre.DoubleClick += delegate { LoadPreset(); };
+            lstPre.ContextMenuStrip = cm; lstPre.DoubleClick += delegate { LoadPreset(); }; NavList.Of(lstPre).Enter = LoadPreset;
             lstPre.KeyDown += delegate(object o, KeyEventArgs e) { if (e.KeyCode == Keys.F2) RenamePreset(); else if (e.KeyCode == Keys.Delete) DeletePreset(); else if (e.KeyCode == Keys.Enter) LoadPreset(); };
             ReloadList(-1);
         }
@@ -133,7 +133,7 @@ namespace HamRadioLink
             int i = lstPre.SelectedIndex; if (i < 0) return;
             using (Form f = new Form { Text = "Rename preset", FormBorderStyle = FormBorderStyle.FixedDialog, StartPosition = FormStartPosition.CenterParent, ClientSize = new Size(300, 84), MaximizeBox = false, MinimizeBox = false, ShowInTaskbar = false })
             {
-                TextBox tb = new TextBox { Left = 10, Top = 12, Width = 280, Text = (string)lstPre.Items[i] }; Button ok = new Button { Text = "OK", Left = 134, Top = 46, Width = 76, DialogResult = DialogResult.OK }, ca = new Button { Text = "Cancel", Left = 214, Top = 46, Width = 76, DialogResult = DialogResult.Cancel };
+                TextBox tb = new TextBox { Left = 10, Top = 12, Width = 280, Text = (string)lstPre.Items[i], AccessibleName = "nom" }; Button ok = new Button { Text = "OK", Left = 134, Top = 46, Width = 76, DialogResult = DialogResult.OK }, ca = new Button { Text = "Cancel", Left = 214, Top = 46, Width = 76, DialogResult = DialogResult.Cancel };
                 f.Controls.AddRange(new Control[] { tb, ok, ca }); f.AcceptButton = ok; f.CancelButton = ca; tb.SelectAll();
                 if (f.ShowDialog(this) == DialogResult.OK && tb.Text.Trim().Length > 0) { Cfg.Set(preKey + i + ".nom", tb.Text.Trim()); Cfg.Save(); ReloadList(i); }
             }
@@ -205,7 +205,7 @@ namespace HamRadioLink
             {
                 int bad = 0; bool ch;
                 try { bad = ReadSets(new[] { 0, 1 }, true, out ch); } catch { bad++; }
-                try { BeginInvoke(new Action(delegate { busy = false; ShowSet(); Say(bad == 0 ? "Réglages lus dans le poste (relus toutes les 3 s : les changements faits sur le poste apparaissent ici)." : "Certaines valeurs n'ont pas pu être lues (" + bad + ") : les valeurs affichées sont à vérifier."); })); } catch { }
+                try { BeginInvoke(new Action(delegate { busy = false; ShowSet(); Say(bad == 0 ? "Réglages lus dans le poste (relus toutes les 3 s : les changements faits sur le poste apparaissent ici)." : (bad > 1 ? bad + " valeurs n'ont pas pu être lues" : "Une valeur n'a pas pu être lue") + " : les valeurs affichées sont à vérifier."); })); } catch { }
             }) { IsBackground = true }.Start();
         }
         // relecture périodique : un réglage modifié sur le poste apparaît ici (sauf pendant une saisie dans la fenêtre)
@@ -229,7 +229,7 @@ namespace HamRadioLink
         {
             loading = true;
             for (int b = 0; b < 3; b++) { int[] c = cur[set][b]; cf[b].SelectedIndex = Math.Max(0, Math.Min(Count[b], c[0])); ng[b].Value = Math.Max(gMin, Math.Min(10, c[1])); nb[b].Value = Math.Max(wMin, Math.Min(10, c[2])); }
-            for (int i = 0; i < 5; i++) { bpf[i].BackColor = i == bpfSel ? Color.FromArgb(40, 100, 40) : Color.FromArgb(78, 78, 78); }
+            for (int i = 0; i < 5; i++) { bpf[i].BackColor = i == bpfSel ? Color.FromArgb(40, 100, 40) : Color.FromArgb(78, 78, 78); bpf[i].AccessibleName = "filtre d'émission, " + BpfNames[i].Replace(" - ", " à ") + " hertz" + (i == bpfSel ? ", choisi" : ""); }
             loading = false; plot.Invalidate();
         }
 

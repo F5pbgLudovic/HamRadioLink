@@ -176,14 +176,14 @@ namespace HamRadioLink
         }
     }
 
-    // Son par le LAN (VoIP intégrée du poste) : RTP sur UDP, port 60001. Réception : PCM 16 bits mono 16 kHz joué sur la sortie par défaut ;
-    // émission : micro du PC (celui de « Micro vers le poste ») envoyé du port 60002 au port 60001 du poste, seulement pendant l'émission.
+    // Son par le LAN (VoIP intégrée du poste) : RTP sur UDP, port 60001, PCM 16 bits mono 16 kHz. Écoute, micro et cartes son : voir NetSound.
+    // Le micro du PC est envoyé du port 60002 au port 60001 du poste, seulement pendant l'émission.
     public sealed class Ts890Audio
     {
         public const int Rate = 16000, Frame = 320;
         public static bool Swap { get { return Cfg.GetBool("ts890.swap", false); } }
-        UdpClient rx, tx; Thread th; RigMonitor mon, mic; volatile bool run; readonly string host; readonly Func<bool> isTx;
-        ushort seq; readonly List<short> q = new List<short>(); double pos; float last; public int RxPackets, TxPackets; public string Status = "";
+        UdpClient rx, tx; Thread th; NetSound snd; volatile bool run; readonly string host; readonly Func<bool> isTx;
+        ushort seq; public int RxPackets, TxPackets; public string Status = "";
 
         public Ts890Audio(string host, Func<bool> isTx) { this.host = host; this.isTx = isTx; }
 
@@ -211,61 +211,36 @@ namespace HamRadioLink
             return p;
         }
 
-        public bool Start(bool rxOn, bool txOn)
+        public bool Start()
         {
             run = true;
             try
             {
-                if (rxOn)
-                {
-                    rx = new UdpClient(new IPEndPoint(IPAddress.Any, 60001)); mon = new RigMonitor("LAN KNS : son du poste");
-                    th = new Thread(RxLoop); th.IsBackground = true; th.Name = "KNS-son"; th.Start();
-                }
-                if (txOn)
-                {
-                    string micId = MicRoute.MicId;
-                    if (micId.Length == 0) Status = "émission : micro non choisi (clic droit sur PTT)";
-                    else { tx = new UdpClient(new IPEndPoint(IPAddress.Any, 60002)); mic = new RigMonitor(micId, null, true, true, "LAN KNS : micro"); mic.Tap = OnMic; }
-                }
-                return true;
+                snd = new NetSound("ts890", "LAN KNS", "ts890", Rate, Frame, Send); snd.Gain0 = 25; snd.IsTx = isTx; snd.Gap = delegate { return gap.Max; };
+                rx = new UdpClient(new IPEndPoint(Here, 60001)); rx.Client.ReceiveBufferSize = 1 << 20; th = new Thread(RxLoop); th.IsBackground = true; th.Name = "KNS-son"; th.Priority = ThreadPriority.AboveNormal; th.Start(); snd.Apply(); return true;
             }
             catch (Exception ex) { Status = "son : " + ex.Message; return false; }
         }
+        readonly Recent gap = new Recent(2000); IPAddress Here { get { IPAddress ip; return IPAddress.TryParse(host, out ip) && IPAddress.IsLoopback(ip) ? IPAddress.Loopback : IPAddress.Any; } }
         public void Stop()
         {
             run = false;
-            try { if (rx != null) rx.Close(); } catch { } try { if (tx != null) tx.Close(); } catch { }
-            try { if (mic != null) { mic.Tap = null; mic.Stop(); } } catch { } try { if (mon != null) mon.Stop(); } catch { }
-            rx = tx = null; mic = mon = null;
+            if (snd != null) snd.Stop(); try { if (rx != null) rx.Close(); } catch { } try { if (tx != null) tx.Close(); } catch { }
+            rx = tx = null; snd = null;
         }
         void RxLoop()
         {
-            IPEndPoint ep = new IPEndPoint(IPAddress.Any, 0);
+            IPEndPoint ep = new IPEndPoint(IPAddress.Any, 0); int last = Environment.TickCount;
             while (run)
             {
-                try { UdpClient u = rx; if (u == null) break; byte[] p = u.Receive(ref ep); short[] s = ParseRtp(p, p.Length, Swap); if (s != null) { RxPackets++; RigMonitor m = mon; if (m != null) m.Feed(s); } }
+                try { UdpClient u = rx; if (u == null) break; byte[] p = u.Receive(ref ep); short[] s = ParseRtp(p, p.Length, Swap); if (s != null) { if (RxPackets++ > 0) gap.Add(Environment.TickCount - last); last = Environment.TickCount; NetSound n = snd; if (n != null) n.Heard(s); } }
                 catch { if (!run) break; Thread.Sleep(50); }
             }
         }
-        // micro du PC -> 16 kHz -> paquets de 320 échantillons, seulement pendant l'émission
-        void OnMic(float[] s, int n, int rate)
+        // 20 ms de micro (320 échantillons à 16 kHz)
+        void Send(short[] s)
         {
-            if (n < 2 || !run) return; double step = rate / (double)Rate; float gain = (float)(Cfg.GetInt("ts890.txgain", 25) / 100.0);
-            bool on = isTx != null && isTx();
-            while (pos < n - 1)
-            {
-                int i0 = (int)Math.Floor(pos); float a = i0 < 0 ? last : s[i0], b = s[i0 + 1]; float v = (a + (b - a) * (float)(pos - i0)) * gain;
-                if (on) { if (v > 1f) v = 1f; if (v < -1f) v = -1f; q.Add((short)(v * 32767)); }
-                pos += step;
-            }
-            pos -= n; last = s[n - 1];
-            if (!on) { q.Clear(); return; }
-            while (q.Count >= Frame)
-            {
-                short[] f = q.GetRange(0, Frame).ToArray(); q.RemoveRange(0, Frame);
-                byte[] p = MakeRtp(f, 0, seq++, Cfg.GetInt("ts890.txfmt", 0)); UdpClient u = tx;
-                try { if (u != null) { u.Send(p, p.Length, host, 60001); TxPackets++; } } catch { }
-            }
+            try { if (tx == null) tx = new UdpClient(new IPEndPoint(Here, 60002)); byte[] p = MakeRtp(s, 0, seq++, Cfg.GetInt("ts890.txfmt", 0)); tx.Send(p, p.Length, host, 60001); TxPackets++; } catch (Exception ex) { Status = "micro : " + ex.Message; }
         }
     }
 
@@ -319,7 +294,7 @@ namespace HamRadioLink
             if (rxA || txA) { lan.PostLogin = "DD01;##VP1;"; if (lan.LoggedIn) lan.Send("##VP1;"); }
             Sess s = new Sess(); s.Lan = lan; s.Own = own; lock (sess) sess[r] = s;
             if (own) lan.StartAsync();
-            if (rxA || txA) { Ts890Audio a = new Ts890Audio(lan.Host, delegate { return rr.Tx; }); a.Start(rxA, txA); s.Audio = a; }
+            if (rxA || txA) { Ts890Audio a = new Ts890Audio(lan.Host, delegate { return rr.Tx; }); a.Start(); s.Audio = a; }
         }
         public static void Detach(Rig r)
         {

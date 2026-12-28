@@ -225,6 +225,12 @@ namespace HamRadioLink
             hold.Tick += delegate { hold.Stop(); Rig r = getRig(); if (downOn && !moved && r != null && r.Def != null) { ScopeUi ui = ScopeUi.For(r.Def.Key); ScopeData d = ScopeData.For(r.Def.Key); floor0 = ScopePaint.EffFloor(d, ui); ui.Auto = false; ui.Floor = floor0; noise = true; host.Cursor = Cursors.SizeNS; host.Invalidate(); } };
             host.Disposed += delegate { hold.Stop(); hold.Dispose(); };
         }
+        // voix : une image ne se lit pas ; l'arrêt dit la plage affichée, + et − la resserrent ou l'élargissent comme la molette, la touche Menu ouvre les réglages
+        internal NavItem Nav(string key, Control box, Rig r)
+        {
+            NavItem s = new NavItem(key, box, "image du bandscope", delegate { double lo, hi; return ScopePaint.Range(ScopeData.For(r.Def.Key), ScopeUi.For(r.Def.Key), out lo, out hi) ? VoiceText.Freq((long)lo) + " à " + VoiceText.Freq((long)hi) : "pas d'image"; }, delegate(int d) { Wheel(new MouseEventArgs(MouseButtons.None, 0, 0, 0, d * 120)); return null; });
+            s.Always = true; s.Side = delegate { Down(new MouseEventArgs(MouseButtons.Right, 1, 20, 20, 0)); return ""; }; return s;
+        }
         public string Overlay { get { Rig r = getRig(); return noise && r != null && r.Def != null ? "Niveau du bruit : " + (int)Math.Round(ScopeUi.For(r.Def.Key).Floor * 100) + " %  (glissez vers le haut / le bas)" : null; } }
         public void Paint(Graphics g, Rectangle area, float k, string msg)
         {
@@ -441,6 +447,7 @@ namespace HamRadioLink
     {
         System.Windows.Forms.Timer tm; int lastVer = -1; ScopeCtl sc;
         ScopeCtl Sc { get { if (sc == null) sc = new ScopeCtl(this, () => Rig, true); return sc; } }
+        internal NavItem Nav() { return Sc.Nav("r:" + Rig.Def.Key + ":image", this, Rig); }
         public override void Sync() { Invalidate(); }
         protected override void OnHandleCreated(EventArgs e)
         {
@@ -484,11 +491,11 @@ namespace HamRadioLink
             f = new ScopeForm(r); open[r] = f; f.Show();
         }
         readonly Rig rig; readonly ScopeData data; readonly System.Windows.Forms.Timer tm = new System.Windows.Forms.Timer { Interval = 100 }; int lastVer = -1;
-        sealed class Canvas : Control { public Canvas() { SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true); } }
+        sealed class Canvas : Control, INavParts, INavMenu { public ScopeCtl Sc; public Rig Of; public void NavMenu() { Sc.Down(new MouseEventArgs(MouseButtons.Right, 1, 20, 20, 0)); } public void NavParts(List<NavStop> l) { l.Add(Sc.Nav("scope", this, Of)); } public Canvas() { SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true); } }
         ScopeForm(Rig r)
         {
             rig = r; data = ScopeData.For(r.Def.Key); Text = "Spectre / waterfall — " + r.Def.Name; ClientSize = new Size(1000, 520); MinimumSize = new Size(400, 240); StartPosition = FormStartPosition.CenterScreen; BackColor = Color.Black; ShowInTaskbar = true;
-            Canvas c = new Canvas { Dock = DockStyle.Fill }; Controls.Add(c); ScopeCtl sc = new ScopeCtl(c, () => rig, false);
+            Canvas c = new Canvas { Dock = DockStyle.Fill }; Controls.Add(c); ScopeCtl sc = new ScopeCtl(c, () => rig, false); c.Sc = sc; c.Of = rig;
             c.Paint += delegate(object s, PaintEventArgs e) { e.Graphics.SmoothingMode = SmoothingMode.AntiAlias; sc.Paint(e.Graphics, new Rectangle(0, 0, c.Width, c.Height), 1f, rig.Connected ? (rig.Def.Fk == Ts890Net.Key && !(rig.Link is VirtualLink) ? (Ts890Net.Status(rig) ?? "Waterfall : activez la liaison LAN (clic droit sur Liaison)") : "En attente du spectre du poste…") : "Poste non connecté"); };
             c.MouseDown += delegate(object s, MouseEventArgs e) { sc.Down(e); }; c.MouseMove += delegate(object s, MouseEventArgs e) { sc.Move(e); }; c.MouseUp += delegate(object s, MouseEventArgs e) { sc.Up(e); }; c.MouseWheel += delegate(object s, MouseEventArgs e) { sc.Wheel(e); };
             c.MouseEnter += delegate { c.Focus(); };

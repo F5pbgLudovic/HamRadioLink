@@ -23,7 +23,7 @@ namespace HamRadioLink
 
         public static void Run(Action<bool, string> check, Action<string> info, string part)
         {
-            Cfg.Set("voix.langue", "fr"); bool every = part == "voix"; if (every || part == "voixl") VoiceLangTest.Run(check, info); if (every || part == "voixt") { Texts(check); Radios254(check, info); } if (every || part == "voixf") { Queue(check); Sound(check, info); } if (every || part == "voixm") VoiceWordsTest.Run(check, info); if (every || part == "voixp") Live(check, info); if (every || part == "voixo" || part == "voixc" || part == "voixe" || part == "voixa" || part == "voixd" || part.StartsWith("voixw")) VoiceCmdTest.Run(check, info, part);      // voixt : textes ; voixf : file et son ; voixp : poste virtuel
+            Cfg.Set("voix.langue", "fr"); if (part == "voixk") { VoiceLangTest.Lacks(info); return; } bool every = part == "voix"; if (every || part == "voixl") VoiceLangTest.Run(check, info); if (every || part == "voixt") { Texts(check); Radios254(check, info); } if (every || part == "voixf") { Queue(check); Sound(check, info); } if (every || part == "voixm") VoiceWordsTest.Run(check, info); if (every || part == "voixn") VoiceReadersTest.Run(check, info); if (every || part == "voixp") Live(check, info); if (every || part == "voixo" || part == "voixc" || part == "voixe" || part == "voixa" || part == "voixd" || part.StartsWith("voixw")) VoiceCmdTest.Run(check, info, part);      // voixt : textes ; voixf : file et son ; voixn : NVDA et JAWS ; voixp : poste virtuel
             Voice.Sink = null; Voice.OnAir = false; Cfg.SetBool("voix.on", false);
         }
 
@@ -137,7 +137,7 @@ namespace HamRadioLink
                 Voice.Say("longue", Voice.Info, null); Voice.Say("autre", Voice.Info, null); starts("longue"); Voice.Stop(); s = done(); check(s == "longue (coupée)", "voix, file : silence immédiat à la demande (" + s + ")");
                 // arrivée sur la fenêtre : « HamRadioLink » coupe une annonce, attend la fin d'une réponse ou d'une alerte, et « Répéter » redira toujours la phrase d'avant (le lecteur factice note Voice.Last, d'où le même nom deux fois)
                 Voice.Say("longue", Voice.Info, null); Voice.Say("autre", Voice.Info, null); starts("longue"); VoiceWatch.Arrived(); s = done(); check(s == "longue (coupée) | longue", "voix, file : l'arrivée sur la fenêtre remplace les annonces (" + s + ")");
-                foreach (int p in new int[] { Voice.Ask, Voice.Alert }) { VoiceWatch.Told(false); Voice.Say("phrase", p, null); starts("phrase"); VoiceWatch.Arrived(); s = done(); check(s == "phrase | phrase" && Voice.Last == "phrase", "voix, file : l'arrivée sur la fenêtre attend la fin d'une réponse ou d'une alerte (" + s + ")"); }
+                foreach (int p in new int[] { Voice.Ask, Voice.Alert }) { VoiceWatch.Told(null); Voice.Say("phrase", p, null); starts("phrase"); VoiceWatch.Arrived(); s = done(); check(s == "phrase | phrase" && Voice.Last == "phrase", "voix, file : l'arrivée sur la fenêtre attend la fin d'une réponse ou d'une alerte (" + s + ")"); }
                 VoiceWatch.Arrived(); s = done(); check(s == "", "voix, file : l'arrivée sur la fenêtre dite deux fois en deux secondes (" + s + ")");
             }
             finally { Voice.PlayWith = real; }

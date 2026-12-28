@@ -30,7 +30,7 @@ namespace HamRadioLink
             AutoScaleMode = AutoScaleMode.None; Text = (nb ? "Noise Blanker (NB)" : "Digital Noise Reduction (DNR)") + " — " + rig.Def.Name; FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false; StartPosition = FormStartPosition.CenterParent;
             ClientSize = new Size(440, nb ? 380 : 230); BackColor = Back; ForeColor = Txt; Font = new Font("Segoe UI", 9f); Icon = Application.OpenForms.Count > 0 ? Application.OpenForms[0].Icon : null;
             int y = 14;
-            on = new CheckBox { Appearance = Appearance.Button, Text = "", Left = 16, Top = y, Width = 408, Height = 40, TextAlign = ContentAlignment.MiddleCenter, FlatStyle = FlatStyle.Flat, Font = new Font(Font.FontFamily, 11f, FontStyle.Bold), UseVisualStyleBackColor = false };
+            on = new CheckBox { Appearance = Appearance.Button, Text = "", Left = 16, Top = y, Width = 408, Height = 40, TextAlign = ContentAlignment.MiddleCenter, FlatStyle = FlatStyle.Flat, Font = new Font(Font.FontFamily, 11f, FontStyle.Bold), UseVisualStyleBackColor = false, AccessibleName = nb ? "anti parasites" : "réducteur de bruit" };
             on.FlatAppearance.BorderColor = Color.FromArgb(130, 130, 130); on.CheckedChanged += delegate { Style(); if (!loading) { lastEdit = DateTime.Now; rig.Set(onCtl, on.Checked ? onCtl.OnSend : onCtl.OffSend); } }; Controls.Add(on);
             y += 56; Panel pl = new Panel { Left = 16, Top = y, Width = 408, Height = 96, BackColor = Pan }; Controls.Add(pl);
             pl.Controls.Add(new Label { Text = nb ? "Niveau du blanker (NL, 0 à 10)" : "Niveau de réduction (RL, 1 à 15)", Left = 12, Top = 8, Width = 380, ForeColor = Color.White, Font = new Font(Font, FontStyle.Bold) });
@@ -51,7 +51,7 @@ namespace HamRadioLink
             }
             msg = new Label { Left = 16, Top = y, Width = 408, Height = nb ? 44 : 40, ForeColor = Color.FromArgb(170, 170, 170) }; Controls.Add(msg);
             msg.Text = nb ? "Les réglages sont envoyés au poste dès qu'on les change ; ceux faits sur le poste apparaissent ici." : "Le DNR du FTdx10 n'a qu'un niveau (1 à 15) ; les changements faits sur le poste apparaissent ici.";
-            Refresh2(); loading = false; Shown += delegate { ReadNow(); };
+            NavList.Of(this).Enter = Close; Refresh2(); loading = false; Shown += delegate { ReadNow(); };
             poll = new System.Windows.Forms.Timer { Interval = 1000 }; poll.Tick += delegate { Tick(); }; poll.Start(); FormClosed += delegate { poll.Stop(); poll.Dispose(); };
         }
 

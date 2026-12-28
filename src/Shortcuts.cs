@@ -9,7 +9,7 @@ namespace HamRadioLink
     // Stockage dans settings.ini : « sc.<commande> = <Keys en nombre> » (commandes du programme) ou « sc.<poste>.<commande> = … » (touches du poste).
     public static class Shortcuts
     {
-        public class Cmd { public string Id, Cat, Label; public Cmd(string id, string cat, string label) { Id = id; Cat = cat; Label = label; } }
+        public class Cmd { public string Id, Cat, Label, Said; public Cmd(string id, string cat, string label) { Id = id; Cat = cat; Label = Said = label; } }      // Said : son nom dans la voix (« éteindre le poste » pour « OFF »)
 
         public static List<Cmd> Fixed()
         {
@@ -49,7 +49,7 @@ namespace HamRadioLink
                 else if (c.K == Kind.Action && seen.Add("a:" + c.Id)) l.Add(new Cmd("a:" + c.Id, "Touches du poste (actions)", lab));
                 else if (c.K == Kind.Choice && c.ItemList.Length > 1 && seen.Add("n:" + c.Id)) { l.Add(new Cmd("n:" + c.Id, "Choix du poste (valeur suivante / précédente)", lab + " : valeur suivante")); l.Add(new Cmd("p:" + c.Id, "Choix du poste (valeur suivante / précédente)", lab + " : valeur précédente")); }
             }
-            return l;
+            foreach (Cmd x in l) { Ctl c = d.Find(x.Id.Substring(2)); if (c != null) x.Said = NavCtl.Said(d, c) + (x.Id[0] == 'n' ? ", valeur suivante" : x.Id[0] == 'p' ? ", valeur précédente" : ""); } return l;
         }
 
         static bool IsRig(string id) { return id.IndexOf(':') >= 0; }

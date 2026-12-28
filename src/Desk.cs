@@ -31,6 +31,13 @@ namespace HamRadioLink
         [DllImport("user32.dll")] static extern bool AttachThreadInput(int a, int b, bool on);
         [DllImport("kernel32.dll")] static extern int GetCurrentThreadId();
         public static bool Enabled(IntPtr h) { return IsWindowEnabled(h); }      // faux : une boîte de dialogue attend une réponse
+        [DllImport("user32.dll")] static extern IntPtr GetActiveWindow();
+        [DllImport("user32.dll")] static extern IntPtr SetActiveWindow(IntPtr h);
+        // fenêtre qui se ferme (2.46) : celle qui l'a ouverte reprend le clavier. Sans cela, quand elle dépend elle-même d'une autre (étalonnage ouvert depuis les Paramètres), Windows choisit la fenêtre principale et la laisse ouverte derrière
+        // o : celle qui l'a ouverte, retenue avant : une fiche de contact est déjà détruite quand on arrive ici, et il arrivait alors que plus aucune fenêtre n'ait le clavier (2.47)
+        public static void Back(Form f, Form o) { if (f.Modal || o == null || o.IsDisposed || !o.Visible || !IsWindowEnabled(o.Handle)) return; IntPtr a = GetActiveWindow(); if (a == IntPtr.Zero || (f.IsHandleCreated && a == f.Handle)) SetActiveWindow(o.Handle); }
+        // le clavier à cette fenêtre, quand celle qui l'avait vient de se fermer ou de se cacher sans que rien ne l'ait ouverte (journal, bandscope)
+        public static void Give(IntPtr h) { SetActiveWindow(h); if (GetForegroundWindow() != h) Front(h); }
         [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
         // élément montré sur sa fenêtre, même quand elle est fermée (journal resté ouvert) : Visible répond alors non pour tout ce qu'elle contient
         public static bool Shown(Control c) { Form f = c.FindForm(); if (f == null || f.Visible) return c.Visible; for (; c != null && c != f; c = c.Parent) if (!c.IsHandleCreated || (GetWindowLong(c.Handle, -16) & 0x10000000) == 0) return false; return true; }
@@ -68,7 +75,14 @@ namespace HamRadioLink
         // nom de la fenêtre choisie dans la liste, tel que Windows le donne aux lecteurs d'écran (UI Automation) ; null = aucune. À demander hors du fil de l'affichage : un dixième de seconde la première fois, une milliseconde ensuite.
         public static Func<string> Picked = delegate
         {
-            if (uia == null) uia = (IUia)new Uia(); IElem e; if (uia.GetFocusedElement(out e) != 0 || e == null) return null; object v; string s = e.GetCurrentPropertyValue(30005, out v) == 0 ? v as string : null; Marshal.ReleaseComObject(e); return s;      // 30005 : le nom
+            IElem e = Elem(); if (e == null) return null; string s = Prop(e, 30005); Marshal.ReleaseComObject(e); return s;      // 30005 : le nom
+        };
+        static IElem Elem() { if (uia == null) uia = (IUia)new Uia(); IElem e; return uia.GetFocusedElement(out e) == 0 ? e : null; }
+        static string Prop(IElem e, int id) { object v; return e.GetCurrentPropertyValue(id, out v) == 0 ? v as string : null; }
+        // élément choisi dans une fenêtre de Windows (choix d'un fichier…) : son nom, sa nature, ce qu'il contient (2.46). Mêmes conditions.
+        public static Func<string> Element = delegate
+        {
+            IElem e = Elem(); if (e == null) return null; string s = ""; foreach (int id in new int[] { 30005, 30004, 30045 }) { string p = Prop(e, id); if (!string.IsNullOrEmpty(p) && !s.Contains(p)) s += (s.Length > 0 ? ", " : "") + p; } Marshal.ReleaseComObject(e); return s;
         };
     }
 }

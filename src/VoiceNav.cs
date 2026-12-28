@@ -23,15 +23,29 @@ namespace HamRadioLink
         public virtual bool Tells { get { return true; } }                    // sa valeur est dite ici ; faux = simple action, dont le suivi du poste annonce l'effet (nouvelle fréquence, nouveau mode…)
         public virtual bool Free { get { return false; } }                    // répond aussi quand le programme est verrouillé
         public virtual bool Window { get { return false; } }                  // ouvre une fenêtre : « aller sur… » l'ouvre tout de suite au lieu de seulement choisir la touche
+        public virtual string Role { get { return null; } }                   // dit en arrivant dessus, après son nom : « bouton », « saisie », « liste, 12 lignes » (2.46)
+        public virtual bool Listed { get { return false; } }                  // liste ou texte que l'on parcourt : + et − ne redisent pas son nom, même après une longue pause
+        public virtual bool Slow { get { return false; } }                    // son effet se dira peut-être tout seul (fenêtre, message, menu) : « fait » attend un peu, et se tait dans ce cas
+        public virtual Rectangle Area { get { return Box.ClientRectangle; } }      // où l'on est dans Box, pour le cadre jaune
         public virtual string Care(int dir) { return null; }                  // émission, extinction : ce qui est dit au premier appui ; seul un second appui agit
         public abstract string Turn(int dir);                                 // fait un pas (+1 ou −1) ; phrase à dire à la place de la valeur, ou null
+        public virtual string Enter() { return Turn(1); }                     // touche Entrée sur un élément dessiné : ce que fait un clic
         public virtual Func<string> Check() { return null; }                  // après le dernier appui, hors du fil de l'affichage : phrase à dire si le poste n'a pas suivi
+        public virtual string Right() { return null; }                        // touche Menu du clavier : ce que fait le clic droit. Phrase à dire ; vide = une fenêtre ou un menu s'ouvre et se dira ; null = rien de prévu
+        public virtual void Take() { }                                        // fenêtre principale : une zone de saisie prend le clavier quand on arrive dessus (2.48)
     }
 
     // arrêt décrit sur place : touches du bandeau, touches de l'IC-7760
     public class NavItem : NavStop
     {
-        readonly string name; readonly Func<string> now; readonly Func<int, string> act; public Func<int, string> Warn; public Func<bool> Lock; public bool Rep, Radio, Always, Opens;
+        readonly string name; readonly Func<string> now; readonly Func<int, string> act; public Func<string> Go; public Func<Action> Keep; public Func<int, string> Warn; public Func<bool> Lock; public bool Rep, Radio, Always, Opens, Late; public string Sort; public Func<Rectangle> Part; public Func<string> Side;
+        // Go : touche Entrée sur une liste dessinée ; Keep : de quoi revenir à la ligne où l'on est, si ++ la valide (VoiceTwice)
+        public string Writes;      // zone de saisie de la fenêtre principale : parmi les touches qui servent à se déplacer, celles qui s'y écrivent (« - » dans une adresse) ; null = pas une zone de saisie
+        public override void Take() { TextBox t = Writes != null ? Box as TextBox : null; if (t != null) { t.Focus(); t.SelectAll(); } }
+        public override string Right()
+        {
+            if (Side != null) return Side(); ContextMenuStrip m = Box != null ? Box.ContextMenuStrip : null; if (m == null || m.Items.Count == 0) return null; m.Show(Box, new Point(Box.Width / 2, Box.Height / 2)); return "";
+        }
         public NavItem(string key, Control box, string name, Func<string> now, Func<int, string> act) { Key = key; Box = box; this.name = name; this.now = now; this.act = act; }
         public override string Name { get { return name; } }
         public override string State { get { return now != null ? now() : null; } }
@@ -41,8 +55,17 @@ namespace HamRadioLink
         public override bool Tells { get { return now != null; } }
         public override bool Free { get { return Always; } }
         public override bool Window { get { return Opens; } }
+        public override string Role { get { return Sort; } }
+        public override bool Slow { get { return Late || Opens; } }
+        public override Rectangle Area { get { return Part != null ? Part() : Box.ClientRectangle; } }
         public override string Care(int dir) { return Warn != null ? Warn(dir) : null; }
         public override string Turn(int dir) { return act(dir); }
+        public override string Enter() { return Go != null ? Go() : act(1); }
+        // bouton dessiné : + et Entrée font ce que fait un clic, après coup (une fenêtre qui s'ouvre n'arrête pas la voix)
+        public static NavItem Push(string key, Control box, string name, Action click, Func<Rectangle> part)
+        {
+            NavItem s = new NavItem(key, box, name, null, delegate(int dir) { if (dir < 0) return FormStop.Use; box.BeginInvoke(click); return "fait"; }); s.Always = s.Late = true; s.Sort = "bouton"; s.Part = part; return s;
+        }
     }
 
     // réglage du poste affiché sur sa face : w = élément montré, c = commande qu'il règle (la sienne, ou celle qu'il double)
@@ -52,6 +75,12 @@ namespace HamRadioLink
         readonly Item one; HW less;                                         // one : rangée de messages ou de sauts, un arrêt par choix ; less : touche ▼ de la même paire, faite par −
         NavCtl(HW w, Rig r, Ctl c, HW own, Item one = null) { this.w = w; this.r = r; this.c = c; this.own = own; this.one = one; Key = "r:" + r.Def.Key + ":" + c.Id + (one != null ? ":" + one.Code : ""); Box = w; }
         internal Ctl C { get { return c; } } internal Item One { get { return one; } }
+        // l'élément d'origine d'abord : c'est lui qui a le menu et le verrou de cette commande ; une rangée ne verrouille que la case choisie, à dire
+        public override string Right()
+        {
+            Item it = one; string v = null; if (own is HRow && one == null) { string x = Active; int i = x == null ? -1 : Item.At(c.ItemList, x); if (i >= 0) { it = c.ItemList[i]; v = State; } }
+            string t = own.KeyRight(it); return string.IsNullOrEmpty(t) || string.IsNullOrEmpty(v) ? t : v + ", " + t;
+        }
         // rangées dont chaque choix fait quelque chose tout de suite (lire un message, sauter de 100 kHz) : passer de l'un à l'autre avec + les lancerait tous
         static bool Each(Ctl c) { return c.K == Kind.Choice && c.Share.Length == 0 && (c.Id == "vmem" || c.Id == "dvr" || c.Id == "keyer" || c.Id.StartsWith("jump")); }
         // touches ▲ et ▼ : un seul arrêt, + pour l'une et − pour l'autre
@@ -76,7 +105,7 @@ namespace HamRadioLink
                         case "modes": Add(r, l, F9U.B(r) && r.Def.Find("md1") != null ? "md1" : "md0"); break;
                         case "vfd": Add(r, l, "fa"); Add(r, l, "fb"); break;
                         case "panel": Add(r, l, "vs"); Add(r, l, "split"); break;
-                        case "clar": Add(r, l, "clarrx"); Add(r, l, "clartx"); break;
+                        case "clar": Add(r, l, "clarrx"); Add(r, l, "clartx"); Add(r, l, "clr"); break;
                         case "fn": foreach (string id in new string[] { "shift" + s, "width" + s, "cont" + s, "contf" + s, "notch" + s, "notchf" + s, s == "b" ? "vrfs" : "vrf", "vrfpos" + s, "dnr" + s, "dnf" + s }) Add(r, l, id); break;
                     }
                     break;
@@ -120,17 +149,26 @@ namespace HamRadioLink
         // Elecraft : touches de la face avant, au libellé anglais ; celles qui ne sont pas ici gardent leur propre nom
         internal static readonly Dictionary<string, string> Keys = Map("A/B=échange V F O A et B;A>B,A=B=V F O A vers B;B>A=V F O B vers A;M>V=mémoire vers V F O;V>M=V F O vers mémoire;BAND,BAND+=bande;STORE=écrire la mémoire;RCL=rappel mémoire;TUNE,TUNE LP=porteuse d'accord;ATU TUNE=lancer l'accord;XMIT=émission;REC,AF REC=enregistrer;AF PLAY=écouter l'enregistrement;NTCH=notch;MANUAL=notch manuel;CMP=compresseur;"
             + "CLR=R I T à zéro;LEVEL=niveau;FREQ ENT=fréquence;FREQ/LOCK=verrouillage;ATTN=atténuateur;DIVRSTY,DIV=diversity;TEST=essai sans émission;METER=mesure affichée;FILTER=filtre;CWT=calage C W;RATE=pas rapide;FINE RIT=R I T;M1=message 1;M2=message 2;M3=message 3;M4=message 4;M1 RPT=message 1 en boucle;M2 RPT=message 2 en boucle;M3 RPT=message 3 en boucle;M4 RPT=message 4 en boucle");
+        // touches dont le nom dépend du libellé, de la sorte ou du poste
+        static string Own(RadioDef d, Ctl c)
+        {
+            string id = c.Id ?? "", l = (c.Label ?? "").ToUpperInvariant(); bool sub = l.Contains("MAIN") || l.Contains("SUB") || l == "M/S" || l == "M>S"; switch (id)
+            {
+                case "a2b": case "a2bx": return sub ? "principal vers secondaire" : l.EndsWith("M") ? "V F O vers mémoire" : "V F O A vers B"; case "swap": return sub ? "échange principal secondaire" : "échange V F O A et B"; case "b2a": return sub ? "secondaire vers principal" : null;
+                case "clr": return l.Contains("RIT") ? "R I T à zéro" : "clarifier à zéro"; case "clrclar": return l == "CLEAR CLAR" ? "clarifier réception et émission à zéro" : null; case "tune": return c.K == Kind.Toggle ? "porteuse d'accord du poste" : "lancer l'accord"; case "dim": return c.K == Kind.Toggle ? "affichage atténué" : "luminosité"; case "p5357": return VoiceText.Freq(5357000); case "drive": return d.Find("pwr") != null ? "niveau d'attaque" : null;
+            }
+            return null;
+        }
+        internal static string Said(RadioDef d, Ctl c) { string n = Own(d, c); int i = Array.IndexOf(Pairs, c.Id); return (n != null || Does.TryGetValue(c.Id ?? "", out n) ? n : VoiceText.Name(d, c)) + (i < 0 ? "" : i % 2 == 0 ? ", plus" : ", moins"); }      // nom d'une commande qui n'est pas forcément sur la face (page Raccourcis)
         public override string Name
         {
             get
             {
-                string id = c.Id ?? "", l = (c.Label ?? "").ToUpperInvariant(), n; bool sub = l.Contains("MAIN") || l.Contains("SUB") || l == "M/S" || l == "M>S";
+                string id = c.Id ?? "", l = (c.Label ?? "").ToUpperInvariant(), n;
                 if (c.K == Kind.Freq) { id = Vfo.Id; return id == "fa" || id == "fb" ? "fréquence V F O " + (id == "fa" ? "A" : "B") : VoiceText.Name(r.Def, c); }
                 if (one != null) { n = VoiceText.Speak(one.Label).Replace("V F O principal", "V F O A").Replace("V F O sous", "V F O B"); if (id.StartsWith("jump")) return "saut " + (id == "jumpup" && !n.Contains("plus") ? "plus " : id == "jumpdn" && !n.Contains("moins") ? "moins " : "") + n; if (one.Label == "STOP") return "arrêt du message vocal"; if (one.Label.StartsWith("N°")) return VoiceText.Speak(one.Label.Replace("N°", "NUMÉRO")); Match m = Regex.Match(one.Label, @"\d$"); return m.Success && !one.Label.StartsWith("N") ? (id == "keyer" ? "message C W " : "message vocal ") + m.Value : n; }
                 if (Cell) { Ctl p = r.Def.Find(c.Share) ?? c; Item it = c.ItemList[0]; return Band && it.Label == "GEN" ? "couverture générale" : VoiceText.Join(Does.TryGetValue(p.Id, out n) ? n : VoiceText.Name(r.Def, p), Band ? BandName(p.ItemList, it) : VoiceText.Choice(p, it)); }
-                if (id == "a2b" || id == "a2bx") return sub ? "principal vers secondaire" : l.EndsWith("M") ? "V F O vers mémoire" : "V F O A vers B"; if (id == "swap") return sub ? "échange principal secondaire" : "échange V F O A et B"; if (id == "b2a" && sub) return "secondaire vers principal";
-                if (id == "clr") return l.Contains("RIT") ? "R I T à zéro" : "clarifier à zéro"; if (id == "tune") return c.K == Kind.Toggle ? "porteuse d'accord du poste" : "lancer l'accord"; if (id == "dim") return c.K == Kind.Toggle ? "affichage atténué" : "luminosité"; if (id == "p5357") return VoiceText.Freq(5357000); if (id == "drive" && r.Def.Find("pwr") != null) return "niveau d'attaque";
-                if (HBtn.IsMemId(id)) return (id[0] == 'k' ? "message C W " : "message vocal ") + id[2]; if (Does.TryGetValue(id, out n)) return n; n = VoiceText.Name(r.Def, c);
+                n = Own(r.Def, c); if (n != null) return n; if (HBtn.IsMemId(id)) return (id[0] == 'k' ? "message C W " : "message vocal ") + id[2]; if (Does.TryGetValue(id, out n)) return n; n = VoiceText.Name(r.Def, c);
                 if (id.StartsWith("k_") || id.StartsWith("dtmf")) { string z; return "touche " + (Keys.TryGetValue(l, out z) ? z : less != null ? Regex.Replace(n, " plus$", "") : n); }
                 if (id.StartsWith("sb_") && !n.EndsWith("secondaire")) n += " secondaire"; return n;
             }
@@ -160,6 +198,7 @@ namespace HamRadioLink
         public override bool Held { get { return c.K == Kind.Knob || c.K == Kind.Freq || (one == null && c.K == Kind.Choice && c.ItemList.Length > 20); } }
         public override bool OnRig { get { return true; } }
         public override bool Window { get { return Opens; } }
+        public override bool Slow { get { return Opens; } }
         public override bool Tells { get { return one == null && (c.K != Kind.Action || OnOff || Steps); } }
 
         // ------------------------------------------------------------ + et −
@@ -273,7 +312,7 @@ namespace HamRadioLink
 
     public static class VoiceNav
     {
-        static INavFace face; static NavStop cur; static int index, turn, lastAt, pressAt, armedAt, armedFor, busyAt, checking; static string armed, word; static bool named, busy, began;
+        static INavFace face, home; static NavStop cur; static int index, turn, lastAt, pressAt, armedAt, armedFor, busyAt, checking, more; static string armed, word; static bool named, busy, began, slow;      // home : la fenêtre principale ; slow : la phrase qui attend se tait si l'effet du dernier appui se dit tout seul
         static System.Windows.Forms.Timer say, check; static readonly Panel[] edge = new Panel[4];
         const int Shown = 30000, Quiet = 6000;      // le cadre jaune s'efface après 30 s sans appui (la touche reste choisie) ; les annonces spontanées reprennent au plus tard 6 s après le dernier réglage
 
@@ -281,48 +320,90 @@ namespace HamRadioLink
         [DllImport("user32.dll")] static extern short VkKeyScan(char c);
         static bool Types(Keys k, char c) { short v = VkKeyScan(c); return v != -1 && (int)(k & Keys.KeyCode) == (v & 0xFF) && ((k & Keys.Shift) != 0) == ((v & 0x100) != 0) && (v & 0x600) == 0; }
         // + et − du pavé numérique, et ceux du clavier quel que soit le pays (en français, « − » est sur la touche 6 et « + » demande Maj : la touche seule suffit)
-        static int Sign(Keys k)
+        internal static int Sign(Keys k)
         {
             if ((k & (Keys.Control | Keys.Alt)) != 0) return 0; Keys c = k & Keys.KeyCode; if (c == Keys.Add || c == Keys.Oemplus) return 1; if (c == Keys.Subtract || c == Keys.OemMinus) return -1; return Types(k, '+') ? 1 : Types(k, '-') ? -1 : 0;
         }
+        internal static bool Plus(Keys k) { return k == Keys.Add || Types(k, '+'); }      // écrit un + dans une zone de saisie
         // la touche juste au-dessus de Tab (« ² » en français) revient en arrière, comme Maj + Tab (2.43) : reconnue à sa place sur le clavier, quel que soit le pays
         [DllImport("user32.dll")] static extern int MapVirtualKey(int code, int what); const int AboveTab = 0x29;
         static bool Above(Keys k) { return (k & Keys.Modifiers) == 0 && k != Keys.None && MapVirtualKey((int)k, 0) == AboveTab; }
         internal static Keys AboveKey { get { return (Keys)MapVirtualKey(AboveTab, 1); } }
-        // touche tapée dans la fenêtre principale : vrai si la navigation l'a prise
+        internal static int Way(Keys k) { return k == Keys.Tab ? 1 : k == (Keys.Tab | Keys.Shift) || Above(k) ? -1 : 0; }      // Tab : la suivante ; la touche au-dessus, ou Maj + Tab : la précédente
+        // touche tapée dans la fenêtre f : vrai si la navigation l'a prise
         public static bool Key(INavFace f, Keys k, bool repeat)
         {
-            bool above = Above(k); int move = k == Keys.Tab ? 1 : k == (Keys.Tab | Keys.Shift) || above ? -1 : 0, set = move != 0 ? 0 : Sign(k);
-            if (move == 0 && set == 0) { if (k == Keys.Escape && cur != null) Leave(); return false; }      // Échap garde son rôle (couper l'émission) ; il retire aussi le cadre
-            if (!Voice.On || HW.Edit || f.NavTyping(move != 0 && !above) || f.NavTaken(k)) return false;      // « ² » s'écrit dans une zone de saisie
-            face = f; Begin(); lastAt = Environment.TickCount; if (move != 0) { f.NavFocus(); Move(move); } else Press(set, repeat); return true;
+            bool right = (k == Keys.Apps || k == (Keys.Shift | Keys.F10)) && !(f is FormFace); int move = Way(k), set = move != 0 || right ? 0 : Sign(k); if (move == 0 && set == 0 && !right) { if (k == Keys.Escape && cur != null && f == face) Leave(); return false; }      // Échap garde son rôle (couper l'émission, fermer la fenêtre) ; il retire aussi le cadre
+            NavItem e = f == face ? Entry : null; if (!Voice.On || (e != null ? right || (set != 0 && e.Writes.IndexOf(set > 0 ? '+' : '-') >= 0) : f.NavTyping(move != 0 && !Above(k))) || f.NavTaken(k)) return false;      // « ² » s'écrit dans une zone de saisie, sauf celles de la fenêtre principale, où elle n'a pas de sens
+            Use(f); Begin(); lastAt = Environment.TickCount; if (right) { if (!repeat) Side(); } else if (move != 0) { f.NavFocus(); Move(move); } else Press(set, repeat); return true;
         }
+        // zone de saisie de la fenêtre principale (adresse, port, texte C W) : celle que l'on a choisie, tant qu'elle a le clavier
+        static NavItem Entry { get { NavItem s = face is FormFace ? null : cur as NavItem; return s != null && s.Writes != null && s.Box.Focused ? s : null; } }
+        // ce que l'on y tape est redit 0,7 s après la dernière frappe ; ← et → disent le caractère où l'on arrive
+        static string text, textSaid; static int textAt, caret;
+        static void Echo()
+        {
+            NavItem s = Entry; if (s == null || !Voice.On) { text = null; return; } TextBox t = (TextBox)s.Box; string v = t.Text; int now = Environment.TickCount, p = t.SelectionLength == 0 ? t.SelectionStart : -1; if (text == null) textSaid = v; if (v != text) { text = v; textAt = now; caret = p; return; }
+            string say = null; if (v != textSaid) { if (unchecked(now - textAt) < 700) return; textSaid = v; } else { if (p == caret) return; caret = p; if (p < 0) return; say = p < v.Length ? VoiceNames.Spell(v[p].ToString()) : "fin"; } if (!VoiceForms.Asked(now)) return; Next(); lastAt = now; Plan(say, false, 1);
+        }
+        // Entrée dans une zone dont le texte part en émission : avec la voix, un second appui est demandé, comme sur les touches qui font émettre ; vrai = le texte peut partir
+        internal static bool Sure(string key)
+        {
+            if (!Voice.On) return true; Begin(); Next(); const string ask = "appuyez encore sur entrée pour émettre"; int now = lastAt = Environment.TickCount; string no = home != null && !Ready(home.NavRig) ? "aucun poste connecté" : null; bool sure = no == null && armed == key && unchecked(now - armedAt) < armedFor; armed = sure || no != null ? null : key; armedAt = now; armedFor = 3000 + 80 * ask.Length; Plan(no ?? (sure ? "envoyé" : ask), false, 30); return sure;
+        }
+        // touche Menu, ou Maj + F10, dans la fenêtre principale (2.46) : la fenêtre, le menu ou le verrou que donne le clic droit sur la touche choisie
+        static void Side()
+        {
+            List<NavStop> l = face.NavStops(); int i = Find(l); Voice.Hush(); if (i < 0) { Plan(cur == null ? "aucune touche choisie, tabulation pour avancer" : Gone, false, 1); return; }
+            NavStop s = cur = l[i]; index = i; armed = null; pressAt = lastAt; Next(); Mark(); int t = turn; if (MainForm.AppLocked && !s.Free) { Plan("programme verrouillé", false, 60); return; }
+            face.NavStage.BeginInvoke(new Action(delegate { string r; try { r = s.Right(); } catch (Exception ex) { CatLog.Event("voix", s.Key + " : " + ErrLog.Say(ex)); r = "ordre impossible"; } if (r != "" && t == turn) Plan(r ?? "aucun menu", true, 30); }));
+        }
+        // Entrée ou Espace sur un élément dessiné d'une fenêtre
+        internal static void Enter(INavFace f) { Use(f); Begin(); lastAt = Environment.TickCount; Press(1, false, true); }
+        // ++ (VoiceTwice) : la phrase en cours s'arrête ; une réponse à dire ; « fait », seulement si rien d'autre ne se dit
+        internal static void Still() { Begin(); Next(); }
+        internal static void Answer(INavFace f, string text) { Use(f); Still(); lastAt = Environment.TickCount; Plan(text, false, 30); }
+        internal static void Late(INavFace f, string text) { Answer(f, text); Plan(text, false, 900); slow = true; more = 3; }
+        // bouton : deux appuis rapides ne le pressent qu'une fois, sauf dans les fenêtres faites de touches (pavé de fréquence, menus du poste, amplis)
+        static string pushed; static int pushAt; static bool Twice() { int now = VoiceTwice.Time; bool same = cur.Slow && cur.Key == pushed && unchecked(now - pushAt) < VoiceTwice.Next && !(((FormFace)face).F is INavNews) && cur.Care(1) == null; pushed = cur.Key; pushAt = now; return same; }
+        // ------------------------------------------------------------ une touche choisie par fenêtre (2.46) : on la retrouve en revenant
+        class Seat { public NavStop Cur; public int Index; } static readonly Dictionary<INavFace, Seat> seats = new Dictionary<INavFace, Seat>();
+        static void Use(INavFace f)
+        {
+            if (f == face) return; if (face != null) { Seat o = new Seat(); o.Cur = cur; o.Index = index; seats[face] = o; } Hide(); if (say != null) { say.Stop(); check.Stop(); } Done(); Seat s; face = f; if (f != null && !(f is FormFace)) home = f; armed = null; if (f != null && seats.TryGetValue(f, out s)) { cur = s.Cur; index = s.Index; } else { cur = null; index = 0; }
+        }
+        internal static void Forget(INavFace f) { if (f == face) Use(home); seats.Remove(f); }      // fenêtre fermée pour de bon
+        // la touche choisie dans la fenêtre principale, pour l'annoncer en y revenant
+        internal static string Chosen() { Seat s; NavStop c = home == null ? null : face == home ? cur : seats.TryGetValue(home, out s) ? s.Cur : null; return c == null || c.Box == null || !Desk.Shown(c.Box) ? "" : ", " + Phrase(c, null, true); }
+        internal static bool Pending(INavFace f) { return say != null && say.Enabled && !slow && face == f; }
+        // l'effet du dernier appui vient de se dire tout seul : « fait » n'apprendrait rien de plus
+        internal static void Cancel() { if (say != null && slow && VoiceForms.OnUi) { say.Stop(); slow = false; } }
         static void Begin()
         {
             if (began) return; began = true; say = new System.Windows.Forms.Timer(); say.Tick += delegate { Speak(); }; check = new System.Windows.Forms.Timer(); check.Interval = 550; check.Tick += delegate { Verify(); };
-            Beat.Add(delegate { Mark(); });
+            Beat.Add(delegate { Mark(); Echo(); });
         }
         static bool Ready(Rig r) { return r != null && r.Def != null && r.Live && r.Connected; }
-        static int Find(List<NavStop> l) { return cur == null ? -1 : l.FindIndex(delegate(NavStop s) { return s.Key == cur.Key; }); }
+        static int Find(List<NavStop> l) { FormFace w = face as FormFace; return w != null ? w.At(l) : cur == null ? -1 : l.FindIndex(delegate(NavStop s) { return s.Key == cur.Key; }); }      // dans une fenêtre ordinaire, on part toujours de l'élément qui a le clavier
 
         static void Move(int dir)
         {
-            List<NavStop> l = face.NavStops(); if (l.Count == 0) return; int i = Find(l);
-            if (cur == null) i = dir > 0 && Ready(face.NavRig) ? 0 : l.Count - 1;      // le dernier est « Connecter » : c'est par lui que l'on commence tant qu'aucun poste ne répond
+            FormFace w = face as FormFace; List<NavStop> l = face.NavStops(); if (l.Count == 0) { if (w != null) { Next(); Plan("rien à régler dans cette fenêtre", false, 1); } return; } int i = Find(l);
+            if (w != null && i < 0) i = dir > 0 ? 0 : l.Count - 1; else if (w == null && cur == null) i = dir > 0 && Ready(face.NavRig) ? 0 : l.Count - 1;      // le dernier est « Connecter » : c'est par lui que l'on commence tant qu'aucun poste ne répond
             else i = i >= 0 ? (i + dir + l.Count) % l.Count : Math.Max(0, Math.Min(l.Count - 1, dir > 0 ? index : index - 1));      // la touche choisie n'est plus affichée : sa voisine
-            index = i; cur = l[i]; armed = null; pressAt = lastAt; Next(); Mark(); Plan(null, true, 60);
+            index = i; cur = l[i]; armed = null; pressAt = lastAt; Next(); if (w != null) w.Focus(cur); else cur.Take(); Mark(); Plan(null, true, 60);
         }
-        static void Press(int dir, bool repeat)
+        static void Press(int dir, bool repeat, bool enter = false)
         {
-            if (cur == null) { if (!repeat) { Voice.Hush(); Plan("aucune touche choisie, tabulation pour avancer", false, 1); } return; }
-            List<NavStop> l = face.NavStops(); int i = Find(l); if (i < 0) { if (!repeat) { Voice.Hush(); Plan(Gone, false, 1); } return; }
-            cur = l[i]; index = i; if (repeat && !cur.Held) return; int now = Environment.TickCount; bool late = unchecked(now - pressAt) > 10000; pressAt = now; Next(); Mark(); Rig r = face.NavRig;
+            List<NavStop> l = null; int i = -1; if (cur != null || face is FormFace) { l = face.NavStops(); i = Find(l); } if (i < 0 && (cur == null || face is FormFace)) { if (!repeat) { Voice.Hush(); cur = null; Plan("aucune touche choisie, tabulation pour avancer", false, 1); } return; }
+            if (i < 0) { if (!repeat) { Voice.Hush(); Plan(Gone, false, 1); } return; }
+            cur = l[i]; index = i; if (repeat && !cur.Held) return; if (dir > 0 && !enter && !repeat && face is FormFace && Twice()) return; int now = Environment.TickCount; bool late = unchecked(now - pressAt) > 10000; pressAt = now; Next(); Mark(); Rig r = face.NavRig;
             string no = Refusal(cur, r); if (no != null) { armed = null; Plan(no, false, 60); return; }
-            string care = cur.Care(dir); if (care != null && !(armed == cur.Key + dir && unchecked(now - armedAt) < armedFor)) { armed = cur.Key + dir; armedAt = now; armedFor = 3000 + 80 * care.Length; Plan(care, false, 30); return; }      // le temps d'entendre la phrase et de décider
-            armed = null; if (cur.OnRig && cur.Tells) { busy = true; busyAt = now; } string t; try { t = cur.Turn(dir); } catch (Exception ex) { CatLog.Event("voix", cur.Key + " : " + ErrLog.Say(ex)); t = "ordre impossible"; }
-            Plan(t, late, repeat ? 120 : 90); check.Start();
+            string care = cur.Care(dir); if (care != null && !(armed == cur.Key + dir && unchecked(now - armedAt) < armedFor && !(face is FormFace && unchecked(now - armedAt) < VoiceTwice.Gap))) { armed = cur.Key + dir; armedAt = now; armedFor = 3000 + 80 * care.Length; Plan(care, false, 30); return; }      // le temps d'entendre la phrase et de décider ; dans une fenêtre où ++ valide, un ++ rapide redit l'avertissement au lieu d'agir
+            armed = null; if (cur.OnRig && cur.Tells) { busy = true; busyAt = now; } string t; try { t = enter ? cur.Enter() : cur.Turn(dir); } catch (Exception ex) { CatLog.Event("voix", cur.Key + " : " + ErrLog.Say(ex)); t = "ordre impossible"; }
+            if (t == "") return; bool wait = cur.Slow && t != null && t != FormStop.Use; Plan(t, late && t == null && !cur.Listed, wait ? 900 : repeat ? 120 : 90); slow = wait; more = 3; check.Start();      // vide : ce qui s'ouvre se dit tout seul
         }
-        const string Gone = "cette touche n'est plus affichée";
+        internal const string Gone = "cette touche n'est plus affichée";
         // pourquoi cette touche ne peut pas agir maintenant ; null = elle le peut
         static string Refusal(NavStop s, Rig r) { return MainForm.AppLocked && !s.Free ? "programme verrouillé" : s.OnRig && !Ready(r) ? "aucun poste connecté" : s.OnRig && r.Loading ? "lecture du poste en cours" : s.Locked ? "réglage verrouillé sur l'écran" : null; }
 
@@ -337,25 +418,27 @@ namespace HamRadioLink
         // s'y rendre, sans passer par Tab : la touche est choisie, + et − la règlent ensuite ; celle qui ouvre une fenêtre l'ouvre. Rien n'est envoyé au poste. Rend ce qu'il faut dire.
         public static string GoTo(INavFace f, string key)
         {
-            List<NavStop> l = f.NavStops(); int i = l.FindIndex(delegate(NavStop x) { return x.Key == key; }); NavStop s = i >= 0 ? l[i] : f.NavMore().Find(delegate(NavStop x) { return x.Key == key; }); if (s == null) return Gone;
+            FormFace w = f as FormFace; if (f == null || (w != null && !w.F.Visible)) return Gone; List<NavStop> l = f.NavStops(); int i = l.FindIndex(delegate(NavStop x) { return x.Key == key; }); NavStop s = i >= 0 ? l[i] : f.NavMore().Find(delegate(NavStop x) { return x.Key == key; }); if (s == null) return Gone;
             string no = s.Window ? Refusal(s, f.NavRig) : i >= 0 && !Voice.On ? "voix coupée. Contrôle majuscule V, voix marche ou arrêt" : null; if (no == null) no = f.NavShow(); if (no != null) return no;
-            face = f; Begin(); lastAt = pressAt = Environment.TickCount; armed = null; Next(); if (i >= 0) { cur = s; index = i; f.NavFocus(); Mark(); } return Phrase(s, s.Window ? s.Turn(1) : null, true);
+            Use(f); Begin(); VoiceForms.Typed(); lastAt = pressAt = Environment.TickCount; armed = null; Next(); if (w == null) { if (i >= 0) { cur = s; index = i; f.NavFocus(); s.Take(); Mark(); } return Phrase(s, s.Window ? s.Turn(1) : null, true, s.Role == "saisie"); }
+            if (i >= 0) { cur = s; index = i; w.Focus(s); Mark(); VoiceForms.Known(w); } if (!s.Window) return Phrase(s, null, true, true); string t = s.Turn(1); if (t == "") return ""; Plan(t, false, 900); slow = true; more = 3; return "";      // ce qui s'ouvre se dit tout seul
         }
         // un appui de plus : ce qui était en train d'être dit ou vérifié ne compte plus
-        static void Next() { turn++; check.Stop(); say.Stop(); Voice.Hush(); }
-        public static void Leave() { cur = null; armed = null; Mark(); }
+        static void Next() { turn++; check.Stop(); say.Stop(); slow = false; Voice.Hush(); }
+        public static void Leave() { if (Entry != null) face.NavFocus(); cur = null; armed = null; Mark(); }
 
         // ------------------------------------------------------------ parole : quelques centièmes après le dernier appui, la valeur du moment
-        static void Plan(string text, bool name, int ms) { word = text; named = name; say.Stop(); say.Interval = ms; say.Start(); }
+        static void Plan(string text, bool name, int ms) { word = text; named = name; slow = false; say.Stop(); say.Interval = ms; say.Start(); }
         static void Speak()
         {
-            say.Stop(); string v = cur != null ? Phrase(cur, word, named) : word; if (!string.IsNullOrEmpty(v)) Voice.Say(VoiceOrders.Cap(v) + ".", Voice.Ask, null);
+            say.Stop(); bool late = slow; slow = false; FormFace w = face as FormFace; if (late && VoiceForms.Coming) return; if (late && more-- > 0 && w != null && w.Due) { slow = true; say.Interval = 300; say.Start(); return; }      // le résultat vient de s'afficher, il va être dit
+            string v = cur != null ? Phrase(cur, word, named, named && word == null) : word; if (!string.IsNullOrEmpty(v)) Voice.Say(VoiceOrders.Cap(v) + ".", Voice.Ask, null, w != null && w.Odd); if (w != null && !late) VoiceForms.Known(w); if (Entry != null) text = textSaid = cur.Box.Text;
         }
-        // nom et valeur d'une touche ; text : à dire à la place de la valeur
-        static string Phrase(NavStop s, string text, bool name)
+        // nom et valeur d'une touche ; text : à dire à la place de la valeur ; role : ce que c'est, en arrivant dessus
+        internal static string Phrase(NavStop s, string text, bool name, bool role = false)
         {
-            string v = text, n = ""; if (v == null && !(s.OnRig && !Ready(face.NavRig))) v = s.State; if (name || v == null) n = s.Name; if (name && text == null && s.Locked) v = (string.IsNullOrEmpty(v) ? "" : v + ", ") + "verrouillé";
-            return string.IsNullOrEmpty(v) ? n : n.Length > 0 && v != n && !v.StartsWith(n + " ", StringComparison.Ordinal) ? n + ", " + v : v;
+            string v = text, n = "", k = role ? s.Role : null; if (v == null && !(s.OnRig && (home == null || !Ready(home.NavRig)))) v = s.State; if (name || v == null) n = s.Name; if (name && text == null && s.Locked) v = (string.IsNullOrEmpty(v) ? "" : v + ", ") + "verrouillé";
+            if (k != null) n = k.StartsWith(n, StringComparison.Ordinal) ? k : n + ", " + k; return string.IsNullOrEmpty(v) ? n : n.Length > 0 && v != n && !v.StartsWith(n + " ", StringComparison.Ordinal) ? n + ", " + v : v;
         }
 
         // ------------------------------------------------------------ relecture du poste, une demi-seconde après le dernier appui : la voix dit ce qu'il a vraiment, s'il n'a pas suivi
@@ -373,16 +456,25 @@ namespace HamRadioLink
         public static bool Busy { get { if (busy && unchecked(Environment.TickCount - busyAt) > Quiet) Done(); return busy; } }
 
         // ------------------------------------------------------------ cadre jaune autour de la touche choisie
+        static readonly NavRing ring = new NavRing(); static void Hide() { ring.Hide(); if (edge[0] != null) foreach (Panel p in edge) if (p.Visible) p.Visible = false; }
+        static int Thick { get { return Math.Max(3, (int)Math.Round(4 * T.Scale)); } }
         static void Mark()
         {
-            bool on = cur != null && face != null && Voice.On && !HW.Edit && unchecked(Environment.TickCount - lastAt) < Shown && cur.Box != null && !cur.Box.IsDisposed && cur.Box.Visible && face.NavStage.IsHandleCreated;
-            if (!on) { if (edge[0] != null) foreach (Panel p in edge) if (p.Visible) p.Visible = false; return; }
+            FormFace w = face as FormFace; if (w != null) { Ring(w); return; }
+            bool on = cur != null && face != null && Voice.On && unchecked(Environment.TickCount - lastAt) < Shown && cur.Box != null && !cur.Box.IsDisposed && cur.Box.Visible && face.NavStage.IsHandleCreated;
+            if (!on) { Hide(); return; } ring.Hide();
             Control st = face.NavStage; if (edge[0] == null || edge[0].IsDisposed || edge[0].Parent != st) for (int i = 0; i < 4; i++) { edge[i] = new Panel(); edge[i].BackColor = Color.FromArgb(255, 235, 59); edge[i].Visible = false; st.Controls.Add(edge[i]); }
-            Rectangle r = st.RectangleToClient(cur.Box.RectangleToScreen(cur.Box.ClientRectangle)); int t = Math.Max(3, (int)Math.Round(4 * T.Scale)); r.Inflate(t, t); r.Intersect(st.ClientRectangle); if (r.Width < 3 * t || r.Height < 2 * t) { foreach (Panel p in edge) p.Visible = false; return; }
+            Rectangle r = st.RectangleToClient(cur.Box.RectangleToScreen(cur.Area)); int t = Thick; r.Inflate(t, t); r.Intersect(st.ClientRectangle); if (r.Width < 3 * t || r.Height < 2 * t) { foreach (Panel p in edge) p.Visible = false; return; }
             Rectangle[] b = { new Rectangle(r.X, r.Y, r.Width, t), new Rectangle(r.X, r.Bottom - t, r.Width, t), new Rectangle(r.X, r.Y, t, r.Height), new Rectangle(r.Right - t, r.Y, t, r.Height) };
             for (int i = 0; i < 4; i++) { if (edge[i].Bounds != b[i]) edge[i].Bounds = b[i]; if (!edge[i].Visible) edge[i].Visible = true; if (st.Controls.GetChildIndex(edge[i]) > 3) edge[i].BringToFront(); }
         }
-        public static void TestReset() { cur = null; armed = null; busy = false; pressAt = 0; turn++; if (say != null) { say.Stop(); check.Stop(); } }      // essais automatiques
+        // fenêtre ordinaire : le cadre suit l'élément qui a le clavier, même s'il a changé autrement (flèches, Entrée) ; il disparaît quand elle n'est plus devant
+        static void Ring(FormFace w)
+        {
+            NavStop s = Voice.On && unchecked(Environment.TickCount - lastAt) < Shown && w.F.IsHandleCreated && w.F.Visible && Desk.Fore() == w.F.Handle ? w.Here() : null; if (s == null || s.Box == null || s.Box.IsDisposed || !s.Box.Visible) { Hide(); return; } int t = Thick; Rectangle r = s.Box.RectangleToScreen(s.Area);
+            for (Control p = s.Box.Parent; p != null; p = p.Parent) r.Intersect(p.RectangleToScreen(p.ClientRectangle)); if (r.Width < 4 || r.Height < 4) { Hide(); return; } r.Inflate(t, t); ring.Show(w.F, r, t);      // la partie visible seulement : une page plus haute que sa fenêtre défile
+        }
+        public static void TestReset() { cur = null; armed = null; busy = false; pressAt = 0; turn++; if (say != null) { say.Stop(); check.Stop(); } slow = false; pushed = null; VoiceTwice.TestReset(); seats.Clear(); Hide(); }      // essais automatiques
         internal static NavStop Current { get { return cur; } }
     }
 }

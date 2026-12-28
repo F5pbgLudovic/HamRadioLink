@@ -37,7 +37,7 @@ namespace HamRadioLink.Journal
             lblTitle = new Label { Left = 20, Top = 12, Width = 600, Height = 28, Font = new Font(Tr.T("Segoe UI"), 13f, FontStyle.Bold) }; Controls.Add(lblTitle);
             for (int i = 0; i < pages.Length; i++) { pages[i] = new Panel { Left = 20, Top = 50, Width = 600, Height = 456, Visible = false }; Controls.Add(pages[i]); }
             bBack = Ui.Btn(this, Tr.T("< Précédent"), 330, 524, 90, 28, (s, e) => Go(-1)); bNext = Ui.Btn(this, Tr.T("Suivant >"), 426, 524, 90, 28, (s, e) => Go(1)); bCancel = Ui.Btn(this, Tr.T("Annuler"), 530, 524, 90, 28, (s, e) => { if (!working) Close(); });
-            BuildWelcome(); BuildStation(); BuildJournal(); BuildBackup(); BuildInstall();
+            NavList.Of(this).Ok = bNext; BuildWelcome(); BuildStation(); BuildJournal(); BuildBackup(); BuildInstall();
             Show(0);
             FormClosing += (s, e) => { if ((working || backupBusy) && e.CloseReason == CloseReason.UserClosing) e.Cancel = true; };
         }

@@ -1,0 +1,181 @@
+using System;
+using System.Collections.Generic;
+
+namespace HamRadioLink
+{
+    // Son d'un poste relié par le réseau (IC-7760, TS-890S) : le son reçu est joué sur la sortie d'écoute du PC, et le micro du PC est envoyé au poste pendant l'émission.
+    // Les cartes son sont celles de Paramètres > Cartes son. Un réglage changé est pris tout de suite, sans refaire la liaison.
+    public sealed class NetSound
+    {
+        static readonly Dictionary<string, NetSound> live = new Dictionary<string, NetSound>();
+        public static NetSound Of(string key) { NetSound n; lock (live) return key != null && live.TryGetValue(key, out n) ? n : null; }
+        public static void ApplyAll() { NetSound[] all; lock (live) { all = new NetSound[live.Count]; live.Values.CopyTo(all, 0); } foreach (NetSound n in all) n.Apply(); }
+
+        public Func<bool> IsTx;                          // le poste émet ?
+        public Func<int> Gap;                            // plus long silence récent du réseau (ms)
+        public Func<float> Volume;                       // volume de l'écoute (0 à 1)
+        public Func<string> Input;                       // d'où le poste prend sa modulation, en clair (« ATTENTION… » si ce n'est pas du réseau) ; vide : pas encore lu
+        public bool Default; public int Gain0 = 50;      // écoute et micro en service d'office ? niveau du micro d'origine (%)
+        readonly string key, label, pre; readonly int rate, frame; readonly Action<short[]> send; readonly object lk = new object();
+        RigMonitor mon, mic; bool ended; int packets, sent; readonly Recent said = new Recent(500);
+        short[] f; int k, tail, from; double t, acc; float last, top; bool on, warned; int told = Environment.TickCount - 5000, untold;
+
+        // pre : début du nom des réglages (pre.audio, pre.txaudio, pre.txgain) ; frame : échantillons d'un envoi (20 ms)
+        public NetSound(string key, string label, string pre, int rate, int frame, Action<short[]> send) { this.key = key; this.label = label; this.pre = pre; this.rate = rate; this.frame = frame; this.send = send; f = new short[frame]; lock (live) live[key] = this; Calm(); }
+        // pendant qu'un son passe, le ménage de la mémoire se fait par petits bouts : fait d'un coup, il arrête tout le programme, son compris
+        static void Calm() { bool any; lock (live) any = live.Count > 0; try { System.Runtime.GCSettings.LatencyMode = any ? System.Runtime.GCLatencyMode.SustainedLowLatency : System.Runtime.GCLatencyMode.Interactive; } catch { } }
+        public bool RxOn { get { return Cfg.GetBool(pre + ".audio", Default); } set { Cfg.SetBool(pre + ".audio", value); SoundCards.Changed(); } }
+        public bool TxOn { get { return Cfg.GetBool(pre + ".txaudio", Default); } set { Cfg.SetBool(pre + ".txaudio", value); SoundCards.Changed(); } }
+        public bool Hears { get { return mon != null; } }
+        public bool Talks { get { return mic != null; } }
+        public int Sent { get { return sent; } }
+        public int Packets { get { return packets; } }
+        public int Lag { get { RigMonitor m = mon; return m == null ? 0 : m.Late.Max; } }      // retard récent du fil du son (ms)
+        public int Cuts { get { RigMonitor m = mon; SoundReserve r = m == null ? null : m.Reserve; return r == null ? 0 : r.Cuts; } }
+
+        public void Apply()
+        {
+            lock (lk)
+            {
+                if (ended) return; string o = SoundCards.OutId, m = SoundCards.MicId; bool rx = RxOn, tx = TxOn && m.Length > 0;
+                if (mon != null && (!rx || mon.OutputId != o)) { mon.Stop(); mon = null; }
+                if (mic != null && (!tx || mic.CaptureId != m)) { mic.Stop(); mic = null; }
+                if (rx && mon == null)
+                {
+                    RigMonitor r = RigMonitor.Net(o, rate, SoundCards.Ahead, label + " : son du poste"); r.Problem += delegate(string e) { Tell("écoute du poste", e); }; r.Cut += delegate(int ms) { OnCut(r, ms); }; mon = r;
+                }
+                if (tx && mic == null)
+                {
+                    from = 0; RigMonitor r = RigMonitor.Ear(m, label + " : micro", OnMic); r.Problem += delegate(string e) { Tell("micro vers le poste", e); }; mic = r;
+                }
+                if (mon != null) { mon.Ahead = SoundCards.Ahead; mon.Boost = RxAudio.AmpOf(key); if (Volume != null) mon.Gain = Volume(); }
+            }
+        }
+        public void Stop()
+        {
+            lock (lk) { ended = true; if (mic != null) mic.Stop(); if (mon != null) mon.Stop(); mic = mon = null; }
+            lock (live) { NetSound n; if (live.TryGetValue(key, out n) && n == this) live.Remove(key); } Calm();
+        }
+        public void SetVolume(float g) { RigMonitor m = mon; if (m != null) m.Gain = Math.Max(0f, Math.Min(1f, g)); }
+        void Tell(string what, string e) { if (e == null) return; CatLog.Event(key, what + " : carte son indisponible : " + e); AlertLog.Add(key, "Carte son indisponible (" + what + ") : " + e); }
+
+        // un paquet de son du poste, dans l'ordre
+        public void Heard(short[] s)
+        {
+            packets++; RigMonitor m = mon; if (m == null) return; bool cut = IsTx() && RxAudio.TxCut(key); if (m.TxMute != cut) m.TxMute = cut; m.Feed(s);
+        }
+        // coupure de l'écoute : notée dans le journal (une fois toutes les 5 s au plus), avec sa cause
+        void OnCut(RigMonitor m, int ms)
+        {
+            if (Environment.TickCount - told < 5000) { untold++; return; }
+            told = Environment.TickCount; int late = m.Late.Max, gap = Gap == null ? 0 : Gap(); SoundReserve r = m.Reserve;
+            CatLog.Event(key, "son reçu : coupure de " + ms + " ms ; " + (late > 60 && late * 2 > gap ? "l'ordinateur était occupé (" + late + " ms)" : "rien reçu du réseau pendant " + gap + " ms") + (untold > 0 ? " ; " + untold + " autres depuis la précédente note" : "") + (r != null ? " ; avance portée à " + r.Goal + " ms" : "")); untold = 0;
+        }
+
+        // micro du PC, mis à la fréquence du poste ; envoyé seulement pendant l'émission, puis une demi-seconde de silence : la fin d'un message ne reste pas dans le poste jusqu'au suivant
+        void OnMic(float[] s, int n, int r)
+        {
+            if (r != from) { from = r; t = acc = 0; k = 0; } double step = r / (double)rate; float g = Cfg.GetInt(pre + ".txgain", Gain0) / 100f; bool tx = IsTx();
+            if (tx) { if (!on && tail == 0) k = 0; if (!on && !warned) { string w = From(); if (w.StartsWith("ATTENTION")) { warned = true; CatLog.Event(key, w); } } tail = rate / 2 / frame; } on = tx; top = 0;
+            for (int i = 0; i < n; i++)
+            {
+                float x = s[i] * g;
+                if (step <= 1) { while (t < 1) { Say(last + (x - last) * t); t += step; } t -= 1; last = x; }
+                else if (t + 1 < step) { acc += x; t += 1; }
+                else { double part = step - t; Say((acc + x * part) / step); t = 1 - part; acc = x * t; }      // moyenne des échantillons couverts : l'aigu que le poste ne peut pas porter ne se replie pas dans la voix
+            }
+            said.Add((int)(Math.Min(1f, top) * 100 + 0.5f));
+        }
+        void Say(double v)
+        {
+            float a = (float)Math.Abs(v); if (a > top) top = a; if (!on && tail == 0) return;
+            f[k++] = on ? (short)(Math.Max(-1, Math.Min(1, v)) * 32767) : (short)0; if (k < frame) return;
+            k = 0; if (!on) tail--; short[] o = f; f = new short[frame]; sent++; send(o);
+        }
+
+        string From() { try { return Input == null ? "" : Input(); } catch { return ""; } }
+
+        // ce qui se passe maintenant, en clair (Paramètres > Cartes son)
+        public string Describe()
+        {
+            RigMonitor o = mon, m = mic; SoundReserve r = o == null ? null : o.Reserve; bool tx = false; try { tx = IsTx(); } catch { }
+            string a = o == null ? "arrêtée (case décochée)." : o.Fault.Length > 0 ? "la sortie choisie ne marche pas (" + o.Fault + ")." : packets == 0 ? "aucun son ne vient du poste." : "son reçu, niveau " + o.Level.Max + " %" + (r == null ? "" : ", " + r.Level + " ms d'avance, " + (r.Cuts == 0 ? "aucune coupure" : r.Cuts == 1 ? "1 coupure" : r.Cuts + " coupures")) + ", joué sur « " + (o.OutputName ?? SoundCards.OutName) + " ».";
+            string b = !TxOn ? "pas envoyé (case décochée)." : SoundCards.MicId.Length == 0 ? "AUCUN CHOISI, rien ne partira en émission." : m == null ? "arrêté." : m.Fault.Length > 0 ? "le micro choisi ne marche pas (" + m.Fault + ")." : "niveau " + said.Max + " %, " + (tx ? "ENVOYÉ au poste." : "prêt ; il part seulement pendant l'émission.");
+            string c = m == null ? "" : From(); return "Écoute : " + a + "\nMicro : " + b + (c.Length > 0 ? "\n" + c : "") + (SoundCards.Loop() ? "\nATTENTION : l'écoute et le micro passent par le même câble virtuel, le poste s'entendrait lui-même en émission." : "");
+        }
+        // pour le log de dépannage
+        public string Report()
+        {
+            RigMonitor o = mon, m = mic; SoundReserve r = o == null ? null : o.Reserve;
+            return Describe().Replace("\n", "\r\n") + "\r\n" + label + " : " + rate + " Hz, " + packets + " paquets reçus, plus long silence du réseau " + (Gap == null ? 0 : Gap()) + " ms ; " + (r == null ? "pas de réserve" : "avance demandée " + r.Want + " ms, en service " + r.Goal + " ms, " + r.Cuts + " coupures (la dernière de " + r.Silence + " ms), " + r.Stops + " arrêts de plus d'une seconde, " + r.Skips + " sauts, fil du son en retard de " + o.Late.Top + " ms au plus")
+                + " ; micro : " + sent + " paquets envoyés" + (m == null ? "" : ", pris sur « " + (m.CardName ?? "?") + " », fil du micro en retard de " + m.Late.Top + " ms au plus");
+        }
+    }
+
+    // Cartes son du PC : tout se choisit dans Paramètres > Cartes son ; les menus du clic droit (PTT, AF) montrent et changent les mêmes réglages.
+    public static class SoundCards
+    {
+        public static string MicId { get { return Cfg.Get("micro.id", ""); } }
+        public static string MicName { get { return Cfg.Get("micro.nom", ""); } }
+        public static string OutId { get { string s = Cfg.Get("ecoute.id", ""); return s.Length > 0 ? s : null; } }      // null : sortie par défaut de Windows
+        public static string OutName { get { return OutId == null ? "sortie par défaut de Windows" : Cfg.Get("ecoute.nom", ""); } }
+        public static int Ahead { get { return Math.Max(50, Math.Min(500, Cfg.GetInt("lan.reserve", 150))); } }      // son gardé d'avance contre les retards du réseau (ms)
+        public static Action OpenPage;                   // ouvre Paramètres > Cartes son (fenêtre principale)
+
+        // un choix vient de changer : l'écoute, le micro et la liaison réseau le prennent tout de suite
+        public static void Changed() { Cfg.Save(); RxAudio.StartAll(); MicRoute.Update(); NetSound.ApplyAll(); IcomLanAudio.Handover(); }
+        public static void Pick(string id, string name, string idKey, string nameKey) { Cfg.Set(idKey, id); Cfg.Set(nameKey, name); CatLog.Event("cartes son", idKey + " : « " + (name.Length > 0 ? name : "aucune ou par défaut") + " »"); Changed(); }
+
+        // écouter le poste sur le PC, envoyer le micro du PC : chaque liaison (réseau, carte son) garde ses deux réglages ; ici, ceux de la liaison en service
+        public static bool Hears(string key) { NetSound n = NetSound.Of(key); return n != null ? n.RxOn : RxAudio.On(key); }
+        public static bool Talks(string key) { NetSound n = NetSound.Of(key); return n != null ? n.TxOn : MicRoute.On; }
+        public static void Hear(string key, bool on) { NetSound n = NetSound.Of(key); if (n != null) n.RxOn = on; else RxAudio.Put(key, on); }
+        public static void Talk(string key, bool on) { NetSound n = NetSound.Of(key); if (n != null) n.TxOn = on; else MicRoute.Put(on); }
+
+        // ce qui est en service pour ce poste, en clair
+        public static string Now(string key)
+        {
+            NetSound n = NetSound.Of(key); if (n != null) return "Le son passe par le réseau.\n" + n.Describe();
+            if (key == "ic7760" && IcomLanAudio.NoSound) return "Liaison par le réseau, mais le poste n'a pas ouvert son flux audio : pas de son. Déconnectez puis reconnectez.";
+            RigMonitor o = RxAudio.Of(key);
+            return "Le son passe par la carte son du poste.\nÉcoute : " + (!RxAudio.On(key) ? "arrêtée (case décochée)." : RxAudio.CardId(key).Length == 0 ? "la carte son du poste n'est pas choisie." : o == null ? "arrêtée." : o.Fault.Length > 0 ? "la carte son du poste ne marche pas (" + o.Fault + ")." : "son reçu, niveau " + o.Level.Max + " %, joué sur « " + (o.OutputName ?? OutName) + " ».")
+                + "\nMicro : " + (!MicRoute.On ? "pas envoyé (case décochée)." : MicId.Length == 0 ? "AUCUN CHOISI, rien ne partira en émission." : MicRoute.CardFor(key).Length == 0 ? "la carte son du poste n'est pas choisie, rien ne partira en émission." : MicRoute.Fault.Length > 0 ? "le micro ou la carte son du poste ne marche pas (" + MicRoute.Fault + ")." : MicRoute.Sending ? "ENVOYÉ au poste." : "prêt ; il part seulement pendant l'émission.");
+        }
+
+        // l'état dit-il que quelque chose empêche le son de passer ?
+        public static bool Wrong(string state) { foreach (string s in new string[] { "ATTENTION", "AUCUN CHOISI", "ne marche pas", "aucun son ne vient", "pas de son", "n'est pas choisie" }) if (state.Contains(s)) return true; return false; }
+
+        // pour le log de dépannage : les choix, puis l'état
+        public static string Report(string key)
+        {
+            NetSound n = NetSound.Of(key); return "micro du PC : " + (MicId.Length > 0 ? MicName : "(aucun)") + " ; écoute : " + OutName + " ; carte du poste " + key + " : reçoit « " + RxAudio.CardName(key) + " », envoie « " + MicRoute.CardNameFor(key) + " »\r\n" + (n != null ? n.Report() : Now(key).Replace("\n", "\r\n"));
+        }
+
+        // liste des entrées ou des sorties son de Windows, pour les menus du clic droit
+        public static System.Windows.Forms.ToolStripMenuItem Menu(string title, bool input, string idKey, string nameKey, string cur, string dflt)
+        {
+            System.Windows.Forms.ToolStripMenuItem top = new System.Windows.Forms.ToolStripMenuItem(title);
+            Action<string, string, string> add = delegate(string text, string id, string name) { System.Windows.Forms.ToolStripMenuItem it = new System.Windows.Forms.ToolStripMenuItem(text); it.Checked = id == cur; it.Click += delegate { Pick(id, name, idKey, nameKey); }; top.DropDownItems.Add(it); };
+            if (dflt != null) add(dflt, "", "");
+            try { foreach (AudioEndpoints.Endpoint e in AudioEndpoints.All()) if (e.Capture == input) { string name = e.FullName ?? e.Name ?? e.Id; add(name, e.Id, name); } } catch (Exception ex) { CatLog.Event("cartes son", "lecture des cartes son impossible : " + ex.Message); }
+            if (top.DropDownItems.Count == 0) top.DropDownItems.Add(new System.Windows.Forms.ToolStripMenuItem(input ? "Aucune entrée son trouvée dans Windows" : "Aucune sortie son trouvée dans Windows") { Enabled = false });
+            return top;
+        }
+        public static void AddPage(System.Windows.Forms.ContextMenuStrip m)
+        {
+            if (OpenPage == null) return; System.Windows.Forms.ToolStripMenuItem p = new System.Windows.Forms.ToolStripMenuItem("Toutes les cartes son…"); p.Click += delegate { OpenPage(); }; m.Items.Add(p);
+        }
+
+        // même câble virtuel des deux côtés : ce qui sort par un bout revient par l'autre
+        public static bool Loop() { string a = Cable(MicId.Length > 0 ? MicName : ""), b = Cable(OutId != null ? OutName : ""); return a.Length > 0 && a == b; }
+        static string Cable(string n) { int i = n.LastIndexOf('('), j = n.LastIndexOf(')'); return i > 0 && j > i && n.IndexOf("cable", StringComparison.OrdinalIgnoreCase) >= 0 ? n.Substring(i + 1, j - i - 1) : ""; }
+
+        // réglages d'avant la 2.49 : les cartes de la liaison réseau avaient leurs propres listes
+        public static void Adopt()
+        {
+            if (MicId.Length == 0 && Cfg.Get("iclan.micid", "").Length > 0) { Cfg.Set("micro.id", Cfg.Get("iclan.micid", "")); Cfg.Set("micro.nom", Cfg.Get("iclan.micname", "")); }
+            if (OutId == null && Cfg.Get("iclan.outid", "").Length > 0) { Cfg.Set("ecoute.id", Cfg.Get("iclan.outid", "")); Cfg.Set("ecoute.nom", Cfg.Get("iclan.outname", "")); }
+            foreach (string s in new string[] { "iclan.micid", "iclan.micname", "iclan.outid", "iclan.outname", "iclan.le" }) Cfg.Remove(s);
+        }
+    }
+}

@@ -33,20 +33,20 @@ namespace HamRadioLink.IC7760
             Text = title; BackColor = T.Bg; ForeColor = T.Text; Font = new Font("Segoe UI", 9f); FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false;
             ClientSize = new Size(560, 300); StartPosition = FormStartPosition.CenterParent; Result = start;
             Label l1 = new Label(); l1.Text = "Palette de 64 couleurs"; l1.SetBounds(10, 8, 240, 18); Controls.Add(l1);
-            Color[] g64 = Grid64();
+            Color[] g64 = Grid64(); Palette pal = new Palette(); pal.SetBounds(10, 30, 240, 240); pal.AccessibleName = "palette de 64 couleurs"; Controls.Add(pal);
             for (int i = 0; i < 64; i++)
             {
-                Panel p = new Panel(); p.BackColor = g64[i]; p.SetBounds(10 + (i % 8) * 30, 30 + (i / 8) * 30, 28, 28); p.Cursor = Cursors.Hand; Color c = g64[i];
-                p.Click += delegate { SetColor(c); }; Controls.Add(p);
+                Panel p = new ColourBox(); p.BackColor = g64[i]; p.SetBounds((i % 8) * 30, (i / 8) * 30, 28, 28); p.Cursor = Cursors.Hand; Color c = g64[i];
+                p.Click += delegate { SetColor(c); }; pal.Controls.Add(p);
             }
             Label l2 = new Label(); l2.Text = "Réglage RVB"; l2.SetBounds(270, 8, 200, 18); Controls.Add(l2);
-            string[] nm = { "R", "V", "B" }; TrackBar[] ts = { tr, tg, tb }; NumericUpDown[] ns = { nr, ng, nb };
+            string[] nm = { "R", "V", "B" }, said = { "rouge", "vert", "bleu" }; TrackBar[] ts = { tr, tg, tb }; NumericUpDown[] ns = { nr, ng, nb }; hex.AccessibleName = "code de la couleur";
             for (int i = 0; i < 3; i++)
             {
                 Label l = new Label(); l.Text = nm[i]; l.SetBounds(270, 38 + i * 44, 16, 22); Controls.Add(l);
                 TrackBar t = ts[i]; t.Minimum = 0; t.Maximum = 255; t.TickStyle = TickStyle.None; t.SetBounds(288, 32 + i * 44, 190, 30); Controls.Add(t);
                 NumericUpDown n = ns[i]; n.Minimum = 0; n.Maximum = 255; n.SetBounds(484, 36 + i * 44, 56, 24); n.BackColor = T.Panel2; n.ForeColor = T.Text; Controls.Add(n);
-                int k = i;
+                int k = i; t.AccessibleName = said[i]; n.AccessibleName = said[i] + ", valeur";
                 t.ValueChanged += delegate { if (!busy) FromBars(); }; n.ValueChanged += delegate { if (!busy) { busy = true; ts[k].Value = (int)ns[k].Value; busy = false; FromBars(); } };
             }
             Label lh = new Label(); lh.Text = "Hexa #"; lh.SetBounds(270, 174, 50, 22); Controls.Add(lh);
@@ -121,7 +121,7 @@ namespace HamRadioLink.IC7760
             this.openSet = openSet; this.openMon = openMon;
             Text = "Options"; BackColor = T.Bg; ForeColor = T.Text; Font = new Font("Segoe UI", 9f); ClientSize = new Size(860, 470); StartPosition = FormStartPosition.CenterParent; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false;
             menu = new ListBox(); menu.SetBounds(0, 0, 190, 470); menu.BackColor = Color.FromArgb(14, 18, 26); menu.ForeColor = T.Text; menu.BorderStyle = BorderStyle.None; menu.Font = new Font("Segoe UI Semibold", 10f); menu.ItemHeight = 28; menu.IntegralHeight = false;
-            menu.Items.Add("  Couleurs du waterfall"); menu.Items.Add("  Couleurs de l'interface"); menu.Items.Add("  Réglages avancés du poste"); menu.Items.Add("  Monitoring et détection CI-V"); menu.Items.Add("  Réglage Molette souris"); menu.SelectedIndex = 0; Controls.Add(menu);
+            menu.Items.Add("  Couleurs du waterfall"); menu.Items.Add("  Couleurs de l'interface"); menu.Items.Add("  Réglages avancés du poste"); menu.Items.Add("  Monitoring et détection CI-V"); menu.Items.Add("  Réglage Molette souris"); menu.SelectedIndex = 0; menu.AccessibleName = "pages"; Controls.Add(menu); NavList.Of(this).Enter = Close;
             menu.SelectedIndexChanged += delegate
             {
                 switch (menu.SelectedIndex)
@@ -150,7 +150,7 @@ namespace HamRadioLink.IC7760
             }; page.Controls.Add(gradient);
             for (int i = 0; i < Palettes.NCustom; i++)
             {
-                int k = i; Panel p = new Panel(); p.SetBounds(6 + i * 64, 136, 58, 40); p.BackColor = Palettes.Custom[i]; p.BorderStyle = BorderStyle.FixedSingle; p.Cursor = Cursors.Hand; swatches.Add(p);
+                int k = i; Panel p = new ColourBox(); p.SetBounds(6 + i * 64, 136, 58, 40); p.BackColor = Palettes.Custom[i]; p.BorderStyle = BorderStyle.FixedSingle; p.Cursor = Cursors.Hand; swatches.Add(p); p.AccessibleName = "dégradé, couleur " + (k + 1);
                 p.Click += delegate { Palettes.Custom[k] = Ask(Palettes.Custom[k], "Couleur " + (k + 1) + " / " + Palettes.NCustom); p.BackColor = Palettes.Custom[k]; Raise(); };
                 page.Controls.Add(p);
                 Label l = new Label(); l.Text = k == 0 ? "fond" : (k == Palettes.NCustom - 1 ? "fort" : (k * 100 / (Palettes.NCustom - 1)) + "%"); l.ForeColor = T.Dim; l.TextAlign = ContentAlignment.TopCenter; l.SetBounds(6 + i * 64, 178, 58, 18); page.Controls.Add(l);
@@ -163,7 +163,7 @@ namespace HamRadioLink.IC7760
             for (int i = 0; i < names.Length; i++)
             {
                 int k = i; Label l = new Label(); l.Text = names[i]; l.SetBounds(6 + (i % 3) * 215, 286 + (i / 3) * 56, 150, 18); page.Controls.Add(l);
-                Panel p = new Panel(); p.SetBounds(6 + (i % 3) * 215, 306 + (i / 3) * 56, 100, 28); p.BorderStyle = BorderStyle.FixedSingle; p.Cursor = Cursors.Hand; p.BackColor = GetCol(k); page.Controls.Add(p);
+                Panel p = new ColourBox(); p.SetBounds(6 + (i % 3) * 215, 306 + (i / 3) * 56, 100, 28); p.BorderStyle = BorderStyle.FixedSingle; p.Cursor = Cursors.Hand; p.BackColor = GetCol(k); page.Controls.Add(p);
                 p.Click += delegate { SetCol(k, Ask(GetCol(k), names[k])); p.BackColor = GetCol(k); Raise(); };
             }
             Button rs = Mk("Rétablir les couleurs par défaut", 6, 420, 230); rs.Click += delegate
@@ -200,7 +200,7 @@ namespace HamRadioLink.IC7760
             for (int i = 0; i < Theme.Names.Length; i++)
             {
                 int k = i; int col = i / 8, row = i % 8; int x = 6 + col * 320, y = 74 + row * 44;
-                Panel p = new Panel(); p.SetBounds(x, y, 70, 30); p.BorderStyle = BorderStyle.FixedSingle; p.Cursor = Cursors.Hand; p.BackColor = Theme.Get(k); page.Controls.Add(p);
+                Panel p = new ColourBox(); p.SetBounds(x, y, 70, 30); p.BorderStyle = BorderStyle.FixedSingle; p.Cursor = Cursors.Hand; p.BackColor = Theme.Get(k); page.Controls.Add(p);
                 Label l = new Label(); l.Text = Theme.Names[k]; l.SetBounds(x + 78, y + 5, 235, 20); page.Controls.Add(l);
                 p.Click += delegate
                 {

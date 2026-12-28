@@ -40,7 +40,7 @@ namespace HamRadioLink
             L("Format", 260, 320, 50); fmt = new ComboBox(); fmt.DropDownStyle = ComboBoxStyle.DropDownList; fmt.Items.AddRange(new object[] { "0 : binaire décalé, gros-boutiste", "1 : signé, gros-boutiste", "2 : signé, petit-boutiste" }); fmt.Left = 314; fmt.Top = 318; fmt.Width = 230;
             fmt.SelectedIndex = Math.Max(0, Math.Min(2, Cfg.GetInt("ts890.txfmt", 0))); Controls.Add(fmt);
             swap = Cb("Inverser l'ordre des octets du son reçu (si la réception sonne comme du bruit)", 14, 350, 572, Cfg.GetBool("ts890.swap", false));
-            L("Le micro est celui de « Micro vers le poste » (clic droit sur PTT). Le waterfall est lu dans les messages ##DD2 du poste (commande DD0). Rien n'est envoyé au poste tant que vous ne cliquez pas sur CONNECTER.", 14, 384, 572).Height = 48;
+            L("Le micro et la sortie d'écoute se choisissent dans Paramètres > Cartes son. Le waterfall est lu dans les messages ##DD2 du poste (commande DD0). Rien n'est envoyé au poste tant que vous ne cliquez pas sur CONNECTER.", 14, 384, 572).Height = 48;
             err = L("", 14, 440, 572); err.ForeColor = Color.FromArgb(255, 120, 100);
             Button ok = Btn("Enregistrer", 336, 500, Color.FromArgb(30, 130, 70), Color.FromArgb(120, 220, 150)); ok.DialogResult = DialogResult.OK;
             ok.Click += delegate(object so, EventArgs ea) { if (!Check()) { DialogResult = DialogResult.None; return; } Save(); }; AcceptButton = ok;

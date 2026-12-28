@@ -171,7 +171,7 @@ namespace HamRadioLink
             ta = FreeBox(120, a);
             Label lb = new Label(); lb.Text = "Port pour l'autre logiciel"; lb.SetBounds(14, 156, 200, 24); lb.ForeColor = T.Text; lb.BackColor = Color.Transparent; Controls.Add(lb);
             tb = FreeBox(154, b);
-            Btn ok = new Btn(); ok.Text = "Créer"; ok.Accent = T.Green; ok.SetBounds(290, 204, 100, 30); ok.Click += delegate { Ok(); }; Controls.Add(ok);
+            Btn ok = new Btn(); ok.Text = "Créer"; ok.Accent = T.Green; NavList.Of(this).Ok = ok; ok.SetBounds(290, 204, 100, 30); ok.Click += delegate { Ok(); }; Controls.Add(ok);
             Btn ca = new Btn(); ca.Text = "Annuler"; ca.SetBounds(400, 204, 100, 30); ca.Click += delegate { DialogResult = DialogResult.Cancel; Close(); }; Controls.Add(ca);
         }
         ComboBox FreeBox(int y, string sel)

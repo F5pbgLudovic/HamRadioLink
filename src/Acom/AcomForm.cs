@@ -72,8 +72,39 @@ namespace HamRadioLink
     }
 
     // Panneau de l'amplificateur ACOM 500S : trois tailles (complet, intermediaire, compact).
-    public class AcomForm : Form
+    public class AcomForm : Form, INavParts, INavMenu, INavNews
     {
+        // ------------------------------------------------------------ voix : le panneau est dessiné ; son état, ses mesures, sa bande et ses touches font chacun un arrêt. Ce qui agit sur l'ampli demande un second appui.
+        // Ce qui lui arrive (marche, défaut, liaison perdue) est annoncé par AmpVoice, que cette fenêtre soit devant ou non ; il ne reste ici que les messages du bandeau.
+        public void NavMenu() { Menu(new Point(20, 20)); }
+        public string NavNews() { return flash != null ? flashSaid : ""; }
+        public void NavParts(List<NavStop> l)
+        {
+            NavItem a = new NavItem("acom", this, "ampli", Told, delegate { return null; }); a.Always = true; a.Part = delegate { return new Rectangle(4, 4, ClientSize.Width - 8, 60); }; l.Add(a); if (link.Ready)
+            {
+                NavItem o = new NavItem("acom:opr", this, "mode de l'ampli", delegate { AcomState s = link.State; return s != null && s.Operate ? "en marche" : "en attente"; }, delegate(int d) { AcomState s = link.State; if (s == null || s.Operate == d > 0) return null; Press("opr"); AmpVoice.Want(link, d > 0); return d > 0 ? "marche demandée" : "attente demandée"; });
+                o.Always = true; o.Warn = delegate(int d) { AcomState s = link.State; return d > 0 && s != null && !s.Operate ? "attention, l'ampli va se mettre en marche, appuyez encore sur plus" : null; }; o.Part = delegate { return Where("opr"); }; l.Add(o);
+                NavItem b = new NavItem("acom:band", this, "bande de l'ampli", BandTold, delegate(int d) { Press(d > 0 ? "up" : "dn"); return d > 0 ? "bande suivante" : "bande précédente"; }); b.Always = true; b.Part = delegate { return Rectangle.Union(Where("dn"), Where("up")); }; l.Add(b);
+            }
+            if (link.Connected) { NavItem m = new NavItem("acom:data", this, "mesures de l'ampli", Data, delegate { return null; }); m.Always = true; m.Part = delegate { return Where("data"); }; l.Add(m); }
+            // la présentation compacte n'a pas la place de montrer ces trois touches : elles restent au clavier
+            l.Add(NavItem.Push("acom:info", this, "informations sur l'ampli", ShowInfo, delegate { return Where("info"); })); if (!link.Connected && !link.Connecting) l.Add(NavItem.Push("acom:link", this, "connecter l'ampli", delegate { link.Connect(); }, delegate { return Where("banner"); }));
+            if (link.Ready) { NavItem x = NavItem.Push("acom:off", this, "éteindre l'ampli", delegate { offArm = DateTime.UtcNow.AddSeconds(1); AskPowerOff(); }, delegate { return Where("off"); }); x.Warn = delegate(int d) { return d > 0 ? "attention, l'ampli va s'éteindre, appuyez encore sur plus" : null; }; l.Add(x); }
+            if (!link.Connected) { NavItem x = NavItem.Push("acom:on", this, "allumer l'ampli", PowerOn, delegate { return Where("on"); }); x.Warn = delegate(int d) { return d > 0 ? "attention, l'ampli va s'allumer, appuyez encore sur plus" : null; }; l.Add(x); }
+        }
+        Rectangle Where(string h) { Rectangle r; return hit.TryGetValue(h, out r) ? r : ClientRectangle; }
+        string Data()
+        {
+            AcomState s = link.State; if (!link.Connected || s == null) return "en attente des mesures"; string t = AmpVoice.Count(s.Pam1TempC, "degré") + AmpVoice.LastTx(link); if (s.InputPowerW >= 0.5) t += ", puissance d'entrée " + AmpVoice.Count(s.InputPowerW, "watt"); if (s.Tx && s.GainDb > 0) t += ", gain " + Figure(s.GainDb) + " décibels";
+            if (s.Hv1V >= 0.5) t += ", tension " + AmpVoice.Count(s.Hv1V, "volt"); if (s.Id1A >= 0.05) t += ", courant " + Figure(s.Id1A) + (s.Id1A < 1.95 ? " ampère" : " ampères"); if (s.Tx && s.Pam1DissW >= 1.5) t += ", puissance dissipée " + AmpVoice.Count(s.Pam1DissW, "watt"); return t;
+        }
+        static string Figure(double v) { return VoiceNames.Clean(v.ToString("0.0", CultureInfo.InvariantCulture)); }
+        string BandTold() { AcomBand b = link.Band; string n = b != null ? VoiceText.Band(b.Low1 * 1000L + 5000) : ""; return n.Length > 0 ? n : b != null ? b.Low1 + " à " + b.High1 + " kilohertz" : "inconnue"; }
+        string Told()
+        {
+            AcomState s = link.State; if (!link.Connected) return link.Connecting ? "connexion en cours" : "déconnecté"; if (s == null) return "en attente des mesures"; string t = s.ShuttingDown ? "extinction en cours" : s.Tx ? "émission, " + AmpVoice.Count(s.ForwardPowerW, "watt") + (s.Swr > 0 ? ", R O S " + VoiceNames.Clean(s.Swr.ToString("0.0", CultureInfo.InvariantCulture)) : "") + ", puissance réfléchie " + AmpVoice.Count(s.ReflectedPowerW, "watt") : s.Operate ? "en marche, réception" : "en attente";
+            return t + ", " + BandTold() + ", " + AmpVoice.Count(s.Pam1TempC, "degré") + (s.Fault != null ? ", " + AmpVoice.Fault(s.Fault) : "");
+        }
         static Color Back { get { return AcomColors.Get(0); } }
         static Color CellC { get { return AcomColors.Get(1); } }
         static Color CellHi { get { return AcomColors.Lift(AcomColors.Get(1), 24); } }
@@ -160,18 +191,18 @@ namespace HamRadioLink
         }
 
         // Aucune boite de dialogue modale : les messages passent par le bandeau du panneau, la confirmation d'extinction par un second clic, INFO par une fenetre independante.
-        string flash; DateTime flashUntil = DateTime.MinValue, offArm = DateTime.MinValue; AcomInfoForm info;
-        void Flash(string m) { flash = m; flashUntil = DateTime.UtcNow.AddSeconds(6); Invalidate(); }
+        string flash, flashSaid; DateTime flashUntil = DateTime.MinValue, offArm = DateTime.MinValue; AcomInfoForm info;
+        void Flash(string m, string said) { flash = m; flashSaid = said; flashUntil = DateTime.UtcNow.AddSeconds(6); Invalidate(); }      // said : ce que la voix en dit
         void PowerOn()
         {
-            if (!AcomCfg.Scope(prof, profName, () => AcomCfg.RemotePowerOn)) { Flash("MISE SOUS TENSION A DISTANCE DESACTIVEE (gestion des amplis)"); return; }
-            AcomLink.PowerOn(AcomCfg.Scope(prof, profName, () => AcomCfg.Com), delegate(string m) { try { BeginInvoke((Action)delegate { Flash(m); if (!link.Connected && !link.Connecting && !link.Port.IsOpen) { Timer t = new Timer(); t.Interval = 6000; t.Tick += delegate { t.Stop(); t.Dispose(); if (!IsDisposed) link.Connect(); }; t.Start(); } }); } catch { } });
+            if (!AcomCfg.Scope(prof, profName, () => AcomCfg.RemotePowerOn)) { Flash("MISE SOUS TENSION A DISTANCE DESACTIVEE (gestion des amplis)", "mise sous tension à distance désactivée dans la gestion des amplis"); return; }
+            AcomLink.PowerOn(AcomCfg.Scope(prof, profName, () => AcomCfg.Com), delegate(string m) { try { BeginInvoke((Action)delegate { Flash(m, VoiceText.Message(m)); if (!link.Connected && !link.Connecting && !link.Port.IsOpen) { Timer t = new Timer(); t.Interval = 6000; t.Tick += delegate { t.Stop(); t.Dispose(); if (!IsDisposed) link.Connect(); }; t.Start(); } }); } catch { } });
         }
         void AskPowerOff()
         {
             if (!link.Ready) return;
-            if (DateTime.UtcNow < offArm) { offArm = DateTime.MinValue; link.PowerOff(); Flash("EXTINCTION DEMANDEE"); return; }
-            offArm = DateTime.UtcNow.AddSeconds(4); Flash("CLIQUER A NOUVEAU SUR POWER OFF POUR CONFIRMER"); Invalidate();
+            if (DateTime.UtcNow < offArm) { offArm = DateTime.MinValue; link.PowerOff(); Flash("EXTINCTION DEMANDEE", "extinction demandée"); return; }
+            offArm = DateTime.UtcNow.AddSeconds(4); Flash("CLIQUER A NOUVEAU SUR POWER OFF POUR CONFIRMER", "cliquez encore pour confirmer"); Invalidate();
         }
         string InfoText()
         {
@@ -212,7 +243,7 @@ namespace HamRadioLink
             Graphics g = e.Graphics; g.Clear(Back); g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
             int mode = AcomCfg.Panel; Size d = Design(mode); float sc = Math.Min(ClientSize.Width / (float)d.Width, ClientSize.Height / (float)d.Height); if (sc <= 0) return;
             float ox = (ClientSize.Width - d.Width * sc) / 2f, oy = (ClientSize.Height - d.Height * sc) / 2f;
-            g.TranslateTransform(ox, oy); g.ScaleTransform(sc, sc); hit.Clear();
+            g.TranslateTransform(ox, oy); g.ScaleTransform(sc, sc); hit.Clear(); zoom = sc; left = ox; high = oy;
             AcomState s = link.State; AcomBand b = link.Band; bool conn = link.Connected;
             double fwd = s != null ? s.ForwardPowerW : 0, rfl = s != null ? s.ReflectedPowerW : 0, temp = s != null ? s.Pam1TempC : 0;
             if (!conn) { fwd = rfl = 0; }
@@ -236,7 +267,7 @@ namespace HamRadioLink
                 Button(g, "opr", new Rectangle(0, 396 + dy, 130, 52), "OPR/STB", rdy); Button(g, "dn", new Rectangle(134, 396 + dy, 130, 52), "BAND DN", rdy); Button(g, "up", new Rectangle(268, 396 + dy, 130, 52), "BAND UP", rdy);
                 Button(g, "info", new Rectangle(484, 396 + dy, 150, 52), "INFO", true);
                 if (conn) Button(g, "off", new Rectangle(638, 396 + dy, 162, 52), DateTime.UtcNow < offArm ? "CONFIRMER ?" : "POWER OFF", rdy, DateTime.UtcNow < offArm); else Button(g, "on", new Rectangle(638, 396 + dy, 162, 52), "POWER ON", true);
-                if (mode == 0) Table(g, s, 456 + dy);
+                if (mode == 0) { Table(g, s, 456 + dy); hit["data"] = Dev(new Rectangle(0, 456 + dy, 800, 250)); } else hit["data"] = Dev(new Rectangle(0, 0, 800, 246));
             }
             else
             {
@@ -250,10 +281,12 @@ namespace HamRadioLink
                 Box(g, new Rectangle(100, 240, 96, 36), conn && s != null && s.Operate ? (s.Tx ? AcomColors.Get(17) : AcomColors.Get(16)) : AcomColors.Dim(AcomColors.Get(16), 0.3), conn && s != null && s.Tx ? "TX" : "RX", Ink, 16, true);
                 Banner(g, new Rectangle(198, 240, 198, 36), s);
                 Cell(g, new Rectangle(398, 240, 160, 36), "SWR:", s != null && s.Tx && s.Swr > 0 ? N(s.Swr, "0.00") : "0", Tan);
-                Cell(g, new Rectangle(562, 240, 198, 36), "PWR IN:", (s != null ? N(Math.Round(s.InputPowerW), "0") : "0") + " W", Tan);
+                Cell(g, new Rectangle(562, 240, 198, 36), "PWR IN:", (s != null ? N(Math.Round(s.InputPowerW), "0") : "0") + " W", Tan); hit["data"] = Dev(new Rectangle(0, 0, 760, 192));
             }
         }
 
+        // zone où la souris agit : là où la touche est dessinée, quelle que soit la taille du panneau
+        float zoom = 1, left, high; Rectangle Dev(Rectangle r) { return Rectangle.Round(new RectangleF(left + r.X * zoom, high + r.Y * zoom, r.Width * zoom, r.Height * zoom)); }
         void UpdatePeak(int i, double v)
         {
             DateTime now = DateTime.UtcNow; if (v >= peak[i]) { peak[i] = v; peakT[i] = now; return; }
@@ -270,7 +303,7 @@ namespace HamRadioLink
             for (int i = 0; i < n; i++)
             {
                 int k = Array.IndexOf(bandNames, am.Bands[i]); Rectangle q = new Rectangle(r.X + i * r.Width / n, r.Y, r.Width / n - 4, r.Height); string id = "bk" + bandIds[k] + (am.Bands[i] == "60" ? "s" : "");
-                bool on = k == cur; hit[id] = q; Color bg = !rdy ? CellOff : (on ? SegOn : (hot == id ? CellHi : CellC));
+                bool on = k == cur; hit[id] = Dev(q); Color bg = !rdy ? CellOff : (on ? SegOn : (hot == id ? CellHi : CellC));
                 Box(g, q, bg, am.Bands[i], !rdy ? Color.FromArgb(130, 130, 130) : (on ? Ink : White), 20, true);
             }
         }
@@ -317,14 +350,14 @@ namespace HamRadioLink
         void Button(Graphics g, string id, Rectangle r, string text, bool enabled) { Button(g, id, r, text, enabled, false); }
         void Button(Graphics g, string id, Rectangle r, string text, bool enabled, bool armed)
         {
-            hit[id] = r; Color bg = !enabled ? CellOff : (armed ? Color.FromArgb(190, 50, 40) : (hot == id ? CellHi : CellC));
+            hit[id] = Dev(r); Color bg = !enabled ? CellOff : (armed ? Color.FromArgb(190, 50, 40) : (hot == id ? CellHi : CellC));
             Box(g, r, bg, text, enabled ? White : Color.FromArgb(130, 130, 130), 22, false);
         }
         void Banner(Graphics g, Rectangle r, AcomState s)
         {
             string text; Color bg, fg = Ink;
             if (flash != null && DateTime.UtcNow < flashUntil) { Box(g, r, Color.FromArgb(70, 110, 170), flash, White, Math.Min(r.Height * 0.46f, 17f), true); return; }
-            if (!link.Connected) { bg = link.Connecting ? Color.FromArgb(70, 110, 170) : Color.FromArgb(90, 90, 90); fg = White; text = link.Connecting ? "CONNEXION..." : (link.Status != null && link.Status.StartsWith("Connect") || link.Status == "Déconnecté" ? "DÉCONNECTÉ - cliquer pour connecter" : link.Status); hit["banner"] = r; }
+            if (!link.Connected) { bg = link.Connecting ? Color.FromArgb(70, 110, 170) : Color.FromArgb(90, 90, 90); fg = White; text = link.Connecting ? "CONNEXION..." : (link.Status != null && link.Status.StartsWith("Connect") || link.Status == "Déconnecté" ? "DÉCONNECTÉ - cliquer pour connecter" : link.Status); hit["banner"] = Dev(r); }
             else if (s == null) { bg = Color.FromArgb(90, 90, 90); fg = White; text = "EN ATTENTE DES MESURES..."; }
             else if (s.ShuttingDown) { bg = Color.FromArgb(255, 150, 20); text = "AMPLIFIER IS SHUTTING DOWN"; }
             else if (s.Fault == null) { bg = AcomColors.Get(12); fg = White; text = "AMPLIFIER NORMAL"; }

@@ -169,6 +169,7 @@ namespace HamRadioLink
         public static AcomLink LinkOf(string prof) { AcomLink l; return links.TryGetValue(prof ?? "", out l) ? l : null; }
         public static AcomLink Link { get { return LinkOf(AcomCfg.Prof); } set { if (value == null) links.Remove(AcomCfg.Prof); else links[AcomCfg.Prof] = value; } }
         public static AcomForm Panel { get { AcomForm f; return panels.TryGetValue(AcomCfg.Prof, out f) ? f : null; } }
+        public static ICollection<AcomLink> Links { get { return links.Values; } } public static AcomForm PanelOf(string prof) { AcomForm f; return panels.TryGetValue(prof ?? "", out f) && f != null && !f.IsDisposed ? f : null; }      // voix (AmpVoice) : tous les amplis, et la fenêtre de chacun
         public static void EachPanel(Action<AcomForm> a) { foreach (AcomForm f in new List<AcomForm>(panels.Values)) if (f != null && !f.IsDisposed) a(f); }
         public static bool Connected { get { if (Pw2Cfg.Active) return Pw2Hub.Connected; AcomLink l = Link; return l != null && l.Connected; } }
 

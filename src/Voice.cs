@@ -5,6 +5,7 @@ using System.Globalization;
 using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 using System.Threading;
 
 namespace HamRadioLink
@@ -40,7 +41,7 @@ namespace HamRadioLink
         static readonly short[] bip = MakeBip(); static short[] MakeBip() { int n = 22050 * 70 / 1000; short[] s = new short[n]; for (int i = 0; i < n; i++) s[i] = (short)(5000 * Math.Sin(2 * Math.PI * 880 * i / 22050.0) * Math.Min(1, Math.Min(i, n - i) / 200.0)); return s; }
 
         // ------------------------------------------------------------ file d'attente
-        class Msg { public string Text, Key; public int Prio, At; }
+        class Msg { public string Text, Key; public int Prio, At; public bool Odd; }
         static readonly List<Msg> queue = new List<Msg>(); static readonly AutoResetEvent wake = new AutoResetEvent(false);
         static Thread th; static volatile bool cut; static volatile int nowPrio = -1; static string nowKey;
         public static volatile string Last = "";                      // dernière phrase dite, en français (touche « Répéter »), sauf celle de clé Place, qui dit seulement où l'on est
@@ -55,25 +56,34 @@ namespace HamRadioLink
         static readonly int[] MaxAge = { 8000, 30000, 600000 };        // une annonce qui a trop attendu n'est plus dite ; une réponse demandée attend la fin d'une alerte ; une alerte attend la fin de l'émission
 
         // text : phrase française, traduite au moment où elle est dite. key : une annonce plus récente de même clé remplace celle qui attend (seule la dernière fréquence compte)
-        public static void Say(string text, int prio, string key)
+        static readonly Regex Ends = new Regex(@"([?!.])(\s*\.)+", RegexOptions.CultureInvariant);      // « Que faire ?. », « Titre. . » : les morceaux d'une phrase finissent chacun par un point
+        // odd : cette fenêtre a trop de mots que la voix enregistrée n'a pas (Lacks) : la voix de Windows
+        public static void Say(string text, int prio, string key, bool odd = false)
         {
-            if (string.IsNullOrEmpty(text) || (!On && prio != Ask) || (prio != Alert && Muted)) return; Action<string, int> k = Sink; if (k != null) { if (key != Place) Last = text; k(VoiceLang.Say(text), prio); return; }
+            if (string.IsNullOrEmpty(text) || (!On && prio != Ask) || (prio != Alert && Muted)) return; Interlocked.Increment(ref Count); text = Ends.Replace(text, "$1"); Action<string, int> k = Sink; if (k != null) { if (key != Place) Last = text; k(VoiceLang.Say(text), prio); return; }
             lock (queue)
             {
                 if (prio == Ask) queue.RemoveAll(delegate(Msg m) { return m.Prio != Alert; }); else if (key != null) queue.RemoveAll(delegate(Msg m) { return m.Key == key; });
-                Msg n = new Msg(); n.Text = text; n.Key = key; n.Prio = prio; n.At = Environment.TickCount; int i = 0; while (i < queue.Count && queue[i].Prio >= prio) i++; queue.Insert(i, n);
+                Msg n = new Msg(); n.Text = text; n.Key = key; n.Odd = odd; n.Prio = prio; n.At = Environment.TickCount; int i = 0; while (i < queue.Count && queue[i].Prio >= prio) i++; queue.Insert(i, n);
                 if (queue.Count > 12) queue.RemoveRange(12, queue.Count - 12);
-                if (nowPrio >= 0 && nowPrio < Alert && prio > Info) cut = true;      // une réponse ou une alerte coupe la phrase en cours (jamais une alerte)
+                if (nowPrio >= 0 && nowPrio < Alert && prio > Info) cut = true; if (!Muted) Talk(true);      // une réponse ou une alerte coupe la phrase en cours (jamais une alerte)
                 if (th == null) { th = new Thread(Loop); th.IsBackground = true; th.Name = "Voix"; th.Priority = ThreadPriority.AboveNormal; th.SetApartmentState(ApartmentState.STA); th.Start(); }
             }
             wake.Set();
         }
+        // vrai si la voix enregistrée ne sait pas dire au moins sept de ces phrases sur dix : la voix de Windows dit alors toute la fenêtre, plutôt que de changer de voix d'une phrase à l'autre
+        public static bool Lacks(ICollection<string> phrases) { string id = VoiceId; if (!VoiceWords.Is(id)) return false; int ok = 0; foreach (string p in phrases) if (VoiceWords.Has(p, id)) ok++; return ok * 10 < phrases.Count * 7; }      // une voix enregistrée ne parle que français : rien à traduire, et elle a besoin des marques de VoiceNames.Own
         public static void Stop() { lock (queue) queue.Clear(); cut = true; }
+        public static int Count;      // phrases demandées depuis le départ : a-t-on dit quelque chose entre-temps ?
         // l'opérateur vient d'appuyer sur une touche : ce qui se dit ne l'intéresse plus ; les alertes restent (most = Info : les réponses aussi)
         public static void Hush(int most = Ask) { lock (queue) { queue.RemoveAll(delegate(Msg m) { return m.Prio <= most; }); if (nowPrio >= 0 && nowPrio <= most) cut = true; } }
         // l'annonce de cette clé n'est plus vraie : elle s'arrête, ou n'est pas dite
         public static void Drop(string key) { lock (queue) { queue.RemoveAll(delegate(Msg m) { return m.Key == key; }); if (nowPrio >= 0 && nowKey == key) cut = true; } }
         public static bool Busy { get { lock (queue) return nowPrio >= 0 || queue.Count > 0; } }
+
+        // HamRadioLink parle, ou va parler tout de suite : NVDA et JAWS se taisent (VoiceReaders), et tout autre programme peut le savoir par l'événement de Windows « HamRadioLink-parle », mis tant que c'est vrai (2.48 ; à ouvrir à chaque fois : il disparaît avec HamRadioLink). Toujours appelé file verrouillée
+        internal static string Sign = "HamRadioLink-parle" + (ToFile != null ? "-essai" : ""); static bool talking; static EventWaitHandle sign;
+        static void Talk(bool on) { if (on == talking) return; talking = on; VoiceReaders.Speaking(on); try { if (sign == null) sign = new EventWaitHandle(false, EventResetMode.ManualReset, Sign); if (on) sign.Set(); else sign.Reset(); } catch (Exception ex) { CatLog.Event("voix", Sign + " : " + ex.Message); } }
 
         static void Loop()
         {
@@ -86,14 +96,14 @@ namespace HamRadioLink
                     lock (queue)
                     {
                         queue.RemoveAll(delegate(Msg x) { int age = unchecked(now - x.At); if (age <= MaxAge[x.Prio]) return false; late += "non dite, a attendu " + age / 1000 + " s : " + x.Text + " "; return true; });
-                        if (queue.Count > 0 && !Muted) { m = queue[0]; queue.RemoveAt(0); nowPrio = m.Prio; nowKey = m.Key; cut = false; }
+                        if (queue.Count > 0 && !Muted) { m = queue[0]; queue.RemoveAt(0); nowPrio = m.Prio; nowKey = m.Key; cut = false; } Talk(m != null);
                     }
                     if (late != null) { Dropped = late.TrimEnd(); CatLog.Event("voix", Dropped); } if (m == null) break;
                     try
                     {
-                        Stopwatch sw = Stopwatch.StartNew(); int rate; string said = VoiceLang.Say(m.Text); short[] pcm = Make(said, VoiceId, Speed, out rate); if (m.Key != Place) Last = m.Text; if (pcm == null) continue;
+                        Stopwatch sw = Stopwatch.StartNew(); int rate; string said = VoiceLang.Say(m.Text); bool odd = m.Odd && VoiceWords.Is(VoiceId) && !Lacking; short[] pcm = Make(VoiceLang.Code == "fr" ? m.Text : said, odd ? "" : VoiceId, Speed, out rate); if (m.Key != Place) Last = m.Text; if (pcm == null) continue;
                         long made = sw.ElapsedMilliseconds; OpenMs = Gaps = 0; if (ToFile != null) File.AppendAllText(ToFile, DateTime.Now.ToString("HH:mm:ss.fff") + "  " + said + "\r\n");
-                        SetError(PlayWith(OutId, pcm, rate, Volume / 100f, delegate { return cut || Muted; })); CatLog.Event("voix", said + "  (prête en " + made + " ms, sortie ouverte en " + OpenMs + " ms, " + (pcm.Length / (double)rate).ToString("0.0") + " s" + (Gaps > 0 ? ", " + Gaps + " trous" : "") + (cut || Muted ? ", coupée" : "") + (VoiceWords.Is(VoiceId) && VoiceWords.Missing != null ? ", voix de Windows : « " + VoiceWords.Missing + " » n'est pas enregistré" : "") + ")");
+                        SetError(PlayWith(OutId, pcm, rate, Volume / 100f, delegate { return cut || Muted; })); CatLog.Event("voix", said + "  (prête en " + made + " ms, sortie ouverte en " + OpenMs + " ms, " + (pcm.Length / (double)rate).ToString("0.0") + " s" + (Gaps > 0 ? ", " + Gaps + " trous" : "") + (cut || Muted ? ", coupée" : "") + (odd ? ", voix de Windows : trop de mots de cette fenêtre ne sont pas enregistrés" : VoiceWords.Is(VoiceId) && VoiceWords.Missing != null ? ", " + (Lacking ? "non dit" : "voix de Windows") + " : « " + VoiceWords.Missing + " » n'est pas enregistré" : "") + ")");
                         if (m.Prio == Alert && Muted && !cut) lock (queue) queue.Insert(0, m);      // alerte coupée par l'émission : redite en entier après
                     }
                     catch (Exception ex) { SetError(Plain(ex)); }
@@ -142,8 +152,8 @@ namespace HamRadioLink
         // phrase -> son 16 bits, mono, en mémoire : 22 kHz pour une voix de Windows, fréquence des enregistrements pour une voix enregistrée (null = texte vide)
         public static short[] Make(string text, string voiceId, int speed, out int rate)
         {
-            rate = 22050; if (string.IsNullOrEmpty(text)) return null; if (VoiceWords.Is(voiceId)) { short[] w = VoiceWords.Make(text, voiceId, speed, out rate); if (w != null) return w; rate = 22050; voiceId = ""; }      // un mot n'est pas enregistré : phrase entière par une voix de Windows
-            if (sp == null) { sp = New("SAPI.SpVoice"); spId = null; } string code = VoiceLang.Code, id = code + voiceId;
+            rate = 22050; if (string.IsNullOrEmpty(text)) return null; if (VoiceWords.Is(voiceId)) { short[] w = VoiceWords.Make(text, voiceId, speed, out rate, Lacking); if (w != null) return w; rate = 22050; voiceId = ""; }      // un mot n'est pas enregistré : phrase entière par une voix de Windows ; s'il n'en a pas en français, la phrase sans ce mot
+            if (text.IndexOf(VoiceLang.Mark) >= 0) text = VoiceLang.To("fr", text); if (sp == null) { sp = New("SAPI.SpVoice"); spId = null; } string code = VoiceLang.Code, id = code + voiceId;
             if (spId == null || spId != id)
             {
                 List<object> l = Tokens(code); if (l.Count == 0) throw new IOException(NoVoice); object want = l[0]; string here = CultureInfo.CurrentUICulture.LCID.ToString("X");
@@ -163,7 +173,7 @@ namespace HamRadioLink
         }
 
         // ------------------------------------------------------------ sortie son : jamais une carte d'émission
-        // cartes son d'émission connues (Paramètres > Micro vers le poste, une par poste)
+        // cartes son d'émission connues (Paramètres > Cartes son, une par poste)
         public static bool IsTxCard(string id) { if (string.IsNullOrEmpty(id)) return false; foreach (KeyValuePair<string, string> kv in Cfg.WithPrefix("micro.carte")) if (kv.Value == id && !kv.Key.StartsWith("micro.cartenom")) return true; return false; }
 
         static class Player

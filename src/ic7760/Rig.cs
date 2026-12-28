@@ -71,6 +71,16 @@ namespace HamRadioLink.IC7760
         public static readonly string[] GlobalKeys = {
             "14 09","14 0A","14 0B","14 0C","14 0E","14 0F","14 14","14 15","14 16","14 17","16 44","16 45","16 46","16 47","16 5E","16 50","16 58","1C 01","1C 02","10","21 01","21 02" };
 
+        // entrée de modulation du poste (SET > Connectors > MOD Input) : DATA OFF, DATA1, DATA2, DATA3, puis le niveau LAN MOD Level. Lue seulement quand le micro du PC passe par le réseau.
+        public static readonly string[] ModKeys = { "1A 05 01 29", "1A 05 01 30", "1A 05 01 31", "1A 05 01 32", "1A 05 01 28" }; static readonly string[] ModNames = { "MIC", "USB", "LINE-IN", "ACC", "MIC + USB", "MIC + LINE-IN", "MIC + ACC", "MIC + USB + ACC", "MIC + LINE-IN + ACC", "LAN" };
+        public string ModInput()
+        {
+            int d = Rx[Split ? 1 - Sel : Sel].Data, v, level; if (d < 0 || d > 3) d = 0; if (!Rx[0].V.TryGetValue(ModKeys[d], out v) || v < 0 || v >= ModNames.Length) return ""; string set = d == 0 ? "DATA OFF MOD" : "DATA" + d + " MOD";
+            if (v != 9) return "ATTENTION : le poste prend sa modulation sur " + ModNames[v] + ", pas sur le réseau. Réglez dans le poste : SET > Connectors > MOD Input > " + set + " = LAN.";
+            if (!Rx[0].V.TryGetValue(ModKeys[4], out level)) return "Poste : modulation prise sur le réseau (" + set + " = LAN)."; if (level == 0) return "ATTENTION : dans le poste, « LAN MOD Level » est à 0 % : rien ne modulera.";
+            return "Poste : modulation prise sur le réseau (" + set + " = LAN), niveau " + Math.Round(level / 2.55) + " %.";
+        }
+
         // ------------------------------------------------------------- connexion
         public bool Connect(ILink link, byte addr, out string err)
         {
@@ -263,6 +273,8 @@ namespace HamRadioLink.IC7760
         public void SetDual(bool on) { Dual = on; Version++; Raw((byte)0x07, (byte)(on ? 0xC1 : 0xC0)); }
         public void Swap() { Raw((byte)0x07, (byte)0xB0); }
         public void Equalize() { Raw((byte)0x07, (byte)0xB1); }
+        // émission lancée ou arrêtée par un logiciel partagé : connue tout de suite (le son du réseau part avec elle), puis vérifiée par la lecture du poste
+        public void Heard1C(bool on) { Ptt = on; if (!on) offWanted = false; tPtt = clock.ElapsedMilliseconds; Version++; }
         public void SetPtt(bool on)
         {
             if (on && Link == null) return; Ptt = on; if (on) offWanted = false; else { offAt = clock.ElapsedMilliseconds; offTries = 0; offWanted = Link != null; }
@@ -361,7 +373,7 @@ namespace HamRadioLink.IC7760
                         tMeter = now;
                         Read(0, "15 02"); Read(1, "15 02");
                         if (now - tPo >= (Ptt ? 90 : 300)) { tPo = now; Read(0, "15 11"); }
-                        if (now - tPtt >= 400) { tPtt = now; Read(0, "1C 00"); }
+                        if (now - tPtt >= (HamRadioLink.IcomLanAudio.OwnsTx ? 150 : 400)) { tPtt = now; Read(0, "1C 00"); }      // micro envoyé par le réseau : il part dès que le poste émet (pédale, micro du poste)
                         if (Ptt) { if (now - tTx >= 120) { tTx = now; Read(0, "15 12"); Read(0, "15 13"); Read(0, "15 14"); } }
                         else if (now - tTx >= 1000) { tTx = now; Read(0, "15 15"); Read(0, "15 16"); Read(0, "15 07"); }
                     }
@@ -385,6 +397,7 @@ namespace HamRadioLink.IC7760
                         tSlow = now;
                         string rk = slow[slowI++ % slow.Count]; int rx = rk[0] - '0'; string key = rk.Substring(2);
                         if (key == "1A 03") Raw(Civ.Cat((byte)0x29, (byte)rx, (byte)0x1A, (byte)0x03), rx, "1A 03"); else Read(rx, key);
+                        if (slowI % 10 == 0 && HamRadioLink.IcomLanAudio.OwnsTx) Read(0, ModKeys[slowI / 10 % ModKeys.Length]);
                         if (slowI % 48 == 0) { Raw(new byte[] { 0x27, 0x14, (byte)(slowI / 48 & 1) }); Raw(new byte[] { 0x27, 0x15, (byte)(slowI / 48 & 1) }); }
                     }
                     if (Connected && Environment.TickCount - (int)LastRx > 4000) { Connected = false; Status = "Poste muet (aucune réponse)"; Version++; }

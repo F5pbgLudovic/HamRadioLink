@@ -90,7 +90,7 @@ namespace HamRadioLink
             StartPosition = FormStartPosition.Manual; Location = new Point(wa.Left + Math.Max(0, (wa.Width - Width) / 2), wa.Top);
             lb = new ListBox { Left = 10, Top = 10, Width = 270, Height = ClientSize.Height - 66, Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left, BackColor = Pan, ForeColor = Txt, BorderStyle = BorderStyle.None, IntegralHeight = false };
             foreach (string g in groups) lb.Items.Add(g + "  (" + items.FindAll(delegate(IcomMenuItem i) { return i.Group == g; }).Count + ")");
-            lb.SelectedIndexChanged += delegate { if (lb.SelectedIndex >= 0) ShowGroup(lb.SelectedIndex); }; Controls.Add(lb);
+            lb.AccessibleName = "chapitres du menu"; lb.SelectedIndexChanged += delegate { if (lb.SelectedIndex >= 0) ShowGroup(lb.SelectedIndex); }; Controls.Add(lb);
             rows = new Panel { Left = 290, Top = 10, Width = ClientSize.Width - 300, Height = ClientSize.Height - 66, Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right, AutoScroll = true, BackColor = Back }; Controls.Add(rows);
             status = new Label { Left = 10, Top = ClientSize.Height - 50, Width = ClientSize.Width - 420, Height = 40, Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right, ForeColor = Color.FromArgb(170, 170, 170) }; Controls.Add(status);
             Button b1 = Btn("Tout lire", ClientSize.Width - 400, delegate { ReadAll(null); }), b2 = Btn("Exporter (TXT)…", ClientSize.Width - 270, delegate { Export(); }), b3 = Btn("Importer (TXT)…", ClientSize.Width - 140, delegate { Import(); });
@@ -111,7 +111,7 @@ namespace HamRadioLink
             foreach (IcomMenuItem it in l)
             {
                 Label n = new Label { Left = 4, Top = y + 4, Width = rows.ClientSize.Width - 330, Height = 34, Text = it.Id + "  " + it.Name + (it.Critical ? "  (sensible)" : ""), ForeColor = it.Critical ? Color.FromArgb(255, 190, 90) : Txt, AutoEllipsis = true };
-                new ToolTip().SetToolTip(n, "1A " + it.Pre + " " + it.Id + " — données : " + it.Data + "\n" + it.Name); rows.Controls.Add(n); Control c = MakeEditor(it, y); c.Tag = it; rows.Controls.Add(c); ed[it.Id] = c; y += 42;
+                new ToolTip().SetToolTip(n, "1A " + it.Pre + " " + it.Id + " — données : " + it.Data + "\n" + it.Name); rows.Controls.Add(n); Control c = MakeEditor(it, y); c.Tag = it; c.AccessibleName = it.Id + ", " + it.Name + (it.Critical ? ", réglage sensible" : ""); rows.Controls.Add(c); ed[it.Id] = c; y += 42;
                 string v; if (vals.TryGetValue(it.Id, out v)) Show(it, v);
             }
             rows.ResumeLayout(); loading = false; ReadAll(l);
@@ -192,7 +192,7 @@ namespace HamRadioLink
                 List<IcomMenuItem> send = new List<IcomMenuItem>(); int skipped = 0, unknown = 0;
                 foreach (KeyValuePair<string, string> kv in d) { IcomMenuItem it = items.Find(delegate(IcomMenuItem i) { return i.Id == kv.Key; }); if (it == null) unknown++; else if (it.Critical) skipped++; else send.Add(it); }
                 if (send.Count == 0) { Say("Rien à envoyer (" + d.Count + " lignes lues, " + unknown + " inconnues, " + skipped + " sensibles ignorées)."); return; }
-                if (MessageBox.Show(this, "Envoyer " + send.Count + " réglages au poste " + rig.Def.Name + " ?\n(" + skipped + " réglages sensibles — réseau, CI-V, USB, carte SD... — ne sont jamais écrits par l'import, " + unknown + " numéros inconnus ignorés.)", "Importer", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+                if (MessageBox.Show(this, "Envoyer " + send.Count + " réglages au poste " + rig.Def.Name + " ?\n(" + skipped + " réglages sensibles — réseau, CI-V, USB, carte SD — ne sont jamais écrits par l'import, " + unknown + " numéros inconnus ignorés.)", "Importer", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
                 ThreadPool.QueueUserWorkItem(delegate { int n = 0; foreach (IcomMenuItem it in send) { if (stop) return; rig.Raw(it.Cmd + d[it.Id] + ";"); lock (vals) vals[it.Id] = d[it.Id]; Thread.Sleep(120); n++; } Say(n + " réglages envoyés au poste."); });
             }
         }

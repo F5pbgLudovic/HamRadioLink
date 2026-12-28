@@ -85,7 +85,7 @@ namespace HamRadioLink
         public static DialogResult Show(IWin32Window o, string t, string c, MessageBoxButtons b, MessageBoxIcon i, MessageBoxDefaultButton d) { return Do(o, t, c, b, i, d); }
         static DialogResult Do(IWin32Window o, string t, string c, MessageBoxButtons b, MessageBoxIcon i, MessageBoxDefaultButton d)
         {
-            t = t ?? ""; CatLog.Event("message", (string.IsNullOrEmpty(c) ? "" : c + " : ") + (t.Length > 700 ? t.Substring(0, 700) + "…" : t)); DialogResult r = Fake != null ? Fake(t, c, b) : System.Windows.Forms.MessageBox.Show(o, t, c, b, i, d);
+            t = t ?? ""; CatLog.Event("message", (string.IsNullOrEmpty(c) ? "" : c + " : ") + (t.Length > 700 ? t.Substring(0, 700) + "…" : t)); DialogResult r; VoiceBoxes.Ask(t, c, b, d); try { r = Fake != null ? Fake(t, c, b) : System.Windows.Forms.MessageBox.Show(o, t, c, b, i, d); } finally { VoiceBoxes.Answered(); }
             if (b != MessageBoxButtons.OK) CatLog.Event("message", "réponse : " + (r == DialogResult.Yes ? "Oui" : r == DialogResult.No ? "Non" : r == DialogResult.OK ? "OK" : r == DialogResult.Cancel ? "Annuler" : r.ToString())); return r;
         }
     }

@@ -96,7 +96,14 @@ namespace HamRadioLink
             Button close = Btn("Fermer", 892, 558, 100, AnchorStyles.Bottom | AnchorStyles.Right); close.Click += delegate { Close(); };
             status = new Label { Left = 622, Top = 563, Width = 262, Height = 20, Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right, ForeColor = Color.FromArgb(170, 170, 170) }; Controls.Add(status);
             lv.MouseDown += delegate(object s, MouseEventArgs e) { if (e.Button != MouseButtons.Left) return; ListViewItem it = lv.GetItemAt(e.X, e.Y); if (it == null) return; it.Selected = true; BeginInvoke((Action)Recall); };   // à l'appui (le MouseClick du ListView n'arrive pas avec les touchers du téléphone)   // un simple clic (ou un appui sur le téléphone) charge la mémoire
+            lv.AccessibleName = "mémoires"; NavList nav = NavList.Of(lv); nav.Row = Spoken; nav.Enter = Recall;
             Shown += delegate { if (!LoadCache()) ReadAll(); }; FormClosed += delegate { be.Stop = true; SaveCache(); inst = null; };
+        }
+        // voix : « mémoire 12, R 0 F 5 Z Z Z, 145 mégahertz 500, F M » ; Entrée la charge dans le poste, comme un clic
+        string Spoken(int i)
+        {
+            MemRec r = (MemRec)lv.Items[i].Tag; string[] c = be.Cols(r); string s = "mémoire " + (r.Pre.Length > 0 ? VoiceNames.Spell(r.Pre) + ", " : "") + r.Ch, tag = VoiceNames.Say(r.Tag, ""); if (tag.Length > 0) s += ", " + tag; s += ", " + VoiceText.Freq(r.Freq) + ", " + VoiceNames.Say(c[2], "");
+            if (r.Shift > 0) s += ", " + VoiceNames.Say(c[4], ""); if (r.Tone > 0) s += ", tonalité " + VoiceNames.Say(c[5], ""); if (r.Rx || r.Tx) s += ", clarifier " + VoiceNames.Say(c[6], ""); return s;
         }
         void SaveCache() { if (reading || lv.Items.Count == 0) return; List<MemRec> l = new List<MemRec>(); foreach (ListViewItem x in lv.Items) l.Add((MemRec)x.Tag); cache[key] = l; }
         bool LoadCache()
@@ -168,7 +175,7 @@ namespace HamRadioLink
             {
                 int y = 14; Func<string, Control, Control> row = delegate(string label, Control c) { f.Controls.Add(new Label { Text = label, Left = 12, Top = y + 3, Width = 130 }); c.Left = 150; c.Top = y; f.Controls.Add(c); y += 30; return c; };
                 NumericUpDown nc = (NumericUpDown)row("Canal (" + be.ChMin + " à " + be.ChMax + ")", new NumericUpDown { Minimum = be.ChMin, Maximum = be.ChMax, Value = Math.Max(be.ChMin, Math.Min(be.ChMax, src.Ch)), Width = 70 });
-                TextBox tn = (TextBox)row("Nom (" + be.NameLen + " caractères)", new TextBox { MaxLength = Math.Max(1, be.NameLen), Text = src.Tag, Width = 150, Enabled = be.HasName });
+                TextBox tn = (TextBox)row("Nom (" + be.NameLen + " caractères)", new TextBox { MaxLength = Math.Max(1, be.NameLen), Text = src.Tag, Width = 150, Enabled = be.HasName, AccessibleName = "nom de la mémoire (" + be.NameLen + " caractères)" });
                 TextBox tf = (TextBox)row("Fréquence (MHz)", new TextBox { Text = (src.Freq / 1e6).ToString("0.000000", System.Globalization.CultureInfo.InvariantCulture), Width = 110 });
                 ComboBox cm = (ComboBox)row("Mode", new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 110 }); List<string> mi = new List<string>(); foreach (string[] q in be.Modes) { cm.Items.Add(q[1]); mi.Add(q[0]); } int ms = mi.IndexOf(src.Mode); cm.SelectedIndex = ms >= 0 ? ms : 0;
                 ComboBox cs = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 110 }; cs.Items.AddRange(be.Shifts); cs.SelectedIndex = Math.Max(0, Math.Min(src.Shift, be.Shifts.Length - 1)); if (be.HasShift) row("Relais", cs);
@@ -178,7 +185,7 @@ namespace HamRadioLink
                 Button ok = new Button { Text = "Enregistrer dans le poste", Left = 130, Top = y + 8, Width = 170, Height = 28, DialogResult = DialogResult.OK }, ca = new Button { Text = "Annuler", Left = 310, Top = y + 8, Width = 96, Height = 28, DialogResult = DialogResult.Cancel };
                 f.Controls.Add(ok); f.Controls.Add(ca); f.AcceptButton = ok; f.CancelButton = ca; f.ClientSize = new Size(420, y + 48);
                 if (f.ShowDialog(this) != DialogResult.OK) return;
-                double mhz; if (!double.TryParse(tf.Text.Trim().Replace(',', '.'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out mhz) || mhz <= 0 || mhz > be.MaxMHz) { status.Text = "Fréquence illisible ou hors limites (MHz, ex. 145.500000 ; au plus " + be.MaxMHz + ")."; return; }
+                double mhz; if (!double.TryParse(tf.Text.Trim().Replace(',', '.'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out mhz) || mhz <= 0 || mhz > be.MaxMHz) { status.Text = "Fréquence illisible ou hors limites (MHz, exemple 145.500 ; au plus " + be.MaxMHz + ")."; return; }
                 MemRec r = new MemRec(); r.Pre = src.Pre; r.Raw = src.Raw; r.Ch = (int)nc.Value; r.Tag = tn.Text.Trim(); r.Freq = (long)Math.Round(mhz * 1e6); r.Mode = mi[Math.Max(0, cm.SelectedIndex)]; r.Shift = be.HasShift ? cs.SelectedIndex : src.Shift; r.Tone = be.HasTone ? ct.SelectedIndex : src.Tone; r.Tn = src.Tn; r.Where = 1;
                 if (be.HasClar) { r.Off = (int)no.Value; r.Rx = cr.Checked; r.Tx = cx.Checked; } else { r.Off = src.Off; r.Rx = src.Rx; r.Tx = src.Tx; }
                 if (isNew || r.Ch != src.Ch) foreach (ListViewItem x in lv.Items) { MemRec m = (MemRec)x.Tag; if (m.Pre == r.Pre && m.Ch == r.Ch && MessageBox.Show(this, "La mémoire " + r.Ch.ToString("000") + " (" + m.Tag + ") existe déjà. La remplacer ?", "Mémoires", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return; }

@@ -800,7 +800,7 @@ namespace HamRadioLink
             Ctl p = rig.Def.Find("ptt"); if (p == null || !rig.Connected) { Enq(c, Msg('E', "Poste non connecté ou sans commande PTT")); return; }
             bool vox = Cfg.GetBool("remote.vox", false);
             string card = Local ? "essai" : MicRoute.CardFor(rig.Def.Key);
-            if (card.Length == 0) { Enq(c, Msg('E', "Carte son d'émission du poste non choisie : clic droit sur PTT dans HamRadioLink > Carte son d'émission de ce poste")); return; }
+            if (card.Length == 0) { Enq(c, Msg('E', "Carte son d'émission du poste non choisie : dans HamRadioLink, Paramètres > Cartes son")); return; }
             if (!Local && (txMon == null || txCard != card)) { StopTx(); txCard = card; txMon = new RigMonitor(null, card, true, true, "Télécommande : micro du téléphone"); txMon.Problem += delegate(string m) { if (m != null) { CatLog.Event("télécommande", "carte son d'émission : " + m); Broadcast('E', "Carte son d'émission indisponible : " + m); } }; }
             if (rig.Tx) return;
             keyRig = rig; keyCtl = p; keyedAt = DateTime.Now; Keyed = true; if (txMon != null) txMon.Muted = false;

@@ -307,22 +307,41 @@ namespace HamRadioLink
             }
             if (e.Button == MouseButtons.Right && held && (Control.MouseButtons & MouseButtons.Left) != 0) { LetGo(); return; }      // clic droit pendant que le bouton gauche est tenu : ni verrou ni menu, l'élément est seulement relâché (la fréquence défilait sans fin)
             bool was = held; if (e.Button == MouseButtons.Left) held = false;
-            HBtn bb = this as HBtn; if (bb != null && bb.BeaconBtn && e.Button == MouseButtons.Right && !NoSave && !CtrlHeld) { bb.BeaconAsk(); return; }
-            HBtn mb = this as HBtn; if (mb != null && mb.MemBtn && e.Button == MouseButtons.Right && !NoSave && !CtrlHeld) { mb.MemNoteAsk(); return; }   // touches mémoire KY / VOIX : clic droit = description courte (10 caractères) en petit sous le nom ; Ctrl + clic droit = verrou
-            if (Def.Id == "af" && e.Button == MouseButtons.Right && Rig != null && Rig.Def != null && !NoSave && !CtrlHeld) { AfMenu(e.Location); return; }     
-            if ((Def.Id == "meq" || (Def.Id == "proc" && Rig != null && Rig.Def != null && Rig.Def.Fk == "ft2000")) && e.Button == MouseButtons.Right && Rig != null && Rig.Def != null && MicEqForm.Supports(Rig.Def.Key) && !NoSave && !CtrlHeld) { MicEqForm.Open(Rig, FindForm()); return; }   // clic droit sur MIC EQ : fenêtre de l'égaliseur paramétrique (Ctrl + clic droit : verrou)
-            if ((Def.Id == "nb" || Def.Id == "dnr") && e.Button == MouseButtons.Right && Rig != null && Rig.Def != null && Rig.Def.Fk == "ftdx10" && !NoSave && !CtrlHeld) { RxFxForm.Open(Rig, FindForm(), Def.Id); return; }   // clic droit sur NB / DNR : fenêtre de réglage détaillé (Ctrl + clic droit : verrou)
-            if ((Def.Id == "os" || Def.Id == "ctcss") && e.Button == MouseButtons.Right && Rig != null && Rig.Def != null && Rig.Def.Fk == "ftdx5000-f9pk" && !NoSave && !CtrlHeld) { if (Def.Id == "os") RptMenu(e.Location); else CtcssMenu(e.Location); return; }   // clic droit : valeur du décalage / tonalités CTCSS normalisées
-            if (Def.Id == "dim" && e.Button == MouseButtons.Right && Rig != null && Rig.Def != null && Rig.Def.Fk == "ftdx5000-f9pk" && !NoSave && !CtrlHeld) { DimMenu(e.Location); return; }   // clic droit sur DIM : valeur de luminosité 0 à 15 (menus 008 à 011)
-            if ((Def.Id == "classa" || Def.Id == "split") && e.Button == MouseButtons.Right && Rig != null && Rig.Def != null && Rig.Def.Fk == "ftdx5000-f9pk" && !NoSave && !CtrlHeld) { F9ValueMenu(e.Location, Def.Id == "classa"); return; }   // clic droit : niveau BIAS de la classe A (menu 169) / écart du Quick Split (menu 037)
-            if (Def.Id == "tcall" && e.Button == MouseButtons.Right && Rig != null && Rig.Def != null && !NoSave && !CtrlHeld) { TCallMenu(e.Location); return; }   // clic droit sur T-CALL : PTT ou VOX, durée, niveau
-            if ((Def.Id == "ptt" || Def.Id == "mox") && Def.K == Kind.Toggle && e.Button == MouseButtons.Right && Rig != null && Rig.Def != null && !NoSave && !CtrlHeld) { PttMenu(e.Location); return; }
-            if (Def.Id == "notch" && Def.K == Kind.Toggle && e.Button == MouseButtons.Right && Rig != null && Rig.Def != null && Rig.Def.Fk == "ftdx10" && !NoSave && !CtrlHeld) { (this as HBtn).NotchAsync(true); return; }   // clic droit sur NOTCH : largeur du notch large / étroit (Ctrl + clic droit : verrou)
-            if (Def.Id == "vox" && Def.K == Kind.Toggle && e.Button == MouseButtons.Right && Rig != null && Rig.Def != null && VoxEx(Rig.Def.Key) != null && !NoSave && !CtrlHeld) { VoxMenu(e.Location); return; }   // clic droit sur VOX : VOX micro / VOX data (Ctrl + clic droit : verrou)      // clic droit sur PTT : délai de sécurité (Ctrl + clic droit : verrou)
+            if (e.Button == MouseButtons.Right && !NoSave && !CtrlHeld && RightMenu(e.Location)) return;      // Ctrl + clic droit : verrou
             HRow hr = this as HRow; if (hr != null && e.Button == MouseButtons.Right && Rig != null) { hr.ToggleCell(e.Location); return; }      // rangée : le clic droit ne verrouille que la case touchée
             if (Lockable && e.Button == MouseButtons.Right && !(Def.K == Kind.Choice && !(this is HRow) && (StepLike ? !CtrlHeld : (DropOnRight ? !CtrlHeld : CtrlHeld))) && Rig != null) { Locked = !locked; Cfg.SetBool(LockKey, locked); if (!NoSave) Cfg.Save(); return; }
             if (locked && Lockable && !(DropOnRight && e.Button == MouseButtons.Right && !CtrlHeld)) { if (was) LetGo(); return; }
             Up(e); base.OnMouseUp(e);
+        }
+        // fenêtre ou menu du clic droit, ouvert aussi par la touche Menu du clavier (voix) ; faux : cet organe n'en a pas, le clic droit le verrouille
+        bool RightMenu(Point p)
+        {
+            HBtn b = this as HBtn; if (b != null && b.BeaconBtn) { b.BeaconAsk(); return true; } if (b != null && b.MemBtn) { b.MemNoteAsk(); return true; }      // touches mémoire KY / VOIX : description courte (10 caractères) en petit sous le nom
+            if (Rig == null || Rig.Def == null) return false; string id = Def.Id, fk = Rig.Def.Fk; bool f9 = fk == "ftdx5000-f9pk", on = Def.K == Kind.Toggle;
+            if (id == "af") AfMenu(p);
+            else if ((id == "meq" || (id == "proc" && fk == "ft2000")) && MicEqForm.Supports(Rig.Def.Key)) MicEqForm.Open(Rig, FindForm());      // fenêtre de l'égaliseur paramétrique
+            else if ((id == "nb" || id == "dnr") && fk == "ftdx10") RxFxForm.Open(Rig, FindForm(), id);      // fenêtre de réglage détaillé
+            else if (f9 && id == "os") RptMenu(p);      // valeur du décalage
+            else if (f9 && id == "ctcss") CtcssMenu(p);      // tonalités CTCSS normalisées
+            else if (f9 && id == "dim") DimMenu(p);      // luminosité 0 à 15 (menus 008 à 011)
+            else if (f9 && (id == "classa" || id == "split")) F9ValueMenu(p, id == "classa");      // niveau BIAS de la classe A (menu 169), écart du Quick Split (menu 037)
+            else if (id == "tcall") TCallMenu(p);      // PTT ou VOX, durée, niveau
+            else if (on && (id == "ptt" || id == "mox")) PttMenu(p);      // délai de sécurité
+            else if (b != null && on && id == "notch" && fk == "ftdx10") b.NotchAsync(true);      // largeur du notch large / étroit
+            else if (on && id == "vox" && VoxEx(Rig.Def.Key) != null) VoxMenu(p);      // VOX micro / VOX data
+            else return false; return true;
+        }
+        internal static string LockSaid(bool on) { return on ? "verrouillage, marche" : "verrouillage, arrêt"; }
+        // touche Menu du clavier, posée au milieu : la même chose que le clic droit (it : case choisie d'une rangée) ; vide = une fenêtre ou un menu s'ouvre, null = rien de prévu
+        internal string KeyRight(Item it)
+        {
+            float o = UseScale(); try
+            {
+                Rectangle a = ClientRectangle; if (RightMenu(new Point(a.Width / 2, a.Height / 2))) return ""; if (Rig == null) return null; HRow r = this as HRow; if (r != null) return it == null ? null : LockSaid(r.LockCell(it));
+                HFreq f = this as HFreq; if (f != null && !locked) { if (!Rig.Connected) return "aucun poste connecté"; f.Keypad(); return ""; } if (!Lockable) return null;      // fréquence : la saisie directe, comme un clic droit sur les chiffres ; verrouillée, elle se libère
+                Locked = !locked; Cfg.SetBool(LockKey, locked); if (!NoSave) Cfg.Save(); return LockSaid(locked);
+            }
+            finally { T.Scale = o; }
         }
         protected sealed override void OnMouseWheel(MouseEventArgs e) { float o = UseScale(); try { if (!Edit && !(locked && Lockable)) Wheel(Unrot(e)); base.OnMouseWheel(e); } finally { T.Scale = o; } }
         protected sealed override void OnMouseDoubleClick(MouseEventArgs e) { float o = UseScale(); try { if (Edit && e.Button == MouseButtons.Left && RequestEdit != null && mode == 0) { mode = 0; RequestEdit(this); return; } if (!Edit && !(locked && Lockable)) DblClick(Unrot(e)); base.OnMouseDoubleClick(e); } finally { T.Scale = o; } }
@@ -438,6 +457,7 @@ namespace HamRadioLink
                     int v = ReadNotchW(rg);
                     if (v >= 0 && flip) { int n = v == 1 ? 0 : 1; rg.Raw("EX030204" + n + ";"); CatLog.Event(rg.Def.Key, "largeur du notch : " + (n == 1 ? "large" : "étroit")); System.Threading.Thread.Sleep(600); int w = ReadNotchW(rg); if (w >= 0) v = w; }
                     if (v >= 0) { notchW = v.ToString(); notchRead = DateTime.Now; try { BeginInvoke(new Action(Invalidate)); } catch { } }
+                    if (flip && Voice.On && !VoiceForms.ByMouse) Voice.Say(v < 0 ? "Le poste n'a pas répondu." : "Largeur du notch, " + (v == 1 ? "large." : "étroite."), Voice.Ask, null);
                 }
                 catch { }
                 finally { notchBusy = false; notchRead = DateTime.Now; }
@@ -451,7 +471,7 @@ namespace HamRadioLink
         // liste longue (CTCSS, DCS…) : fenêtre avec ascenseur et molette, au lieu d'un menu qui ne défile pas bien
         void LongPick(Item[] it, int cu, Point at)
         {
-            Form f = new Form(); f.FormBorderStyle = FormBorderStyle.None; f.StartPosition = FormStartPosition.Manual; f.ShowInTaskbar = false; f.BackColor = T.Edge; f.Padding = new Padding(1);
+            Form f = new Form(); f.FormBorderStyle = FormBorderStyle.None; f.StartPosition = FormStartPosition.Manual; f.ShowInTaskbar = false; f.BackColor = T.Edge; f.Padding = new Padding(1); f.AccessibleName = NavCtl.Said(Rig.Def, Def);
             ListBox lb = new ListBox(); lb.Dock = DockStyle.Fill; lb.BackColor = T.Panel2; lb.ForeColor = T.Text; lb.BorderStyle = BorderStyle.None; lb.IntegralHeight = false; lb.Font = new Font("Segoe UI", 10f);
             foreach (Item q in it) lb.Items.Add(q.Label); if (cu >= 0 && cu < it.Length) lb.SelectedIndex = cu;
             int rows = Math.Min(it.Length, 16); f.ClientSize = new Size(Math.Max(Width, 190), rows * lb.ItemHeight + 4); f.Controls.Add(lb);
@@ -459,7 +479,7 @@ namespace HamRadioLink
             bool done = false; Action close = delegate { if (!done) { done = true; f.Close(); } };
             lb.MouseUp += delegate(object s, MouseEventArgs ev) { int i = lb.IndexFromPoint(ev.Location); if (i >= 0 && i < it.Length) { Rig.Set(Def, it[i].Code); close(); } };
             lb.KeyDown += delegate(object s, KeyEventArgs ev) { if (ev.KeyCode == Keys.Escape) close(); else if (ev.KeyCode == Keys.Enter && lb.SelectedIndex >= 0) { Rig.Set(Def, it[lb.SelectedIndex].Code); close(); } };
-            f.Deactivate += delegate { close(); }; f.Shown += delegate { lb.Focus(); }; f.Show(FindForm());
+            NavList.Of(lb).Enter = delegate { if (lb.SelectedIndex >= 0) { Rig.Set(Def, it[lb.SelectedIndex].Code); close(); } }; f.Deactivate += delegate { close(); }; f.Shown += delegate { lb.Focus(); }; f.Show(FindForm());
         }
         int downAt;
         // FTdx5000 F9PK : appuis longs de la face avant (manuel d'utilisation) ; renvoie true quand l'appui est traité ici
@@ -689,11 +709,11 @@ namespace HamRadioLink
             for (int i = 0; i < cells.Length; i++) { Rectangle c = cells[i]; double dx = Math.Max(Math.Max(c.Left - p.X, 0), p.X - c.Right), dy = Math.Max(Math.Max(c.Top - p.Y, 0), p.Y - c.Bottom), d = dx * dx + dy * dy; if (d < bd) { bd = d; best = i; } }
             return best;
         }
-        public void ToggleCell(Point p)
+        public void ToggleCell(Point p) { Lay(); int h = Hit(p); Item[] it = Def.ItemList; if (h >= 0 && h < it.Length) LockCell(it[h]); }
+        // verrouille ou libère une case ; vrai = verrouillée maintenant
+        internal bool LockCell(Item it)
         {
-            Lay(); int h = Hit(p); Item[] it = Def.ItemList; if (h < 0 || h >= it.Length) return;
-            if (!lockedCells.Remove(it[h].Code)) lockedCells.Add(it[h].Code);
-            Cfg.SetBool(CellKey(it[h]), lockedCells.Contains(it[h].Code)); if (!NoSave) Cfg.Save(); Invalidate();
+            if (!lockedCells.Remove(it.Code)) lockedCells.Add(it.Code); bool on = lockedCells.Contains(it.Code); Cfg.SetBool(CellKey(it), on); if (!NoSave) Cfg.Save(); Invalidate(); return on;
         }
         protected override void Up(MouseEventArgs e)
         {
@@ -992,7 +1012,7 @@ namespace HamRadioLink
         }
         long before;      // fréquence d'avant le premier clic : un double-clic ouvre la saisie au clavier, il ne doit rien régler
         protected override void DblClick(MouseEventArgs e) { if (Hit(e.Location) < 0) return; if (Ready && before > 0 && e.Button == MouseButtons.Left) Setf(before); before = 0; Keypad(); }
-        void Keypad()
+        internal void Keypad()
         {
             if (!Ready) return; double? k = FreqPad.Ask(FindForm(), Def.Label, freq / 1000.0, (Rig.Def != null ? Rig.Def.MaxFreq : 60000000) / 1000.0); if (!k.HasValue) return;
             Setf((long)Math.Round(k.Value * 1000));

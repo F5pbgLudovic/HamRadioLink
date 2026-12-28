@@ -9,10 +9,10 @@ namespace HamRadioLink
     // Clavier à l'écran pour saisir une fréquence (clic dans la fenêtre d'un VFO, hors des chiffres, ou double clic).
     // Sa taille se règle avec les boutons A− / A+ (60 à 300 %, mémorisée). Le clavier de l'ordinateur marche aussi : chiffres, point, Retour, Entrée, Échap.
     // Un nombre inférieur à 100 est lu en MHz (14.074), sinon en kHz (14074) ; avec un point, il est aussi lu en MHz si le poste va jusque-là (145.500 sur un poste VHF).
-    public class FreqPad : Form
+    public class FreqPad : Form, INavNews
     {
         string text = ""; Label lbVal, lbInfo; int pct; readonly string title; readonly double startKHz, maxKHz;
-        public double ResultKHz;
+        public double ResultKHz; public string NavNews() { double k; return text.Length == 0 ? "" : Parse(out k) ? VoiceText.Freq((long)Math.Round(k * 1000)) : text; }      // voix : le nombre tapé, dit en fréquence dès qu'il se lit ainsi
         internal static Func<double, double, double?> Fake;      // essais : réponse donnée sans ouvrir la fenêtre (fréquence actuelle, maximum du poste)
         public static double? Ask(IWin32Window owner, string title, double currentKHz, double maxKHz)
         {
@@ -28,7 +28,7 @@ namespace HamRadioLink
                 if (char.IsDigit(e.KeyChar)) Add(e.KeyChar.ToString()); else if (e.KeyChar == '.' || e.KeyChar == ',') Add("."); else if (e.KeyChar == (char)8) Back(); else if (e.KeyChar == (char)13) Ok(); else return; e.Handled = true;
             };
             KeyDown += delegate(object s, KeyEventArgs e) { if (e.KeyCode == Keys.Escape) { DialogResult = DialogResult.Cancel; Close(); } };
-            Build(); Place();
+            Build(); Place(); string sv = System.Text.RegularExpressions.Regex.Replace(title, @"^.*\bVFO.?([AB])\b.*$", "VFO $1"); AccessibleName = VoiceLang.Code == "fr" ? "fréquence " + (sv.StartsWith("VFO") ? "" : "du ") + sv + ", tapez-la puis Entrée" : sv + ", fréquence, tapez-la puis entrée"; if (startKHz > 0) AccessibleDescription = VoiceText.Freq((long)Math.Round(startKHz * 1000));
         }
         void Place()
         {
@@ -40,7 +40,7 @@ namespace HamRadioLink
             Text = title; Font f9 = new Font("Segoe UI", 9f * s), fBig = new Font("Consolas", 20f * s, FontStyle.Bold), fBtn = new Font("Segoe UI Semibold", 16f * s);
             int y = m;
             Button am = Mk("A−", m, y, (int)(34 * s), (int)(26 * s), f9), ap = Mk("A+", m + (int)(38 * s), y, (int)(34 * s), (int)(26 * s), f9);
-            am.Click += delegate { Resize(-20); }; ap.Click += delegate { Resize(20); };
+            am.Click += delegate { Resize(-20); }; ap.Click += delegate { Resize(20); }; am.AccessibleName = "réduire cette fenêtre"; ap.AccessibleName = "agrandir cette fenêtre";
             Label lt = new Label(); lt.Text = "taille " + pct + " %"; lt.Font = f9; lt.ForeColor = T.Dim; lt.SetBounds(m + (int)(80 * s), y + (int)(4 * s), (int)(120 * s), (int)(20 * s)); Controls.Add(lt);
             y += (int)(32 * s);
             lbVal = new Label(); lbVal.Font = fBig; lbVal.ForeColor = Color.FromArgb(255, 226, 150); lbVal.BackColor = T.Bg; lbVal.TextAlign = ContentAlignment.MiddleRight; lbVal.SetBounds(m, y, w - 2 * m, (int)(46 * s)); Controls.Add(lbVal); y += (int)(48 * s);
@@ -49,11 +49,11 @@ namespace HamRadioLink
             for (int i = 0; i < 12; i++)
             {
                 string k = keys[i]; Button b = Mk(k, m + (i % 3) * (cell + gap), y + (i / 3) * (cell + gap), cell, cell, fBtn);
-                b.Click += delegate { if (k == "⌫") Back(); else Add(k); };
+                b.Click += delegate { if (k == "⌫") Back(); else Add(k); }; b.AccessibleName = k == "." ? "point" : k == "⌫" ? "effacer le dernier chiffre" : k;
             }
             y += 4 * (cell + gap);
             Button c = Mk("C", m, y, cell, (int)(46 * s), fBtn), ok = Mk("OK", m + cell + gap, y, cell * 2 + gap, (int)(46 * s), fBtn); ok.BackColor = Color.FromArgb(28, 134, 50);
-            c.Click += delegate { text = ""; Show2(); }; ok.Click += delegate { Ok(); };
+            c.Click += delegate { text = ""; Show2(); }; ok.Click += delegate { Ok(); }; c.AccessibleName = "tout effacer";
             y += (int)(46 * s) + m; ClientSize = new Size(w, y); ResumeLayout(); Show2();
         }
         Button Mk(string t, int x, int y, int w, int h, Font f) { Button b = new Button(); b.Text = t; b.Font = f; b.SetBounds(x, y, w, h); b.FlatStyle = FlatStyle.Flat; b.BackColor = T.Panel2; b.ForeColor = T.Text; b.FlatAppearance.BorderColor = T.Edge; b.TabStop = false; Controls.Add(b); return b; }

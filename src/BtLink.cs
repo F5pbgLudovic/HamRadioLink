@@ -46,7 +46,7 @@ namespace HamRadioLink
             if (stopForm != null && !stopForm.IsDisposed) return;
             Form f = new Form(); f.FormBorderStyle = FormBorderStyle.None; f.TopMost = true; f.ShowInTaskbar = false; f.StartPosition = FormStartPosition.Manual; f.BackColor = Color.FromArgb(150, 156, 164); f.Padding = new Padding(3);
             Rectangle wa = Screen.PrimaryScreen.WorkingArea; f.Size = new Size(330, 70); f.Location = new Point(wa.Right - f.Width - 20, wa.Top + 20);
-            Button bt = new Button(); bt.Dock = DockStyle.Fill; bt.Text = "ARRÊTER L'ALERTE SONORE\n(liaison avec le poste perdue)"; bt.BackColor = Color.FromArgb(170, 30, 30); bt.ForeColor = Color.White; bt.FlatStyle = FlatStyle.Flat; bt.FlatAppearance.BorderSize = 0; bt.Font = new Font("Segoe UI", 10f, FontStyle.Bold);
+            Button bt = new Button(); bt.Dock = DockStyle.Fill; bt.Text = "ARRÊTER L'ALERTE SONORE\n(liaison avec le poste perdue)"; bt.AccessibleName = "arrêter l'alerte"; f.AccessibleName = "liaison perdue"; bt.BackColor = Color.FromArgb(170, 30, 30); bt.ForeColor = Color.White; bt.FlatStyle = FlatStyle.Flat; bt.FlatAppearance.BorderSize = 0; bt.Font = new Font("Segoe UI", 10f, FontStyle.Bold);
             bt.Click += delegate { muted = true; StopButton(false); };
             f.Controls.Add(bt); stopForm = f; f.Show();
         }

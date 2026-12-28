@@ -63,6 +63,7 @@ namespace HamRadioLink
         }
 
         // ------------------------------------------------------------ noms des réglages, d'après le libellé de la face ; « ! » devant : seulement pour un bouton tournant ou un curseur
+        internal static bool Known(string label, out string name) { name = null; return label.Length > 1 && label == label.ToUpperInvariant() && Names.TryGetValue(label, out name); }      // libellé de la face d'un poste, écrit dans une autre fenêtre : « RF PWR » -> « puissance »
         static readonly Dictionary<string, string> Names = Map(
             "AF=volume,VOLUME=volume,RF=gain H F,RF GAIN=gain H F,SQL=squelch,SQL NIVEAU=niveau du squelch,POWER=puissance,PWR=puissance,RF PWR=puissance,DRIVE=puissance,MIC=gain micro,"
             + "NB=anti parasites,NB/T=anti parasites,NB1=anti parasites 1,NB 1=anti parasites 1,NB 2=anti parasites 2,NB LEV=niveau anti parasites,NB NIV.=niveau anti parasites,NB1 NIV.=niveau anti parasites,NB NIVEAU=niveau anti parasites,"

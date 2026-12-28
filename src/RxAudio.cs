@@ -4,7 +4,7 @@ using System.Windows.Forms;
 
 namespace HamRadioLink
 {
-    // Réception du poste sur le PC : le son de l'entrée de la carte son du poste (carte USB du transceiver) est rejoué sur la sortie par défaut de Windows.
+    // Réception du poste sur le PC : le son de l'entrée de la carte son du poste (carte USB du transceiver) est rejoué sur la sortie d'écoute du PC (Paramètres > Cartes son).
     // Réglage POSTE PAR POSTE au clic droit sur le bouton de volume (AF) : activer / désactiver, choisir la carte son du poste, et « couper le haut-parleur du poste »
     // (le volume AF du transceiver est mis à 0 par CAT, puis rétabli ; le son reste sur le PC). Clés settings.ini : rx.<poste>.on / .carte / .cartenom / .coupe / .afsave.
     static class RxAudio
@@ -32,7 +32,8 @@ namespace HamRadioLink
         static void ApplyGain(string key, Ctl af) { RigMonitor m; lock (mons) { if (mons.TryGetValue(key, out m) && m != null) m.Gain = Active4(key) ? GainOf(key, af) : 1f; } }
         // ampli BF : 0 à +100 dB par pas de 5 (rx.<poste>.amp)
         public static int AmpDb(string key) { int v; if (!int.TryParse(Cfg.Get(K(key, "amp"), "0"), out v)) v = 0; return Math.Max(0, Math.Min(100, v / 5 * 5)); }
-        static float AmpOf(string key) { return (float)Math.Pow(10, AmpDb(key) / 20.0); }
+        public static float AmpOf(string key) { return (float)Math.Pow(10, AmpDb(key) / 20.0); }
+        public static RigMonitor Of(string key) { RigMonitor m; lock (mons) return mons.TryGetValue(key, out m) ? m : null; }
         static bool Active4(string key) { return On(key) && (Mute(key) || PcOnly(key)) && CardId(key).Length > 0; }
         // Appelée par Rig.Set pour le bouton AF : en mode « volume sur le PC », la valeur règle le volume de l'écoute et n'est PAS envoyée au poste.
         // IC-7760 par le LAN : bouton AF = volume du son LAN sur le PC (réglage iclan.afpc), le poste n'est pas touché
@@ -53,35 +54,23 @@ namespace HamRadioLink
         public static void TxState(string key, bool tx) { RigMonitor m; lock (mons) { if (!mons.TryGetValue(key, out m) || m == null) return; } bool w = tx && TxCut(key); if (m.TxMute != w) m.TxMute = w; }
         public static void AddItems(ContextMenuStrip m, Rig rig)
         {
-            string key = rig.Def.Key; string card = CardId(key).Length > 0 ? CardName(key) : "carte son à choisir";
-            if (key == "ic7760") { ToolStripMenuItem ap = new ToolStripMenuItem("Bouton AF = volume du son LAN sur le PC (le poste n'est pas touché)"); ap.Checked = IcomLanAudio.AfPc; ap.Click += delegate { Cfg.SetBool("iclan.afpc", !IcomLanAudio.AfPc); Cfg.Save(); }; m.Items.Add(ap); m.Items.Add(new ToolStripSeparator()); }
+            string key = rig.Def.Key; NetSound net = NetSound.Of(key); string card = net != null ? "réseau" : CardId(key).Length > 0 ? CardName(key) : "carte son à choisir";      // liaison par le réseau : la carte son du poste ne sert pas, elle n'est pas proposée
+            if (key == "ic7760") { ToolStripMenuItem ap = new ToolStripMenuItem("Bouton AF = volume du son LAN sur le PC (le poste n'est pas touché)"); ap.Checked = IcomLanAudio.AfPc; ap.Click += delegate { Cfg.SetBool("iclan.afpc", !IcomLanAudio.AfPc); SoundCards.Changed(); }; m.Items.Add(ap); m.Items.Add(new ToolStripSeparator()); }
             ToolStripMenuItem hd = new ToolStripMenuItem("Réception du poste sur le PC (" + rig.Def.Name + ")"); hd.Enabled = false; m.Items.Add(hd); m.Items.Add(new ToolStripSeparator());
-            ToolStripMenuItem on = new ToolStripMenuItem("Écouter la réception du poste sur le PC (« " + card + " » → haut-parleurs de Windows)"); on.Checked = On(key);
-            on.Click += delegate { Set(key, !On(key)); }; m.Items.Add(on);
-            ToolStripMenuItem cards = new ToolStripMenuItem("Carte son du poste (entrée du PC reliée au poste)");
-            try
-            {
-                foreach (AudioEndpoints.Endpoint e in AudioEndpoints.All())
-                {
-                    if (!e.Capture) continue;
-                    string id = e.Id, name = e.FullName ?? e.Name ?? id; ToolStripMenuItem it = new ToolStripMenuItem(name); it.Checked = id == CardId(key);
-                    it.Click += delegate { Cfg.Set(K(key, "carte"), id); Cfg.Set(K(key, "cartenom"), name); Cfg.Save(); CatLog.Event(key, "réception : carte son « " + name + " »"); Update(key); };
-                    cards.DropDownItems.Add(it);
-                }
-            }
-            catch (Exception ex) { CatLog.Event(key, "lecture des cartes son impossible : " + ex.Message); }
-            if (cards.DropDownItems.Count == 0) cards.DropDownItems.Add(new ToolStripMenuItem("Aucune entrée son trouvée dans Windows") { Enabled = false });
-            m.Items.Add(cards);
+            ToolStripMenuItem on = new ToolStripMenuItem("Écouter la réception du poste sur le PC (« " + card + " » → « " + SoundCards.OutName + " »)"); on.Checked = SoundCards.Hears(key);
+            on.Click += delegate { if (net != null) net.RxOn = !net.RxOn; else Set(key, !On(key)); }; m.Items.Add(on);
+            if (net == null) m.Items.Add(SoundCards.Menu("Carte son du poste (entrée du PC reliée au poste)", true, K(key, "carte"), K(key, "cartenom"), CardId(key), null));
+            m.Items.Add(SoundCards.Menu("Sortie du PC pour l'écoute", false, "ecoute.id", "ecoute.nom", SoundCards.OutId ?? "", "Sortie par défaut de Windows")); SoundCards.AddPage(m);
             ToolStripMenuItem mu = new ToolStripMenuItem("Couper le haut-parleur du poste (le son reste sur le PC)"); mu.Checked = Mute(key); mu.Enabled = rig.Def.Find("af") != null && !PcOnly(key);
             mu.ToolTipText = "Met le volume AF du transceiver à 0 tant que l'écoute sur le PC est active ; le volume d'origine est rétabli à la désactivation.";
-            mu.Click += delegate { Cfg.SetBool(K(key, "coupe"), !Mute(key)); Cfg.Save(); CatLog.Event(key, Mute(key) ? "réception : haut-parleur du poste coupé" : "réception : haut-parleur du poste rétabli"); Tick(rig); }; m.Items.Add(mu);
+            mu.Click += delegate { Cfg.SetBool(K(key, "coupe"), !Mute(key)); Cfg.Save(); CatLog.Event(key, Mute(key) ? "réception : haut-parleur du poste coupé" : "réception : haut-parleur du poste rétabli"); Tick(rig); }; if (net == null) m.Items.Add(mu);
             ToolStripMenuItem txm = new ToolStripMenuItem("Couper l'écoute sur le PC pendant l'émission"); txm.Checked = TxCut(key);
             txm.Click += delegate { Cfg.SetBool(K(key, "txmute"), !TxCut(key)); Cfg.Save(); CatLog.Event(key, TxCut(key) ? "réception : écoute coupée pendant l'émission" : "réception : écoute maintenue pendant l'émission"); }; m.Items.Add(txm);
             ToolStripMenuItem amp = new ToolStripMenuItem("Ampli BF de l'écoute sur le PC : " + (AmpDb(key) == 0 ? "0 dB" : "+" + AmpDb(key) + " dB"));
             for (int d = 0; d <= 100; d += 5)
             {
                 int db = d; ToolStripMenuItem it = new ToolStripMenuItem(db == 0 ? "0 dB (aucun gain)" : "+" + db + " dB"); it.Checked = AmpDb(key) == db;
-                it.Click += delegate { Cfg.Set(K(key, "amp"), db.ToString()); Cfg.Save(); CatLog.Event(key, "réception : ampli BF " + db + " dB"); lock (mons) { RigMonitor mm; if (mons.TryGetValue(key, out mm) && mm != null) mm.Boost = AmpOf(key); } };
+                it.Click += delegate { Cfg.Set(K(key, "amp"), db.ToString()); CatLog.Event(key, "réception : ampli BF " + db + " dB"); SoundCards.Changed(); };
                 amp.DropDownItems.Add(it);
             }
             m.Items.Add(amp);
@@ -92,9 +81,10 @@ namespace HamRadioLink
 
         public static void Set(string key, bool on)
         {
-            if (on && CardId(key).Length == 0) { MessageBox.Show("Choisissez d'abord la carte son du poste (clic droit sur le bouton de volume > Carte son du poste).", "Réception du poste"); return; }
-            Cfg.SetBool(K(key, "on"), on); Cfg.Save(); CatLog.Event(key, on ? "réception sur le PC activée" : "réception sur le PC désactivée"); Update(key);
+            if (on && CardId(key).Length == 0) { MessageBox.Show("Choisissez d'abord la carte son du poste (Paramètres > Cartes son).", "Réception du poste"); return; }
+            Put(key, on);
         }
+        public static void Put(string key, bool on) { Cfg.SetBool(K(key, "on"), on); Cfg.Save(); CatLog.Event(key, on ? "réception sur le PC activée" : "réception sur le PC désactivée"); Update(key); }
 
         // démarre, arrête ou rouvre l'écoute d'un poste selon son réglage
         public static void Update(string key)
@@ -102,10 +92,11 @@ namespace HamRadioLink
             lock (mons)
             {
                 RigMonitor cur; mons.TryGetValue(key, out cur); bool want = On(key) && CardId(key).Length > 0 && !(key == "ic7760" && IcomLanAudio.Auto && IcomLanAudio.OwnsRx);
-                if (cur != null && (!want || cur.CaptureId != CardId(key))) { mons.Remove(key); try { cur.Stop(); } catch { } cur = null; }
+                if (cur != null && (!want || cur.CaptureId != CardId(key) || cur.OutputId != SoundCards.OutId)) { mons.Remove(key); try { cur.Stop(); } catch { } cur = null; }
+                if (cur != null) cur.Boost = AmpOf(key);
                 if (want && cur == null)
                 {
-                    RigMonitor r = new RigMonitor(CardId(key), false); r.Boost = AmpOf(key); string k = key; { RadioDef rd = Radios.Peek().Find(x => x.Key == key); if (rd != null && Active4(key)) r.Gain = GainOf(key, rd.Find("af")); }
+                    RigMonitor r = new RigMonitor(CardId(key), SoundCards.OutId, false, false, "Écoute du poste"); r.Boost = AmpOf(key); string k = key; { RadioDef rd = Radios.Peek().Find(x => x.Key == key); if (rd != null && Active4(key)) r.Gain = GainOf(key, rd.Find("af")); }
                     r.Problem += delegate(string msg) { if (msg != null) { CatLog.Event(k, "réception : carte son indisponible : " + msg); AlertLog.Add(k, "Carte son du poste indisponible (réception sur le PC) : " + msg); } };
                     mons[key] = r;
                 }

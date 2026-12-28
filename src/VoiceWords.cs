@@ -55,25 +55,48 @@ namespace HamRadioLink
             if (n >= 100) { r.Add(n < 200 ? "cent" : Ones[n / 100] + " cent"); n %= 100; if (n == 0) return r; } r.Add(Two((int)n)); return r;
         }
         // au singulier ou au pluriel, un mot se prononce pareil : « 1 heure » se dit avec l'enregistrement « heures »
-        static string Take(Bank b, string k) { if (b.Files.ContainsKey(k)) return k; if (k.Length < 4) return null; string o = k.EndsWith("s") ? k.Substring(0, k.Length - 1) : k + "s"; return b.Files.ContainsKey(o) ? o : null; }
-        class Piece { public string Key; public int Num; }            // Num : numéro du nombre d'où vient ce mot (0 = pas un nombre) ; Key null = pause courte, "" = pause longue
-        static readonly Regex Tok = new Regex(@"\d+|[A-Za-zÀ-ÿ'’\-]+|[,;:.!?]", RegexOptions.CultureInvariant);
+        static string Take(Bank b, string k)
+        {
+            if (b.Files.ContainsKey(k)) return k; if (k.Length < 4) return null; string o = k.EndsWith("s") ? k.Substring(0, k.Length - 1) : k + "s"; if (b.Files.ContainsKey(o)) return o; o = Silent.Replace(k, ""); return o.Length < k.Length ? Take(b, o) : null;
+        }
+        static readonly Regex Silent = new Regex(@"(?<=[a-z]{2}[eiu])e(?=s?(?:_|$))", RegexOptions.CultureInvariant);      // au féminin aussi (2.50) : « envoyée », « finie », « reçue » se disent avec « envoyé », « fini », « reçu »
+        // « annulé » et « annule » ont la même clé : un mot qui finit par « é » (Past) a la sienne, « annule_ », quand elle est enregistrée (2.50) ; « copie incomplète » ne se dit plus « copié incomplète »
+        static readonly Regex Ended = new Regex("ée?s?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        static string Past(Bank b, string k) { k = k.TrimEnd('s') + "_"; if (!b.Files.ContainsKey(k) && k.EndsWith("ee_")) k = k.Substring(0, k.Length - 2) + "_"; return b.Files.ContainsKey(k) ? k : null; }
+        class Piece { public string Key; public int Num; public bool Own, Past; }            // Num : numéro du nombre d'où vient ce mot (0 = pas un nombre) ; Key null = pause courte, "" = pause longue ; Own : mot venu de l'opérateur ou de son journal (VoiceNames.Own)
+        static readonly Regex Tok = new Regex(@"\d+|[A-Za-zÀ-ÿ'’\-]+|[,;:.!?@_/\u0001]", RegexOptions.CultureInvariant);
+        // mot de l'opérateur qui n'est pas enregistré (« OLEG », « WIEN ») : épelé, s'il n'y a pas trop de lettres dans la phrase
+        const int Letters = 20; static bool Spell(Bank b, string k, ref int left, List<string> r) { if (k.Length > left) return false; foreach (char c in k) if (c != '_' && !b.Files.ContainsKey(c.ToString())) return false; foreach (char c in k) if (c != '_') r.Add(c.ToString()); left -= k.Length; return true; }
+        static readonly HashSet<string> Fem = new HashSet<string>("heure,minute,seconde,milliseconde,ligne,page,rubrique,memoire,colonne,couleur,bande,station,touche,fenetre,erreur,demande,distance,foi".Split(','));      // noms féminins comptés à l'écran ; « foi » : « fois » sans son « s »
+        static bool Glued(string s, int i) { return i > 0 && i + 1 < s.Length && char.IsLetterOrDigit(s[i - 1]) && char.IsLetterOrDigit(s[i + 1]); }
         // rend les clés des fichiers à enchaîner (null = virgule, "" = point) ; null si un mot n'est pas enregistré
         public static List<string> Plan(string text, string name) { Bank b = Load(name); return b == null ? null : Plan(text, b); }
-        static List<string> Plan(string text, Bank b)
+        public static bool Has(string text, string voiceId) { string was = Missing; bool y = Plan(text, voiceId.Substring(Prefix.Length)) != null; Missing = was; return y; }      // sait-elle dire toute cette phrase ?
+        static List<string> Plan(string text, Bank b, bool loose = false)      // loose : un mot absent est passé
         {
-            Missing = null; List<Piece> w = new List<Piece>(); int num = 0;
+            Missing = null; List<Piece> w = new List<Piece>(); int num = 0, left = Letters; bool own = false;
             foreach (Match m in Tok.Matches(text))
             {
-                string t = m.Value; char c = t[0]; if (char.IsDigit(c)) { long n; if (t.Length > 9 || !long.TryParse(t, out n)) { Missing = t; return null; } num++; foreach (string p in Number(n)) foreach (string q in Key(p).Split('_')) w.Add(new Piece { Key = q, Num = num }); }
-                else if (char.IsLetter(c)) foreach (string q in t.Trim('-', '\'').Split('-')) { if (q.Length > 0) w.Add(new Piece { Key = Key(q), Num = 0 }); } else if (w.Count > 0 && !string.IsNullOrEmpty(w[w.Count - 1].Key)) w.Add(new Piece { Key = c == ',' ? null : "", Num = 0 });
+                string t = m.Value; char c = t[0]; if (c == VoiceLang.Mark) { own = !own; continue; } if (char.IsDigit(c)) { long n; if (t.Length > 9 || !long.TryParse(t, out n)) { Missing = t; return null; } num++; foreach (string p in Number(n)) foreach (string q in Key(p).Split('_')) w.Add(new Piece { Key = q, Num = num }); }
+                else if (char.IsLetter(c)) foreach (string q in t.Trim('-', '\'').Split('-')) { if (q.Length > 0) w.Add(new Piece { Key = Key(q), Num = 0, Own = own, Past = Ended.IsMatch(q) }); }
+                else if (own && (c == '@' || c == '_' || c == '/' || (c == '.' && Glued(text, m.Index)))) w.Add(new Piece { Key = c == '@' ? "arobase" : c == '_' ? "souligne" : c == '/' ? "barre" : "point", Num = 0 });      // adresse d'un correspondant, nom d'un fichier
+                else if (c != '@' && c != '_' && c != '/' && w.Count > 0 && !string.IsNullOrEmpty(w[w.Count - 1].Key)) w.Add(new Piece { Key = c == ',' ? null : "", Num = 0 });
             }
+            // « 1 heure », « 21 heures », « 1 ligne » : « une », si elle est enregistrée (2.50)
+            if (b.Files.ContainsKey("une")) for (int i = 0; i + 1 < w.Count; i++) if (w[i].Key == "un" && w[i].Num > 0 && w[i + 1].Num == 0 && w[i + 1].Key != null && Fem.Contains(w[i + 1].Key.TrimEnd('s')) && (i < 2 || w[i - 1].Key != "et" || w[i - 1].Num != w[i].Num || b.Files.ContainsKey("et") || b.Files.ContainsKey(w[i - 2].Key + "_et_une"))) w[i].Key = "une";
             // le plus long enregistrement qui convient à chaque endroit (« largeur du filtre » avant « largeur ») ; jamais à cheval sur deux nombres
+            // sans laisser derrière lui un mot impossible à dire : « aucun cluster consulté » = « aucun » + « cluster consulté » quand « consulté » n'est pas enregistré seul (2.50) ; calculé depuis la fin de la phrase
+            bool[] can = new bool[w.Count + 1]; can[w.Count] = true; string[] pick = new string[w.Count]; int[] len = new int[w.Count];
+            for (int i = w.Count - 1; i >= 0; i--)
+            {
+                if (string.IsNullOrEmpty(w[i].Key)) { can[i] = true; continue; } string k = ""; int first = 0;
+                for (int j = i; j < w.Count && j - i < b.Longest && !string.IsNullOrEmpty(w[j].Key); j++) { if (w[j].Num > 0) { if (first == 0) first = w[j].Num; else if (first != w[j].Num) break; } k += (j > i ? "_" : "") + w[j].Key; string f = (j == i && w[i].Past ? Past(b, k) : null) ?? Take(b, k); if (f != null && (can[j + 1] || !can[i])) { pick[i] = f; len[i] = j - i + 1; can[i] = can[j + 1]; } }
+                if (w[i].Own && pick[i] == null) can[i] = can[i + 1];
+            }
             List<string> r = new List<string>(); for (int i = 0; i < w.Count; )
             {
-                if (string.IsNullOrEmpty(w[i].Key)) { r.Add(w[i].Key); i++; continue; } string k = "", best = null; int len = 0, first = 0;
-                for (int j = i; j < w.Count && j - i < b.Longest && !string.IsNullOrEmpty(w[j].Key); j++) { if (w[j].Num > 0) { if (first == 0) first = w[j].Num; else if (first != w[j].Num) break; } k += (j > i ? "_" : "") + w[j].Key; string f = Take(b, k); if (f != null) { best = f; len = j - i + 1; } }
-                if (best == null) { Missing = w[i].Key; return null; } r.Add(best); i += len;
+                if (string.IsNullOrEmpty(w[i].Key)) { r.Add(w[i].Key); i++; continue; }
+                if (pick[i] == null && w[i].Own && Spell(b, w[i].Key, ref left, r)) { i++; continue; } if (pick[i] == null) { Missing = w[i].Key; if (!loose) return null; i++; continue; } r.Add(pick[i]); i += len[i];
             }
             while (r.Count > 0 && string.IsNullOrEmpty(r[r.Count - 1])) r.RemoveAt(r.Count - 1);
             // « dix mille » : le « s » final ne se dit pas ; enregistrement « dix_ » s'il existe. Devant une unité, « di » seul se perdait dans le mot suivant (« 10 mégahertz ») : « dix » est dit en entier, puis vient un petit espace (voir Apart).
@@ -109,9 +132,9 @@ namespace HamRadioLink
             for (int i = 0; i < x.Length; i++) { double p = Math.Max(0, (i + 0.5) / h - 0.5); int a = Math.Min(n - 1, (int)p), z = Math.Min(n - 1, a + 1); double k = s[a] + (s[z] - s[a]) * Math.Min(1, p - a); r[i] = k <= 0 ? x[i] : (short)Math.Max(-32768, Math.Min(32767, Math.Round(x[i] + hi[i] * (Math.Pow(10, k / 20) - 1)))); } return r;
         }
         // phrase -> son ; null = un mot manque (Missing) ou un fichier est illisible
-        public static short[] Make(string text, string voiceId, int speed, out int rate)
+        public static short[] Make(string text, string voiceId, int speed, out int rate, bool loose = false)
         {
-            rate = 0; Bank b = Load(voiceId.Substring(Prefix.Length)); if (b == null) { Missing = "dossier de la voix absent"; return null; } List<string> l = Plan(text, b); if (l == null) return null; List<short[]> s = new List<short[]>();
+            rate = 0; Bank b = Load(voiceId.Substring(Prefix.Length)); if (b == null) { Missing = "dossier de la voix absent"; return null; } List<string> l = Plan(text, b, loose); if (l == null || l.TrueForAll(string.IsNullOrEmpty)) return null; List<short[]> s = new List<short[]>();
             try { foreach (string k in l) s.Add(string.IsNullOrEmpty(k) ? null : Sound(b, k)); } catch (Exception ex) { Missing = ex.Message; return null; }
             rate = b.Rate; if (rate <= 0) { Missing = "phrase vide"; return null; } double f = Math.Pow(1.08, speed);
             Mix x = new Mix(rate); for (int i = 0; i < l.Count; i++)

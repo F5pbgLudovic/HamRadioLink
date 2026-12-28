@@ -14,6 +14,7 @@ namespace HamRadioLink
         public VoiceOrders.Word W; public Item It;   // réglage du poste, choix demandé
         public double Value; public string Unit = ""; public bool Bare;      // nombre dit, son unité ; Bare : « augmente le volume », sans dire de combien
         public long Hz; public bool Doubt;           // fréquence ; Doubt : les mots dits peuvent vouloir dire plusieurs fréquences
+        public bool Near;                            // Go : endroit de la fenêtre de devant (VoiceOrders.Ahead), pas de la fenêtre principale
         // écriture courte d'un ordre (journal, essais)
         public override string ToString()
         {
@@ -89,8 +90,9 @@ namespace HamRadioLink
         public readonly RadioDef Def; public readonly List<Word> Words = new List<Word>(); readonly Rig rig; readonly Ctl md, bd; readonly bool vfos;
         readonly List<string[]> modes = new List<string[]>();      // nom interne ou libellé, façon de le dire
 
-        // code : langue des ordres, « fr », « en »… ; places : clé et nom des endroits où l'on peut aller (VoiceNav.Places)
-        public VoiceOrders(Rig r, string code, List<KeyValuePair<string, string>> places = null) : this(r, code) { if (places != null) Spots(places); }
+        // code : langue des ordres, « fr », « en »… ; places : clé et nom des endroits où l'on peut aller (VoiceNav.Places) ; near : ceux de la fenêtre du programme qui est devant (journal…), qui l'emportent
+        public INavFace Ahead;
+        public VoiceOrders(Rig r, string code, List<KeyValuePair<string, string>> places = null, List<KeyValuePair<string, string>> near = null) : this(r, code) { if (near != null) Spots(near, true); if (places != null) Spots(places, false); }
         VoiceOrders(Rig r, string code)
         {
             pk = code == "fr" ? null : VoicePack.Get(code); rig = r; Def = r != null ? r.Def : null; if (Def == null) return; md = VoiceText.ModeCtl(r) ?? Def.Find("md0"); if (md != null && md.K != Kind.Choice) md = null; bd = Def.Find("band"); if (bd != null && (bd.K != Kind.Choice || Own)) bd = null; vfos = VfoCtl(Def) != null && !Own;
@@ -109,18 +111,28 @@ namespace HamRadioLink
             if (md != null) foreach (Item it in md.AllItems) { if (string.IsNullOrEmpty(it.Label)) continue; string s = SpellAll(VoiceText.Speak(it.Label)); if (had.Add(Plain(s))) modes.Add(new string[] { it.Label, s }); }
         }
         // endroits de la fenêtre (2.43) : chaque touche sous le nom que Tab lui donne, et les autres noms de ce réglage quand ils ne désignent rien d'autre
-        class Spot { public string Key, Name; public readonly List<string> Say = new List<string>(), Keys = new List<string>(); }
-        readonly List<Spot> spots = new List<Spot>();
+        class Spot { public string Key, Name; public bool Near; public readonly List<string> Say = new List<string>(), Keys = new List<string>(); }
+        readonly List<Spot> spots = new List<Spot>(); readonly HashSet<string> taken = new HashSet<string>();      // taken : noms déjà pris, le premier l'emporte
         static readonly string[,] Alias = { { "journal de trafic", "journal|log|carnet de trafic" }, { "paramètres", "réglages|options" }, { "moniteur cat", "moniteur" }, { "partage du poste", "partage" }, { "réglages du réseau", "réseau" }, { "changement de bande", "bandes" }, { "HamRadioLink", "la fenêtre principale" } };
-        void Spots(List<KeyValuePair<string, string>> l)
+        void Spots(List<KeyValuePair<string, string>> l, bool near)
         {
-            HashSet<string> had = new HashSet<string>(); Action<Spot, string> add = delegate(Spot s, string say) { say = pk == null ? SpellAll(say) : pk.SpellAll(say); string k = pk == null ? Plain(say) : pk.Fold(say); if (k.Length == 0 || !had.Add(k)) return; s.Say.Add(say); s.Keys.Add(k); };
-            foreach (KeyValuePair<string, string> p in l) { Spot s = new Spot(); s.Key = p.Key; s.Name = p.Value; add(s, pk == null ? p.Value : VoiceLang.To(pk.Code, p.Value)); if (s.Say.Count > 0) spots.Add(s); }
-            foreach (Spot s in spots) { Word w = Words.Find(delegate(Word x) { return x.Name == s.Name; }); if (w != null) foreach (string x in w.Say) add(s, x); if (pk == null) for (int i = 0; i < Alias.GetLength(0); i++) if (Alias[i, 0] == s.Name) foreach (string x in Alias[i, 1].Split('|')) add(s, x); }
+            Action<Spot, string> add = delegate(Spot s, string say) { say = pk == null ? SpellAll(say) : pk.SpellAll(say); string k = pk == null ? Plain(say) : pk.Fold(say); if (k.Length == 0 || !taken.Add(k)) return; s.Say.Add(say); s.Keys.Add(k); };
+            foreach (KeyValuePair<string, string> p in l) { string n = near ? Heard(p.Value) : pk == null ? p.Value : VoiceLang.To(pk.Code, p.Value); if (n == null) continue; Spot s = new Spot(); s.Key = p.Key; s.Name = p.Value; s.Near = near; add(s, n); if (s.Say.Count > 0) spots.Add(s); }
+            if (!near) foreach (Spot s in spots.FindAll(delegate(Spot x) { return !x.Near; })) { Word w = Words.Find(delegate(Word x) { return x.Name == s.Name; }); if (w != null) foreach (string x in w.Say) add(s, x); if (pk == null) for (int i = 0; i < Alias.GetLength(0); i++) if (Alias[i, 0] == s.Name) foreach (string x in Alias[i, 1].Split('|')) add(s, x); }
         }
+        // nom d'un endroit de la fenêtre de devant (2.47), dans la langue des ordres ; null : on ne saurait pas le dire (signes, autre alphabet, mot sans traduction, grand nombre)
+        static readonly Regex Latin = new Regex(@"^[\p{IsBasicLatin}\p{IsLatin-1Supplement}\p{IsLatinExtended-A}]+$", RegexOptions.CultureInvariant);
+        string Heard(string n)
+        {
+            string c = pk == null ? "fr" : pk.Code; if (n.IndexOf(VoiceLang.Mark) >= 0 ? VoiceLang.Code != c : !VoiceLang.Knows(c, n)) return null;
+            n = Regex.Replace(Regex.Replace(VoiceLang.To(c, n).Replace('’', '\''), @"[^\p{L}\p{Nd}'-]+|(?<!\p{L})['-]|['-](?!\p{L})", " "), " +", " ").Trim(); return n.Length == 0 || n.Length > 80 || !Latin.IsMatch(n) || Regex.IsMatch(n, @"\d{5}") ? null : n;
+        }
+        // les mêmes noms dits seuls, sans « aller sur » ; « annuler » se confondrait avec l'ordre « annule »
+        string Alone() { List<string> l = new List<string>(); foreach (Spot s in spots) if (s.Near && s.Name.Trim(VoiceLang.Mark) != "annuler") foreach (string x in s.Say) l.Add(Xml(x)); return l.Count > 0 ? Any(l) : ""; }
+        VoiceOrder Lone(string phrase) { string t = pk == null ? Plain(SpellAll(phrase ?? "")) : pk.Fold(pk.SpellAll(phrase ?? "")); VoiceOrder o = spots.Exists(delegate(Spot x) { return x.Near && x.Keys.Contains(t); }) ? Going(new VoiceOrder(), t) : null; return o != null && o.Near ? o : null; }
         // les noms, précédés ou non d'un article ; l' devant une voyelle (français, italien)
         string SpotNames(string article, bool elide) { List<string> l = new List<string>(), v = new List<string>(); foreach (Spot s in spots) foreach (string x in s.Say) { l.Add(Xml(x)); if (elide && "aeiouéèêà".IndexOf(char.ToLowerInvariant(x[0])) >= 0) v.Add("l'" + Xml(x)); } string all = Opt(Any(article)) + " " + Any(l); return v.Count == 0 ? all : Any(new string[] { all, Any(v) }); }
-        VoiceOrder Going(VoiceOrder o, string t) { if (t.StartsWith("@ ")) t = t.Substring(2); Spot s = spots.Find(delegate(Spot x) { return x.Keys.Contains(t); }); if (s == null) return null; o.Do = VoiceOrder.Act.Go; o.What = s.Key; return o; }
+        VoiceOrder Going(VoiceOrder o, string t) { if (t.StartsWith("@ ")) t = t.Substring(2); Spot s = spots.Find(delegate(Spot x) { return x.Keys.Contains(t); }); if (s == null) return null; o.Do = VoiceOrder.Act.Go; o.What = s.Key; o.Near = s.Near; return o; }
         public List<string> SpotList { get { List<string> l = new List<string>(); foreach (Spot s in spots) l.Add(s.Say[0]); return l; } }
         bool Own { get { return Def.Key == "ic7760"; } }      // poste commandé par sa propre fenêtre : elle ne reçoit du reste du programme que fréquence, mode, puissance, volume et split (IcSet)
         static bool Usable(Ctl c)
@@ -177,7 +189,7 @@ namespace HamRadioLink
         }
         static int Snap(double v, int lo, int hi, int st) { return Math.Max(lo, Math.Min(hi, lo + (int)Math.Round((v - lo) / st) * st)); }
         static string Limits(Word w, double a, double z, string unit) { return Cap(w.Name) + " : de " + VoiceText.Speak(a.ToString("0.#", CultureInfo.InvariantCulture)) + " à " + VoiceText.Speak(z.ToString("0.#", CultureInfo.InvariantCulture)) + (unit.Length > 0 ? " " + unit : "") + "."; }
-        public static string Cap(string s) { return s.Length == 0 ? s : char.ToUpper(s[0]) + s.Substring(1); }
+        public static string Cap(string s) { int i = s.Length > 1 && s[0] == VoiceLang.Mark ? 1 : 0; return s.Length == 0 ? s : s.Substring(0, i) + char.ToUpper(s[i]) + s.Substring(i + 1); }
         // « augmente », « baisse » sans dire de combien : à peu près un dixième de la course ; un cran quand la course n'en a que quelques dizaines
         public int Notch(Word w, int cur, int sens)
         {
@@ -264,7 +276,7 @@ namespace HamRadioLink
                 List<string> bn = new List<string>(); foreach (Range b in Bands) if (HasBand(b)) bn.Add(SpellAll(b.Name)); if (bn.Count > 0) top.Add(r.Add("bande", Opt(Any("bande des|bande|passe sur|passe sur les|passe sur la bande des|va sur|va sur les|va sur la bande des|aller sur|aller sur les|aller sur la bande des|les")) + " " + Any(bn)));
                 if (vfos) top.Add(Opt(Any("passe sur le|va sur le|aller sur le|mets le|le")) + " V F O " + Any("A|B"));
             }
-            if (spots.Count > 0) top.Add(r.Add("aller", Any(GoTo) + " " + SpotNames("le|la|les", true)));
+            if (spots.Count > 0) top.Add(r.Add("aller", Any(GoTo) + " " + SpotNames("le|la|les", true))); string alone = Alone(); if (alone.Length > 0) top.Add(r.Add("ici", alone));
             List<string> talk = new List<string>(); for (int i = 0; i < Talks.GetLength(0); i++) talk.AddRange(Talks[i, 1].Split('|')); top.Add(r.Add("dire", Any(talk)));
             return Head(lang) + "<rule id=\"ordre\" scope=\"public\">" + Any(top) + "</rule>\n" + r + "</grammar>\n";
         }
@@ -288,9 +300,10 @@ namespace HamRadioLink
         static List<string> Cut(string t) { return new List<string>(t.Split(new char[] { ' ' }, StringSplitOptions.RemoveEmptyEntries)); }
 
         // sens d'une phrase ; null = pas un ordre connu de ce poste
-        public VoiceOrder Parse(string phrase)
+        public VoiceOrder Parse(string phrase) { return (pk != null ? ParseL(phrase) : ParseF(phrase)) ?? Lone(phrase); }      // un nom dit seul : les ordres du poste passent d'abord
+        VoiceOrder ParseF(string phrase)
         {
-            if (pk != null) return ParseL(phrase); string t = Plain(SpellAll(phrase ?? "")), q; if (t.Length == 0) return null; VoiceOrder o = new VoiceOrder(); o.Do = VoiceOrder.Act.Talk;
+            string t = Plain(SpellAll(phrase ?? "")), q; if (t.Length == 0) return null; VoiceOrder o = new VoiceOrder(); o.Do = VoiceOrder.Act.Talk;
             for (int i = 0; i < Reply.GetLength(0); i++) if (Is(t, Reply[i, 1])) { o.What = Reply[i, 0]; return o; } for (int i = 0; i < Talks.GetLength(0); i++) if (Is(t, Talks[i, 1])) { o.What = Talks[i, 0]; return o; }
             q = t; if (Verb(ref q, GoTo) && Going(o, q) != null) return o;
             // verbe du début
@@ -404,7 +417,7 @@ namespace HamRadioLink
                 kn.Add(w.Name + alt + (w.Lo <= w.Hi ? " : de " + w.Lo.ToString("0.#") + " à " + w.Hi.ToString("0.#") + (w.Unit.Length > 0 ? " " + w.Unit : "") : ""));
             }
             line("Demander", "Dites seulement le nom : fréquence, mode, bande, V F O, R O S, signal, heure, état complet, ou le nom d'un réglage ci-dessous.\r\n    « Puissance ? », « Donne-moi le signal », « Réducteur de bruit ? »");
-            Action go = delegate { if (spots.Count > 0) line("Aller à une touche ou à une fenêtre", "« Aller sur puissance », « Aller sur le journal ». La touche est choisie : + et − la règlent. Une fenêtre s'ouvre.\r\n    " + string.Join(", ", SpotList.ToArray())); }; if (Def == null) { go(); line("Le poste", "Connectez un poste : la liste montrera ses réglages."); return b.ToString(); }
+            Action go = delegate { if (spots.Count > 0) line("Aller à une touche ou à une fenêtre", "« Aller sur puissance », « Aller sur le journal ». La touche est choisie : + et − la règlent. Une fenêtre s'ouvre. Dans le journal et les autres fenêtres, leurs propres touches aussi, et leur nom seul suffit : « Supprimer », « Ajouter ».\r\n    " + string.Join(", ", SpotList.ToArray())); }; if (Def == null) { go(); line("Le poste", "Connectez un poste : la liste montrera ses réglages."); return b.ToString(); }
             line("Fréquence", "« 14 230 », « 14 mégahertz 230 », « 7 zéro 90 », « 21 virgule 285 », « monte de 5 kilohertz », « descends de 500 hertz »\r\n    Hors des bandes amateur, dites « mégahertz » ou « virgule » : « 9 mégahertz 420 »."); List<string> bn = new List<string>(); foreach (Range x in Bands) if (HasBand(x)) bn.Add(x.Name); line("Bande", "« Bande des 40 mètres », « Passe sur 20 mètres » : " + string.Join(", ", bn.ToArray()));
             List<string> mn = new List<string>(); foreach (string[] m in modes) mn.Add(m[1]); if (mn.Count > 0) line("Mode", "« Mode U S B », « Passe en C W » : " + string.Join(", ", mn.ToArray())); if (vfos) line("VFO", "« V F O A », « V F O B »");
             if (sw.Count > 0) line("Marche, arrêt", "« Compresseur marche », « Coupe le compresseur » :\r\n    " + string.Join("\r\n    ", sw.ToArray())); if (ch.Count > 0) line("Choix", "« A G C lent » :\r\n    " + string.Join("\r\n    ", ch.ToArray()));

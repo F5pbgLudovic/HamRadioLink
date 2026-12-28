@@ -55,19 +55,21 @@ namespace HamRadioLink
         static void Stuck(string why) { CatLog.Event("ordres", why + " : programme d'écoute relancé"); ear.Close(true); Fell(); }
 
         // liste des phrases du poste affiché, avec ses réglages du moment. Fabriquée hors du fil de l'affichage, donnée au programme d'écoute seulement si elle a changé (autre poste, autre mode, touche renommée…).
-        static VoiceOrders orders; static string sent; static bool loaded; static int prep;
+        static VoiceOrders orders; static string sent; static bool loaded, bare; static int prep;      // bare : le moteur a refusé les noms d'une fenêtre, ils ne lui sont plus donnés
         static void Prepare()
         {
-            loaded = false; Rig r = active(); EarLink e = ear; string old = sent, l = lang, c = code; int n = ++prep; List<KeyValuePair<string, string>> pl = Places;
+            loaded = false; Rig r = active(); EarLink e = ear; string old = sent, l = lang, c = code; int n = ++prep; FormFace w = bare ? null : Ahead; List<KeyValuePair<string, string>> pl = Places, own = w != null ? VoiceNav.Places(w) : null;
             ThreadPool.QueueUserWorkItem(delegate
             {
                 VoiceOrders v = null; string t = null, file = null;
-                for (int i = 0; i < 3 && file == null; i++) try { v = new VoiceOrders(r, c, pl); t = v.Srgs(l); if (t == old) break; file = TempFile(t); } catch (Exception ex) { v = null; if (i == 2) CatLog.Event("ordres", "liste des phrases : " + ex.Message); Thread.Sleep(20); }      // la face du poste est peut-être en train d'être modifiée
+                for (int i = 0; i < 3 && file == null; i++) try { v = new VoiceOrders(r, c, pl, own); v.Ahead = w; t = v.Srgs(l); if (t == old) break; file = TempFile(t); } catch (Exception ex) { v = null; if (i == 2) CatLog.Event("ordres", "liste des phrases : " + ex.Message); Thread.Sleep(20); }      // la face du poste est peut-être en train d'être modifiée
                 Ui(delegate { if (n != prep || e != ear) return; loaded = true; if (v == null) return; orders = v; if (file != null) { sent = t; e.Send("ordres", file); } });
             });
         }
         // endroits de la fenêtre où « aller sur… » mène, relevés dans le fil de l'affichage (moins d'une milliseconde)
         static INavFace face; static INavFace Face { get { return face ?? win as INavFace; } }
+        // le journal, ou toute autre fenêtre du programme, quand elle est devant (2.47) : ses propres touches d'abord, et leur nom seul suffit
+        static FormFace Ahead { get { Form f = Control.FromHandle(Desk.Fore()) as Form; return f == null || f == win || f is MainForm || !f.Visible ? null : FormFace.Of(f); } }
         public static List<KeyValuePair<string, string>> Places { get { return Face != null ? VoiceNav.Places(Face) : null; } }
         static string TempFile(string text) { string f = Path.Combine(Path.GetTempPath(), "hrl-ordres-" + Guid.NewGuid().ToString("N") + ".grxml"); File.WriteAllText(f, text, new UTF8Encoding(false)); return f; }      // effacé par le programme d'écoute
 
@@ -88,7 +90,7 @@ namespace HamRadioLink
         // Elle doit rester enfoncée seule un court instant : Ctrl + C, Ctrl + clic… restent à l'autre programme, sans ouvrir le micro.
         public static bool Everywhere { get { return Cfg.GetBool("voix.ordres.partout", true); } }
         public static bool Harmless(Keys k) { return k == Keys.RControlKey || (k >= Keys.F13 && k <= Keys.F24); }      // touches qui, seules, ne font rien dans les autres programmes
-        static Keys Wide { get { Keys k = On && Everywhere ? Shortcuts.Get(null, KeyId) : Keys.None; return Harmless(k) ? k : Keys.None; } }      // None : la touche n'agit que dans la fenêtre principale
+        static Keys Wide { get { Keys k = On ? Shortcuts.Get(null, KeyId) : Keys.None; return Harmless(k) && (Everywhere || Ahead != null) ? k : Keys.None; } }      // None : la touche n'agit que dans la fenêtre principale ; dans les autres fenêtres de HamRadioLink, elle agit toujours
         const int Alone = 200;      // ms
         static int vk; static bool spent, arming; static readonly bool[] before = new bool[255];      // before : ce qui était déjà enfoncé en même temps que la touche
         static readonly int[] Mods = { 1, 2, 4, 5, 6, 0x10, 0x11, 0x12, 0x5B, 0x5C, 0xA2 };      // souris, Maj, Ctrl, Alt, Windows, Ctrl de gauche
@@ -145,7 +147,7 @@ namespace HamRadioLink
             {
                 case "pret": lang = p[1]; ready = true; ear.Send("reponses", TempFile(VoiceOrders.SrgsReply(code, lang))); Prepare(); CatLog.Event("ordres", "écoute prête en " + Since(born) + " ms (" + lang + ", programme " + ear.Pid + ")"); return;
                 case "absent": trouble = p[1]; CatLog.Event("ordres", trouble); return;
-                case "erreur": CatLog.Event("ordres", "erreur de la reconnaissance vocale : " + p[1]); if (st != St.Idle) { Rest(); Tell("La reconnaissance vocale de Windows a échoué. Recommencez."); } return;
+                case "erreur": CatLog.Event("ordres", "erreur de la reconnaissance vocale : " + p[1]); if (orders != null && orders.Ahead != null) { bare = true; sent = null; } if (st != St.Idle) { Rest(); Tell("La reconnaissance vocale de Windows a échoué. Recommencez."); } return;
                 case "charge": return;
             }
             if (st == St.Idle || p[1] != turn.ToString()) return;      // écoute abandonnée entre-temps
@@ -176,7 +178,7 @@ namespace HamRadioLink
         }
         static string Yes { get { return VoiceOrders.YesNo(Lang, true); } }      // le mot que l'écoute attend, dans la langue des ordres
         // réponse : dite, et montrée dans la ligne d'état dans la langue de la voix
-        static void Tell(string text) { if (text.Length == 0) return; if (trial != null) trial(VoiceLang.Say(text)); else note(VoiceLang.Say(text)); Voice.Say(text, Voice.Ask, null); }
+        static void Tell(string text) { if (text.Length == 0) { if (trial == null) note(""); return; } if (trial != null) trial(VoiceLang.Say(text)); else note(VoiceLang.Say(text)); Voice.Say(text, Voice.Ask, null); }
 
         // ------------------------------------------------------------ exécution, l'un après l'autre, dans un fil à part : chaque réglage attend la réponse du poste
         class Order { public Rig R; public VoiceOrders V; public VoiceOrder O; }
@@ -205,7 +207,7 @@ namespace HamRadioLink
         {
             ask = null; VoiceOrder o = j.O; Rig r = j.R; string no;
             if (o.Do == VoiceOrder.Act.Talk) switch (o.What) { case "silence": Voice.Stop(); return ""; case "répète": return OnUi(delegate { return VoiceWatch.Answer("v-repete"); }); case "aide": return Help; case "annule": break; default: return ""; }
-            if (o.Do == VoiceOrder.Act.Read && o.W == null) return OnUi(delegate { return VoiceWatch.Answer(o.What); }); if (o.Do == VoiceOrder.Act.Go) return OnUi(delegate { return VoiceOrders.Cap(VoiceNav.GoTo(Face, o.What)) + "."; });      // rien n'est envoyé au poste : pas de « oui » à attendre
+            if (o.Do == VoiceOrder.Act.Read && o.W == null) return OnUi(delegate { return VoiceWatch.Answer(o.What); }); if (o.Do == VoiceOrder.Act.Go) return OnUi(delegate { string g = VoiceNav.GoTo(o.Near ? j.V.Ahead : Face, o.What); return g.Length == 0 ? g : VoiceOrders.Cap(g) + "."; });      // rien n'est envoyé au poste : pas de « oui » à attendre
             if ((no = NotReady(r)) != null) return no;
             if (o.Do == VoiceOrder.Act.Read) { r.ReadBack(o.W.C, null, 1500); return VoiceOrders.Cap(Named(r, o.W.C, r.Get(o.W.C.Id))) + "."; }
             Plan p = o.Do == VoiceOrder.Act.Talk ? Back(r, out no) : Make(r, j.V, o, out no); if (p == null) return no; if ((no = Locked(p)) != null) return no; if (p.Risky || !sure) { ask = p; return ""; } return Carry(p);
@@ -308,7 +310,7 @@ namespace HamRadioLink
         // ------------------------------------------------------------ essais automatiques : phrases données comme si elles avaient été entendues
         public static void TestStart(Control w, Func<Rig> act, Action<string> notice) { win = null; Start(w, act, notice); question = null; past.Clear(); trial = null; only = new Mutex(); IntPtr h = w.Handle; Desk.Fore = delegate { return h; }; Desk.Down = delegate { return false; }; }
         public static void TestFace(INavFace f) { face = f; }
-        public static void TestHear(string text, double score) { orders = new VoiceOrders(active(), Lang, Places); Understand(new string[] { "dit", "0", "0", "0", "0", score.ToString("0.000", CultureInfo.InvariantCulture) + " " + text }); }
+        public static void TestHear(string text, double score) { FormFace w = Ahead; orders = new VoiceOrders(active(), Lang, Places, w != null ? VoiceNav.Places(w) : null); orders.Ahead = w; Understand(new string[] { "dit", "0", "0", "0", "0", score.ToString("0.000", CultureInfo.InvariantCulture) + " " + text }); }
         public static bool TestBusy { get { lock (jobs) return working; } }
         public static EarLink TestEar { get { return ear; } } public static void TestTrouble(string s) { trouble = s; }
     }

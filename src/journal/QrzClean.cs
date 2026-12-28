@@ -62,8 +62,9 @@ namespace HamRadioLink.Journal
         public void Dispose() { if (ws != null) { try { ws.Dispose(); } catch { } } }
     }
 
-    public class QrzCleanForm : Form
+    public class QrzCleanForm : Form, INavBusy
     {
+        public bool NavBusy { get { return busy; } }
         readonly NumericUpDown numDays; readonly Button btnOpen, btnClean, btnStop; readonly ProgressBar bar; readonly TextBox txt;
         readonly JavaScriptSerializer ser = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
         int port; Process edge; volatile bool stop, busy;

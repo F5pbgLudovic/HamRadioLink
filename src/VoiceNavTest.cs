@@ -22,7 +22,7 @@ namespace HamRadioLink
             }
             public Control NavStage { get { return Stage; } } public Rig NavRig { get { return R; } } public bool Asked; public bool NavTyping(bool tab) { Asked = tab; return Typing; } public bool NavTaken(Keys k) { return Taken; } public void NavFocus() { Focus++; } public string ShowNo; public int Shows; public string NavShow() { Shows++; return ShowNo; }
             // les noms du bandeau et des pages des Paramètres, comme dans la vraie fenêtre
-            const string Head = "poste,moniteur cat,aide,alertes,paramètres,import et export des réglages,liaison,port,vitesse du port,bits d'arrêt,R T S,D T R,réglages du réseau,serveur,journal de trafic,partage du poste,ampli,verrouillage du programme"; public string Opened;
+            const string Head = "poste,vue,postes côte à côte,postes l'un sous l'autre,heure,état,adresse,port réseau,adresse C I V,moniteur cat,aide,alertes,paramètres,import et export des réglages,liaison,port,vitesse du port,bits d'arrêt,R T S,D T R,réglages du réseau,serveur,journal de trafic,partage du poste,ampli,verrouillage du programme"; public string Opened;
             public List<NavStop> NavMore()
             {
                 List<NavStop> l = new List<NavStop>(); l.Add(new NavItem("w:main", null, "HamRadioLink", null, delegate { return null; })); foreach (string s in Head.Split(',')) { string n = s; NavItem i = new NavItem("h:" + s, null, s, null, delegate { Opened = n; return "fenêtre ouverte"; }); i.Opens = true; l.Add(i); }
@@ -56,7 +56,7 @@ namespace HamRadioLink
 
         public static void Run(Action<bool, string> check, Action<string> info, string part)
         {
-            Cfg.Set("voix.langue", "fr"); bool gate = Rig.NoGate, save = HW.NoSave; HW.NoSave = true;
+            if (part == "navf") { VoiceWindowsTest.Run(check, info); return; } Cfg.Set("voix.langue", "fr"); bool gate = Rig.NoGate, save = HW.NoSave; HW.NoSave = true;
             try { if (part == "nav" || part == "navt") Faces(check, info); if (part != "navt") Live(check, info, part); }
             finally { VoiceNav.TestReset(); Voice.Sink = null; Voice.OnAir = false; Cfg.SetBool("voix.on", false); Rig.NoGate = gate; HW.NoSave = save; MainForm.AppLocked = false; }
         }
@@ -116,6 +116,7 @@ namespace HamRadioLink
         static bool Until(Func<bool> f, int ms) { int t0 = Environment.TickCount; while (unchecked(Environment.TickCount - t0) < ms) { if (f()) return true; Pump(30); } return f(); }
         static string Heard() { Until(delegate { return All().Length > 0; }, 4000); return All(); }      // PC très chargé : la phrase vient en retard, elle n'est pas perdue
         static string Tab(int dir = 1) { Clear(); VoiceNav.Key(face, dir > 0 ? Keys.Tab : Keys.Tab | Keys.Shift, false); Pump(200); return Heard(); }
+        static string Side(Keys k = Keys.Apps) { Clear(); VoiceNav.Key(face, k, false); Pump(320); return Heard(); }
         static string Plus(int dir = 1, int wait = 260) { Clear(); VoiceNav.Key(face, dir > 0 ? Keys.Add : Keys.Subtract, false); Pump(wait); return Heard(); }
         static bool Go(string id) { string key = id.StartsWith("h:") ? id : "r:" + rig.Def.Key + ":" + id; int n = face.NavStops().Count; for (int i = 0; i <= n; i++) { if (VoiceNav.Current != null && VoiceNav.Current.Key == key) { Pump(100); Clear(); return true; } VoiceNav.Key(face, Keys.Tab, false); Pump(5); } Check(false, "navigation : « " + id + " » jamais atteint par Tab"); return false; }
         static void Said(string got, string want, string what) { Check(Regex.IsMatch(got, "^(" + want + ")$"), "navigation, " + what + " : « " + got + " » au lieu de « " + want + " »"); }
@@ -171,7 +172,11 @@ namespace HamRadioLink
             }
             HW w = null; if (on("navv")) {
             // verrous
-            first = Tab(); VoiceNav.Leave(); rig.Set(d.Find("pwr"), "50"); Pump(2800); Go("pwr"); w = face.W.Find(delegate(HW x) { return x.Def.Id == "pwr"; }); w.Locked = true; string p0 = rig.Get("pwr"); Said(Plus(), "Réglage verrouillé sur l'écran\\.", "+ sur un réglage verrouillé"); check(rig.Get("pwr") == p0, "navigation : un réglage verrouillé change"); Tab(-1); Said(Tab(), "Puissance, \\d+ watts, verrouillé\\.", "Tab sur un réglage verrouillé"); w.Locked = false; MainForm.AppLocked = true; Said(Plus(), "Programme verrouillé\\.", "+ programme verrouillé"); check(rig.Get("pwr") == p0, "navigation : le programme verrouillé laisse régler"); MainForm.AppLocked = false;
+            first = Tab(); VoiceNav.Leave(); rig.Set(d.Find("pwr"), "50"); Pump(2800); Go("pwr"); w = face.W.Find(delegate(HW x) { return x.Def.Id == "pwr"; }); w.Locked = true; string p0 = rig.Get("pwr"); Said(Plus(), "Réglage verrouillé sur l'écran\\.", "+ sur un réglage verrouillé"); check(rig.Get("pwr") == p0, "navigation : un réglage verrouillé change"); Tab(-1); Said(Tab(), "Puissance, \\d+ watts, verrouillé\\.", "Tab sur un réglage verrouillé"); w.Locked = false; MainForm.AppLocked = true; Said(Plus(), "Programme verrouillé\\.", "+ programme verrouillé"); check(rig.Get("pwr") == p0, "navigation : le programme verrouillé laisse régler"); Said(Side(), "Programme verrouillé\\.", "touche Menu, programme verrouillé"); check(!w.Locked, "navigation : touche Menu, programme verrouillé : un verrou est posé"); MainForm.AppLocked = false;
+            // touche Menu, Maj + F10 : ce que fait le clic droit (verrou de l'organe, ou de la seule case choisie) ; rien n'est envoyé au poste
+            Said(Side(), "Puissance, verrouillage, marche\\.", "touche Menu sur la puissance"); check(w.Locked, "navigation : la touche Menu ne verrouille pas"); Said(Side(Keys.Shift | Keys.F10), "Puissance, verrouillage, arrêt\\.", "Maj + F10 sur la puissance"); check(!w.Locked && rig.Get("pwr") == p0, "navigation : Maj + F10 ne libère pas la puissance, ou la change");
+            { Go("md0"); HRow row = face.W.Find(delegate(HW x) { return x.Def.Id == "md0"; }) as HRow; Ctl md = d.Find("md0"); int i = Item.At(md.ItemList, rig.Get("md0")); string m = "Mode principal, " + VoiceText.Choice(md, md.ItemList[i]) + ", verrouillage, "; Said(Side(), m + "marche\\.", "touche Menu sur le mode"); check(row != null && row.CellLocked(i) && row.LockCount == 1, "navigation : la touche Menu ne verrouille pas le mode choisi, ou en verrouille d'autres"); Said(Side(), m + "arrêt\\.", "touche Menu, seconde fois, sur le mode"); check(row != null && row.LockCount == 0, "navigation : le mode reste verrouillé"); }
+            Go("h:connect"); Said(Side(), "Connexion, aucun menu\\.", "touche Menu sur une touche qui n'en a pas"); VoiceNav.Leave(); Said(Side(), "Aucune touche choisie, tabulation pour avancer\\.", "touche Menu sans touche choisie"); face.Typing = true; check(!VoiceNav.Key(face, Keys.Apps, false), "navigation : la touche Menu est prise pendant une saisie"); face.Typing = false; Go("pwr");
             // le poste ne suit pas, ou ne répond plus à la question : la voix le dit
             link.DropIs = "^PC\\d"; Pump(2600); for (int i = 0; i < 6; i++) { VoiceNav.Key(face, Keys.Add, false); Pump(20); } Said(Plus(1, 5000), "\\d+ watts\\. \\| Le poste est resté sur \\d+ watts\\.", "ordre perdu"); link.DropIs = null; Pump(1500); link.MuteIs = "PC"; Said(Plus(1, 5500), "\\d+ watts\\. \\| Le poste n'a pas répondu\\.", "question sans réponse"); link.MuteIs = null; Pump(2600);
             // touche retirée de l'écran, Échap, Tab suivant

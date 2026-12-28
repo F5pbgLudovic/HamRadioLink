@@ -24,7 +24,7 @@ namespace HamRadioLink
         public Pw2State State { get { lock (lk) return state; } }
         public double AgeSec { get { lock (lk) return tStatus == DateTime.MinValue ? 1e9 : (DateTime.UtcNow - tStatus).TotalSeconds; } }
         void Bump(string status) { if (status != null && status != Status) { try { CatLog.Event("ampli", "IC-PW2 état : " + status); } catch { } } lock (lk) { if (status != null) Status = status; Version++; Monitor.PulseAll(lk); } Action h = Changed; if (h != null) { try { h(); } catch { } } }
-        void Say(string r) { lock (lk) LastResult = r; Bump(null); try { CatLog.Event("ampli", "IC-PW2 : " + r); } catch { } }
+        public int Results; void Say(string r) { lock (lk) { LastResult = r; Results++; } Bump(null); try { CatLog.Event("ampli", "IC-PW2 : " + r); } catch { } }      // Results : le même refus deux fois de suite est aussi une nouvelle (voix)
 
         // ---- connexion
         public bool Connect()

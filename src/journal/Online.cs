@@ -510,7 +510,7 @@ namespace HamRadioLink.Journal
         public static string UploadLotw(List<Qso> qsos)
         {
             string tqsl = App.Cfg.Get("lotw.tqsl", "C:\\Program Files (x86)\\TrustedQSL\\tqsl.exe"), loc = App.Cfg.Get("lotw.location", ""); Begin();
-            if (!File.Exists(tqsl)) throw new Exception(Tr.T("TQSL introuvable : ") + tqsl + " (Tools > Online services).");
+            if (!File.Exists(tqsl)) throw new Exception(Tr.T("TQSL introuvable : ") + tqsl + Tr.T(" (Tools > Online services)."));
             if (loc.Length == 0) throw new Exception(Tr.T("LoTW : nom de la « Station Location » de TQSL à renseigner."));
             string f = Path.Combine(Path.GetTempPath(), "hrl-lotw-" + Guid.NewGuid().ToString("N") + ".adi"); int code; string o;
             try { File.WriteAllText(f, ExportOnline(qsos), new UTF8Encoding(false)); o = RunTqsl(tqsl, "-d -q -a all -u -l \"" + loc + "\" \"" + f + "\"", 600000, out code); }

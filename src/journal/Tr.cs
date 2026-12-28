@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace HamRadioLink.Journal
 {
@@ -38,6 +39,27 @@ namespace HamRadioLink.Journal
             }
             return d;
         }
+        // la voix (2.46) peut parler une autre langue que celle du journal : texte français -> traduction dans la langue lang ; null = pas de traduction
+        static readonly Dictionary<string, Dictionary<string, string>> spoken = new Dictionary<string, Dictionary<string, string>>(); static Dictionary<string, string> back; static string backOf;
+        public static string In(string lang, string fr)
+        {
+            Dictionary<string, string> d; string t; lock (spoken) if (!spoken.TryGetValue(lang, out d)) spoken[lang] = d = Table(lang); return d != null && fr != null && d.TryGetValue(fr.Trim(), out t) && t.Length > 0 ? t : null;
+        }
+        // mots et courtes expressions de cette table, en minuscules et sans ponctuation finale : la voix s'en sert pour ce que sa propre table n'a pas ; pas les morceaux de phrase (« Les », « Connexion à »)
+        static readonly Regex Piece = new Regex(@"(^|\s)(le|la|les|un|une|de|du|des|à|au|aux|dans|sur|par|pour|et|ou|en|depuis|vers)$|^le port$", RegexOptions.CultureInvariant);
+        public static IEnumerable<KeyValuePair<string, string>> Terms(string lang)
+        {
+            Dictionary<string, string> d = Table(lang); if (d == null) yield break; char[] end = { ' ', ':', '.', '…', '*' }; foreach (KeyValuePair<string, string> p in d)
+            {
+                string k = p.Key.Trim().TrimEnd(end).Replace('’', '\'').ToLowerInvariant(), v = p.Value.Trim().TrimEnd(end).Replace('’', '\''); if (k.Length < 2 || k.Length > 60 || v.Length == 0 || v.IndexOfAny("/[]{}|\n;".ToCharArray()) >= 0) continue; bool plain = true; foreach (char c in k) if (!char.IsLetter(c) && c != ' ' && c != '\'' && c != '-') plain = false; if (plain && !Piece.IsMatch(k)) yield return new KeyValuePair<string, string>(k, v);
+            }
+        }
+        // texte affiché, dans la langue du journal -> texte français d'origine ; null = il n'est pas traduit
+        public static string Back(string shown)
+        {
+            string c = Code; Dictionary<string, string> d = table, e = english; if (c == "fr" || d == null) return null; if (backOf != c) { back = new Dictionary<string, string>(StringComparer.Ordinal); foreach (Dictionary<string, string> x in new Dictionary<string, string>[] { d, e }) if (x != null) foreach (KeyValuePair<string, string> p in x) if (!back.ContainsKey(p.Value)) back[p.Value] = p.Key; backOf = c; }
+            string t; return back.TryGetValue((shown ?? "").Trim(), out t) ? t : null;
+        }
         // fichier de traduction : une ligne « texte français TAB traduction », avec BS BS, BS n, BS r, BS t pour les caractères spéciaux
         public static string Esc(string s)
         {
@@ -53,9 +75,12 @@ namespace HamRadioLink.Journal
         }
 
         // Traduit un texte français (les espaces de début et de fin sont conservés).
+        // clés restées en anglais : ce que l'interface française en montre (2.50) ; les autres langues gardent leur traduction
+        static readonly Dictionary<string, string> frenchText = new Dictionary<string, string>(StringComparer.Ordinal) { { "Layout : colonnes affichées", "Colonnes affichées" }, { "Check for updates", "Chercher une mise à jour" }, { "Update now", "Mettre à jour" }, { "Backups folder", "Sauvegardes" }, { "MariaDB engine", "Moteur MariaDB" } };
+        static string InFrench(string s) { string t; return frenchText.TryGetValue(s, out t) ? t : s.IndexOf("Online services", StringComparison.Ordinal) < 0 ? s : s.Replace("Tools > ", "Outils > ").Replace("Online services", "Services en ligne"); }
         public static string T(string fr)
         {
-            if (string.IsNullOrEmpty(fr) || Code == "fr") return fr; Dictionary<string, string> d = table, e = english; if (d == null && e == null) return fr;
+            if (string.IsNullOrEmpty(fr)) return fr; if (Code == "fr") return InFrench(fr); Dictionary<string, string> d = table, e = english; if (d == null && e == null) return fr;
             int a = 0, z = fr.Length; while (a < z && char.IsWhiteSpace(fr[a])) a++; while (z > a && char.IsWhiteSpace(fr[z - 1])) z--; if (a == z) return fr;
             string core = fr.Substring(a, z - a), t = null; if ((d == null || !d.TryGetValue(core, out t) || t.Length == 0) && (e == null || !e.TryGetValue(core, out t) || t.Length == 0)) return fr;
             return fr.Substring(0, a) + t + fr.Substring(z);

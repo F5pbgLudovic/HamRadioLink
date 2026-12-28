@@ -31,17 +31,28 @@ namespace HamRadioLink
         public event Action<string> Problem;
         public string CardName { get; private set; }
         public string OutputName { get; private set; }
-        // Télécommande Android : « Tap » reçoit le son capturé (mono, fréquence d'entrée) ; mode « source poussée » (captureId null) :
-        // le son vient de Feed (réseau, PCM 16 bits mono 16 kHz) au lieu d'une carte son.
+        // Télécommande Android : « Tap » reçoit le son capturé (mono, fréquence d'entrée ; rien tant que Muted est vrai) ; mode « source poussée » (captureId null) :
+        // le son vient de Feed (réseau, PCM 16 bits mono, 16 kHz ou feedRate) au lieu d'une carte son.
         public Action<float[], int, int> Tap;
-        readonly bool feed;
+        readonly bool feed, ear; readonly int feedRate = 16000;
         readonly System.Collections.Concurrent.ConcurrentQueue<short[]> feedQ = new System.Collections.Concurrent.ConcurrentQueue<short[]>();
-        float[] tapBuf = new float[0];
-        public void Feed(short[] pcm) { if (!feed || Muted || pcm == null || feedQ.Count > 40) return; feedQ.Enqueue(pcm); }
+        float[] tapBuf = new float[0], lr = new float[0];
+        public void Feed(short[] pcm) { if (!feed || Muted || pcm == null || feedQ.Count > 100) return; feedQ.Enqueue(pcm); }
+        // Son reçu par le réseau (2.49) : réserve de « ahead » ms contre ses retards, sur la sortie choisie (null = celle de Windows), avec l'égaliseur de la réception.
+        volatile SoundReserve reserve; volatile int ahead; public SoundReserve Reserve { get { return reserve; } }
+        public int Ahead { set { ahead = value; SoundReserve r = reserve; if (r != null) r.Want = value; } }
+        public event Action<int> Cut;                  // coupure du son reçu (durée du silence, ms), appelé depuis le fil audio
+        public readonly Recent Late = new Recent(2000);      // retards de ce fil (ms) : c'est alors le PC qui était occupé, pas le réseau
+        public readonly Recent Level = new Recent(500);      // niveau du son (0 à 100), après l'égaliseur et avant le volume
+        public string Fault { get { return lastProblem; } }      // "" = la carte son marche
+        readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
+        public static RigMonitor Net(string outputId, int rate, int ahead, string label) { return new RigMonitor(null, outputId, false, false, label, true, rate, ahead, null); }
+        // Micro écouté par le programme seul (2.49) : chaque bloc va à « tap » ; aucune sortie n'est ouverte, rien n'est rejoué.
+        public static RigMonitor Ear(string captureId, string label, Action<float[], int, int> tap) { return new RigMonitor(captureId, null, false, true, label, false, 0, 0, tap); }
 
         readonly Thread thread;
         volatile bool stopping;
-        string lastProblem = "";
+        volatile string lastProblem = "";
 
         AudioRecorder.IAudioClient inClient, outClient;
         AudioRecorder.IAudioCaptureClient capture;
@@ -66,19 +77,20 @@ namespace HamRadioLink
 
         public RigMonitor(string captureId, bool muted) : this(captureId, null, muted, false, "Écoute du poste") { }
 
-        // Son poussé (Feed) joué sur la sortie par défaut de Windows (LAN du TS-890S : PCM 16 bits mono 16 kHz)
-        public RigMonitor(string label) : this(null, null, false, true, label, true) { }
-        public RigMonitor(string captureId, string outputId, bool muted, bool raw, string label) : this(captureId, outputId, muted, raw, label, false) { }
-        RigMonitor(string captureId, string outputId, bool muted, bool raw, string label, bool feedDefault)
+        public RigMonitor(string captureId, string outputId, bool muted, bool raw, string label) : this(captureId, outputId, muted, raw, label, false, 0, 0, null) { }
+        RigMonitor(string captureId, string outputId, bool muted, bool raw, string label, bool net, int rate, int ahead, Action<float[], int, int> tap)
         {
-            CaptureId = captureId; feed = captureId == null && (outputId != null || feedDefault);
+            CaptureId = captureId; feed = captureId == null && (outputId != null || net);
             OutputId = outputId;
             this.raw = raw;
             this.label = label;
             Muted = muted;
+            if (net) { feedRate = rate; this.ahead = ahead; }
+            if (tap != null) { Tap = tap; ear = true; }
             thread = new Thread(Run);
             thread.IsBackground = true;
             thread.Name = label;
+            thread.Priority = ThreadPriority.AboveNormal;      // peu de travail, mais à l'heure : l'affichage ne doit pas le retarder
             thread.Start();
         }
 
@@ -90,16 +102,19 @@ namespace HamRadioLink
 
         void Run()
         {
+            long last = clock.ElapsedMilliseconds;
             while (!stopping)
             {
                 if (feed ? outClient == null : inClient == null)
                 {
                     try { Open(); Report(null); }
                     catch (Exception ex) { Report(ex.Message); Close(); Sleep(1000); continue; }
+                    last = clock.ElapsedMilliseconds;
                 }
                 try { Pump(); }
                 catch (Exception ex) { Report(ex.Message); Close(); Sleep(500); continue; }
                 Thread.Sleep(5);
+                long now = clock.ElapsedMilliseconds; Late.Add((int)(now - last)); last = now;
             }
             Close();
         }
@@ -114,15 +129,17 @@ namespace HamRadioLink
             if (h != null) h(message);
         }
 
-        static AudioRecorder.IAudioClient Activate(string id, out string name)
+        internal static Func<string, bool, AudioRecorder.IAudioClient> Fake;      // essais : cartes son simulées (identifiant, entrée ou sortie)
+        static AudioRecorder.IAudioClient Activate(string id, bool input, out string name)
         {
+            if (Fake != null) { name = id ?? "essai"; return Fake(id, input); }
             IntPtr p = id == null ? AudioEndpoints.ActivateDefaultOutput(typeof(AudioRecorder.IAudioClient).GUID, out name)
                 : AudioEndpoints.ActivateDevice(id, typeof(AudioRecorder.IAudioClient).GUID, out name);
             try { return (AudioRecorder.IAudioClient)Marshal.GetObjectForIUnknown(p); }
             finally { Marshal.Release(p); }
         }
 
-        static Fmt Init(AudioRecorder.IAudioClient c)
+        static Fmt Init(AudioRecorder.IAudioClient c, long hns)
         {
             IntPtr wf;
             Marshal.ThrowExceptionForHR(c.GetMixFormat(out wf));
@@ -142,7 +159,7 @@ namespace HamRadioLink
                 }
                 if (f.Channels < 1 || f.Rate < 8000 || (f.Float ? f.Bits != 32 : f.Bits != 16 && f.Bits != 24 && f.Bits != 32))
                     throw new IOException(Lang.F("format audio non pris en charge ({0} bits, {1} Hz)", "unsupported audio format ({0} bits, {1} Hz)", f.Bits, f.Rate));
-                Marshal.ThrowExceptionForHR(c.Initialize(AUDCLNT_SHAREMODE_SHARED, 0, BufferHns, 0, wf, IntPtr.Zero));
+                Marshal.ThrowExceptionForHR(c.Initialize(AUDCLNT_SHAREMODE_SHARED, 0, hns, 0, wf, IntPtr.Zero));
                 return f;
             }
             finally { Marshal.FreeCoTaskMem(wf); }
@@ -160,19 +177,26 @@ namespace HamRadioLink
         void Open()
         {
             string name;
-            if (feed) { CardName = "réseau"; inFmt = new Fmt { Rate = 16000, Channels = 1, Bits = 16 }; }
+            if (feed) { CardName = "réseau"; inFmt = new Fmt { Rate = feedRate, Channels = 1, Bits = 16 }; }
             else
             {
-                inClient = Activate(CaptureId, out name);
+                inClient = Activate(CaptureId, true, out name);
                 CardName = name ?? "?";
-                inFmt = Init(inClient);
+                inFmt = Init(inClient, BufferHns);
                 capture = Service<AudioRecorder.IAudioCaptureClient>(inClient);
             }
-            outClient = Activate(OutputId, out name);
+            if (ear)
+            {
+                Marshal.ThrowExceptionForHR(inClient.Start());
+                CatLog.Event("micro", label + " : « " + CardName + " » (" + inFmt.Rate + " Hz)");
+                return;
+            }
+            outClient = Activate(OutputId, false, out name);
             OutputName = name ?? "?";
-            outFmt = Init(outClient);
+            outFmt = Init(outClient, ahead > 0 ? 2 * BufferHns : BufferHns);
             render = Service<IAudioRenderClient>(outClient);
             Marshal.ThrowExceptionForHR(outClient.GetBufferSize(out outBuffer));
+            if (ahead > 0) reserve = new SoundReserve(inFmt.Rate, outFmt.Rate, ahead, reserve);
             ring = new float[outFmt.Rate * 2];   // 1 s au plus
             head = count = 0;
             waiting = true;
@@ -188,37 +212,24 @@ namespace HamRadioLink
         {
             if (inClient != null) { try { inClient.Stop(); } catch { } }
             if (outClient != null) { try { outClient.Stop(); } catch { } }
-            if (capture != null) { Marshal.ReleaseComObject(capture); capture = null; }
-            if (render != null) { Marshal.ReleaseComObject(render); render = null; }
-            if (inClient != null) { Marshal.ReleaseComObject(inClient); inClient = null; }
-            if (outClient != null) { Marshal.ReleaseComObject(outClient); outClient = null; }
+            Free(capture); Free(render); Free(inClient); Free(outClient); capture = null; render = null; inClient = outClient = null;
         }
+        static void Free(object o) { if (o != null && Marshal.IsComObject(o)) Marshal.ReleaseComObject(o); }
 
         void Pump()
         {
             if (feed)
             {
-                short[] s; bool fxOn = FxCfg.Active(true); if (fx == null) fx = new FxChain(true);
+                short[] s;
                 while (feedQ.TryDequeue(out s))
                 {
                     if (Muted) continue;
-                    for (int i = 0; i < s.Length; i++)
-                    {
-                        double l = s[i] / 32768.0, r = l; if (fxOn) fx.Process(16000, ref l, ref r);
-                        if (!haveLast) { lastL = l; lastR = r; haveLast = true; }
-                        while (t < 1.0)
-                        {
-                            int cap = ring.Length / 2; if (count == cap) Drop(1);
-                            int k = (head + count) % cap * 2; ring[k] = (float)(lastL + (l - lastL) * t); ring[k + 1] = (float)(lastR + (r - lastR) * t); count++; t += step;
-                        }
-                        t -= 1.0; lastL = l; lastR = r;
-                    }
+                    int size = s.Length * 2; if (inBytes.Length < size) inBytes = new byte[size];
+                    Buffer.BlockCopy(s, 0, inBytes, 0, size); Mix(s.Length, false);
                 }
-                if (Muted) { count = 0; waiting = true; return; }
-                Play(); return;
             }
             // Entrée : tout ce que la carte a donné, rééchantillonné à la fréquence de la sortie.
-            while (true)
+            else while (true)
             {
                 int n;
                 Marshal.ThrowExceptionForHR(capture.GetNextPacketSize(out n));
@@ -230,20 +241,28 @@ namespace HamRadioLink
                 try { if (!Muted) Take(data, frames, (flags & AUDCLNT_BUFFERFLAGS_SILENT) != 0); }
                 finally { capture.ReleaseBuffer(frames); }
             }
-            if (Muted) { count = 0; waiting = true; return; }
+            if (ear) return;
+            if (Muted) { count = 0; waiting = true; if (reserve != null) reserve.Clear(); return; }
             Play();
         }
 
         // Sortie : le son en attente est donné aux haut-parleurs, autant qu'ils en acceptent.
         void Play()
         {
+            int rate = outFmt.Rate, padding;
+            Marshal.ThrowExceptionForHR(outClient.GetCurrentPadding(out padding));
+            SoundReserve sr = reserve;
+            if (sr != null)
+            {   // son du réseau : la réserve décide ; la carte n'en tient jamais plus de 120 ms, pour que le bouton de volume réponde vite
+                int room = Math.Min(outBuffer, rate * 12 / 100) - padding, cuts = sr.Cuts; if (room <= 0) return; if (lr.Length < room * 2) lr = new float[room * 2];
+                int n = sr.Give(lr, room, padding, clock.ElapsedMilliseconds); if (n > 0) Push(n);
+                if (sr.Cuts != cuts) { Action<int> h = Cut; if (h != null) h(sr.Silence); }
+                return;
+            }
             // Retard limité : au-delà de 120 ms en attente, on saute pour revenir à 50 ms (micro : 60 ms, retour à 25 ms).
-            int rate = outFmt.Rate;
             if (raw) { if (count > rate * 6 / 100) Drop(count - rate * 25 / 1000); }
             else if (count > rate * 12 / 100) Drop(count - rate * 5 / 100);
 
-            int padding;
-            Marshal.ThrowExceptionForHR(outClient.GetCurrentPadding(out padding));
             if (waiting)
             {
                 if (count < rate * (raw ? 15 : 30) / 1000) return;   // matelas de 30 ms (micro : 15 ms) avant de (re)commencer
@@ -252,6 +271,15 @@ namespace HamRadioLink
             int free = outBuffer - padding, todo = Math.Min(free, count);
             if (count == 0 && padding == 0) { waiting = true; return; }
             if (todo <= 0) return;
+            if (lr.Length < todo * 2) lr = new float[todo * 2];
+            for (int i = 0; i < todo; i++) { int k = (head + i) % (ring.Length / 2) * 2; lr[i * 2] = ring[k]; lr[i * 2 + 1] = ring[k + 1]; }
+            Push(todo);
+            Drop(todo);
+        }
+
+        // Les todo premières trames de lr : volume, coupure pendant l'émission, ampli BF, puis la carte son dans son format.
+        void Push(int todo)
+        {
             IntPtr buf;
             Marshal.ThrowExceptionForHR(render.GetBuffer(todo, out buf));
             int size = todo * outFmt.Align;
@@ -260,9 +288,8 @@ namespace HamRadioLink
             float g = Gain, bst = Boost; bool lim = bst > 1.001f; g *= bst;
             for (int i = 0; i < todo; i++)
             {
-                int k = (head + i) % (ring.Length / 2) * 2;
                 float tt = TxMute ? 0f : 1f; if (txg != tt) txg += Math.Max(-0.002f, Math.Min(0.002f, tt - txg));
-                float l = ring[k] * g * txg, r = ring[k + 1] * g * txg;
+                float l = lr[i * 2] * g * txg, r = lr[i * 2 + 1] * g * txg;
                 if (lim) { l = SoftLimit(l); r = SoftLimit(r); }
                 for (int c = 0; c < outFmt.Channels; c++)
                 {
@@ -273,7 +300,6 @@ namespace HamRadioLink
             }
             Marshal.Copy(outBytes, 0, buf, size);
             Marshal.ThrowExceptionForHR(render.ReleaseBuffer(todo, 0));
-            Drop(todo);
         }
 
         // limiteur doux : linéaire jusqu'à 0,8 puis courbe qui tend vers 1 (pas d'écrêtage dur après l'ampli)
@@ -301,12 +327,19 @@ namespace HamRadioLink
 
         void Take(IntPtr data, int frames, bool silent)
         {
-            int bytes = inFmt.Bits / 8, align = inFmt.Align, size = frames * align;
+            int size = frames * inFmt.Align;
             if (!silent)
             {
                 if (inBytes.Length < size) inBytes = new byte[size];
                 Marshal.Copy(data, inBytes, 0, size);
             }
+            Mix(frames, silent);
+        }
+
+        // Son de inBytes (au format de l'entrée) : traitements, puis Tap et la sortie.
+        void Mix(int frames, bool silent)
+        {
+            int bytes = inFmt.Bits / 8, align = inFmt.Align; SoundReserve sr = reserve; double top = 0;
             // Notch (1.50) et DNR : le son du poste (mono, moyenne des voies) passe par le notch puis le réducteur de bruit, puis va
             // dans les deux voies.
             bool notchOn = !raw && RigNotch.Active, dnr = !raw && NoiseReducer.Active || notchOn;
@@ -331,7 +364,10 @@ namespace HamRadioLink
                 }
                 if (dnr) { l = mono[i]; r = l; }
                 if (fxOn) fx.Process(inFmt.Rate, ref l, ref r);
+                double lv = Math.Max(Math.Abs(l), Math.Abs(r)); if (lv > top) top = lv;
                 if (tap != null) tapBuf[i] = (float)((l + r) * 0.5);
+                if (ear) continue;
+                if (sr != null) { sr.Put(l, r); continue; }
                 if (!haveLast) { lastL = l; lastR = r; haveLast = true; }
                 while (t < 1.0)
                 {
@@ -346,7 +382,7 @@ namespace HamRadioLink
                 lastL = l;
                 lastR = r;
             }
-            if (tap != null) { try { tap(tapBuf, frames, inFmt.Rate); } catch { } }
+            Level.Add((int)(Math.Min(1, top) * 100 + 0.5)); if (tap != null) { try { tap(tapBuf, frames, inFmt.Rate); } catch { } }
         }
 
         double Sample(int o, int bytes)

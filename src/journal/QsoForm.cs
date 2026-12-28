@@ -8,8 +8,18 @@ using System.Windows.Forms;
 namespace HamRadioLink.Journal
 {
     // Fenêtre « Add / View » d'un QSO, même disposition que celle de l'autre logiciel Logbook.
-    public class QsoForm : Form
+    public class QsoForm : Form, INavKeys, INavNote
     {
+        public bool NavOwns(Keys k) { return k == Keys.F2 || k == Keys.F3 || k == Keys.F4 || k == Keys.F5 || k == Keys.F7; }      // touches de la fiche : la voix les lui laisse
+        // voix : indicatif tapé, ce que la fiche vient de trouver
+        public string NavNote(Control c)
+        {
+            if (!isNew || tCall.Text.Trim().Length < 3 || (c != tCall && c != tLoc)) return null; List<string> o = new List<string>(); int n = prevQsos.Count; if (c == tCall)
+            {
+                foreach (string s in new[] { VoiceNames.Person(tName.Text), VoiceNames.Place(tCountry.Text, tCall.Text) }) if (s.Length > 0) o.Add(s); DateTime d; if (n > 0 && DateTime.TryParse(prevQsos[0].S("COL_TIME_ON"), CultureInfo.InvariantCulture, DateTimeStyles.None, out d)) o.Add((n == 1 ? "1 contact" : n >= 100 ? "plus de 100 contacts" : n + " contacts") + ", dernier le " + VoiceNames.Date(d)); else o.Add("premier contact");
+            }
+            if (tDist.Text.Length > 0) o.Add(tDist.Text + " kilomètres"); if (c == tLoc && tAz.Text.Length > 0) o.Add("azimut " + tAz.Text.TrimEnd('°') + " degrés"); return o.Count == 0 ? null : string.Join(", ", o.ToArray());
+        }
         readonly Qso orig;
         readonly bool isNew;
         public Qso Result; PeerLog log = App.Log; LogRef logRef = App.CurrentLog; MySqlClient extraDb; ComboBox cLog; List<LogRef> logChoices = new List<LogRef>();   // le journal ouvert quand la fenetre a ete creee (un changement d onglet ne deroute pas l enregistrement)
@@ -23,11 +33,11 @@ namespace HamRadioLink.Journal
         Button bAdd;
         CheckBox kDeep; bool deepReset; public Action ContactsChanged;
         void DeepOff() { deepReset = true; try { if (kDeep != null) kDeep.Checked = false; } finally { deepReset = false; } }
-        // Clic droit sur un ancien contact : supprimer
+        // Clic droit sur un ancien contact : ouvrir sa fiche (comme un double clic), supprimer, envoyer sur le cluster
         void PrevMenu(int row, Point p)
         {
             Qso q = PrevAt(row); if (q == null) return; prev.ClearSelection(); prev.Rows[row].Selected = true;
-            ContextMenuStrip m = new ContextMenuStrip();
+            ContextMenuStrip m = new ContextMenuStrip(); if (OpenQso != null) { m.Items.Add(Tr.T("Ouvrir ce contact"), null, delegate { OpenQso(q); }); m.Items.Add(new ToolStripSeparator()); }
             m.Items.Add(Tr.T("Supprimer le contact"), null, delegate
             {
                 if (MessageBox.Show(this, Tr.T("Supprimer le contact ") + q.S("COL_CALL") + " du " + q.S("COL_TIME_ON") + " ?", "Supprimer", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
@@ -64,7 +74,7 @@ namespace HamRadioLink.Journal
             FormClosed += (s, e) => { callTimer.Dispose(); if (extraDb != null) { try { extraDb.Dispose(); } catch { } } };
         }
         int winNo; public void Number(int n) { winNo = n; Text = Title(); }      // plusieurs fenêtres « Add » ouvertes : elles sont numérotées
-        string Title() { return (isNew ? Tr.T("Add: ") : Tr.T("View: ")) + (logRef != null ? logRef.Name : App.Cfg.Get("db.name", "")) + (winNo > 0 ? "  (" + winNo + ")" : ""); }
+        string Title() { AccessibleName = isNew ? "nouveau contact" + (winNo > 1 ? " " + winNo : "") : "fiche du contact"; return (isNew ? Tr.T("Add: ") : Tr.T("View: ")) + (logRef != null ? logRef.Name : App.Cfg.Get("db.name", "")) + (winNo > 0 ? "  (" + winNo + ")" : ""); }
 
         // Journal de destination du nouveau QSO (si plusieurs journaux) : connexion propre, le journal affiche dans le Logbook ne change pas
         void ChooseLog()
@@ -96,7 +106,7 @@ namespace HamRadioLink.Journal
             Ui.Lbl(top, Tr.T("(F2) Start:"), 8, 40); dStart = TimePick(top, 86, 38);
             bool mdl2 = false; foreach (FontFamily ff in FontFamily.Families) if (ff.Name == "Segoe MDL2 Assets") { mdl2 = true; break; }
             Button bStartNow = new Button { Text = mdl2 ? "" : "↻", Left = 202, Top = 37, Width = 26, Height = 26, Font = new Font(mdl2 ? "Segoe MDL2 Assets" : "Segoe UI Symbol", 10f), FlatStyle = FlatStyle.System, TabStop = false, TextAlign = ContentAlignment.MiddleCenter };   // bouton Windows classique, icône « Actualiser » du système : met l'heure en cours (UTC) dans « Start »
-            bStartNow.Click += (s, e) => StartNow(); top.Controls.Add(bStartNow); new ToolTip().SetToolTip(bStartNow, Tr.T("Mise à jour : heure en cours (F2)"));
+            bStartNow.Click += (s, e) => StartNow(); top.Controls.Add(bStartNow); bStartNow.AccessibleName = "heure de début, maintenant"; new ToolTip().SetToolTip(bStartNow, Tr.T("Mise à jour : heure en cours (F2)"));
             Ui.Lbl(top, Tr.T("(F3) End:"), 8, 66); dEnd = TimePick(top, 86, 64);
             kEndNow = Ui.Chk(top, "now", 208, 66); kEndNow.Checked = isNew;   // nouveau contact : « now » cochée, l'heure de fin suit l'heure du PC (UTC) ; contact rouvert : décochée, l'opérateur peut la recocher
             Timer endTimer = new Timer { Interval = 500 }; endTimer.Tick += (s, e) => { if (kEndNow.Checked) dEnd.Value = DateTime.UtcNow; }; endTimer.Start(); FormClosed += (s, e) => { endTimer.Stop(); endTimer.Dispose(); };
@@ -121,15 +131,15 @@ namespace HamRadioLink.Journal
             Ui.Lbl(top, "Name:", 8, 202); tName = Ui.Txt(top, 86, 200, 322);
             Ui.Lbl(top, Tr.T("Comment:"), 8, 228); tComment = Ui.Txt(top, 86, 226, 322, 56);
             Ui.Lbl(top, Tr.T("Country:"), 8, 292); tCountry = Ui.Txt(top, 86, 290, 278);
-            tCont = Ui.Txt(top, 372, 290, 36);
+            tCont = Ui.Txt(top, 372, 290, 36); tCont.AccessibleName = "continent";
             Ui.Lbl(top, "DXCC:", 8, 318); tDxcc = Ui.Txt(top, 86, 316, 74);
             Ui.Lbl(top, "CQ:", 168, 318); tCq = Ui.Txt(top, 196, 316, 74);
             Ui.Lbl(top, "ITU:", 278, 318); tItu = Ui.Txt(top, 308, 316, 100); tDxcc.TextAlign = tCq.TextAlign = tItu.TextAlign = HorizontalAlignment.Center;
 
             Ui.Lbl(top, Tr.T("Freq (MHz):"), 430, 12); tFreq = Ui.Txt(top, 510, 10, 110); tFreq.Font = Ui.Mono;
             tFreq.Leave += (s, e) => { long hz = ParseFreq(tFreq.Text, cBand.Text); if (hz > 0) { SetFreq(hz.ToString()); } };
-            Ui.Lbl(top, "Band:", 430, 40); cBand = Ui.Combo(top, 510, 38, 90, Ui.Bands, true); kBand = Ui.Chk(top, "track", 610, 40);
-            Ui.Lbl(top, "Mode:", 430, 66); cMode = Ui.Combo(top, 510, 64, 90, Ui.Modes, true); cMode.TextChanged += delegate { ApplyRst(); }; kMode = Ui.Chk(top, "track", 610, 66); Ui.Lbl(top, Tr.T("Radio :"), 664, 12); cRadio = Ui.Combo(top, 722, 10, 173, null); FillRadios(); cRadio.DropDown += (s2, e2) => FillRadios();
+            Ui.Lbl(top, "Band:", 430, 40); cBand = Ui.Combo(top, 510, 38, 90, Ui.Bands, true); kBand = Ui.Chk(top, "track", 610, 40); kBand.AccessibleName = "suivre la fréquence du poste";
+            Ui.Lbl(top, "Mode:", 430, 66); cMode = Ui.Combo(top, 510, 64, 90, Ui.Modes, true); cMode.TextChanged += delegate { ApplyRst(); }; kMode = Ui.Chk(top, "track", 610, 66); kMode.AccessibleName = "suivre le mode du poste"; Ui.Lbl(top, Tr.T("Radio :"), 664, 12); cRadio = Ui.Combo(top, 722, 10, 173, null); FillRadios(); cRadio.DropDown += (s2, e2) => FillRadios();
             Ui.Lbl(top, Tr.T("Journal :"), 664, 40); cLog = new ComboBox { Left = 722, Top = 38, Width = 173, DropDownStyle = ComboBoxStyle.DropDownList, Font = Ui.Normal }; top.Controls.Add(cLog);
             if (isNew && App.Logs.Count > 1) { foreach (LogRef lr in App.Logs) { logChoices.Add(lr); cLog.Items.Add(lr.Name); } cLog.SelectedIndex = Math.Max(0, logChoices.IndexOf(App.CurrentLog)); cLog.SelectedIndexChanged += (s, e) => ChooseLog(); }
             else { cLog.Visible = false; top.Controls[top.Controls.Count - 2].Visible = false; }
@@ -145,14 +155,16 @@ namespace HamRadioLink.Journal
             bRotor.Visible = Rotor.Present; Activated += delegate { bRotor.Visible = Rotor.Present; };   // le bouton n'apparaît que si un rotor est réglé et son port présent
             kSwl = Ui.Chk(top, Tr.T("SWL report"), 520, 300);
 
-            TabControl tabs = new TabControl { Left = 8, Top = 350, Width = 1040, Height = 340 };
+            TabControl tabs = new TabControl { Left = 8, Top = 350, Width = 1040, Height = 340, AccessibleName = "rubriques" };
             Controls.Add(tabs);
             TabPage tLog = new TabPage("Logbook"), tQsl = new TabPage("QSL"), tCon = new TabPage("Contest"), tNot = new TabPage(Tr.T("Notes")), tEq = new TabPage("eQSL.cc"), tLo = new TabPage("LOTW");
             tabs.TabPages.AddRange(new[] { tLog, tQsl, tCon, tEq, tLo, tNot });
             prev = new SmoothGrid { Dock = DockStyle.Fill, ReadOnly = true, AllowUserToAddRows = false, RowHeadersVisible = false, SelectionMode = DataGridViewSelectionMode.FullRowSelect, BackgroundColor = Color.White, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.DisplayedCells }; prev.CellClick += (s, e) => CopyFromPrevious(e.RowIndex); prev.CellMouseDown += (s, e) => { if (e.Button == MouseButtons.Right && e.RowIndex >= 0) PrevMenu(e.RowIndex, prev.PointToClient(Cursor.Position)); }; prev.CellDoubleClick +=(s, e) => { Qso o = PrevAt(e.RowIndex); if (o != null && OpenQso != null && !JustPicked) OpenQso(o); }; prev.Cursor = Cursors.Hand; new ToolTip().SetToolTip(prev, Tr.T("Clic : copie les infos de ce contact (nom, QTH, locator, pays...) dans le contact en cours"));
 
             foreach (string h in new[] { Tr.T("QSO date"), Tr.T("Time on"), "Call", "Mode", "Sent", "Rcvd", "Band", "Freq", "Name", "Country", "Comment" }) prev.Columns.Add(h, h);
-            tLog.Controls.Add(prev);
+            tLog.Controls.Add(prev); prev.AccessibleName = "contacts précédents"; NavList pg = NavList.Of(prev); pg.Enter = delegate { if (prev.CurrentCell == null) return; CopyFromPrevious(prev.CurrentCell.RowIndex); VoiceForms.Report("infos copiées"); }; pg.Menu = delegate { if (prev.CurrentCell != null) PrevMenu(prev.CurrentCell.RowIndex, new Point(40, prev.GetRowDisplayRectangle(prev.CurrentCell.RowIndex, true).Bottom)); };
+            pg.Row = r => { Qso q = PrevAt(r); string c = r < prev.Rows.Count ? prev.Rows[r].Tag as string : null; return c != null ? "indicatif proposé, " + VoiceNames.Spell(c) : null; };      // pendant la frappe : un indicatif du journal qui commence ainsi
+            prev.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter && prev.CurrentCell != null) { CopyFromPrevious(prev.CurrentCell.RowIndex); e.Handled = true; VoiceForms.Report("infos copiées"); } };      // Entrée fait ce que fait un clic
             string[] st = { "N", "Y", "R", "Q", "I" };
             Ui.Lbl(tQsl, Tr.T("QSL sent:"), 10, 14); cQslS = Ui.Combo(tQsl, 90, 12, 60, st); Ui.Lbl(tQsl, Tr.T("QSL rcvd:"), 170, 14); cQslR = Ui.Combo(tQsl, 250, 12, 60, st);
             Ui.Lbl(tQsl, "Via:", 10, 46); tVia = Ui.Txt(tQsl, 90, 44, 220);
@@ -161,9 +173,9 @@ namespace HamRadioLink.Journal
             Ui.Lbl(tEq, Tr.T("eQSL sent:"), 10, 14); cEqslS = Ui.Combo(tEq, 90, 12, 60, st); Ui.Lbl(tEq, Tr.T("eQSL rcvd:"), 170, 14); cEqslR = Ui.Combo(tEq, 250, 12, 60, st);
             Ui.Lbl(tCon, Tr.T("Contest:"), 10, 14); tContest = Ui.Txt(tCon, 90, 12, 200);
             Ui.Lbl(tCon, Tr.T("Sent nr:"), 10, 46); tStx = Ui.Txt(tCon, 90, 44, 80); Ui.Lbl(tCon, Tr.T("Rcvd nr:"), 190, 46); tSrx = Ui.Txt(tCon, 260, 44, 80);
-            tNotes = Ui.Txt(tNot, 10, 10, 800, 200); tNotes.Multiline = true;
+            tNotes = Ui.Txt(tNot, 10, 10, 800, 200); tNotes.Multiline = true; tNotes.AccessibleName = "notes";
 
-            bAdd = Ui.Btn(this, isNew ? Tr.T("Add (F7)") : Tr.T("Mise à jour (F7)"), 8, 700, isNew ? 90 : 130, 28, (s, e) => Commit());
+            NavList.Of(this).Enter = Commit; bAdd = Ui.Btn(this, isNew ? Tr.T("Add (F7)") : Tr.T("Mise à jour (F7)"), 8, 700, isNew ? 90 : 130, 28, (s, e) => Commit());
             int bx = isNew ? 108 : 148;
             Ui.Btn(this, Tr.T("Cancel"), bx, 700, 90, 28, (s, e) => { DialogResult = DialogResult.Cancel; Close(); });
             Ui.Btn(this, Tr.T("Reset (F4)"), bx + 100, 700, 90, 28, (s, e) => { if (isNew) ResetFields(); });
@@ -430,7 +442,7 @@ namespace HamRadioLink.Journal
             Action<TextBox, string> put = (t, v) => { if (!string.IsNullOrEmpty(v) && v != "0") t.Text = v; };
             put(tName, q.S("COL_NAME")); put(tQth, q.S("COL_QTH")); put(tLoc, q.S("COL_GRIDSQUARE")); put(tCountry, q.S("COL_COUNTRY")); put(tCont, q.S("COL_CONT"));
             put(tDxcc, q.S("COL_DXCC")); put(tCq, q.S("COL_CQZ")); put(tItu, q.S("COL_ITUZ")); put(tState, q.S("COL_STATE")); put(tIota, q.S("COL_IOTA")); put(tComment, q.S("COL_COMMENT"));
-            Text = Text.Split(new[] { "   <" }, StringSplitOptions.None)[0] + Tr.T("   < infos copiees du contact du ") + q.S("COL_TIME_ON").Split(' ')[0] + " >";
+            Text = Text.Split(new[] { "   <" }, StringSplitOptions.None)[0] + Tr.T("   < infos copiées du contact du ") + q.S("COL_TIME_ON").Split(' ')[0] + " >";
         }
 
         // Reprend nom, QTH, locator, pays du dernier QSO avec cet indicatif (comme l'autre logiciel)
@@ -502,7 +514,7 @@ namespace HamRadioLink.Journal
                     if (ch.Count > 0) { Dictionary<int, Qso> bef = LogUndo.Snap(log, new[] { orig.Id }); log.Update(orig.Id, ch); LogUndo.Record("Modification", log, bef, new[] { orig.Id }, logRef); }
                     q["COL_PRIMARY_KEY"] = orig.Id.ToString();
                 }
-                Result = q; DialogResult = DialogResult.OK; Close();
+                VoiceForms.Report((isNew ? "contact enregistré, " : "contact modifié, ") + VoiceNames.Spell(q["COL_CALL"])); Result = q; DialogResult = DialogResult.OK; Close();
             }
             catch (Exception ex)
             {

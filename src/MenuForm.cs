@@ -121,7 +121,7 @@ namespace HamRadioLink
         }
     }
 
-    public class MenuDlg : Form
+    public class MenuDlg : Form, INavNews
     {
         readonly Rig rig; readonly DataGridView grid; bool IsD { get { return rig != null && rig.SeenId != null && rig.SeenId.Contains("0252"); } }
         // valeurs possibles affichées : celles de l'utilisateur, sinon celles du manuel
@@ -141,7 +141,7 @@ namespace HamRadioLink
             Label lf = new Label { Text = "Chercher :", AutoSize = true, Left = 622, Top = 14, ForeColor = T.Dim };
             find = new TextBox { Left = 700, Top = 10, Width = 220, BackColor = T.Panel2, ForeColor = T.Text }; find.TextChanged += delegate { Filter(); };
             top.Controls.AddRange(new Control[] { btnDl, btnStop, btnExp, btnImp, lf, find });
-            status = new Label { Dock = DockStyle.Bottom, Height = 46, ForeColor = T.Dim, Padding = new Padding(8, 4, 8, 0) };
+            status = new Label { Dock = DockStyle.Bottom, Height = 46, ForeColor = T.Dim, Padding = new Padding(8, 4, 8, 0), AccessibleName = " " };      // modes d'emploi à la souris et heure des relectures : la voix ne les lit pas
             grid = new Journal.SmoothGrid
             {
                 Dock = DockStyle.Fill, AllowUserToAddRows = false, AllowUserToDeleteRows = false, AllowUserToResizeRows = false, RowHeadersVisible = false, SelectionMode = DataGridViewSelectionMode.FullRowSelect, MultiSelect = false,
@@ -160,7 +160,7 @@ namespace HamRadioLink
             Label warn = new Label { Dock = DockStyle.Top, Height = 46, BackColor = Color.FromArgb(150, 0, 0), ForeColor = Color.White, Font = new Font("Segoe UI", 10.5f, FontStyle.Bold), TextAlign = ContentAlignment.MiddleCenter, Text = "⚠  ATTENTION : chaque valeur modifiée est envoyée IMMÉDIATEMENT au poste." + Environment.NewLine + "Une erreur peut dérégler le poste (liaison CAT, puissance, émission). Ne modifiez que ce que vous maîtrisez." };
             Controls.Add(grid); Controls.Add(top); Controls.Add(status); Controls.Add(warn);
             for (int n = 1; n <= RigMenu.Count; n++) grid.Rows.Add(n.ToString("000"), "", "", "", "");
-            RefreshAll();
+            RefreshAll(); grid.AccessibleName = "menus du poste"; NavList nav = NavList.Of(grid); nav.Row = Spoken; nav.Enter = delegate { if (grid.CurrentCell != null) Modify(grid.CurrentCell.RowIndex); }; nav.Menu = delegate { if (grid.CurrentCell != null) RowMenu(grid.CurrentCell.RowIndex, Under(grid.CurrentCell.RowIndex)); };
             grid.CellBeginEdit += delegate(object s, DataGridViewCellCancelEventArgs e)
             {
                 if (busy || rig.Link == null) { e.Cancel = true; if (rig.Link == null) Say("Poste non connecté : connectez-le pour modifier une valeur."); return; }
@@ -180,7 +180,7 @@ namespace HamRadioLink
             {
                 poll.Start(); ReadVisible(true);
                 if (vals.Count == 0) Say("Aucune valeur mémorisée : cliquez sur « Actualiser les valeurs du poste » (première connexion).");
-                else Say(vals.Count + " valeurs mémorisées. Clic droit sur une ligne : renommer, définir les valeurs possibles. Double-clic sur une valeur : la modifier.");
+                else Say(vals.Count + " valeurs mémorisées. Clic droit sur une ligne : renommer, définir les valeurs possibles. Double-clic sur une valeur : la modifier.", false);
                 if (vals.Count == 0 && rig.Link != null && MessageBox.Show(this, "C'est la première fois : lire maintenant les " + RigMenu.Count + " menus du poste ?\n(1 à 2 minutes ; vous pouvez arrêter à tout moment)", "Menu du poste", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes) Download();
             };
             FormClosing += delegate(object s, FormClosingEventArgs e) { if (busy) { stop = true; } };
@@ -193,7 +193,7 @@ namespace HamRadioLink
             int a = Math.Max(0, grid.FirstDisplayedScrollingRowIndex), want = Math.Max(1, grid.DisplayedRowCount(true)) + 1; List<int> list = new List<int>();
             for (int i = a; i < grid.Rows.Count && list.Count < want; i++) if (grid.Rows[i].Visible) list.Add(i + 1);
             if (list.Count == 0) return;
-            reading = true; if (announce) Say("Lecture en cours…");
+            reading = true; if (announce) Say("Lecture en cours…", false);
             Thread th = new Thread(delegate()
             {
                 int got = 0;
@@ -210,7 +210,7 @@ namespace HamRadioLink
                 finally
                 {
                     reading = false;
-                    try { BeginInvoke(new Action(delegate { if (IsDisposed) return; lock (vals) RigMenu.SaveVals(vals); if (announce || got > 0) Say(got + " menus lus à " + DateTime.Now.ToString("HH:mm:ss") + " (relecture toutes les 5 s). Double-clic sur une valeur : la modifier ; clic droit : noms et valeurs possibles."); })); } catch { }
+                    try { BeginInvoke(new Action(delegate { if (IsDisposed) return; lock (vals) RigMenu.SaveVals(vals); if (announce || got > 0) Say(got + " menus lus à " + DateTime.Now.ToString("HH:mm:ss") + " (relecture toutes les 5 s). Double-clic sur une valeur : la modifier ; clic droit : noms et valeurs possibles.", false); })); } catch { }
                 }
             }); th.IsBackground = true; th.Start();
         }
@@ -228,7 +228,20 @@ namespace HamRadioLink
         }
         public Size TestFit(int sw, int sh) { return new Size(Math.Max(560, Math.Min(DefW, sw - 24)), Math.Max(360, Math.Min(DefH, sh - 80))); }
         Button Mk(string t, int x, int y, int w, Action a) { Button b = new Button { Text = t, Left = x, Top = y, Width = w, Height = 30, FlatStyle = FlatStyle.Flat, BackColor = T.Panel2, ForeColor = T.Text }; b.FlatAppearance.BorderColor = T.Edge; b.Click += delegate { a(); }; return b; }
-        void Say(string s) { if (IsDisposed) return; status.Text = s; }
+        void Say(string s, bool aloud = true) { if (IsDisposed) return; status.Text = s; if (aloud) VoiceForms.Tell(this, VoiceNames.Loc(s)); }
+        // ---- voix : la ligne d'état est relue toutes les 5 s, elle ne dit que les réponses à l'opérateur ; Entrée modifie la ligne choisie, la touche Menu ouvre le menu du clic droit
+        public string NavNews() { return ""; }
+        string Spoken(int i)
+        {
+            int n = i + 1; string v, mean; lock (vals) vals.TryGetValue(n, out v); mean = RigMenu.Meaning(defs, n, v, IsD);
+            string nm = VoiceNames.Label(RigMenu.Name(defs, n)); return "menu " + n + ", " + (nm.Length == 0 || nm.ToLowerInvariant() == "menu " + n ? "" : nm + ", ") + (v == null ? "valeur pas encore lue" : VoiceNames.Say(mean.Length > 0 ? mean : v, "")) + (RigMenu.Critical(n) ? ", réglage sensible" : "");
+        }
+        Point Under(int i) { return grid.PointToScreen(new Point(60, grid.GetRowDisplayRectangle(i, true).Bottom)); }
+        void Modify(int i)
+        {
+            if (busy) return; int n = i + 1; if (rig.Link == null) { Say("Poste non connecté : connectez-le pour modifier une valeur."); return; } List<KeyValuePair<string, string>> ch = RigMenu.Choices(defs, n, IsD); if (ch.Count > 0) { ChoiceMenu(i, ch, Under(i)); return; }
+            string cur, may = Possible(n); lock (vals) vals.TryGetValue(n, out cur); string s = Ask("Menu " + n.ToString("000"), RigMenu.Name(defs, n) + (may.Length > 0 ? "\n" + may : ""), cur); if (s != null) ApplyEdit(i, s);
+        }
 
         void RefreshRow(int i)
         {
@@ -254,7 +267,7 @@ namespace HamRadioLink
                 {
                     int nn = n; string v = RigMenu.Read(rig, n);
                     if (v != null) { got++; consec = 0; lock (vals) vals[n] = v; } else { miss++; consec++; if (!tbl && got > 0 && consec >= 20) { stop = true; } if (!tbl && got == 0 && consec >= 30) { stop = true; } }
-                    try { BeginInvoke(new Action(delegate { Say("Lecture du menu " + nn.ToString("000") + " / " + total + " …  (" + got + " lus)"); if (v != null) RefreshRow(nn - 1); })); } catch { return; }
+                    try { BeginInvoke(new Action(delegate { Say("Lecture du menu " + nn.ToString("000") + " / " + total + " …  (" + got + " lus)", false); if (v != null) RefreshRow(nn - 1); })); } catch { return; }
                 }
                 try
                 {
@@ -347,7 +360,7 @@ namespace HamRadioLink
                     if (stop || IsDisposed) break; k++; int nn = n, kk = k; string cur = vals[n], nv = RigMenu.Format(cur, imp[n]);
                     string back = RigMenu.Write(rig, n, nv);
                     if (back != null && RigMenu.Format(nv, back) == nv) { ok++; lock (vals) { prev[n] = cur; vals[n] = back; } } else { ko++; if (back != null) lock (vals) vals[n] = back; }
-                    try { BeginInvoke(new Action(delegate { Say("Import : menu " + nn.ToString("000") + " (" + kk + " / " + todo.Count + ")"); RefreshRow(nn - 1); })); } catch { return; }
+                    try { BeginInvoke(new Action(delegate { Say("Import : menu " + nn.ToString("000") + " (" + kk + " / " + todo.Count + ")", false); RefreshRow(nn - 1); })); } catch { return; }
                 }
                 try { BeginInvoke(new Action(delegate { lock (vals) RigMenu.SaveVals(vals); busy = false; btnDl.Enabled = btnImp.Enabled = btnExp.Enabled = true; btnStop.Visible = false; lastEditAt = DateTime.Now; Say((stop ? "Import arrêté : " : "Import terminé : ") + ok + " menus acceptés par le poste, " + ko + " refusés ou sans réponse."); })); } catch { }
             });
@@ -360,7 +373,7 @@ namespace HamRadioLink
             lastEditAt = DateTime.Now; int n = i + 1; string old; vals.TryGetValue(n, out old);
             if (old == null) { old = rig.Link != null ? RigMenu.Read(rig, n) : null; if (old == null) { Say("Valeur actuelle inconnue : téléchargez d'abord les valeurs."); RefreshRow(i); return; } vals[n] = old; }
             string nv = RigMenu.Format(old, input);
-            if (nv == null) { Say("Valeur refusée : " + n.ToString("000") + " attend " + old.Length + " caractère(s) (" + old + "). Saisie : « " + input + " »."); RefreshRow(i); return; }
+            if (nv == null) { Say("Valeur refusée : " + n.ToString("000") + " attend " + old.Length + " caractère(s) (" + old + "). Vous avez tapé : « " + input + " »."); RefreshRow(i); return; }
             if (nv == old) { RefreshRow(i); return; }
             if (RigMenu.Critical(n) && MessageBox.Show(this, "Le menu " + n.ToString("000") + " (" + RigMenu.Name(defs, n) + ") agit sur la liaison CAT, la puissance ou l'émission.\nChanger " + old + " en " + nv + " ?", "Menu critique", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) { RefreshRow(i); return; }
             Cursor = Cursors.WaitCursor; string back; try { back = RigMenu.Write(rig, n, nv); } finally { Cursor = Cursors.Default; }
@@ -402,7 +415,7 @@ namespace HamRadioLink
             int n = i + 1; string cur; vals.TryGetValue(n, out cur); ContextMenuStrip m = new ContextMenuStrip { BackColor = T.Panel2, ForeColor = T.Text };
             foreach (KeyValuePair<string, string> c in ch) { KeyValuePair<string, string> cc = c; ToolStripMenuItem it = new ToolStripMenuItem(c.Key + " : " + c.Value) { Checked = cur != null && RigMenu.SameNumPublic(c.Key, cur) }; it.Click += delegate { ApplyEdit(i, cc.Key); }; m.Items.Add(it); }
             m.Items.Add(new ToolStripSeparator()); m.Items.Add("Autre valeur…", null, delegate { string s = Ask("Menu " + n.ToString("000"), "Valeur à envoyer (hors liste ; actuelle : " + cur + ")", cur); if (s != null) ApplyEdit(i, s); });
-            m.Show(screen);
+            m.Show(screen); if (Voice.On && !VoiceForms.ByMouse) foreach (ToolStripItem q in m.Items) { ToolStripMenuItem on = q as ToolStripMenuItem; if (on != null && on.Checked) on.Select(); }      // au clavier, on part de la valeur actuelle
         }
         string Ask(string title, string prompt, string cur)
         {

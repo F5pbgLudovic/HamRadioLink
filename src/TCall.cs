@@ -3,7 +3,7 @@ using System.Windows.Forms;
 
 namespace HamRadioLink
 {
-    // Bouton T-CALL (FTX-1) : salve de 1750 Hz (ouverture de certains relais) jouée sur la carte son d'émission du poste (la même que « Micro vers le poste »).
+    // Bouton T-CALL (FTX-1) : salve de 1750 Hz (ouverture de certains relais) jouée sur la carte son d'émission du poste (Paramètres > Cartes son).
     // Le poste n'a aucune commande CAT pour son T-CALL : la tonalité passe donc par la carte son, avec PTT par CAT ou VOX du poste (clic droit sur la touche).
     // Même principe que TuneMic (TUNE 1500 Hz), mais courte : de 0,5 à 3 s.
     static class TCall
@@ -29,7 +29,7 @@ namespace HamRadioLink
         static void Start(Rig r)
         {
             if (r == null || r.Def == null) return;
-            if (MicRoute.CardFor(r.Def.Key).Length == 0) { MessageBox.Show("T-CALL : choisissez d'abord la carte son d'émission du poste (Paramètres > Micro vers le poste, ou clic droit sur la touche PTT).", "T-CALL"); return; }
+            if (MicRoute.CardFor(r.Def.Key).Length == 0) { MessageBox.Show("T-CALL : choisissez d'abord la carte son d'émission du poste (Paramètres > Cartes son).", "T-CALL"); return; }
             Ctl p = r.Def.Find("ptt"); bool pttOk = p != null && p.K == Kind.Toggle;
             if (!Vox)
             {

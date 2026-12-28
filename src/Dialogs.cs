@@ -82,7 +82,7 @@ namespace HamRadioLink
         {
             entries = AddDialog.Entries(def);
             Label l = L("Nom affiché — ou une commande choisie dans la liste : les champs ci-dessous se remplissent", 12, y, 636, 18); l.ForeColor = T.Dim; y += 19;
-            cbName = new ComboBox(); cbName.DropDownStyle = ComboBoxStyle.DropDown; cbName.FlatStyle = FlatStyle.Flat; cbName.BackColor = T.Bg; cbName.ForeColor = T.Text; cbName.SetBounds(12, y, 636, 24); cbName.MaxDropDownItems = 20; cbName.DropDownWidth = 636;
+            cbName = new HandCombo(); cbName.AccessibleName = "nom affiché"; cbName.DropDownStyle = ComboBoxStyle.DropDown; cbName.FlatStyle = FlatStyle.Flat; cbName.BackColor = T.Bg; cbName.ForeColor = T.Text; cbName.SetBounds(12, y, 636, 24); cbName.MaxDropDownItems = 20; cbName.DropDownWidth = 636;
             cbName.Items.AddRange(entries.ToArray()); cbName.Text = c.Label; cbName.AutoCompleteMode = AutoCompleteMode.SuggestAppend; cbName.AutoCompleteSource = AutoCompleteSource.ListItems;
             cbName.SelectionChangeCommitted += delegate { AddDialog.Entry e = cbName.SelectedItem as AddDialog.Entry; if (e != null) Pick(e); };
             cbName.Leave += delegate { string t = cbName.Text; if (t == c.Label || t == lastPick) return; foreach (AddDialog.Entry e in entries) if (e.ToString() == t) { Pick(e); return; } };
@@ -223,9 +223,10 @@ namespace HamRadioLink
             tb.SetBounds(8, 7, 300, 24); tb.BackColor = T.Bg; tb.ForeColor = T.Text; tb.BorderStyle = BorderStyle.FixedSingle; tb.Font = new Font("Consolas", 10f);
             Button send = new Button(); send.Text = "Envoyer"; send.SetBounds(314, 5, 80, 28); send.FlatStyle = FlatStyle.Flat; send.BackColor = T.Panel2; send.ForeColor = T.Text; send.FlatAppearance.BorderColor = T.Edge;
             pause.Text = "Pause"; pause.SetBounds(404, 8, 70, 22); Button clr = new Button(); clr.Text = "Effacer"; clr.SetBounds(476, 5, 76, 28); clr.FlatStyle = FlatStyle.Flat; clr.BackColor = T.Panel2; clr.ForeColor = T.Text; clr.FlatAppearance.BorderColor = T.Edge;
-            bot.Controls.AddRange(new Control[] { tb, send, pause, clr }); Controls.Add(lb); Controls.Add(bot);
+            bot.Controls.AddRange(new Control[] { tb, send, pause, clr }); Controls.Add(lb); Controls.Add(bot); tb.AccessibleName = "commande à envoyer"; lb.AccessibleName = "trames échangées";
+            NavList.Of(lb).Row = delegate(int i) { return i >= lines.Count ? null : (lines[i].StartsWith("→") ? "envoyé, " : "reçu, ") + VoiceNames.Raw(lines[i].Substring(2)); };
             Action go = delegate { string t = tb.Text.Trim(); if (t.Length == 0) return; if (!t.EndsWith(";")) t += ";"; rig.Raw(t); tb.Text = ""; };
-            send.Click += delegate { go(); }; tb.KeyDown += delegate(object s, KeyEventArgs e) { if (e.KeyCode == Keys.Enter) { go(); e.SuppressKeyPress = true; } };
+            send.Click += delegate { go(); }; NavList.Of(tb).Enter = go; tb.KeyDown += delegate(object s, KeyEventArgs e) { if (e.KeyCode == Keys.Enter) { go(); e.SuppressKeyPress = true; } };
             clr.Click += delegate { lines.Clear(); lb.Items.Clear(); };
             h = delegate(string s, bool tx) { if (pause.Checked) return; lock (pend) { if (pend.Count < 2000) pend.Enqueue((tx ? "→ " : "← ") + s); } };
             fl.Interval = 150; fl.Tick += delegate { Flush(); }; fl.Start();

@@ -57,7 +57,7 @@ namespace HamRadioLink.Journal
             Dictionary<string, string> d = new Dictionary<string, string>(); foreach (string x in p) { int k = x.IndexOf('|'); d[x.Substring(0, k)] = x.Substring(k + 1); }
             return d;
         }
-        static readonly Dictionary<ToolStripItem, string> orig = new Dictionary<ToolStripItem, string>();
+        static readonly Dictionary<ToolStripItem, string> orig = new Dictionary<ToolStripItem, string>(); const string ToSend = "Upload selection to ";      // « Upload selection to HamQTH » : le nom du service ne se traduit pas
         // Traduit (ou remet en anglais) tous les éléments d'un menu ou d'une barre d'outils.
         public static void Translate(ToolStrip ts)
         {
@@ -70,7 +70,7 @@ namespace HamRadioLink.Journal
             {
                 string o; if (!orig.TryGetValue(it, out o)) { o = it.Text; orig[it] = o; }
                 string key = o, tail = ""; int t = o.IndexOf('\t'); if (t >= 0) { key = o.Substring(0, t); tail = o.Substring(t); }
-                string tr = null; if (lg != "en") { Fr.TryGetValue(key, out tr); if (lg != "fr") tr = Tr.T(tr ?? key); } string full = tr != null ? tr + tail : o; ToolStripMenuItem mi = it as ToolStripMenuItem; int ft = full.IndexOf('\t');
+                string tr = null; if (lg != "en") { if (!Fr.TryGetValue(key, out tr) && key.StartsWith(ToSend, StringComparison.Ordinal)) tr = Tr.T("Envoyer la sélection à") + " " + key.Substring(ToSend.Length); else if (lg != "fr") tr = Tr.T(tr ?? key); } string full = tr != null ? tr + tail : o; ToolStripMenuItem mi = it as ToolStripMenuItem; int ft = full.IndexOf('\t');
                 if (mi != null && ft >= 0) { mi.Text = full.Substring(0, ft); mi.ShortcutKeyDisplayString = full.Substring(ft + 1); } else it.Text = full;   // le raccourci s'affiche dans sa colonne, séparé du libellé
             }
             ToolStripDropDownItem dd = it as ToolStripDropDownItem; if (dd != null) foreach (ToolStripItem c in dd.DropDownItems) TranslateItem(c, lg);

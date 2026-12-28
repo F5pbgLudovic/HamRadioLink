@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
@@ -50,9 +51,14 @@ namespace HamRadioLink.Journal
     }
 
     // Paire de boutons ronds − / + (un par zone de zoom)
-    public class ZoomPair : Control
+    public class ZoomPair : Control, INavParts
     {
         public event Action<int> Step; public bool Right; int hot;   // hot : 0 aucun, 1 moins, 2 plus
+        public string Zone = "", Named = "";      // voix : la zone réglée et son nom
+        public void NavParts(List<NavStop> l)
+        {
+            NavItem z = new NavItem("zoom:" + Zone, this, Named, () => LogZoom.Get(Zone) + " pour cent", d => { Action<int> a = Step; if (a != null) a(d); return null; }); z.Always = z.Rep = true; z.Part = () => Rectangle.Union(Minus, Plus); l.Add(z);
+        }
         const int D = 22;
         public ZoomPair() { SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true); Size = new Size(60, 26); Cursor = Cursors.Hand; Theme.Changed += Redo; Disposed += delegate { Theme.Changed -= Redo; }; }
         void Redo() { Invalidate(); }

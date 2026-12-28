@@ -47,6 +47,8 @@ namespace HamRadioLink
             b.AppendLine(Safe(delegate { return Pw2Hub.Report(); }));
             b.AppendLine("--- État du son par le LAN Icom ---");
             b.AppendLine(Safe(delegate { return IcomLanAudio.Report(); }));
+            b.AppendLine("--- Son du poste actif ---");
+            b.AppendLine(Safe(delegate { return SoundCards.Report(MicRoute.Key); }));
             b.AppendLine();
             b.AppendLine("--- Réglages (settings.ini ; mots de passe, jetons et clés masqués) ---");
             b.AppendLine(Safe(delegate

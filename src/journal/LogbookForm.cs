@@ -19,13 +19,22 @@ namespace HamRadioLink.Journal
     }
 
     // Fenêtre Logbook : liste virtuelle (288 000 QSO sans lenteur), barre d'outils et menus classiques.
-    public class LogbookForm : Form
+    public class LogbookForm : Form, INavKeys
     {
+        public bool NavOwns(Keys k) { return k == Keys.F5; }      // F5 relit la liste : la voix lui laisse cette touche
+        // voix : une ligne du journal en une phrase, toujours la même, quelles que soient les colonnes affichées
+        string Spoken(int row)
+        {
+            Qso q = RowQso(row); if (q == null) return null; List<string> o = new List<string>(); DateTime d; string m = q.S("COL_SUBMODE"); if (m.Length == 0) m = q.S("COL_MODE");
+            o.Add(q.S("COL_CALL").Length > 0 ? VoiceNames.Spell(q.S("COL_CALL")) : "sans indicatif"); if (DateTime.TryParse(q.S("COL_TIME_ON"), CultureInfo.InvariantCulture, DateTimeStyles.None, out d)) o.Add(VoiceNames.Moment(d, "dd HH")); o.Add(VoiceNames.Say(q.S("COL_BAND"), "")); o.Add(VoiceNames.Say(m, "", true));
+            o.Add(VoiceNames.Person(q.S("COL_NAME"))); o.Add(VoiceNames.Place(q.S("COL_COUNTRY"), q.S("COL_CALL"))); if (q.S("COL_RST_SENT").Length > 0) o.Add("envoyé " + VoiceNames.Say(q.S("COL_RST_SENT"), "report")); if (q.S("COL_RST_RCVD").Length > 0) o.Add("reçu " + VoiceNames.Say(q.S("COL_RST_RCVD"), "report"));
+            o.RemoveAll(x => x.Length == 0); return string.Join(", ", o.ToArray());
+        }
         OnlineForm onlineFrm; ColumnDragger colDrag;
         const int PageSize = 200;
         readonly DataGridView grid;
         readonly ToolStripStatusLabel lblCount, lblDb, lblFilter, lblAlert;
-        void ShowAlert() { string t = Alerts.First.Replace("\r\n", " ").Replace('\n', ' '); lblAlert.Visible = t.Length > 0; lblAlert.Text = t.Length > 90 ? t.Substring(0, 88) + "…" : t; }
+        void ShowAlert() { string t = Alerts.First.Replace("\r\n", " ").Replace('\n', ' '); lblAlert.Visible = t.Length > 0; lblAlert.Text = t.Length > 90 ? t.Substring(0, 88) + "…" : t; if (lblAlert.Owner == null) return; NavList n = NavList.Of(lblAlert.Owner); n.Enter = n.Menu = t.Length > 0 ? (Action)lblAlert.PerformClick : null; }      // au clavier : touche Entrée ou Menu sur la barre d'état
         readonly Dictionary<int, List<Qso>> pages = new Dictionary<int, List<Qso>>();
         readonly List<int> pageOrder = new List<int>();
         string where = "", order = "COL_TIME_ON DESC, COL_PRIMARY_KEY DESC";
@@ -73,7 +82,7 @@ namespace HamRadioLink.Journal
         protected override void WndProc(ref Message m) { if (MetalTitleBar.Wnd(this, ref m)) return; base.WndProc(ref m); }
         public LogbookForm()
         {
-            FormBorderStyle = FormBorderStyle.None; Padding = new Padding(3);
+            FormBorderStyle = FormBorderStyle.None; Padding = new Padding(3); AccessibleName = "journal";
             Text = Tr.T("HamRadioLink ") + App.Version + " Logbook - [" + App.Cfg.Get("db.name", "F5PBG") + "]";
             Size = new Size(1300, 860); Font = Ui.Normal; StartPosition = FormStartPosition.CenterScreen; Icon = Ui.AppIcon; Ui.RememberWindow(this, "lb"); if (App.Cfg.Get("win.lb", "") == "" && !App.OffScreen) Load += (s, e) => { WindowState = FormWindowState.Maximized; };   /* tout premier démarrage : plein écran ; ensuite la taille de la dernière fermeture (RememberWindow) */
             cols = AllCols();
@@ -127,9 +136,9 @@ namespace HamRadioLink.Journal
             search = new TextBox { Width = 130 }; ts.Items.Add(new ToolStripControlHost(search));
             search.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { SetFilter(PeerLog.QuickWhere(search.Text)); e.SuppressKeyPress = true; } };
             ts.Items.Add(B("Filter", (s, e) => AdvancedFilter())); ts.Items.Add(B("All", (s, e) => { search.Text = ""; SetFilter(""); }));
-            ts.Items.Add(B("▲", (s, e) => { if (grid.RowCount > 0) { grid.FirstDisplayedScrollingRowIndex = 0; foreach (DataGridViewColumn c in grid.Columns) if (c.Visible) { grid.CurrentCell = grid[c.Index, 0]; break; } grid.ClearSelection(); grid.Rows[0].Selected = true; } }));   // remonter tout en haut
-            ts.Items.Add(B("↔", (s, e) => FitColumns()));   // ajuste la largeur de chaque colonne à son contenu
-            ts.Items.Add(B("↶", (s, e) => DoUndo(true))); ToolStripButton redo = B("↷", (s, e) => DoUndo(false)); ts.Items.Add(redo); LoupeButton loupe = new LoupeButton { Like = redo }; loupe.Click += (s, e) => Ui.ShowFree(new SearchForm(this), this); ts.Items.Add(loupe); { int q = 26; foreach (ToolStripItem it in ts.Items) if (it is LoupeButton || it.Text == "▲" || it.Text == "↔" || it.Text == "↶" || it.Text == "↷") { it.AutoSize = false; it.Size = new Size(q, q); it.Margin = new Padding(1, 1, 1, 2); } }   // ▲ ↔ ↶ ↷ et loupe : même petit carré   // loupe : recherche Suivant / Précédent (fenêtre non bloquante)   // annuler / refaire (Ctrl+Z / Ctrl+Y)
+            ts.Items.Add(B("▲", (s, e) => { if (grid.RowCount > 0) { grid.FirstDisplayedScrollingRowIndex = 0; foreach (DataGridViewColumn c in grid.Columns) if (c.Visible) { grid.CurrentCell = grid[c.Index, 0]; break; } grid.ClearSelection(); grid.Rows[0].Selected = true; } })); ts.Items[ts.Items.Count - 1].AccessibleName = "début de la liste";   // remonter tout en haut
+            ts.Items.Add(B("↔", (s, e) => FitColumns())); ts.Items[ts.Items.Count - 1].AccessibleName = "ajuster la largeur des colonnes";   // ajuste la largeur de chaque colonne à son contenu
+            ts.Items.Add(B("↶", (s, e) => DoUndo(true))); ts.Items[ts.Items.Count - 1].AccessibleName = "annuler la dernière action"; ToolStripButton redo = B("↷", (s, e) => DoUndo(false)); redo.AccessibleName = "refaire l'action annulée"; ts.Items.Add(redo); LoupeButton loupe = new LoupeButton { Like = redo, AccessibleName = "chercher un contact" }; loupe.Click += (s, e) => Ui.ShowFree(new SearchForm(this), this); ts.Items.Add(loupe); { int q = 26; foreach (ToolStripItem it in ts.Items) if (it is LoupeButton || it.Text == "▲" || it.Text == "↔" || it.Text == "↶" || it.Text == "↷") { it.AutoSize = false; it.Size = new Size(q, q); it.Margin = new Padding(1, 1, 1, 2); } }   // ▲ ↔ ↶ ↷ et loupe : même petit carré   // loupe : recherche Suivant / Précédent (fenêtre non bloquante)   // annuler / refaire (Ctrl+Z / Ctrl+Y)
 
             grid = new LogGrid
             {
@@ -143,11 +152,9 @@ namespace HamRadioLink.Journal
             grid.CellValueNeeded += GridValue; grid.CellFormatting += GridFormat;
             colDrag = new ColumnDragger(grid);
             grid.ColumnHeaderMouseClick += (s, e) => { if (colDrag.Dragged || colDrag.Active) return; SortBy(e.ColumnIndex); };
-            grid.CellMouseDown += (s, e) =>
+            Action<int, Point> rowMenu = delegate(int row, Point p)
             {
-                if (e.Button != MouseButtons.Right || e.RowIndex < 0) return; rcRow = e.RowIndex;
-                if (!grid.Rows[e.RowIndex].Selected) { grid.ClearSelection(); grid.Rows[e.RowIndex].Selected = true; grid.CurrentCell = grid[Math.Max(0, e.ColumnIndex), e.RowIndex]; }
-                ContextMenuStrip m = new ContextMenuStrip(); m.Items.Add(Tr.T("Sélectionner 4500 contacts vers le passé"), null, (a, b) => SelectPast(4500)); m.Items.Add(new ToolStripSeparator()); m.Items.Add(Tr.T("Supprimer le contact"), null, (a, b) => DeleteSelected()); m.Items.Add(new ToolStripSeparator()); m.Items.Add(Tr.T("Envoyer sur le cluster..."), null, (a, b) => { List<Qso> sl = Selected(); if (sl.Count > 0) SpotForm.ForQso(this, sl[0]); }); m.Items.Add(new ToolStripSeparator());
+                rcRow = row; ContextMenuStrip m = new ContextMenuStrip(); m.Items.Add(Tr.T("Sélectionner 4500 contacts vers le passé"), null, (a, b) => SelectPast(4500)); m.Items.Add(new ToolStripSeparator()); m.Items.Add(Tr.T("Supprimer le contact"), null, (a, b) => DeleteSelected()); m.Items.Add(new ToolStripSeparator()); m.Items.Add(Tr.T("Envoyer sur le cluster..."), null, (a, b) => { List<Qso> sl = Selected(); if (sl.Count > 0) SpotForm.ForQso(this, sl[0]); }); m.Items.Add(new ToolStripSeparator());
                 m.Items.Add(Tr.T("Exporter la sélection (ADIF)..."), null, (a, b) => ExportAdif(false, true)); m.Items.Add(Tr.T("Exporter la sélection pour LoTW..."), null, (a, b) => ExportLotw());
                 ToolStripMenuItem snd = new ToolStripMenuItem(Tr.T("Envoyer la sélection à"));
                 snd.DropDownItems.Add("QRZ.com", null, (a, b) => SendAllOnline("qrz")); snd.DropDownItems.Add(Tr.T("Club Log"), null, (a, b) => SendAllOnline("clublog"));
@@ -160,8 +167,17 @@ namespace HamRadioLink.Journal
                 for (int i = 0; i < ks.Length; i++) { string k = ks[i]; yes.DropDownItems.Add(ns[i], null, (a, b) => MarkSent(k, true)); no.DropDownItems.Add(ns[i], null, (a, b) => MarkSent(k, false)); }
                 m.Items.Add(yes); m.Items.Add(no);
                 ToolStripMenuItem cb = new ToolStripMenuItem(Tr.T("Changer la bande / fréquence de la sélection")); foreach (string bn in BandSet) { string b2 = bn; cb.DropDownItems.Add(bn, null, (a, b) => ChangeBand(b2)); }
-                m.Items.Add(new ToolStripSeparator()); m.Items.Add(cb); m.Items.Add(Tr.T("Changer le report Sent de la sélection…"), null, (a, b) => ChangeSent()); m.Show(grid, grid.PointToClient(Cursor.Position));
+                m.Items.Add(new ToolStripSeparator()); m.Items.Add(cb); m.Items.Add(Tr.T("Changer le report Sent de la sélection…"), null, (a, b) => ChangeSent());
+                ToolStripMenuItem srt = new ToolStripMenuItem(Tr.T("Trier par colonne")); List<DataGridViewColumn> heads = new List<DataGridViewColumn>(); foreach (DataGridViewColumn x in grid.Columns) heads.Add(x); heads.Sort((a, b) => a.DisplayIndex.CompareTo(b.DisplayIndex));
+                foreach (DataGridViewColumn x in heads) { ColDef cd = x.Tag as ColDef; if (cd == null || cd.Sql.EndsWith("_LOCAL")) continue; int at = x.Index; srt.DropDownItems.Add(new ToolStripMenuItem(cd.Title, null, (a, b) => SortBy(at)) { Checked = cd.Sql == sortCol }); }
+                m.Items.Add(new ToolStripSeparator()); m.Items.Add(srt); m.Show(grid, p);
             };
+            grid.CellMouseDown += (s, e) =>
+            {
+                if (e.Button != MouseButtons.Right || e.RowIndex < 0) return;
+                if (!grid.Rows[e.RowIndex].Selected) { grid.ClearSelection(); grid.Rows[e.RowIndex].Selected = true; grid.CurrentCell = grid[Math.Max(0, e.ColumnIndex), e.RowIndex]; } rowMenu(e.RowIndex, grid.PointToClient(Cursor.Position));
+            };
+            grid.AccessibleName = "contacts"; NavList lg0 = NavList.Of(grid); lg0.Row = Spoken; lg0.Enter = EditSelected; lg0.Menu = delegate { if (grid.CurrentCell == null) return; int r = grid.CurrentCell.RowIndex; rowMenu(r, new Point(40, grid.GetRowDisplayRectangle(r, true).Bottom)); };
             grid.KeyDown += (s, e) => { if (e.Control && e.KeyCode == Keys.Z) { DoUndo(true); e.Handled = true; } else if (e.Control && e.KeyCode == Keys.Y) { DoUndo(false); e.Handled = true; } };
             grid.CellDoubleClick += (s, e) => { if (e.RowIndex >= 0) EditSelected(); };
             grid.ColumnWidthChanged += (s, e) => { ColDef c = e.Column.Tag as ColDef; if (c != null) { c.Width = e.Column.Width; if (c.Sql == "COL_COMMENT") RefreshHeights(); } };
@@ -169,7 +185,7 @@ namespace HamRadioLink.Journal
             {
                 if (e.KeyCode == Keys.Enter) { EditSelected(); e.Handled = true; }
                 else if (e.KeyCode == Keys.Delete) { DeleteSelected(); e.Handled = true; }
-                else if (e.KeyCode == Keys.F5) { Reload(); e.Handled = true; }
+                else if (e.KeyCode == Keys.F5) { Reload(); e.Handled = true; VoiceForms.Report("liste relue"); }
                 else if (e.Control && e.KeyCode == Keys.N) { AddQso(); e.Handled = true; }
                 else if (e.Control && e.KeyCode == Keys.A) { grid.SelectAll(); e.Handled = true; }
                 else if (e.Control && e.KeyCode == Keys.C) { CopyRows(); e.Handled = true; e.SuppressKeyPress = true; }
@@ -180,10 +196,10 @@ namespace HamRadioLink.Journal
             StatusStrip status = new StatusStrip();
             lblFilter = new ToolStripStatusLabel("All") { BorderSides = ToolStripStatusLabelBorderSides.All };
             lblDb = new ToolStripStatusLabel("MySQL") { BorderSides = ToolStripStatusLabelBorderSides.All };
-            lblCount = new ToolStripStatusLabel("0") { BorderSides = ToolStripStatusLabelBorderSides.All, Spring = true, TextAlign = ContentAlignment.MiddleRight };
+            lblCount = new ToolStripStatusLabel("0 QSO") { BorderSides = ToolStripStatusLabelBorderSides.All, Spring = true, TextAlign = ContentAlignment.MiddleRight };
             // ce qui ne va pas (contact pas encore enregistré, sauvegarde ou envoi en échec) : en blanc sur rouge, le détail au clic
             lblAlert = new ToolStripStatusLabel("") { BackColor = Color.Firebrick, ForeColor = Color.White, Visible = false }; lblAlert.Click += (s, e) => { MessageBox.Show(this, Alerts.All, Tr.T("Journal"), MessageBoxButtons.OK, MessageBoxIcon.Warning); Alerts.Clear("refus"); };      // contact refusé : dit une fois, il reste dans son fichier
-            status.Items.AddRange(new ToolStripItem[] { lblFilter, lblDb, lblAlert, lblCount });
+            status.Items.AddRange(new ToolStripItem[] { lblFilter, lblDb, lblAlert, lblCount }); DbSaid(false);
             Action al = delegate { try { if (IsHandleCreated) BeginInvoke((Action)ShowAlert); } catch { } }; Alerts.Changed += al; Disposed += delegate { Alerts.Changed -= al; }; ShowAlert();
 
             logTabs = new LogTabs(); logTabs.ZoomStep += d => { LogZoom.Step("main", d); ApplyZoomMain(); }; logTabs.ZoomReset += () => { LogZoom.ResetAll(); ApplyZoomMain(); strip.ApplyZoom(); frames.ApplyZoom(); }; logTabs.TabSelected += SwitchLog; logTabs.AddClicked += () => NewLog(""); logTabs.RenameRequested += RenameLog; logTabs.RemoveRequested += RemoveLog; logTabs.DeleteRequested += DeleteLog;
@@ -193,6 +209,7 @@ namespace HamRadioLink.Journal
             splitS = new Splitter { Dock = DockStyle.Right, Width = 4, MinSize = 120, MinExtra = 300, BackColor = Color.Black }; splitF = new Splitter { Dock = DockStyle.Bottom, Height = 4, MinSize = 50, MinExtra = 100, BackColor = Color.FromArgb(196, 201, 208) };   // liseré argenté entre le journal et les trames du cluster
             splitS.SplitterMoved += (s, e) => { App.Cfg.Set("cl.w", strip.Width.ToString()); App.Cfg.Save(); }; splitF.SplitterMoved += (s, e) => { App.Cfg.Set("cl.h", frames.Height.ToString()); App.Cfg.Save(); };
             Controls.Add(grid); Controls.Add(splitF); Controls.Add(frames); Controls.Add(splitS); Controls.Add(strip); Controls.Add(logTabs); Controls.Add(ms); Controls.Add(status); Controls.Add(new MetalTitleBar(this));
+            int ti = 0; foreach (Control c in new Control[] { ms, logTabs, grid, strip, frames, status }) c.TabIndex = ti++; ActiveControl = grid;      // ordre de lecture de la voix ; la liste garde le clavier à l'ouverture
             toolStrip = ts; statusBar = status; grid.ColumnDisplayIndexChanged += (s, e) => { SyncColOrder(); FixLast(); }; grid.ColumnWidthChanged += (s, e) => { if (applyingZoom || stretching) return; ColDef cd = e.Column.Tag as ColDef; if (cd != null) cd.Width = Math.Max(20, (int)Math.Round(e.Column.Width / LogZoom.Factor("main"))); StretchLast(); }; grid.SizeChanged += (s, e) => StretchLast(); grid.RowsAdded += (s, e) => StretchLast(); grid.RowsRemoved += (s, e) => StretchLast(); ApplyLanguage(); ApplyTheme(); Theme.Changed += ApplyTheme; FormClosed += (s, e) => Theme.Changed -= ApplyTheme;
             FormClosing += (s, e) => { SaveCols(); };
             DxCluster.SpotClicked += OnSpotClicked; FormClosed += (s, e) => DxCluster.SpotClicked -= OnSpotClicked;
@@ -324,21 +341,24 @@ namespace HamRadioLink.Journal
             ok.BackColor = Color.Firebrick; ok.ForeColor = Color.White; ok.FlatStyle = FlatStyle.Flat;
             Button no = Ui.Btn(bar, Tr.T("Fermer sans supprimer"), 264, 8, 190, 32, (s, e) => f.Close());
             bar.Controls.Add(info);
-            f.Controls.Add(tb); f.Controls.Add(bar); tb.Select(0, 0); f.CancelButton = no;
-            tb.MouseUp += (s, e) =>
+            f.Controls.Add(tb); f.Controls.Add(bar); tb.Select(0, 0); f.CancelButton = no; f.AccessibleName = Tr.T("Vérifier les doublons"); f.AccessibleDescription = "Entrée montre dans le journal le contact gardé de la ligne lue, la touche Menu celui qui serait supprimé. Rien n'est supprimé sans votre accord";
+            Action<int> go = ci =>
             {
                 try
                 {
-                    int ci = tb.SelectionStart, ln = tb.GetLineFromCharIndex(ci); if (ln < 0 || ln >= lines.Length) return;
+                    int ln = tb.GetLineFromCharIndex(ci); if (ln < 0 || ln >= lines.Length) return;
                     string L = lines[ln]; System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(L, @"^(\d+)\s");
                     if (!m.Success) return; int n = int.Parse(m.Groups[1].Value) - 1; if (n < 0 || n >= plan.Count) return;
                     int col = ci - tb.GetFirstCharIndexFromLine(ln), sp = L.IndexOf(DelMark);
                     int id = (sp >= 0 && col >= sp) ? plan[n].Lo : plan[n].Win;
                     tb.Select(tb.GetFirstCharIndexFromLine(ln), L.Length);
-                    if (ToLog(where)) f.Text = Tr.T("Vérifier les doublons") + " — " + GotoId(id, "");
+                    if (ToLog(where)) { string at = GotoId(id, ""); f.Text = Tr.T("Vérifier les doublons") + " — " + at; if (!VoiceForms.ByMouse) VoiceForms.Tell(f, VoiceNames.Loc(at)); }
                 }
                 catch { }
             };
+            tb.MouseUp += (s, e) => go(tb.SelectionStart);
+            // au clavier, voix en marche : Entrée montre le contact gardé de cette ligne, la touche Menu celui qui serait supprimé
+            NavList nav = NavList.Of(tb); nav.Enter = () => go(tb.GetFirstCharIndexOfCurrentLine()); nav.Menu = () => { int a = tb.GetFirstCharIndexOfCurrentLine(); go(a + Math.Max(0, lines[tb.GetLineFromCharIndex(a)].IndexOf(DelMark))); };
             Ui.CenterOn(f, this); f.Show(this);
         }
         // Les deux contacts sont relus au moment d'agir : modifiés ou supprimés depuis l'analyse, ils sont laissés tels quels. Ctrl+Z annule le tout.
@@ -430,7 +450,7 @@ namespace HamRadioLink.Journal
         {
             using (Form f = new Form { Text = Ui.French ? Tr.T("Renommer le journal") : Tr.T("Rename the log"), ClientSize = new Size(340, 90), StartPosition = FormStartPosition.CenterParent, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, Font = Ui.Normal })
             {
-                TextBox t = Ui.Txt(f, 12, 14, 316); t.Text = l.Name; Button ok = Ui.Btn(f, "OK", 160, 48, 80, 28, (s, e) => f.DialogResult = DialogResult.OK); Ui.Btn(f, Ui.French ? "Annuler" : "Cancel", 248, 48, 80, 28, (s, e) => f.DialogResult = DialogResult.Cancel); f.AcceptButton = ok;
+                TextBox t = Ui.Txt(f, 12, 14, 316); t.Text = l.Name; t.AccessibleName = "nom"; Button ok = Ui.Btn(f, "OK", 160, 48, 80, 28, (s, e) => f.DialogResult = DialogResult.OK); Ui.Btn(f, Ui.French ? "Annuler" : "Cancel", 248, 48, 80, 28, (s, e) => f.DialogResult = DialogResult.Cancel); f.AcceptButton = ok;
                 string nn = t.Text.Trim(), on = l.Name; if (f.ShowDialog(this) != DialogResult.OK) return; nn = t.Text.Trim(); if (nn.Length == 0 || nn == on) return;
                 if (App.Logs.Exists(x => x != l && string.Equals(x.Name, nn, StringComparison.OrdinalIgnoreCase))) { MessageBox.Show(this, Ui.French ? Tr.T("Ce nom existe déjà.") : Tr.T("This name already exists."), "HamRadioLink"); return; }
                 bool hid = l.Hidden; l.Hidden = false; l.Name = nn; if (hid) l.Hidden = true; LogRef.SaveAll(App.Logs);
@@ -490,7 +510,7 @@ namespace HamRadioLink.Journal
         void ShowQso(QsoForm f, Action onSaved)
         {
             f.ContactsChanged = () => ReloadKeep();
-            f.OpenQso = delegate(Qso old) { ShowQso(new QsoForm(old, null, null), () => { ReloadKeep(); if (!f.IsDisposed) f.RefreshPrev(); }); };
+            f.OpenQso = delegate(Qso old) { QsoForm g = new QsoForm(old, null, null); g.FormClosed += delegate { if (!f.IsDisposed && f.Visible) f.Activate(); }; ShowQso(g, () => { ReloadKeep(); if (!f.IsDisposed) f.RefreshPrev(); }); };      // fermée, elle rend le clavier à la fiche d'où elle vient, pas au journal
             int n = qsoWins.Count; Rectangle wa = Screen.FromControl(this).WorkingArea;
             int x = Left + 70 + 30 * (n % 12), y = Top + 90 + 30 * (n % 12);
             x = Math.Max(wa.Left, Math.Min(x, wa.Right - f.Width)); y = Math.Max(wa.Top, Math.Min(y, wa.Bottom - f.Height));
@@ -671,7 +691,7 @@ namespace HamRadioLink.Journal
                 pages.Clear(); pageOrder.Clear(); tallRows.Clear(); heightPages.Clear(); order = o; total = n;
                 grid.RowCount = 0; grid.RowCount = (int)Math.Min(total, int.MaxValue);
                 lblCount.Text = total.ToString("N0", CultureInfo.CurrentCulture) + " QSO";
-                lblFilter.Text = where.Length == 0 ? "All" : "Filtered"; lblDb.Text = Tr.T("MySQL ") + App.Db.ServerVersion;
+                lblFilter.Text = where.Length == 0 ? "All" : "Filtered"; lblDb.Text = Tr.T("MySQL ") + App.Db.ServerVersion; DbSaid(true);
                 if (downTimer != null) downTimer.Stop(); Alerts.Clear("db"); return true;
             }
             catch (Exception ex) { if (!quiet || !DbDown(ex)) Ui.Err(this, ex); return false; }
@@ -683,8 +703,9 @@ namespace HamRadioLink.Journal
         {
             MySqlException m = ex as MySqlException; if (m != null && m.Code != 0) return false;      // le serveur répond, c'est la demande qui est refusée
             Alerts.Set("db", Tr.T("Base du journal injoignable, nouvel essai toutes les 10 secondes : ") + ex.Message);
-            Watch(); return true;
+            DbSaid(false); Watch(); return true;
         }
+        void DbSaid(bool on) { lblDb.AccessibleName = on ? "base connectée" : "base non connectée"; }      // ce que dit la voix à la place de « MySQL 12.3.3 »
         void Watch() { if (downTimer == null) { downTimer = new Timer { Interval = 10000 }; downTimer.Tick += (s, e) => Probe(); Disposed += delegate { downTimer.Dispose(); }; } downTimer.Start(); }
         void Probe()
         {
@@ -859,7 +880,7 @@ namespace HamRadioLink.Journal
         {
             ColDef cd = grid.Columns[col].Tag as ColDef; if (cd == null || cd.Sql.EndsWith("_LOCAL")) return;   // colonne locale : pas de tri
             if (cd.Sql == sortCol) sortDesc = !sortDesc; else { sortCol = cd.Sql; sortDesc = false; }
-            Reload();
+            Reload(); if (!VoiceForms.ByMouse) VoiceForms.Report("trié par " + VoiceNames.Label(cd.Title) + ", ordre " + (sortDesc ? "décroissant" : "croissant"));
         }
 
         Qso RowQso(int row)
@@ -1005,7 +1026,7 @@ namespace HamRadioLink.Journal
                 LogRef r = LogUndo.NextLog(back); if (r != null && !ToLog(r)) return;      // opération faite dans un autre journal : il est affiché d'abord, on voit ce qui change
                 string n = back ? LogUndo.Undo() : LogUndo.Redo();
                 if (n == null) { MessageBox.Show(this, back ? Tr.T("Rien à annuler.") : Tr.T("Rien à refaire."), back ? "Annuler" : "Refaire"); return; }
-                ReloadKeep();
+                ReloadKeep(); VoiceForms.Report((back ? "annulé, " : "refait, ") + VoiceNames.Loc(n));
             }
             catch (Exception ex) { Ui.Err(this, ex); }
         }
@@ -1014,7 +1035,7 @@ namespace HamRadioLink.Journal
         static List<Qso> copied = new List<Qso>();
         void CopyRows()
         {
-            Copy(SelectedProgress(Tr.T("Copie des contacts")));
+            Copy(SelectedProgress(Tr.T("Copie des contacts"))); if (copied.Count > 0) Tell(copied.Count, "copié");
         }
         void Copy(List<Qso> s)
         {
@@ -1027,7 +1048,7 @@ namespace HamRadioLink.Journal
         {
             if (App.Log == null) return; List<Qso> s = SelectedProgress(Tr.T("Copie des contacts")); if (s.Count == 0) return;
             Copy(s);
-            try { List<int> ids = new List<int>(); foreach (Qso q in s) ids.Add(q.Id); Dictionary<int, Qso> bef = LogUndo.Snap(App.Log, ids); App.Log.Delete(ids); LogUndo.Record(Tr.T("Couper ") + ids.Count + Tr.T(" contact(s)"), App.Log, bef, ids); ReloadKeep(); }
+            try { List<int> ids = new List<int>(); foreach (Qso q in s) ids.Add(q.Id); Dictionary<int, Qso> bef = LogUndo.Snap(App.Log, ids); App.Log.Delete(ids); LogUndo.Record(Tr.T("Couper ") + ids.Count + Tr.T(" contact(s)"), App.Log, bef, ids); ReloadKeep(); Tell(ids.Count, "coupé"); }
             catch (Exception ex) { Ui.Err(this, ex); }
         }
 
@@ -1037,14 +1058,16 @@ namespace HamRadioLink.Journal
             try { foreach (Qso q in copied) { Qso c = new Qso(q.Count); foreach (KeyValuePair<string, string> kv in q) if (kv.Key != "COL_PRIMARY_KEY") c[kv.Key] = kv.Value; ids.Add(App.Log.Insert(c)); } }
             catch (Exception ex) { Ui.Err(this, ex); }
             if (ids.Count == 0) return; Dictionary<int, Qso> bef = new Dictionary<int, Qso>(); foreach (int i in ids) bef[i] = null;
-            LogUndo.Record(Tr.T("Coller ") + ids.Count + Tr.T(" contact(s)"), App.Log, bef, ids); ReloadKeep();
+            LogUndo.Record(Tr.T("Coller ") + ids.Count + Tr.T(" contact(s)"), App.Log, bef, ids); ReloadKeep(); Tell(ids.Count, "collé");
         }
 
+        // voix : ce qui vient d'être fait à la sélection
+        static void Tell(int n, string done) { VoiceForms.Report(n == 1 ? "1 contact " + done : n + " contacts " + done + "s"); }
         void DeleteSelected()
         {
             if (App.Log == null) return; List<Qso> s = SelectedProgress(Tr.T("Suppression")); if (s.Count == 0) return;
             if (!Ui.Ask(this, Tr.T("Supprimer ") + s.Count + Tr.T(" QSO de la base ?\r\n\r\n") + Names(s) + "\r\n\r\n" + Tr.T("(Ctrl+Z ou ↶ pour annuler, tant que HamRadioLink reste ouvert.)"))) return;
-            try { List<int> ids = new List<int>(); foreach (Qso q in s) ids.Add(q.Id); Dictionary<int, Qso> bef = LogUndo.Snap(App.Log, ids); App.Log.Delete(ids); LogUndo.Record("Suppression", App.Log, bef, ids); ReloadKeep(); } catch (Exception ex) { Ui.Err(this, ex); }
+            try { List<int> ids = new List<int>(); foreach (Qso q in s) ids.Add(q.Id); Dictionary<int, Qso> bef = LogUndo.Snap(App.Log, ids); App.Log.Delete(ids); LogUndo.Record("Suppression", App.Log, bef, ids); ReloadKeep(); Tell(ids.Count, "supprimé"); } catch (Exception ex) { Ui.Err(this, ex); }
         }
 
         // Les premiers contacts d'une liste, pour voir sur quoi porte la question
@@ -1071,7 +1094,7 @@ namespace HamRadioLink.Journal
                 Ui.Lbl(f, Tr.T("Champ :"), 12, 18); ComboBox c = Ui.Combo(f, 90, 16, 300, new[] { "COL_QSL_SENT", "COL_QSL_RCVD", "COL_LOTW_QSL_SENT", "COL_LOTW_QSL_RCVD", "COL_EQSL_QSL_SENT", "COL_EQSL_QSL_RCVD", "COL_COMMENT", "COL_NOTES", "COL_QSL_VIA", "COL_MY_RIG", "COL_STATION_CALLSIGN", "COL_OPERATOR", "COL_CONTEST_ID", "COL_SUBMODE" }, true); c.SelectedIndex = 0;
                 Ui.Lbl(f, Tr.T("Valeur :"), 12, 50); TextBox v = Ui.Txt(f, 90, 48, 300); v.Text = "Y";
                 RadioButton r1 = new RadioButton { Left = 90, Top = 84, Width = 300, Text = Tr.T("Les ") + sel.Count + Tr.T(" QSO sélectionnés"), Checked = sel.Count > 0, Enabled = sel.Count > 0 }; f.Controls.Add(r1);
-                RadioButton r2 = new RadioButton { Left = 90, Top = 108, Width = 320, Text = Tr.T("Tous les ") + total.ToString("N0") + Tr.T(" QSO du filtre actuel"), Checked = sel.Count == 0 }; f.Controls.Add(r2);
+                RadioButton r2 = new RadioButton { Left = 90, Top = 108, Width = 320, Text = Tr.T("Tous les ") + total.ToString("N0") + Tr.T(" QSO du filtre actuel"), Checked = sel.Count == 0 }; f.Controls.Add(r2); r1.AccessibleDescription = r2.AccessibleDescription = "contacts"; f.AccessibleName = Tr.T("Modification en bloc"); NavList.Of(c).Row = i => { ColDef d = cols.Find(x => x.Key == (string)c.Items[i]); return d != null ? VoiceNames.Label(d.Title) : null; };
                 Button ok = Ui.Btn(f, Tr.T("Appliquer"), 220, 160, 90, 28, (s, e) => f.DialogResult = DialogResult.OK); Ui.Btn(f, Tr.T("Annuler"), 320, 160, 80, 28, (s, e) => f.DialogResult = DialogResult.Cancel); f.AcceptButton = ok;
                 if (f.ShowDialog(this) != DialogResult.OK) return;
                 try
@@ -1336,15 +1359,22 @@ namespace HamRadioLink.Journal
                 string file = Path.Combine(dir, "QRZ-" + DateTime.Now.ToString("yyyy-MM-dd_HHmmss") + ".adi"); File.WriteAllText(file, Online.ExportOnline(rest), new UTF8Encoding(false)); List<int> qid = new List<int>(); foreach (Qso q in rest) qid.Add(q.Id);
                 try { Clipboard.SetText(file); } catch { }   // chemin du fichier prêt à coller (Ctrl+V) dans la fenêtre « Ouvrir » du navigateur
                 try { Process.Start(new ProcessStartInfo("https://logbook.qrz.com/logbook") { UseShellExecute = true }); } catch { }
+                QrzWait(err, file, qid, lg);
+            }
+            catch (Exception ex) { Ui.Err(this, ex); }
+        }
+        // la marche à suivre, affichée à côté du navigateur
+        void QrzWait(string err, string file, List<int> qid, PeerLog lg)
+        {
+            {
                 Form h = new Form(); h.Text = Tr.T("QRZ.com : envoi manuel"); h.FormBorderStyle = FormBorderStyle.FixedToolWindow; h.StartPosition = FormStartPosition.CenterParent; h.Font = Ui.Normal; h.ShowInTaskbar = false; h.TopMost = true;
                 Label l = new Label(); l.AutoSize = false; l.SetBounds(12, 12, 500, 250);
-                l.Text = Tr.T("QRZ.com n'a pas accepté l'envoi automatique :\r\n") + err + Tr.T("\r\n\r\nUn fichier ADI de ") + rest.Count + Tr.T(" QSO a été créé :\r\n") + file + Tr.T("\r\n\r\nLa page de votre journal QRZ.com s'est ouverte dans votre navigateur :\r\n1. Si vous n'êtes pas connecté à QRZ.com, connectez-vous.\r\n2. Cliquez sur « Import » (Upload / Import ADIF), puis sur le choix du fichier.\r\n3. Dans la fenêtre de choix du fichier, faites Ctrl+V (le chemin du fichier est déjà copié) puis Entrée.\r\n4. Validez l'import sur la page QRZ.com.\r\n\r\nCette fenêtre reste ouverte sans bloquer le programme.") + "\r\n" + Tr.T("Une fois l'import accepté par QRZ.com, cliquez sur « Import fait » : ces QSO seront marqués « envoyés ».");
+                l.Text = Tr.T("QRZ.com n'a pas accepté l'envoi automatique :\r\n") + err + Tr.T("\r\n\r\nUn fichier ADI de ") + qid.Count + Tr.T(" QSO a été créé :\r\n") + file + Tr.T("\r\n\r\nLa page de votre journal QRZ.com s'est ouverte dans votre navigateur :\r\n1. Si vous n'êtes pas connecté à QRZ.com, connectez-vous.\r\n2. Cliquez sur « Import » (Upload / Import ADIF), puis sur le choix du fichier.\r\n3. Dans la fenêtre de choix du fichier, faites Ctrl+V (le chemin du fichier est déjà copié) puis Entrée.\r\n4. Validez l'import sur la page QRZ.com.\r\n\r\nCette fenêtre reste ouverte sans bloquer le programme.") + "\r\n" + Tr.T("Une fois l'import accepté par QRZ.com, cliquez sur « Import fait » : ces QSO seront marqués « envoyés ».");
                 h.Controls.Add(l); Button hb = new Button(); hb.Text = Tr.T("Fermer"); hb.SetBounds(432, 292, 80, 28); hb.Click += (s2, e2) => h.Close(); h.Controls.Add(hb);
                 Button done = new Button(); done.Text = Tr.T("Import fait"); done.SetBounds(12, 292, 150, 28); done.Click += (s2, e2) => { SentState.Mark("qrz", qid, lg); RefreshKeep(); h.Close(); }; h.Controls.Add(done);
                 Button ex2 = new Button(); ex2.Text = Tr.T("Voir le fichier"); ex2.SetBounds(300, 292, 120, 28); ex2.Click += (s2, e2) => { try { Process.Start("explorer.exe", "/select,\"" + file + "\""); } catch { } }; h.Controls.Add(ex2);
                 l.Height = 272; h.ClientSize = new Size(524, 332); Ui.CenterOn(h, this); h.Show(this);
             }
-            catch (Exception ex) { Ui.Err(this, ex); }
         }
 
         // Outils > Envoyer à tous les logs en ligne : QRZ.com, Club Log, eQSL, LoTW (ceux qui sont réglés), dans une fenêtre qui ne bloque pas le journal.
@@ -1397,7 +1427,7 @@ namespace HamRadioLink.Journal
         {
             if (App.Log == null) return;
             List<string> sk = new List<string>(); List<SendSvc> avail = BuildSvcs(null, sk, false);
-            if (avail.Count == 0) { MessageBox.Show(this, Tr.T("Aucun service en ligne n'est réglé") + " : Outils > Online services.", "Envoi"); return; }
+            if (avail.Count == 0) { MessageBox.Show(this, Tr.T("Aucun service en ligne n'est réglé") + Tr.T(" : Outils > Online services."), "Envoi"); return; }
             SendAllDlg dlg = new SendAllDlg(avail, sk, grid.SelectedRows.Count);   // fenêtre non bloquante : le journal reste utilisable pendant le choix
             dlg.FormClosed += (s0, e0) => { if (dlg.DialogResult == DialogResult.OK) SendAllGo(dlg, avail); };
             Ui.ShowFree(dlg, this);
@@ -1431,7 +1461,7 @@ namespace HamRadioLink.Journal
             if (only == null) { SendAllDialog(); return; }
             if (App.Log == null) return;
             List<string> skipped = new List<string>(); List<SendSvc> sv = BuildSvcs(only, skipped, false);
-            if (sv.Count == 0) { MessageBox.Show(this, (only != null ? Tr.T("Ce service n'est pas réglé") : Tr.T("Aucun service en ligne n'est réglé")) + " : Outils > Online services.", "Envoi"); return; }
+            if (sv.Count == 0) { MessageBox.Show(this, (only != null ? Tr.T("Ce service n'est pas réglé") : Tr.T("Aucun service en ligne n'est réglé")) + Tr.T(" : Outils > Online services."), "Envoi"); return; }
             Action<List<Qso>, string> ask = delegate(List<Qso> l, string what)
             {
                 if (l.Count == 0) { MessageBox.Show(this, Tr.T("Aucun QSO à envoyer."), "Envoi"); return; }
@@ -1545,19 +1575,23 @@ namespace HamRadioLink.Journal
             foreach (Country c in list)
             {
                 if (c.Deleted) continue; Dictionary<string, string> d; string key = c.Dxcc.ToString("000"); string k2 = c.Dxcc.ToString();
-                if (!res.TryGetValue(k2, out d) && !res.TryGetValue(key, out d)) { g.Rows.Add(k2, c.Name); g.Rows[g.Rows.Count - 1].DefaultCellStyle.ForeColor = Color.Gray; continue; }
+                if (!res.TryGetValue(k2, out d) && !res.TryGetValue(key, out d)) { g.Rows.Add(k2, c.Name); g.Rows[g.Rows.Count - 1].DefaultCellStyle.ForeColor = Color.Gray; g.Rows[g.Rows.Count - 1].Tag = c.Prefix; continue; }
                 object[] row = new object[Bands.Length + 3]; row[0] = k2; row[1] = c.Name; bool anyC = false;
                 for (int i = 0; i < Bands.Length; i++) { string v; row[i + 2] = d.TryGetValue(Bands[i], out v) ? v : ""; if (v == "C") anyC = true; }
                 row[Bands.Length + 2] = d.Count; g.Rows.Add(row); worked++; if (anyC) conf++;
-                DataGridViewRow rw = g.Rows[g.Rows.Count - 1]; rw.Cells[1].Style.Font = new Font(g.Font, FontStyle.Bold); rw.Cells[1].Style.ForeColor = anyC ? Green : Amber;
+                DataGridViewRow rw = g.Rows[g.Rows.Count - 1]; rw.Tag = c.Prefix; rw.Cells[1].Style.Font = new Font(g.Font, FontStyle.Bold); rw.Cells[1].Style.ForeColor = anyC ? Green : Amber;
                 for (int i = 0; i < Bands.Length; i++) { DataGridViewCell cell = rw.Cells[i + 2]; string v = cell.Value as string; if (v != "C" && v != "W") continue; Color fill = v == "C" ? Green : Amber; cell.Style.BackColor = fill; cell.Style.ForeColor = fill; cell.Style.SelectionBackColor = fill; cell.Style.SelectionForeColor = fill; cell.ToolTipText = v == "C" ? Tr.T("Confirmé") : Tr.T("Contacté"); }
             }
             top.Text = Tr.T("  DXCC : ") + worked + Tr.T(" contactés, ") + conf + Tr.T(" confirmés (QSL / LoTW / eQSL)  —  entités actuelles : ") + list.FindAll(x => !x.Deleted).Count;
+            NavList.Of(g).Row = r => { string ok = "", wk = ""; for (int i = 0; i < Bands.Length; i++) { string v = g.Rows[r].Cells[i + 2].Value as string; if (v == "C") ok += ", " + VoiceNames.Say(Bands[i], ""); else if (v == "W") wk += ", " + VoiceNames.Say(Bands[i], ""); } return VoiceNames.Land(g.Rows[r].Cells[1].Value as string, g.Rows[r].Tag as string) + (ok.Length > 0 ? ", confirmé" + ok : "") + (wk.Length > 0 ? ", contacté" + wk : "") + (ok.Length + wk.Length == 0 ? ", pas encore" : ""); };      // voix : « Argentine, confirmé, 40 mètres, contacté, 20 mètres »
         }
+        // voix : une ligne d'un autre diplôme, « zone C Q, 14, 25 Q S O, 3 confirmés » ; les continents par leur nom
+        static readonly Dictionary<string, string> Conts = new Dictionary<string, string> { { "EU", "Europe" }, { "AF", "Afrique" }, { "AS", "Asie" }, { "OC", "Océanie" }, { "NA", "Amérique du Nord" }, { "SA", "Amérique du Sud" }, { "AN", "Antarctique" } };
+        static void Said(DataGridView g) { NavList.Of(g).Row = r => { string v = g.Rows[r].Cells[0].Value as string ?? "", t; return (g.Tag as string == "COL_CONT" && Conts.TryGetValue(v, out t) ? t : g.Tag as string == "COL_CQZ" ? "zone C Q, " + v.TrimStart('0') : VoiceNames.Spell(v.Replace("-", ""))) + ", " + g.Rows[r].Cells[1].Value + " Q S O, " + g.Rows[r].Cells[2].Value + (g.Rows[r].Cells[2].Value as string == "1" ? " confirmé" : " confirmés"); }; }
 
         void Simple(string title, string col, int goal, string head)
         {
-            TabPage tp = new TabPage(title) { BackColor = Theme.Get("lb.back") }; tabs.TabPages.Add(tp); DataGridView g = NewGrid(); tp.Controls.Add(g);
+            TabPage tp = new TabPage(title) { BackColor = Theme.Get("lb.back") }; tabs.TabPages.Add(tp); DataGridView g = NewGrid(); tp.Controls.Add(g); g.Tag = col; Said(g);
             Label top = new Label { Dock = DockStyle.Top, Height = 24, Font = new Font(Ui.Normal, FontStyle.Bold) }; tp.Controls.Add(top);
             g.Columns.Add("v", head); g.Columns.Add("w", "QSO"); g.Columns.Add("c", Tr.T("Confirmés")); int worked = 0, conf = 0;
             foreach (string[] r in App.Db.Query("SELECT " + col + Tr.T(", COUNT(*), SUM(") + Conf + Tr.T(") FROM ") + App.Log.TableRef() + " WHERE " + col + " IS NOT NULL AND " + col + "<>'' AND " + col + "<>'0' GROUP BY " + col + " ORDER BY " + (col == "COL_CQZ" ? Tr.T("CAST(") + col + " AS UNSIGNED)" : col)).Rows)
@@ -1567,7 +1601,7 @@ namespace HamRadioLink.Journal
 
         void Was()
         {
-            TabPage tp = new TabPage(Tr.T("WAS (états US)")) { BackColor = Theme.Get("lb.back") }; tabs.TabPages.Add(tp); DataGridView g = NewGrid(); tp.Controls.Add(g);
+            TabPage tp = new TabPage(Tr.T("WAS (états US)")) { BackColor = Theme.Get("lb.back") }; tabs.TabPages.Add(tp); DataGridView g = NewGrid(); tp.Controls.Add(g); Said(g);
             Label top = new Label { Dock = DockStyle.Top, Height = 24, Font = new Font(Ui.Normal, FontStyle.Bold) }; tp.Controls.Add(top);
             g.Columns.Add("v", Tr.T("État")); g.Columns.Add("w", "QSO"); g.Columns.Add("c", Tr.T("Confirmés")); int worked = 0, conf = 0;
             foreach (string[] r in App.Db.Query("SELECT COL_STATE, COUNT(*), SUM(" + Conf + Tr.T(") FROM ") + App.Log.TableRef() + " WHERE COL_DXCC IN ('291','6','110') AND COL_STATE<>'' GROUP BY COL_STATE ORDER BY 1").Rows)

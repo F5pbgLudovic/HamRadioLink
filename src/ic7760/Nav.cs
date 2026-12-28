@@ -40,7 +40,8 @@ namespace HamRadioLink.IC7760
             add("affichage du bandscope", new Btn[] { sBtn["m0"], sBtn["m1"], sBtn["m2"], sBtn["m3"] }, null, delegate(int i) { return new string[] { "centré", "fixe", "défilement centré", "défilement fixe" }[i]; });
             add("étendue du bandscope", sp.ToArray(), null, delegate(int i) { return VoiceText.Speak((ScopeView.Spans[i] / 1000.0).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " kHz"); }); return l;
         }
-        static void NavWalk(Control c, List<Control> o) { foreach (Control x in c.Controls) if (Desk.Shown(x)) { if (x is Btn || x is Knob || x is FreqDisplay || x == null) o.Add(x); else NavWalk(x, o); } }
+        void NavWalk(Control c, List<Control> o) { foreach (Control x in c.Controls) if (Desk.Shown(x)) { if (x is Btn || x is Knob || x is FreqDisplay || x is ScopeView || (x != null && (x == tbCw || x == tbCall))) o.Add(x); else NavWalk(x, o); } }
+        public Control NavMeter { get { return analog != null && analog.Visible ? (Control)analog : mS0; } }      // le vumètre sur lequel la voix montre les mesures
 
         public void NavStops(List<NavStop> o, HamRadioLink.Rig mirror)
         {
@@ -51,8 +52,8 @@ namespace HamRadioLink.IC7760
             Converter<Control, Rectangle> box = delegate(Control c) { return stage.RectangleToClient(c.RectangleToScreen(c.ClientRectangle)); }; HashSet<object> seen = new HashSet<object>(); HashSet<string> keys = new HashSet<string>(); float tol = 20 * T.Scale;
             foreach (Control z in HamRadioLink.NavOrder.Rows(heads, box, tol)) foreach (Control c in HamRadioLink.NavOrder.Rows(zones[z], box, tol))
             {
-                Btn b = c as Btn; NavRow r; NavItem n = b != null && rows.TryGetValue(b, out r) ? (seen.Add(r) ? NavOf(r) : null) : b != null ? NavOf(b) : c is Knob ? NavOf((Knob)c) : c is FreqDisplay ? NavOf((FreqDisplay)c) : NavOf((ComboBox)c);
-                if (n == null) continue; string k = n.Key; for (int i = 2; !keys.Add(k); i++) k = n.Key + "#" + i; n.Key = k; n.Radio = !(c is ComboBox) || c == cbStep; o.Add(n);
+                Btn b = c as Btn; NavRow r; NavItem n = b != null && rows.TryGetValue(b, out r) ? (seen.Add(r) ? NavOf(r) : null) : b != null ? NavOf(b) : c is Knob ? NavOf((Knob)c) : c is FreqDisplay ? NavOf((FreqDisplay)c) : c is ScopeView ? NavOf((ScopeView)c) : c is TextBox ? NavOf((TextBox)c) : NavOf((ComboBox)c);
+                if (n == null) continue; string k = n.Key; for (int i = 2; !keys.Add(k); i++) k = n.Key + "#" + i; n.Key = k; n.Radio = !(c is ComboBox || c is TextBox) || c == cbStep; o.Add(n);
             }
         }
         static void NavClick(Btn b) { b.PerformNav(); }
@@ -61,7 +62,7 @@ namespace HamRadioLink.IC7760
             int at = Math.Max(0, Math.Min(r.B.Length - 1, r.Cur())); NavItem n = new NavItem("7760:" + r.Name, r.B[at], r.Name, delegate { int i = r.Cur(); return i >= 0 && i < r.B.Length ? r.Said(i) : null; }, delegate(int d)
             {
                 int i = r.Cur(), j = i >= 0 ? i + d : r.Next != null ? r.Next(d) : d > 0 ? 0 : r.B.Length - 1; while (j >= 0 && j < r.B.Length && (r.B[j].IsLocked || !r.B[j].Enabled)) j += d; if (j < 0 || j >= r.B.Length) return null; NavClick(r.B[j]); return r.Said(j);
-            }); return n;
+            }); n.Side = delegate { int i = r.Cur(); if (i < 0 || i >= r.B.Length || !r.B[i].LockOnRight) return null; r.B[i].Locked = !r.B[i].Locked; return r.Said(i) + ", " + HamRadioLink.HW.LockSaid(r.B[i].Locked); }; return n;
         }
         const string NavAgain = "appuyez encore sur plus pour émettre";
         NavItem NavOf(Btn b)
@@ -73,20 +74,30 @@ namespace HamRadioLink.IC7760
             else n = new NavItem("7760:" + label, b, said, null, delegate(int d) { if (d < 0) return "appuyez sur plus pour l'utiliser"; if (label == "OFF") { rig.PowerOff(); return "envoyé"; } if (b.NavOpens) { BeginInvoke(new Action(delegate { NavClick(b); })); return "fenêtre ouverte"; } NavClick(b); return "envoyé"; });
             n.Lock = delegate { return b.IsLocked || !b.Enabled; }; if (label == "OFF") n.Warn = delegate(int d) { return d > 0 ? "appuyez encore sur plus pour éteindre le poste" : null; }; else if (ptt || b.NavSends) n.Warn = delegate(int d) { return d > 0 && !(ptt && rig.Ptt) ? NavAgain : null; };
             else if (label == "VOX") n.Warn = delegate(int d) { return d > 0 && !b.Checked && !HamRadioLink.Voice.Headset ? "au haut-parleur la voix se tait quand le vox écoute le micro, appuyez encore sur plus" : null; };
+            n.Side = delegate { if (b.RightMenu != null && !(b.ShiftLock && b.IsLocked)) { b.RightMenu(new Point(b.Width / 2, b.Height / 2)); return ""; } if (!b.LockOnRight) return null; b.Locked = !b.Locked; return HamRadioLink.HW.LockSaid(b.Locked); };
             return n;
         }
         NavItem NavOf(Knob k)
         {
             string name; if (!navKnob.TryGetValue(k.Label, out name)) name = NavName(k.Label, true);
             NavItem n = new NavItem("7760:k:" + k.Label, k, name, delegate { string s = k.Fmt != null ? k.Fmt(k.Value) : k.Value.ToString(); return VoiceText.Speak(Regex.Replace(s.StartsWith("+") ? s.Substring(1) : s, @"(?<=\d)k$", " kHz").Replace(" d", " points")); }, delegate(int d) { k.Notch(d); return null; });
-            n.Rep = true; n.Lock = delegate { return k.Locked; }; return n;
+            n.Rep = true; n.Lock = delegate { return k.Locked; }; n.Side = delegate { if (k.RightMenu != null) { k.RightMenu(new Point(k.Width / 2, k.Height / 2)); return ""; } k.Locked = !k.Locked; return HamRadioLink.HW.LockSaid(k.Locked); }; return n;
         }
         NavItem NavOf(FreqDisplay f)
         {
             int rx = f == fdMain ? 0 : 1; NavItem n = new NavItem("7760:f" + rx, f, rx == 0 ? "fréquence" : "fréquence secondaire", delegate { return VoiceText.Freq(rig.Rx[rx].Freq); }, delegate(int d)
             {
                 long a = rig.Rx[rx].Freq, b = a + d * views[rx].StepHz(); if (a <= 0) return "fréquence du poste inconnue"; if (b < 30000 || b > 60000000) return "fréquence hors des limites du poste"; rig.SetFreq(rx, b); return VoiceText.Freq(b);
-            }); n.Rep = true; return n;
+            }); n.Rep = true; n.Side = delegate { f.AskFreq(); return ""; }; return n;
+        }
+        NavItem NavOf(ScopeView v)
+        {
+            return new NavItem("7760:image", v, v.IsSub ? "image du bandscope secondaire" : "image du bandscope", delegate { long a, b; return v.Range(out a, out b) ? VoiceText.Freq(a) + " à " + VoiceText.Freq(b) : "pas d'image"; }, delegate(int d) { v.Zoom(d); return null; });
+        }
+        // texte C W (Entrée l'envoie, au second appui) et indicatif mis dans les messages F1 à F4
+        NavItem NavOf(TextBox t)
+        {
+            bool cw = t == tbCw; NavItem n = new NavItem(cw ? "7760:texte" : "7760:indicatif", t, cw ? "texte C W" : "votre indicatif", delegate { string s = t.Text.Trim(); return s.Length == 0 ? "vide" : cw ? HamRadioLink.VoiceNames.Say(s, "") : HamRadioLink.VoiceNames.Spell(s); }, delegate { return "tapez la valeur au clavier"; }); n.Writes = cw ? "+-" : ""; n.Sort = "saisie"; return n;
         }
         NavItem NavOf(ComboBox c)
         {

@@ -13,6 +13,17 @@ namespace HamRadioLink
     public static class VoiceLangTest
     {
         static Action<bool, string> check; static Action<string> info;
+        // HRL_ONLY=voixk, HRL_PHRASES=fichier : morceaux des phrases de ce fichier (une par ligne) qui n'ont pas encore de traduction ; écrits dans <fichier>.manque
+        public static void Lacks(Action<string> i)
+        {
+            string f = Environment.GetEnvironmentVariable("HRL_PHRASES"); SortedDictionary<string, string> all = new SortedDictionary<string, string>(StringComparer.Ordinal); string[] t = File.ReadAllLines(f, Encoding.UTF8);
+            string say = Environment.GetEnvironmentVariable("HRL_VOIX_LANGUE"); if (say != null) { Cfg.Set("voix.langue", say); List<string> o = new List<string>(); foreach (string s in t) { VoiceLang.Gaps = new HashSet<string>(); string d = VoiceLang.Say(VoiceNames.Loc(s)); o.Add(d); foreach (string g in VoiceLang.Gaps) if (g.StartsWith("~")) o.Add("      " + g); } VoiceLang.Gaps = null; File.WriteAllLines(f + ".dit", o.ToArray(), Encoding.UTF8); i("  (info) " + t.Length + " textes affichés, dits en " + say); return; }      // textes tels qu'affichés : ce que la voix en dit, et les phrases sans traduction
+            foreach (string c in VoiceLang.Codes) { if (c == "fr") continue; VoiceLang.Gaps = new HashSet<string>(); foreach (string s in t) VoiceLang.To(c, s.Trim()); foreach (string g in VoiceLang.Gaps) all[g] = (all.ContainsKey(g) ? all[g] + "," : "") + c; }
+            VoiceLang.Gaps = null; List<string> l = new List<string>(); foreach (KeyValuePair<string, string> k in all) l.Add(k.Key + "\t" + (k.Value.Split(',').Length == VoiceLang.Codes.Length - 1 ? "toutes" : k.Value)); File.WriteAllLines(f + ".manque", l.ToArray(), Encoding.UTF8); i("  (info) " + l.Count + " morceaux sans traduction"); VoiceLang.Unknown.Clear();
+        }
+        // essais des fenêtres : HRL_VOIX_LANGUE=en les fait parler anglais ; ce qui n'a pas de traduction est écrit dans <HRL_FEN>.manque (« ~ » : dit comme il est écrit à l'écran)
+        public static void Tongue() { string l = Environment.GetEnvironmentVariable("HRL_VOIX_LANGUE") ?? "fr"; Cfg.Set("voix.langue", l); if (l != "fr") VoiceLang.Gaps = new HashSet<string>(); }
+        public static void Lacking() { string f = Environment.GetEnvironmentVariable("HRL_FEN"); if (VoiceLang.Gaps == null || f == null) return; List<string> l = new List<string>(VoiceLang.Gaps); l.Sort(StringComparer.Ordinal); File.WriteAllLines(f + ".manque", l.ToArray(), Encoding.UTF8); }
         static string Few(List<string> l) { return l.Count + " (" + string.Join(" ; ", l.GetRange(0, Math.Min(14, l.Count)).ToArray()) + ")"; }
         public static void Run(Action<bool, string> c, Action<string> i)
         {
@@ -20,7 +31,7 @@ namespace HamRadioLink
         }
 
         // la table elle-même : une colonne par langue, mêmes repères que le français, toutes les formes d'une unité, rien de vide ni de répété (une correction envoyée par un utilisateur passe d'abord par ici)
-        static string Holes(string s) { List<string> l = new List<string>(); foreach (Match m in Regex.Matches(s, @"\{=?\d\}")) l.Add(m.Value); l.Sort(StringComparer.Ordinal); return string.Join("", l.ToArray()); }
+        static string Holes(string s) { List<string> l = new List<string>(); foreach (Match m in Regex.Matches(s, @"\{[=#]?\d\}")) l.Add(m.Value); l.Sort(StringComparer.Ordinal); return string.Join("", l.ToArray()); }
         static bool Cells()
         {
             List<string> bad = new List<string>(); string[][] t = VoiceLang.All; HashSet<string> seen = new HashSet<string>(); if (string.Join(",", t[0]) != string.Join(",", VoiceLang.Codes)) bad.Add("première ligne");
@@ -51,8 +62,8 @@ namespace HamRadioLink
         static void Table()
         {
             List<string> bad = new List<string>(); foreach (string c in VoiceLang.Codes) if (Array.IndexOf(Journal.Tr.Codes, c) < 0 || VoiceLang.Name(c).Length == 0) bad.Add(c); check(bad.Count == 0, "langues : inconnues du journal : " + Few(bad)); bad.Clear(); int n = 0;
-            foreach (string k in VoiceLang.Keys()) { n++; string s = Regex.Replace(k, @"\{=?(\d)\}", "$1"); foreach (string c in VoiceLang.Codes) if (c != "fr" && Regex.IsMatch(VoiceLang.To(c, s), @"[\[\]{}|/]")) bad.Add(c + " : " + VoiceLang.To(c, s)); } check(bad.Count == 0, "langues, repères oubliés : " + Few(bad));
-            foreach (string k in VoiceLang.Keys()) VoiceTest.Cover(Regex.Replace(k, @"\{=?(\d)\}", "$1")); VoiceTest.Covered(check, "table"); info("  (info) langues : " + VoiceLang.Codes.Length + ", " + n + " textes");
+            foreach (string k in VoiceLang.Keys()) { n++; string s = Regex.Replace(k, @"\{[=#]?(\d)\}", "$1"); foreach (string c in VoiceLang.Codes) if (c != "fr" && Regex.IsMatch(VoiceLang.To(c, s), @"[\[\]{}|/]")) bad.Add(c + " : " + VoiceLang.To(c, s)); } check(bad.Count == 0, "langues, repères oubliés : " + Few(bad));
+            foreach (string k in VoiceLang.Keys()) VoiceTest.Cover(Regex.Replace(k, @"\{[=#]?(\d)\}", "$1")); VoiceTest.Covered(check, "table"); info("  (info) langues : " + VoiceLang.Codes.Length + ", " + n + " textes");
         }
 
         // phrases entières, telles que le programme les fabrique
@@ -75,7 +86,7 @@ namespace HamRadioLink
         {
             string[] a = { "Puissance max dépassée : 120 W (max 100 W)", "Puissance max dépassée (pointe 130 W, max 100 W) : RF Power abaissé automatiquement de 100 à 80.", "Puissance max dépassée (pointe 130 W, max 100 W) : RF Power inchangé.", "FT8/FT4 : RF Power ajusté automatiquement de 40 à 45 pour approcher la puissance max (30 W) sans la dépasser.",
                 "Commande non prise par le poste après 4 essais : NAR", "Liaison impossible : aucune réponse du poste depuis la connexion (port COM, vitesse, câble, RTS)", "Perte de liaison : plus de réponse du poste depuis 6 s (câble, port COM ou poste éteint ?)", "ALERTE ROS déclenchée : ROS 3.2 détecté (seuil 3.0), puissance réduite de 100 à 10", "ALERTE ROS déclenchée : ROS 3.2 détecté (seuil 3.0)",
-                "Serveur TCI : carte son du poste indisponible (accès refusé)", "Serveur TCI : carte son d'émission indisponible (accès refusé)", "Serveur TCI : émission avec le son du client demandée, mais aucune carte son d'émission n'est choisie (clic droit sur PTT > Carte son d'émission de ce poste)", "Puissance non rétablie après le TUNE : remettez 100 W.", "Émission coupée automatiquement après 3 min", "Émission coupée automatiquement après 45 s",
+                "Serveur TCI : carte son du poste indisponible (accès refusé)", "Serveur TCI : carte son d'émission indisponible (accès refusé)", "Serveur TCI : émission avec le son du client demandée, mais aucune carte son d'émission n'est choisie (Paramètres > Cartes son)", "Puissance non rétablie après le TUNE : remettez 100 W.", "Émission coupée automatiquement après 3 min", "Émission coupée automatiquement après 45 s",
                 "Attention : le poste répond à l'identifiant CI-V 94 (IC-7300) mais « Icom IC-7610 » est choisi. Choisissez le bon poste." };
             VoiceLang.Unknown.Clear(); foreach (string s in a) VoiceTest.Cover("Attention. " + VoiceText.Message(s) + "."); VoiceTest.Covered(check, "alertes"); List<string> bad = new List<string>(); foreach (string c in VoiceLang.Codes) foreach (string s in a) { string t = VoiceLang.To(c, VoiceText.Message(s) + "."); if (c != "fr" && t.IndexOf(VoiceLang.To(c, "voir l'écran"), StringComparison.OrdinalIgnoreCase) >= 0) bad.Add(c + " : " + s); } check(bad.Count == 0, "langues, alertes sans traduction : " + Few(bad));
             // raison donnée par Windows, jamais traduite : le début de la phrase reste dit

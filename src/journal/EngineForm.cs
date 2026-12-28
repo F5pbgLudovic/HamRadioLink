@@ -6,8 +6,9 @@ using System.Windows.Forms;
 namespace HamRadioLink.Journal
 {
     // Fenêtre « MariaDB engine » : version du moteur intégré, recherche et installation des mises à jour (moteur séparé des données).
-    public class EngineForm : Form
+    public class EngineForm : Form, INavBusy
     {
+        public bool NavBusy { get { return busy; } }
         readonly Label lblVer; readonly TextBox log; readonly Button bCheck, bUpdate, bBackups; Embedded.Release latest; volatile bool busy;
 
         public EngineForm()

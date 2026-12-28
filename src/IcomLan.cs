@@ -12,7 +12,7 @@ namespace HamRadioLink
     // Le poste n'attend pas du CAT brut en TCP mais le protocole UDP d'Icom : un flux de contrôle (port 50001 : connexion, compte et mot de passe du poste, jeton),
     // puis un flux série (port 50002) qui transporte les trames CI-V, et un flux audio (port 50003 : PCM 16 bits mono 48 kHz, reçu et émis par IcomLanAudio).
     // Ce lien se présente comme les autres : Send(trames CI-V en Latin-1) et l'événement Data (trames CI-V reçues).
-    // Non essayé sur un vrai poste : écrit d'après la description publique du protocole.
+    // Écrit d'après la description publique du protocole. Commande et réception du son confirmées par un utilisateur sur un vrai IC-7760 (décembre 2026) ; le micro pas encore.
     public class IcomLanLink : ILink
     {
         readonly string host, user, pass; readonly int port;
@@ -29,7 +29,7 @@ namespace HamRadioLink
         // ------------------------------------------------------------------------------------------ un flux UDP (contrôle, série ou audio)
         sealed class Stream
         {
-            public Socket S; public IPEndPoint Remote; public byte[] LocalId = new byte[4], RemoteId = new byte[4]; public Action<byte[]> OnData; public bool NoRetransmit;
+            public Socket S; public IPEndPoint Remote; public byte[] LocalId = new byte[4], RemoteId = new byte[4]; public Action<byte[]> OnData; public bool All, Mute;      // All : les paquets vides aussi (ils ont leur numéro dans la suite) ; Mute : ne plus redemander ceux qui manquent
             public volatile bool Here, Ready, Closed; ushort tracked = 1, expect; int pingSeq; bool expectSet; readonly Stopwatch clock = Stopwatch.StartNew(); long lastSend; volatile bool run;
             readonly Dictionary<ushort, byte[]> sent = new Dictionary<ushort, byte[]>(); readonly Queue<ushort> order = new Queue<ushort>();
             readonly HashSet<ushort> seen = new HashSet<ushort>(); readonly Queue<ushort> seenQ = new Queue<ushort>(); readonly object lk = new object();
@@ -38,13 +38,14 @@ namespace HamRadioLink
 
             public Stream(IPAddress ip, int remotePort)
             {
-                S = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp); S.Bind(new IPEndPoint(IPAddress.Any, 0)); Remote = new IPEndPoint(ip, remotePort);
+                S = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp); try { S.ReceiveBufferSize = 1 << 20; } catch { }      // 1 Mo : rien n'est perdu si le PC est occupé un moment
+                S.Bind(new IPEndPoint(IPAddress.IsLoopback(ip) ? IPAddress.Loopback : IPAddress.Any, 0)); Remote = new IPEndPoint(ip, remotePort);
                 new Random(Guid.NewGuid().GetHashCode()).NextBytes(LocalId); if (LocalId[3] == 0) LocalId[3] = 1;
             }
             public void Start()
             {
                 run = true;
-                rx = new Thread(RxLoop); rx.IsBackground = true; rx.Start();
+                rx = new Thread(RxLoop); rx.IsBackground = true; rx.Name = "LAN Icom"; rx.Priority = ThreadPriority.AboveNormal; rx.Start();
             }
             // are-you-there -> i-am-here -> are-you-ready -> i-am-ready
             public bool Handshake(int ms)
@@ -98,7 +99,7 @@ namespace HamRadioLink
                     case 1: Resend(p); return;
                     case 0:
                         if (!Track(seq)) return;
-                        if (n > 0x10 && OnData != null) OnData(p);
+                        if ((n > 0x10 || All) && OnData != null) OnData(p);
                         return;
                 }
             }
@@ -124,7 +125,7 @@ namespace HamRadioLink
                 lock (lk)
                 {
                     if (seen.Contains(seq)) return false;
-                    if (expectSet && !NoRetransmit) { int gap = (ushort)(seq - expect); if (gap > 0 && gap <= 20) { miss = new List<ushort>(); for (int k = 0; k < gap; k++) miss.Add((ushort)(expect + k)); } }
+                    if (expectSet && !Mute) { int gap = (ushort)(seq - expect); if (gap > 0 && gap <= 20) { miss = new List<ushort>(); for (int k = 0; k < gap; k++) miss.Add((ushort)(expect + k)); } }
                     if (!expectSet || (ushort)(seq - expect) < 0x8000) { expect = (ushort)(seq + 1); expectSet = true; }
                     seen.Add(seq); seenQ.Enqueue(seq); while (seenQ.Count > 256) seen.Remove(seenQ.Dequeue());
                 }
@@ -190,10 +191,10 @@ namespace HamRadioLink
                 // le poste décrit sa fiche (identifiant, nom) puis on lui demande les flux
                 if (!WaitFor(delegate { return conn != null; }, 5000)) { err = "le poste n'a pas décrit ses flux (délai dépassé)"; Cleanup(); return false; }
                 if (busy) { err = "le poste est déjà utilisé par « " + busyBy + " » : déconnectez-le d'abord"; Cleanup(); return false; }
-                ser = new Stream(ip, 50002); aud = new Stream(ip, 50003); ser.OnData = SerRx; aud.OnData = AudRx; aud.NoRetransmit = true;
+                ser = new Stream(ip, 50002); aud = new Stream(ip, 50003); ser.OnData = SerRx; aud.OnData = AudRx; aud.All = true; order = new SoundOrder(Give);
                 byte[] rq = ctrl.Pkt(0x90, 0, 0); PutBe32(rq, 0x10, 0x80); rq[0x14] = 1; rq[0x15] = 3; NextInner(rq); Array.Copy(auth, 0, rq, 0x1A, 6);
                 Array.Copy(guid, 0, rq, 0x20, 16); Array.Copy(rname, 0, rq, 0x40, 32); Array.Copy(Encode(user), 0, rq, 0x60, 16);
-                rq[0x70] = 1; rq[0x71] = 1; rq[0x72] = 4; rq[0x73] = 4; PutBe32(rq, 0x74, 48000); PutBe32(rq, 0x78, 48000); PutBe32(rq, 0x7C, (uint)ser.LocalPort); PutBe32(rq, 0x80, (uint)aud.LocalPort); PutBe32(rq, 0x84, 300); rq[0x88] = 1;
+                rq[0x70] = 1; rq[0x71] = 1; rq[0x72] = 4; rq[0x73] = 4; PutBe32(rq, 0x74, 48000); PutBe32(rq, 0x78, 48000); PutBe32(rq, 0x7C, (uint)ser.LocalPort); PutBe32(rq, 0x80, (uint)aud.LocalPort); PutBe32(rq, 0x84, (uint)TxWait); rq[0x88] = 1;
                 connAnswer = false; ctrl.SendTracked(rq);
                 if (!WaitFor(delegate { return connAnswer; }, 5000)) { err = "le poste n'a pas ouvert la liaison série (délai dépassé)"; Cleanup(); return false; }
                 int cp = 50002, ap = 50003; byte[] st = status; if (st != null) { int a = (st[0x42] << 8) | st[0x43], b = (st[0x46] << 8) | st[0x47]; if (a > 0) cp = a; if (b > 0) ap = b; }
@@ -253,10 +254,16 @@ namespace HamRadioLink
             }
         }
 
-        // ------------------------------------------------------------------------------------------ audio (flux 3 : PCM 16 bits mono 48 kHz, 10 ms par paquet)
-        public event Action<short[]> AudioRx;
-        public int AudioPacketsRx, AudioPacketsTx;
-        // charge utile d'un paquet audio du poste (entête de 0x18 octets, longueur gros-boutiste en 0x16) -> échantillons ; le poste envoie les 16 bits dans l'ordre gros-boutiste (le) = inverse
+        // ------------------------------------------------------------------------------------------ audio (flux 3 : PCM 16 bits mono 48 kHz, 20 ms de son en deux paquets de 682 et 278 échantillons)
+        public event Action<short[]> AudioRx;           // son reçu, dans l'ordre et sans trou (voir SoundOrder)
+        public int AudioPacketsRx, AudioPacketsTx, TxWait = 150;      // TxWait : son du micro gardé d'avance par le poste (ms)
+        public readonly Recent AudioGap = new Recent(2000);      // temps sans rien recevoir (ms)
+        public volatile bool AudioDirect;               // numéros de paquets qui ne se suivent pas : le son est joué comme il arrive
+        public int AudioLost { get { SoundOrder o = order; return o == null ? 0 : o.Lost; } }
+        public int AudioFound { get { SoundOrder o = order; return o == null ? 0 : o.Found; } }
+        public readonly SoundBytes Bytes = new SoundBytes();
+        readonly Stopwatch audClock = Stopwatch.StartNew(); long audLast = -1; SoundOrder order; static readonly short[] None = new short[0];
+        // charge utile d'un paquet audio du poste (entête de 0x18 octets, longueur gros-boutiste en 0x16) -> échantillons ; le = octet de poids faible en premier (l'IC-7760)
         public static short[] DecodeAudio(byte[] p, int len, bool le)
         {
             if (len <= 0x18) return null; int n = len - 0x18; int dl = (p[0x16] << 8) | p[0x17]; if (dl > 0 && dl < n) n = dl; n &= ~1; if (n <= 0) return null;
@@ -270,17 +277,20 @@ namespace HamRadioLink
             for (int i = 0; i < cnt; i++) { int v = s[off + i]; int o = 0x18 + i * 2; if (le) { p[o] = (byte)v; p[o + 1] = (byte)(v >> 8); } else { p[o] = (byte)(v >> 8); p[o + 1] = (byte)v; } }
             return p;
         }
-        public static bool LittleEndian { get { return Cfg.GetBool("iclan.le", false); } }
+        void Give(short[] s) { Action<short[]> h = AudioRx; if (h != null) h(s); }
         void AudRx(byte[] p)
         {
-            Action<short[]> a = AudioRx; if (a == null) return; short[] s = DecodeAudio(p, p.Length, LittleEndian); if (s == null) return; AudioPacketsRx++; a(s);
+            long now = audClock.ElapsedMilliseconds; short[] s = null; if (p.Length > 0x18) { Bytes.See(p, 0x18, p.Length - 0x18); s = DecodeAudio(p, p.Length, Bytes.Little); }
+            if (s != null) { AudioPacketsRx++; if (audLast >= 0) AudioGap.Add((int)(now - audLast)); audLast = now; }
+            if (!AudioDirect && order.Odd) { AudioDirect = true; Stream st = aud; if (st != null) st.Mute = true; Log("son : les numéros des paquets ne se suivent pas, joués comme ils arrivent"); }
+            if (!AudioDirect) order.Put(p[6] | (p[7] << 8), s ?? None, now); else if (s != null) Give(s);
         }
         ushort audSeq;
         public bool AudioReady { get { return aud != null && aud.Ready && run; } }
         public void SendAudio(short[] s, int off, int cnt)
         {
             Stream st = aud; if (st == null || !st.Ready || !run) return;
-            byte[] p = EncodeAudio(s, off, cnt, audSeq++, LittleEndian); Array.Copy(st.LocalId, 0, p, 8, 4); Array.Copy(st.RemoteId, 0, p, 12, 4); p[0] = (byte)p.Length; p[1] = (byte)(p.Length >> 8);
+            byte[] p = EncodeAudio(s, off, cnt, audSeq++, Bytes.Little); Array.Copy(st.LocalId, 0, p, 8, 4); Array.Copy(st.RemoteId, 0, p, 12, 4); p[0] = (byte)p.Length; p[1] = (byte)(p.Length >> 8);
             st.SendTracked(p); AudioPacketsTx++;
         }
 

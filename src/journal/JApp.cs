@@ -75,6 +75,7 @@ namespace HamRadioLink.Journal
         public static int Instance = 1;
         public static Action<long, string> Tune;
         public static List<LogRef> Logs = new List<LogRef>();
+        public static bool IsLog(string name) { return Logs != null && Logs.Exists(l => l.Name == name); }      // voix : le nom d'un journal, dans une liste de choix
         public static LogRef CurrentLog;
 
         public static void Init()

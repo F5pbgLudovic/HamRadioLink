@@ -83,7 +83,8 @@ namespace HamRadioLink.IC7760
                 lock (conns) { for (int i = conns.Count - 1; i >= 0; i--) { try { conns[i].Write(f, 0, f.Length); } catch { try { conns[i].Close(); } catch { } conns.RemoveAt(i); } } }
             }
         }
-        void FromExt(byte[] f) { if (++ExtFrames <= 20) HamRadioLink.CatLog.Event("ic7760", "partage : trame reçue du logiciel partagé : " + Civ.Hex(f, f.Length)); Send(f); }
+        public Action<bool> Keyed;      // le logiciel partagé vient de passer le poste en émission ou en réception
+        void FromExt(byte[] f) { if (f.Length == 8 && f[4] == 0x1C && f[5] == 0 && Keyed != null) Keyed(f[6] == 1); if (++ExtFrames <= 20) HamRadioLink.CatLog.Event("ic7760", "partage : trame reçue du logiciel partagé : " + Civ.Hex(f, f.Length)); Send(f); }
         void OnCom(object s, SerialDataReceivedEventArgs e)
         {
             try { SerialPort p = sp; if (p == null) return; int n = p.BytesToRead; if (n <= 0) return; byte[] b = new byte[n]; n = p.Read(b, 0, n); lock (lk) comParser.Feed(b, n); } catch { }

@@ -37,8 +37,9 @@ namespace HamRadioLink.IC7760
     }
 
     // ------------------------------------------------------------------ bouton à voyant
-    public class Btn : Control
+    public class Btn : Control, INavPress
     {
+        public void NavPress() { PerformNav(); }
         public bool Checked; public bool Led = true; public Color Accent = T.Amber; public bool Flat;
         public string NavLabel; public Action<int> NavStep; public bool NavSends, NavOpens;      // navigation vocale (Nav.cs) : libellé fixe, pas en avant ou en arrière d'une touche à plusieurs états, touche qui fait émettre, touche qui ouvre une fenêtre
         public Action NavDo;      // touche dont le clic gauche est traité au relâchement de la souris
@@ -50,9 +51,10 @@ namespace HamRadioLink.IC7760
         protected override void OnMouseLeave(EventArgs e) { hot = false; down = false; Invalidate(); base.OnMouseLeave(e); }
         bool locked; public bool Slaved; public bool LockOnRight = true; public bool ShiftLock; public Action<Point> RightMenu; public bool PttLook; public bool Locked { get { return locked; } set { if (locked != value) { locked = value; Invalidate(); if (Locks.Changed != null) Locks.Changed(this); } } } public bool IsLocked { get { return locked || Slaved; } }
         MouseButtons lastBtn; protected override void OnMouseDown(MouseEventArgs e) { lastBtn = e.Button; if (e.Button == MouseButtons.Left) { down = true; Invalidate(); } base.OnMouseDown(e); }
-        protected override void OnMouseUp(MouseEventArgs e) { down = false; if (e.Button == MouseButtons.Right && RightMenu != null && (Control.ModifierKeys & Keys.Control) == 0) { Invalidate(); RightMenu(e.Location); base.OnMouseUp(e); return; } if (e.Button == MouseButtons.Right && LockOnRight && (!ShiftLock || (Control.ModifierKeys & Keys.Shift) != 0)) Locked = !Locked; Invalidate(); base.OnMouseUp(e); }
-        protected override void OnClick(EventArgs e) { if (lastBtn == MouseButtons.Right && LockOnRight) return; if (IsLocked) return; base.OnClick(e); }
-        protected override void OnMouseClick(MouseEventArgs e) { if (e.Button == MouseButtons.Right && LockOnRight) return; if (IsLocked && e.Button == MouseButtons.Left) return; base.OnMouseClick(e); }
+        protected override void OnMouseUp(MouseEventArgs e) { down = false; if (e.Button == MouseButtons.Right && RightMenu != null && (Control.ModifierKeys & Keys.Control) == 0 && !(ShiftLock && (Control.ModifierKeys & Keys.Shift) != 0)) { Invalidate(); RightMenu(e.Location); base.OnMouseUp(e); return; } if (e.Button == MouseButtons.Right && LockOnRight && (!ShiftLock || (Control.ModifierKeys & Keys.Shift) != 0)) Locked = !Locked; Invalidate(); base.OnMouseUp(e); }
+        // le clic droit n'est jamais un appui : Windows Forms lève aussi Click pour lui (sur F1 à F4, modifier un message C W l'envoyait)
+        protected override void OnClick(EventArgs e) { if (lastBtn == MouseButtons.Right && (LockOnRight || RightMenu != null)) return; if (IsLocked) return; base.OnClick(e); }
+        protected override void OnMouseClick(MouseEventArgs e) { if (e.Button == MouseButtons.Right && (LockOnRight || RightMenu != null)) return; if (IsLocked && e.Button == MouseButtons.Left) return; base.OnMouseClick(e); }
         protected override void OnTextChanged(EventArgs e) { base.OnTextChanged(e); Invalidate(); }
         protected override void OnPaint(PaintEventArgs e)
         {
@@ -362,9 +364,10 @@ namespace HamRadioLink.IC7760
             long nf = Freq + dir * Place[i]; if (nf < 30000) nf = 30000; if (nf > 59999999) nf = 59999999;
             if (nf != Freq) { Freq = nf; Invalidate(); if (FreqEdited != null) FreqEdited(nf); }
         }
-        protected override void OnMouseDoubleClick(MouseEventArgs e)
+        protected override void OnMouseDoubleClick(MouseEventArgs e) { base.OnMouseDoubleClick(e); AskFreq(); }
+        // saisie directe de la fréquence : double clic, ou touche Menu du clavier
+        internal void AskFreq()
         {
-            base.OnMouseDoubleClick(e); if (Hit(e.Location) >= 0 && false) return;
             string v = Prompt.Ask("Fréquence (en kHz, ou MHz avec un point) :", Caption, (Freq / 1000.0).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture));
             if (v == null) return;
             double d; v = v.Trim().Replace(',', '.').Replace(" ", "");

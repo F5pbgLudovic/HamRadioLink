@@ -29,8 +29,8 @@ namespace HamRadioLink.Journal
             list.SelectedIndexChanged += delegate { if (!init && list.SelectedIndex >= 0 && list.SelectedIndex != Sel) { if (forAdd) Theme.SetAdd(list.SelectedIndex); else Theme.Set(list.SelectedIndex); } };
             Action recolor = delegate { BackColor = Theme.Get("lb.line"); custom.BackColor = Theme.Get("lb.btn.back"); custom.ForeColor = Theme.Get("lb.btn.text"); imp.BackColor = custom.BackColor; imp.ForeColor = custom.ForeColor; list.BackColor = Theme.Get("lb.grid.back"); list.Invalidate(); };
             Theme.Changed += recolor; Disposed += delegate { Theme.Changed -= recolor; }; recolor();
-            list.SelectedIndex = Sel; init = false; if (forAdd) { custom.Visible = false; imp.Visible = false; }
-            KeyDown += (s, e) => { if (e.KeyCode == Keys.Escape) Close(); };
+            list.SelectedIndex = Sel; init = false; AccessibleName = Tr.T("Thèmes"); list.AccessibleName = "thèmes, plus et moins pour changer"; if (forAdd) { custom.Visible = false; imp.Visible = false; }
+            NavList.Of(this).Enter = Close; NavList.Of(list).Live = true; KeyDown += (s, e) => { if (e.KeyCode == Keys.Escape) Close(); };
             Deactivate += delegate { if (!IsDisposed) Close(); };
             Shown += delegate { list.Focus(); };
         }

@@ -4,7 +4,7 @@ using System.Windows.Forms;
 
 namespace HamRadioLink
 {
-    // Bouton TUNE : tonalité de 1500 Hz envoyée sur la carte son d'émission du poste (la même que « Micro vers le poste »),
+    // Bouton TUNE : tonalité de 1500 Hz envoyée sur la carte son d'émission du poste (Paramètres > Cartes son),
     // PTT par CAT (ou VOX du poste), pendant 5 s à 1 min. Réglages dans Paramètres ⚙ > TUNE ; couleurs repos / émission aussi.
     static class TuneMic
     {
@@ -46,7 +46,7 @@ namespace HamRadioLink
         static void Start(Rig r)
         {
             if (r == null || r.Def == null) return;
-            if (MicRoute.CardFor(r.Def.Key).Length == 0) { MessageBox.Show("TUNE : choisissez d'abord la carte son d'émission du poste (Paramètres > Micro vers le poste, ou clic droit sur la touche PTT).", "TUNE"); return; }
+            if (MicRoute.CardFor(r.Def.Key).Length == 0) { MessageBox.Show("TUNE : choisissez d'abord la carte son d'émission du poste (Paramètres > Cartes son).", "TUNE"); return; }
             Ctl p = r.Def.Find("ptt"); bool pttOk = p != null && p.K == Kind.Toggle;
             if (!Vox)
             {

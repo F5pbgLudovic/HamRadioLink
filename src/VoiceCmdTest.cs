@@ -175,7 +175,7 @@ namespace HamRadioLink
             try
             {
                 msg(1, App); said("au lancement", ""); back(Lst); said("Alt + Tab", Name); msg(0, Lst); said("au départ", ""); msg(1, Lst); said("Alt + Tab, de retour", Name); foreach (int from in new int[] { App, 0 }) { back(from); said("autre programme fermé (" + from + ")", ""); } back(Lst); back(App); said("Alt + Tab, puis un autre programme fermé", Name); back(App); back(Lst); said("un autre programme fermé, puis Alt + Tab", Name);
-                using (Form log = new Form()) using (Form box = new Form()) { box.Owner = w; IntPtr j = log.Handle, d = box.Handle; fore = j; back(Lst); said("Alt + Tab, sur le journal", ""); fore = d; back(Lst); said("Alt + Tab, boîte de dialogue ouverte devant", Name); fore = h; msg(0, Lst); msg(1, Lst); fore = (IntPtr)1; said("reparti aussitôt", ""); fore = h; }
+                using (Form log = new Form()) using (Form box = new Form()) { box.Owner = w; IntPtr j = log.Handle, d = box.Handle; fore = j; back(Lst); said("Alt + Tab, sur une fenêtre sans titre", ""); log.Text = "HamRadioLink 2.46 — Journal"; box.Text = "Options"; fore = j; back(Lst); said("Alt + Tab, sur le journal", "Journal."); fore = d; back(Lst); said("Alt + Tab, boîte de dialogue ouverte devant", Name + " | Options."); fore = h; msg(0, Lst); msg(1, Lst); fore = (IntPtr)1; said("reparti aussitôt", ""); fore = h; }
                 // vraies fenêtres, hors de l'écran et sans prendre le clavier de l'opérateur : boîte de dialogue ou journal qui se ferme
                 using (Face f = new Face()) using (Face log = new Face()) using (Form box = new Form())
                 {
@@ -218,7 +218,7 @@ namespace HamRadioLink
         // ------------------------------------------------------------ vrai programme d'écoute, sans micro
         // phrase dite par la voix de Windows, comme un micro la donnerait (48 kHz) ; texte vide = une seconde de silence
         public static short[] At48(string text) { int rate; short[] s = text.Length > 0 ? Voice.Make(text, "", 0, out rate) : new short[22050], r = new short[(int)(s.Length * 48000L / 22050)]; for (int i = 0; i < r.Length; i++) { double t = i * (22050 / 48000.0); int j = Math.Min((int)t, s.Length - 1); double f = t - j; r[i] = (short)((s[j] * (1 - f) + (j + 1 < s.Length ? s[j + 1] : 0) * f) * 0.5); } return r; }
-        static void Wave(string file, string text) { short[] s = At48(text); byte[] b = new byte[44 + 2 * s.Length]; Buffer.BlockCopy(s, 0, b, 44, 2 * s.Length); File.WriteAllBytes(file, b); }
+        internal static void Wave(string file, string text) { short[] s = At48(text); byte[] b = new byte[44 + 2 * s.Length]; Buffer.BlockCopy(s, 0, b, 44, 2 * s.Length); File.WriteAllBytes(file, b); }
         // voix et ordres en anglais : le même chemin que dans le programme, de la touche tenue à la réponse du poste virtuel
         static void English()
         {
