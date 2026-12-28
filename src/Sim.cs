@@ -30,7 +30,7 @@ namespace HamRadioLink
 
         public YaesuSim(RadioDef def)
         {
-            Def = def; X5 = def.Fk == "ftdx5000" || def.Key == "ftdx5000-f9pk"; F20 = def.Fk == "ft2000" || X5;
+            Def = def; X5 = def.Fk == "ftdx5000" || def.Fk == "ftdx5000-f9pk"; F20 = def.Fk == "ft2000" || X5;
             if (def.Civ >= 0) { cv = new CivSim(def, Bad, Seen, S); return; }
             if (def.Tci) { ts = new TciSim(false, Bad, Seen, S); return; }
             if (def.Bin || def.Leg != null) { y5 = new Y5Sim(def, Bad, Seen, S); return; }
@@ -109,6 +109,7 @@ namespace HamRadioLink
                 R("st", "ST([012])", "ST", "ST{0}", "0"); R("fn", "FN([01])", "FN", "FN{0}", "0");
                 R("ks", @"KS(\d{3})", "KS", "KS{0}", "020", 4, 60); R("kp", @"KP(\d{2})", "KP", "KP{0}", "40", 0, 75);
                 R("cf", @"CF001([+-]\d{4})", "CF001", "CF001{0}", "+0000", -9990, 9990); Last.Mod = 10; Last.After = delegate(string v) { S["clar"] = v; };
+                R("ss4", @"SS04([+-]\d\d\.\d)", "SS04", "SS04{0}", "+00.0"); R("ss5", "SS05([0-9])0000", "SS05", "SS05{0}0000", "5"); R("ss6", "SS06([0-9AB])0000", "SS06", "SS06{0}0000", "0"); R("bpfsel", "EX010112([0-4])", "EX010112", "EX010112{0}", "1");      // spectre (niveau, étendue, affichage) et TX BPF du FTdx10
                 A("BA", delegate(Match m) { S["fa"] = S["fb"]; });
                 A("ZI0", delegate(Match m) { });
             }
@@ -127,6 +128,7 @@ namespace HamRadioLink
             A("QR", delegate(Match m) { }); A("QI", delegate(Match m) { }); A("QS", delegate(Match m) { });
             A("CH[01]", delegate(Match m) { });
             if (X5) { A("MA", delegate(Match m) { }); A("AM", delegate(Match m) { }); A("SC([0-2])", delegate(Match m) { }); }   // FTdx5000 : MEM>VFO, VFO>MEM, SCAN (manuel CAT 1907-D)
+            if (X5) { A("UP", delegate(Match m) { S["fa"] = (long.Parse(S["fa"]) + 10).ToString("00000000"); }); A("DN", delegate(Match m) { S["fa"] = (long.Parse(S["fa"]) - 10).ToString("00000000"); }); }
             A("RC", delegate(Match m) { S["clar"] = "+0000"; if (S.ContainsKey("cf")) S["cf"] = "+0000"; });
             A("KY([1-9A])", delegate(Match m) { }); A("PB0([0-5])", delegate(Match m) { });
             A("B([UD])([01])", delegate(Match m) { long f = long.Parse(S["fa"]); int dir = m.Groups[1].Value == "U" ? 1 : -1; string k = m.Groups[2].Value == "0" ? "fa" : "fb"; int b = Band(long.Parse(S[k])); b = (b + dir + 12) % 12; SetBand(k, b); });
@@ -149,8 +151,8 @@ namespace HamRadioLink
         CatalogSim cs; CivSim cv; Y5Sim y5; TciSim ts;
         public string Input(string s)
         {
-            if (s == "DT0;") { Count++; return "DT0" + DateTime.Now.AddSeconds(3).ToString("yyyyMMdd") + ";"; }   // horloge du poste simulé : 3 s d'avance (essai de la synchro GPS)
-            if (s == "DT1;") { Count++; return "DT1" + DateTime.Now.AddSeconds(3).ToString("HHmmss") + ";"; }
+            if (s == "DT0;" && Def.Fk == "ftx1") { Count++; return "DT0" + DateTime.Now.AddSeconds(3).ToString("yyyyMMdd") + ";"; }   // horloge du FTX-1 simulé (chez Elecraft, DT est un autre réglage) : 3 s d'avance (essai de la synchro GPS)
+            if (s == "DT1;" && Def.Fk == "ftx1") { Count++; return "DT1" + DateTime.Now.AddSeconds(3).ToString("HHmmss") + ";"; }
             if (cv != null) { string rr = cv.Input(s); Count = cv.Count; return rr; }
             if (y5 != null) { string rr = y5.Input(s); Count = y5.Count; return rr; }
             if (ts != null) { string rr = ts.Input(s); Count = ts.Count; return rr; }

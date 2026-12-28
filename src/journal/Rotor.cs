@@ -144,63 +144,87 @@ namespace HamRadioLink.Journal
             az = 0; Match m = Regex.Match(s ?? "", @"(\d{3,4})"); if (!m.Success) return false;
             int v = int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture); if (v > 450) return false; az = v; return true;
         }
-        // Trame de positionnement du contrôleur SPID (13 octets), azimut entier
-        public static byte[] SpidFrame(double az)
+        // Contrôleurs SPID. Réponse de 12 octets : W, azimut + 360 en dixièmes de degré (4 chiffres bruts, 0 à 9), impulsions par degré, élévation + 360 (4 chiffres), impulsions par degré, espace.
+        // Ancien modèle (azimut seul) : 5 octets, degrés entiers. Consigne de 13 octets : (360 + angle) × impulsions par degré, en caractères ; l'ancien modèle attend trois chiffres puis un zéro.
+        public class SpidPos { public double Az, El; public int Ph, Pv; public bool Old; }
+        public static SpidPos SpidRead(byte[] r)
         {
-            int h = (int)Math.Round(360 + Norm(az)); byte[] f = new byte[13]; f[0] = 0x57;
-            f[1] = (byte)('0' + h / 1000 % 10); f[2] = (byte)('0' + h / 100 % 10); f[3] = (byte)('0' + h / 10 % 10); f[4] = (byte)('0' + h % 10); f[5] = 1;
-            f[6] = (byte)'0'; f[7] = (byte)'0'; f[8] = (byte)'0'; f[9] = (byte)'0'; f[10] = 1; f[11] = 0x2F; f[12] = 0x20; return f;
+            for (int s = 0; r != null && s + 5 <= r.Length; s++)
+            {
+                if (r[s] != 0x57 && r[s] != 0x58) continue; bool old = r[s + 4] == 0x20; if (!old && (s + 12 > r.Length || r[s + 11] != 0x20)) continue;
+                double a, e = 360; if (!Tenths(r, s + 1, old ? 3 : 4, out a) || (!old && !Tenths(r, s + 6, 4, out e))) continue;
+                return new SpidPos { Az = a - 360, El = e - 360, Old = old, Ph = old ? 1 : Math.Max(1, (int)r[s + 5]), Pv = old ? 1 : Math.Max(1, (int)r[s + 10]) };
+            }
+            return null;
+        }
+        static bool Tenths(byte[] r, int at, int n, out double v) { v = 0; double w = 100; for (int i = 0; i < n; i++, w /= 10) { int d = r[at + i] >= 0x30 ? r[at + i] - 0x30 : r[at + i]; if (d > 9) return false; v += d * w; } v = Math.Round(v, 1); return true; }
+        static void Digits(byte[] f, int at, int v) { for (int i = 3; i >= 0; i--) { f[at + i] = (byte)('0' + v % 10); v /= 10; } }
+        // Consigne : la position lue juste avant donne la résolution, et l'élévation est renvoyée telle quelle (une antenne azimut / élévation ne change pas de hauteur)
+        public static byte[] SpidFrame(double az, SpidPos now)
+        {
+            byte[] f = new byte[13]; f[0] = 0x57; f[11] = 0x2F; f[12] = 0x20; if (now.Old) { Digits(f, 1, (int)Math.Round(360 + Norm(az)) * 10); return f; }
+            Digits(f, 1, (int)Math.Round(now.Ph * (360 + Norm(az)))); f[5] = (byte)now.Ph; Digits(f, 6, (int)Math.Round(now.Pv * (360 + now.El))); f[10] = (byte)now.Pv; return f;
+        }
+        // Exemples publiés du protocole (essais) : 12,5° / 34° à deux impulsions par degré, ancien modèle à 12°, consignes 123,5° / 77° et 123°
+        internal static void SpidCheck(out bool read, out bool frame)
+        {
+            SpidPos a = SpidRead(new byte[] { 0x57, 3, 7, 2, 5, 2, 3, 9, 4, 0, 2, 0x20 }), o = SpidRead(new byte[] { 0x57, 3, 7, 2, 0x20 });
+            read = a != null && Math.Abs(a.Az - 12.5) < 0.01 && Math.Abs(a.El - 34) < 0.01 && a.Ph == 2 && !a.Old && o != null && o.Old && Math.Abs(o.Az - 12) < 0.01 && SpidRead(new byte[] { 0x57, 3, 7, 2, 5, 2 }) == null;
+            frame = BitConverter.ToString(SpidFrame(123.5, new SpidPos { El = 77, Ph = 2, Pv = 2 })) == "57-30-39-36-37-02-30-38-37-34-02-2F-20" && BitConverter.ToString(SpidFrame(123, new SpidPos { Old = true, Ph = 1, Pv = 1 })) == "57-34-38-33-30-00-00-00-00-00-00-2F-20";
         }
         public static byte[] SpidAsk(byte cmd) { byte[] f = new byte[13]; f[0] = 0x57; f[11] = cmd; f[12] = 0x20; return f; }   // 0x1F = lire, 0x0F = arrêt
-        public static bool SpidDecode(byte[] r, out double az)
+        static SpidPos SpidSend(Link l, byte cmd) { l.Write(SpidAsk(cmd)); return SpidRead(Reply(l, 1500, x => SpidRead(x.ToArray()) != null)); }
+        // Serveur de rotor : une ligne confirme l'ordre (« RPRT 0 ») ; un autre code ou le silence est une erreur
+        sealed class Refusal : Exception { public Refusal(string m) : base(m) { } }
+        static void NetAsk(Link l, string cmd)
         {
-            az = 0; if (r == null || r.Length < 6 || (r[0] != 0x58 && r[0] != 0x57)) return false;
-            int[] d = new int[4]; for (int i = 0; i < 4; i++) { int b = r[1 + i]; d[i] = b >= 0x30 ? b - 0x30 : b; }
-            int ph = r[5] >= 0x30 ? r[5] - 0x30 : r[5]; if (ph <= 0) ph = 1;
-            az = (d[0] * 1000 + d[1] * 100 + d[2] * 10 + d[3]) / (double)ph - 360; return az > -1 && az < 451;
+            l.Write(Asc(cmd)); string s = Encoding.ASCII.GetString(Reply(l, 3000, r => r.Contains((byte)'\n'))); if (s.Length == 0) throw new IOException(Tr.T("Le serveur de rotor ne répond pas."));
+            Match m = Regex.Match(s, @"RPRT\s+(-?\d+)"); if (m.Success && int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) != 0) throw new Refusal(Tr.T("Le serveur de rotor a refusé l'ordre, code ") + m.Groups[1].Value);
         }
 
         // ---------- commandes (synchrones : à lancer hors du fil de l'interface) ----------
         public static void GotoSync(double az, bool raw = false)
         {
             RotorModel m = Current; if (m == null) throw new InvalidOperationException(Tr.T("Choisissez d'abord un rotor (menu Rotor)."));
-            if (!raw) az = Norm(az - Offset);   // étalonnage : cap réel -> cap indiqué par le rotor
-            lock (Gate)
+            double want = az; if (!raw) az = Norm(az - Offset);   // étalonnage : cap réel -> cap indiqué par le rotor
+            Send(m, delegate(Link l)
             {
-                try
-                {
-                    Link l = Get(m); l.Clear();
                     switch (m.Proto)
                     {
                         case RotorProto.Gs232: l.Write(Asc("M" + D3(az) + "\r")); break;
                         case RotorProto.Dcu: l.Write(Asc("AP1" + D3(az) + ";AM1;")); break;
-                        case RotorProto.Spid: l.Write(SpidFrame(az)); break;
+                        case RotorProto.Spid: { SpidPos p = SpidSend(l, 0x1F); if (p == null) throw new IOException(Tr.T("Le contrôleur du rotor ne répond pas : ordre non envoyé.")); l.Write(SpidFrame(az, p)); break; }
                         case RotorProto.Easycomm: l.Write(Asc("AZ" + Norm(az).ToString("0.0", CultureInfo.InvariantCulture) + " EL0.0\r\n")); break;
-                        case RotorProto.Net: l.Write(Asc("P " + Norm(az).ToString("0.0", CultureInfo.InvariantCulture) + " 0.0\n")); Reply(l, 500, r => r.Contains((byte)'\n')); break;
+                        case RotorProto.Net: NetAsk(l, "P " + Norm(az).ToString("0.0", CultureInfo.InvariantCulture) + " 0.0\n"); break;
                     }
-                }
-                catch { Disconnect_(); throw; }
+            });
+            lastSent = raw ? -999 : want;
+        }
+        // Envoie un ordre. Serveur réseau : une liaison coupée depuis la dernière fois est rouverte une fois (l'ordre peut être répété sans risque).
+        static void Send(RotorModel m, Action<Link> job)
+        {
+            lock (Gate) for (int t = 0; ; t++)
+            {
+                bool fresh = link == null || linkKey != Key(m);
+                try { Link l = Get(m); l.Clear(); job(l); return; }
+                catch (Refusal) { throw; }      // le serveur répond et refuse : inutile d'insister, la liaison est bonne
+                catch { Disconnect_(); if (t > 0 || fresh || m.Proto != RotorProto.Net) throw; }
             }
         }
         public static void StopSync()
         {
             RotorModel m = Current; if (m == null) throw new InvalidOperationException(Tr.T("Choisissez d'abord un rotor (menu Rotor)."));
-            lock (Gate)
+            lastSent = -999; Send(m, delegate(Link l)
             {
-                try
-                {
-                    Link l = Get(m); l.Clear();
                     switch (m.Proto)
                     {
                         case RotorProto.Gs232: l.Write(Asc("S\r")); break;
-                        case RotorProto.Spid: l.Write(SpidAsk(0x0F)); break;
+                        case RotorProto.Spid: if (SpidSend(l, 0x0F) == null) throw new IOException(Tr.T("Le contrôleur du rotor n'a pas confirmé l'arrêt.")); break;
                         case RotorProto.Easycomm: l.Write(Asc("SA SE\r\n")); break;
-                        case RotorProto.Net: l.Write(Asc("S\n")); Reply(l, 500, r => r.Contains((byte)'\n')); break;
-                        case RotorProto.Dcu: { double a; if (ReadLocked(l, m, out a)) l.Write(Asc("AP1" + D3(a) + ";AM1;")); break; }   // pas de commande d'arrêt : on rejoint la position actuelle
+                        case RotorProto.Net: NetAsk(l, "S\n"); break;
+                        case RotorProto.Dcu: l.Write(Asc(";AS1;")); break;   // « ; » arrête les cartes compatibles, « AS1; » le boîtier d'origine
                     }
-                }
-                catch { Disconnect_(); throw; }
-            }
+            });
         }
         public static bool ReadSync(out double az, bool raw = false)
         {
@@ -213,15 +237,15 @@ namespace HamRadioLink.Journal
         }
         static bool ReadLocked(Link l, RotorModel m, out double az)
         {
-            az = 0; byte[] r;
+            az = 0; byte[] r; double dum;
             switch (m.Proto)
             {
                 case RotorProto.Gs232:
                     l.Write(Asc("C\r")); r = Reply(l, 700, x => x.Count >= 5 && x.Contains((byte)'\r')); return ParseDigits(Encoding.ASCII.GetString(r), out az);
                 case RotorProto.Dcu:
-                    l.Write(Asc("AI1;")); r = Reply(l, 700, x => x.Contains((byte)';') || x.Contains((byte)'\r')); return ParseDigits(Encoding.ASCII.GetString(r), out az);
+                    l.Write(Asc("AI1;")); r = Reply(l, 1000, x => ParseDigits(Encoding.ASCII.GetString(x.ToArray()), out dum)); return ParseDigits(Encoding.ASCII.GetString(r), out az);      // réponse « ;123 » : le point-virgule vient en premier
                 case RotorProto.Spid:
-                    l.Write(SpidAsk(0x1F)); r = Reply(l, 900, x => x.Count >= 12); return SpidDecode(r, out az);
+                    { SpidPos p = SpidSend(l, 0x1F); if (p == null) return false; az = p.Az; return true; }
                 case RotorProto.Easycomm:
                     l.Write(Asc("AZ EL\r\n")); r = Reply(l, 700, x => x.Contains((byte)'\n') || x.Count >= 10);
                     { Match mt = Regex.Match(Encoding.ASCII.GetString(r), @"AZ\s*(-?\d+(\.\d+)?)"); if (!mt.Success) return false; az = Norm(double.Parse(mt.Groups[1].Value, CultureInfo.InvariantCulture)); return true; }
@@ -247,7 +271,7 @@ namespace HamRadioLink.Journal
             if (auto == null) auto = new System.Threading.Timer(delegate
             {
                 double a = pending, d = Math.Abs(Norm(a - lastSent + 180) - 180);
-                if (lastSent < -900 || d >= 2) { lastSent = a; GoAsync(a, null); }
+                if (lastSent < -900 || d >= 2) GoAsync(a, null);      // « lastSent » suit tout ordre accepté : un ordre raté, un arrêt ou un autre cap demandé à la main ne bloque pas le suivant
             }, null, 900, Timeout.Infinite);
             else auto.Change(900, Timeout.Infinite);
         }
@@ -276,7 +300,7 @@ namespace HamRadioLink.Journal
             this.selected = selected;
             Text = Tr.T("Rotor d'antenne"); ClientSize = new Size(560, 400); StartPosition = FormStartPosition.CenterParent; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false; Font = Ui.Normal; Icon = Ui.AppIcon;
             Ui.Lbl(this, Tr.T("Rotor :"), 12, 12);
-            List<string> names = new List<string>(); foreach (RotorModel m in Rotor.Models) names.Add(m.ToString());
+            List<string> names = new List<string>(); foreach (RotorModel m in Rotor.Models) names.Add(Tr.T(m.Brand) + " " + Tr.T(m.Name));
             cModel = Ui.Combo(this, 100, 10, 448, names); cModel.DropDownStyle = ComboBoxStyle.DropDownList;
             lNote = new Label { Left = 100, Top = 40, Width = 448, Height = 34, Font = Ui.Normal }; Controls.Add(lNote);
             lPort = Ui.Lbl(this, Tr.T("Port COM :"), 12, 82); cPort = Ui.Combo(this, 100, 80, 110, SerialPort.GetPortNames(), true);

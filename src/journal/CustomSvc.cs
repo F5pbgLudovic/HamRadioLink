@@ -115,15 +115,13 @@ namespace HamRadioLink.Journal
                 if (hn.Equals("Content-Type", StringComparison.OrdinalIgnoreCase)) ctype = hv; else if (hn.Equals("User-Agent", StringComparison.OrdinalIgnoreCase)) r.UserAgent = hv; else if (hn.Equals("Accept", StringComparison.OrdinalIgnoreCase)) r.Accept = hv;
                 else if (!hn.Equals("Host", StringComparison.OrdinalIgnoreCase) && !hn.Equals("Content-Length", StringComparison.OrdinalIgnoreCase)) r.Headers[hn] = hv;
             }
-            r.ContentType = ctype; r.ContentLength = body.Length; using (Stream st = r.GetRequestStream()) st.Write(body, 0, body.Length);
-            int code; string resp;
-            try { using (HttpWebResponse w = (HttpWebResponse)r.GetResponse()) using (StreamReader sr = new StreamReader(w.GetResponseStream(), Encoding.UTF8)) { code = (int)w.StatusCode; resp = sr.ReadToEnd(); } }
-            catch (WebException ex) { HttpWebResponse er = ex.Response as HttpWebResponse; if (er == null) throw new Exception(s.Name + " : " + ex.Message); code = (int)er.StatusCode; using (StreamReader sr = new StreamReader(er.GetResponseStream(), Encoding.UTF8)) resp = sr.ReadToEnd(); }
+            r.ContentType = ctype; int code; string resp = Online.Send(r, body, out code); Online.Check(s.Name, code, resp);
             bool ok = code >= 200 && code < 300 && (s.Ok.Trim().Length == 0 || Match(resp, s.Ok)) && (s.Ko.Trim().Length == 0 || !Match(resp, s.Ko));
             if (!ok)
             {
-                string why = code + " " + Regex.Replace(resp ?? "", "\\s+", " ").Trim(); if (why.Length > 300) why = why.Substring(0, 300);
-                if (n == 1) Online.Reject(s.Name, qsos[0], why);
+                string why = code + " " + Online.Short(resp);
+                // un seul contact, refusé par le service : il est marqué refusé et l'envoi continue ; accès refusé ou lot entier refusé : arrêt
+                if (n == 1 && code != 401 && code != 403) { Online.Refused.Add(qsos[0].Id); Online.Reject(s.Name, qsos[0], why); return s.Name + Tr.T(" : 0 envoyés, 1") + Tr.T(" refusé(s).") + " (" + why + ")"; }
                 throw new Exception(s.Name + " : " + why);
             }
             return s.Name + " : " + n + Tr.T(" QSO transmis.");

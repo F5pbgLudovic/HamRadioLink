@@ -1,9 +1,21 @@
-# HamRadioLink 2.39 — télécommande de postes radio
+# HamRadioLink 2.45 — télécommande de postes radio
 
 Programme Windows portable (un seul .exe, rien à installer) qui reproduit la face avant d'un poste radio et le pilote par CAT, comme si on était devant.
 Projet indépendant : il ne dépend d aucun autre logiciel de pilotage de poste.
 Télécommande à distance (Serveur > Télécommande Android) : application Android [PhoneHamRadioLink](https://github.com/F5pbgLudovic/PhoneHamRadioLink) et programme Windows [WebHamRadioLink](https://github.com/F5pbgLudovic/WebHamRadioLink), en réseau local ou par Internet chiffré (TLS).
 Même philosophie et même aspect que IC7760Link. Postes disponibles : **Yaesu** FT-2000, FTdx5000 (face avant complète), FTdx10, FT-450D, FT-710, FT-891, FT-950, FT-991A, FTdx101D/MP, FTdx3000 et **Kenwood** TS-480HX/SAT, TS-890S. Voir plus bas pour les Icom, Xiegu, Kenwood, Elecraft et les anciens Yaesu. Un **journal de trafic** est intégré (bouton LOG, voir `AIDE.md`).
+
+Nouveauté 2.45 : si le poste ne répond plus quand vous lâchez le PTT (câble CAT débranché, par exemple), l'ordre d'arrêt est gardé et part dès que le poste répond de nouveau. Détail : CHANGELOG.md.
+
+Nouveauté 2.44 : une vraie voix, F5PBG, est fournie avec le programme, en français (Paramètres > Voix, langue « Français », voix « F5PBG »). Rien à installer, pas besoin d'Internet. Mode d'emploi : AIDE.md, section 3 bis. Détail : CHANGELOG.md.
+
+Nouveauté 2.43 : l'ordre parlé « aller sur… » mène tout droit à une touche ou à une fenêtre (« aller sur le volume », « aller sur le journal ») ; « HamRadioLink » est dit pendant Alt + Tab, dès que sa fenêtre est choisie ; la touche ², au-dessus de Tab, revient à la touche précédente. Mode d'emploi : AIDE.md, section 3 bis. Détail : CHANGELOG.md.
+
+Nouveauté 2.42 : la touche Ctrl de droite ouvre l'écoute des ordres parlés même quand une autre fenêtre est devant ; la voix dit « HamRadioLink » quand on arrive sur sa fenêtre avec Alt + Tab, et toujours les mégahertz de la fréquence. Mode d'emploi : AIDE.md, section 3 bis. Détail : CHANGELOG.md.
+
+Nouveauté 2.41 : voix activée, la touche Tab passe d'une touche à la suivante, + et − la règlent, et chaque valeur est dite (AIDE.md, section 3 bis). Log de dépannage plus complet (Paramètres > Log de dépannage), démarrage environ 2,5 fois plus rapide, arrêt de l'émission plus sûr, réglages à l'abri d'une coupure de courant, journal entièrement en anglais et contacts gardés quand la base est arrêtée. Essayé sur poste virtuel seulement. Détail : CHANGELOG.md.
+
+Nouveauté 2.40 : la voix en 20 langues (Paramètres > Voix) et les ordres parlés en 6 (Paramètres > Ordres parlés : français, anglais, allemand, espagnol, italien, portugais du Brésil). Voix enregistrée mot à mot : les mots s'enchaînent. Mode d'emploi : AIDE.md, section 3 bis. Détail : CHANGELOG.md.
 
 Nouveauté 2.39 : HamRadioLink parle (Paramètres > Voix) et obéit à la voix (Paramètres > Ordres parlés : tenir la touche Ctrl de droite, parler, lâcher) ; les deux sont désactivés au départ, mode d'emploi dans AIDE.md, section 3 bis. Aussi : le voyant hors bande, l'ampli et la mesure ROS suivent le VFO en service, Xiegu G90 corrigé avec le VFO B, textes coupés corrigés. Détail : CHANGELOG.md.
 

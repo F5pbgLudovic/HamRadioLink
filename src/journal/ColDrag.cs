@@ -102,8 +102,16 @@ namespace HamRadioLink.Journal
 
 namespace HamRadioLink.Journal
 {
+    // Liste préparée en mémoire puis copiée d'un coup à l'écran : beaucoup plus rapide que cellule par cellule, et sans scintillement.
+    // Pendant l'étirement d'une colonne ou d'une ligne, dessin direct : Windows trace le trait de repère sur l'écran même.
+    public class SmoothGrid : DataGridView
+    {
+        public SmoothGrid() { DoubleBuffered = true; }
+        protected override void OnMouseDown(MouseEventArgs e) { if (e.Button == MouseButtons.Left && (Cursor == Cursors.SizeWE || Cursor == Cursors.SizeNS)) DoubleBuffered = false; base.OnMouseDown(e); }
+        protected override void OnMouseUp(MouseEventArgs e) { base.OnMouseUp(e); if (!DoubleBuffered) DoubleBuffered = true; }
+    }
     // Liste du journal avec redimensionnement des colonnes sur TOUTE la hauteur : le bord droit d'une colonne se saisit aussi dans les lignes, pas seulement dans l'en-tête.
-    public class LogGrid : DataGridView
+    public class LogGrid : SmoothGrid
     {
         int resCol = -1, startX, startW; const int Hot = 4;
 

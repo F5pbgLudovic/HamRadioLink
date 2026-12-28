@@ -53,7 +53,7 @@ namespace HamRadioLink
                 if (r.Link == null) { MessageBox.Show("TUNE : connectez d'abord le poste (ou choisissez « VOX du poste » dans Paramètres > TUNE).", "TUNE"); return; }
                 if (!pttOk) { MessageBox.Show("Ce poste n'a pas de touche PTT : choisissez « VOX du poste » dans Paramètres > TUNE.", "TUNE"); return; }
             }
-            rig = r; ptt = pttOk ? p : null; owned = false; pwr = null; if (rtm != null) { rtm.Stop(); rtm.Dispose(); rtm = null; }
+            rig = r; ptt = pttOk ? p : null; owned = false; pwr = null; restoring++;
             if (safe)
             {
                 Ctl pc = RosGuard.PowerCtl(r); string o = pc != null && r.Link != null ? r.Get(pc.Id) : null; int ov;
@@ -81,21 +81,26 @@ namespace HamRadioLink
             if (read == tunePw.ToString() && sv != read) { CatLog.Event("tune", "TUNE : le retour précédent de la puissance n'avait pas eu lieu, origine reprise : " + sv + " W"); return sv; }
             return read;
         }
-        static Timer rtm;
-        static void RestorePower(Rig r, Ctl c, string orig)
+        static volatile int restoring;      // change à chaque TUNE : une relecture en cours s'arrête alors
+        internal static void RestorePower(Rig r, Ctl c, string orig)
         {
-            if (c == null || r == null || r.Link == null || orig == null) return;
-            if (rtm != null) { rtm.Stop(); rtm.Dispose(); rtm = null; }
-            r.SetNow(c, orig); int n = 0; Timer q = new Timer(); q.Interval = 700; rtm = q;
-            q.Tick += delegate
+            if (c == null || r == null || r.Link == null || orig == null) return; int id = ++restoring; r.SetNow(c, orig);
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate
             {
-                n++; string cur = null; try { cur = r.Link == null ? null : r.Get(c.Id); } catch { }
-                if (cur == orig) { q.Stop(); q.Dispose(); if (rtm == q) rtm = null; Cfg.Set(SK(r), ""); Cfg.Save(); CatLog.Event("tune", "TUNE : puissance rétablie à " + orig + " W (confirmée)"); return; }
-                if (n > 4 || r.Link == null) { q.Stop(); q.Dispose(); if (rtm == q) rtm = null; CatLog.Event("tune", "TUNE : puissance NON rétablie (" + orig + " W attendus, lu : " + (cur ?? "?") + ") - origine gardée pour le prochain TUNE"); try { AlertLog.Add(r.Def.Key, "Puissance non rétablie après le TUNE : remettez " + orig + " W."); } catch { } return; }
-                try { r.SetNow(c, orig); } catch { }
-            };
-            q.Start();
+                string cur = null;
+                for (int n = 0; n < 5; n++)
+                {
+                    try { cur = r.ReadBack(c, orig, 2500); } catch { cur = null; }      // valeur redemandée au poste : la valeur affichée est celle que l'on vient d'envoyer, elle ne prouve rien
+                    if (id != restoring) return;
+                    if (cur != null && Rig.Same(c, cur, orig)) { Cfg.Set(SK(r), ""); Cfg.Save(); CatLog.Event("tune", "TUNE : puissance rétablie à " + orig + " (relue sur le poste)"); return; }
+                    if (r.Link == null) { CatLog.Event("tune", "TUNE : liaison fermée avant la relecture de la puissance (" + orig + " envoyé) - origine gardée pour le prochain TUNE"); return; }
+                    try { r.SetNow(c, orig); } catch { }
+                }
+                CatLog.Event("tune", "TUNE : puissance NON rétablie (" + orig + " attendu, lu : " + (cur ?? "?") + ") - origine gardée pour le prochain TUNE"); try { AlertLog.Add(r.Def.Name, "Puissance non rétablie après le TUNE : remettez RF Power à " + orig + "."); } catch { }
+            });
         }
+        // la liaison de ce poste va être fermée : TUNE arrêté, puissance et EXT-GND remis avant (les ordres déjà donnés ont le temps de partir)
+        public static void Leave(Rig r) { if (r == null || rig != r) return; if (pending) CancelPending(); Stop("TUNE arrêté (liaison fermée)"); }
         static void CancelPending() { pending = false; try { RestorePower(rig, pwr, pwrOrig); } catch { } pwr = null; GndBack(); Fire(); }
         static void Go(Rig r)
         {

@@ -30,10 +30,12 @@ namespace HamRadioLink
                 return !string.IsNullOrEmpty(o) ? o : "https://api.github.com/repos/" + Repo + "/releases/latest";
             }
         }
+        // sans réponse au bout de 20 s, on renonce (délai d'origine : 100 s, et 5 minutes entre deux morceaux)
+        class Client : WebClient { protected override WebRequest GetWebRequest(Uri u) { WebRequest r = base.GetWebRequest(u); r.Timeout = 20000; HttpWebRequest h = r as HttpWebRequest; if (h != null) h.ReadWriteTimeout = 20000; return r; } }
         static WebClient Web()
         {
             try { ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072 | (SecurityProtocolType)768 | ServicePointManager.SecurityProtocol; } catch { }
-            WebClient w = new WebClient(); w.Encoding = Encoding.UTF8; w.Headers[HttpRequestHeader.UserAgent] = "HamRadioLink-updater"; w.Headers[HttpRequestHeader.Accept] = "application/vnd.github+json"; return w;
+            WebClient w = new Client(); w.Encoding = Encoding.UTF8; w.Headers[HttpRequestHeader.UserAgent] = "HamRadioLink-updater"; w.Headers[HttpRequestHeader.Accept] = "application/vnd.github+json"; return w;
         }
 
         // « v1.10 » > « 1.9 » : comparaison numérique par morceaux
@@ -74,17 +76,24 @@ namespace HamRadioLink
         public static bool IsNewer(Info i) { return i != null && Compare(i.Version, MainForm.Version) > 0; }
 
         // Télécharge le nouvel exe à côté de l'ancien (HamRadioLink.maj) ; vérifie qu'il ressemble à un programme Windows
-        public static string Download(Info i, string dir, Action<int> progress, out string err)
+        public static string Download(Info i, string dir, Action<int> progress, out string err) { return Download(i, dir, progress, null, 60000, out err); }
+        // stop : vrai = l'opérateur renonce (null rendu, sans message) ; silence : durée sans rien recevoir au bout de laquelle la liaison est considérée comme coupée (ms)
+        public static string Download(Info i, string dir, Action<int> progress, Func<bool> stop, int silence, out string err)
         {
-            err = null; string dst = Path.Combine(dir, "HamRadioLink.maj");
+            err = null; string dst = Path.Combine(dir, "HamRadioLink.maj"); bool quit = false;
             try
             {
                 using (WebClient w = Web())
                 {
-                    ManualResetEvent done = new ManualResetEvent(false); Exception fail = null;
-                    if (progress != null) w.DownloadProgressChanged += delegate(object s, DownloadProgressChangedEventArgs e) { progress(e.ProgressPercentage); };
+                    ManualResetEvent done = new ManualResetEvent(false); Exception fail = null; int heard = Environment.TickCount;
+                    w.DownloadProgressChanged += delegate(object s, DownloadProgressChangedEventArgs e) { heard = Environment.TickCount; if (progress != null) progress(e.ProgressPercentage); };
                     w.DownloadFileCompleted += delegate(object s, System.ComponentModel.AsyncCompletedEventArgs e) { fail = e.Error; done.Set(); };
-                    w.DownloadFileAsync(new Uri(i.Url), dst); done.WaitOne();   // appelé hors du fil de l'interface : rien ne se bloque, aucune boucle DoEvents
+                    w.DownloadFileAsync(new Uri(i.Url), dst);   // appelé hors du fil de l'interface : rien ne se bloque, aucune boucle DoEvents
+                    while (!done.WaitOne(150))
+                    {
+                        quit = stop != null && stop(); if (!quit && Environment.TickCount - heard < silence) continue;
+                        w.CancelAsync(); done.WaitOne(5000); throw new Exception("plus rien n'arrive, la liaison Internet est peut-être coupée. Le programme en place n'a pas été touché.");
+                    }
                     if (fail != null) throw fail;
                 }
                 FileInfo f = new FileInfo(dst); byte[] head = new byte[2]; using (FileStream fs = File.OpenRead(dst)) fs.Read(head, 0, 2);
@@ -92,7 +101,7 @@ namespace HamRadioLink
                 if (i.Size > 0 && f.Length != i.Size) { try { File.Delete(dst); } catch { } err = "Téléchargement incomplet (" + f.Length + " / " + i.Size + " octets)."; return null; }
                 return dst;
             }
-            catch (Exception ex) { try { if (File.Exists(dst)) File.Delete(dst); } catch { } err = "Téléchargement impossible : " + ex.Message; return null; }
+            catch (Exception ex) { try { if (File.Exists(dst)) File.Delete(dst); } catch { } if (!quit) err = "Téléchargement impossible : " + ex.Message; return null; }
         }
 
         // Fichiers de personnalisation : réglages du logiciel / dispositions et commandes des postes
@@ -226,13 +235,13 @@ namespace HamRadioLink
                 {
                     Thread th = new Thread(delegate()
                     {
-                        string e2; dtmp = Download(i, ddir, delegate(int p) { try { pf.BeginInvoke((Action)delegate { pf.Set(p); }); } catch { } }, out e2); derr = e2;
+                        string e2; dtmp = Download(i, ddir, delegate(int p) { try { pf.BeginInvoke((Action)delegate { pf.Set(p); }); } catch { } }, delegate { return pf.Stopped; }, 60000, out e2); derr = e2;
                         try { pf.BeginInvoke((Action)delegate { pf.Close(); }); } catch { }
                     }); th.IsBackground = true; th.Start();
                 };
                 pf.ShowDialog(owner); tmp = dtmp; err = derr;
             }
-            if (tmp == null) { MessageBox.Show(owner, err, "Mise à jour"); return; }
+            if (tmp == null) { if (err != null) MessageBox.Show(owner, err, "Mise à jour"); return; }
             string bkExe; if (!Apply(exe, tmp, MainForm.Version, del, true, out bkExe, out err)) { MessageBox.Show(owner, err, "Mise à jour"); try { File.Delete(tmp); } catch { } return; }
             CatLog.Event("maj", "mise à jour " + MainForm.Version + " -> " + i.Version + " (ancien programme : " + bkExe + ")");
             owner.QuitForUpdate();
@@ -241,11 +250,13 @@ namespace HamRadioLink
 
     class ProgressForm : Form
     {
-        readonly ProgressBar pb = new ProgressBar();
+        readonly ProgressBar pb = new ProgressBar(); public volatile bool Stopped;
         public ProgressForm(string text)
         {
-            Text = "Mise à jour"; FormBorderStyle = FormBorderStyle.FixedDialog; ControlBox = false; StartPosition = FormStartPosition.CenterParent; ClientSize = new Size(380, 80); BackColor = T.Bg; ForeColor = T.Text; Font = new Font("Segoe UI", 9f);
+            Text = "Mise à jour"; FormBorderStyle = FormBorderStyle.FixedDialog; ControlBox = false; StartPosition = FormStartPosition.CenterParent; ClientSize = new Size(380, 116); BackColor = T.Bg; ForeColor = T.Text; Font = new Font("Segoe UI", 9f);
             Label l = new Label(); l.Text = text; l.SetBounds(12, 10, 356, 20); Controls.Add(l); pb.SetBounds(12, 40, 356, 22); Controls.Add(pb);
+            Button no = new Button(); no.Text = "Annuler"; no.SetBounds(238, 74, 130, 30); no.FlatStyle = FlatStyle.Flat; no.BackColor = T.Panel2; no.ForeColor = T.Text; no.FlatAppearance.BorderColor = T.Edge; Controls.Add(no);
+            CancelButton = no; no.DialogResult = DialogResult.None; no.Click += delegate { Stopped = true; no.Enabled = false; l.Text = "Arrêt du téléchargement…"; };      // la fenêtre se ferme quand le téléchargement est vraiment arrêté
         }
         public void Set(int p) { pb.Value = Math.Max(0, Math.Min(100, p)); }
     }

@@ -12,6 +12,7 @@ namespace HamRadioLink
     {
         delegate IntPtr HookProc(int code, IntPtr w, IntPtr l);
         [DllImport("user32.dll")] static extern IntPtr SetWindowsHookEx(int id, HookProc p, IntPtr mod, uint thread);
+        [DllImport("user32.dll")] static extern bool UnhookWindowsHookEx(IntPtr h);
         [DllImport("user32.dll")] static extern IntPtr CallNextHookEx(IntPtr h, int code, IntPtr w, IntPtr l);
         [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
         static HookProc proc; static IntPtr hook = IntPtr.Zero; static readonly HashSet<IntPtr> seen = new HashSet<IntPtr>();
@@ -21,6 +22,8 @@ namespace HamRadioLink
             if (hook != IntPtr.Zero) return;
             proc = Cb; hook = SetWindowsHookEx(5 /* WH_CBT */, proc, IntPtr.Zero, GetCurrentThreadId());
         }
+        // à la fin du programme : Windows ferme encore des fenêtres alors que .NET est déjà arrêté ; un rappel resté en place faisait alors finir le programme sur une erreur
+        public static void Remove() { if (hook != IntPtr.Zero) { UnhookWindowsHookEx(hook); hook = IntPtr.Zero; } }
         static IntPtr Cb(int code, IntPtr w, IntPtr l)
         {
             if (code == 5 /* HCBT_ACTIVATE */) { try { Fix(w); } catch { } }

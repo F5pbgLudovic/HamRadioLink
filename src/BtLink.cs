@@ -62,7 +62,7 @@ namespace HamRadioLink
         // port COM de la liaison d'un poste (CAT direct, partagé ou non) ; "" si ce n'est pas un port COM
         public static string PortOf(Rig r)
         {
-            if (r == null || r.Link == null) return ""; ILink l = r.Link; ShareLink sl = l as ShareLink; if (sl != null) l = sl.Inner; SerialLink s = l as SerialLink; return s != null ? s.Port : "";
+            if (r == null || r.Link == null) return ""; SerialLink s = Links.Bottom(r.Link) as SerialLink; return s != null ? s.Port : "";
         }
         // le port COM est-il porté par une interface Bluetooth (BTHENUM = port série RFCOMM) ?
         public static bool IsBluetoothPort(string port)
@@ -85,14 +85,18 @@ namespace HamRadioLink
         // ---------------------------------------------------------------- minuterie automatique
         public static void Start()
         {
-            if (timer != null) return; timer = new System.Windows.Forms.Timer(); timer.Tick += delegate { if (On && Auto) ReinitAll(false); }; Configure();
+            if (timer != null) return; timer = new System.Windows.Forms.Timer(); timer.Tick += delegate { if (On && Auto) { if (AnyTx()) { due = true; Log("réinitialisation automatique repoussée : un poste est en émission"); } else ReinitAll(false); } }; Configure();
             watch = new System.Windows.Forms.Timer { Interval = 1000 }; watch.Tick += delegate { try { WatchLoss(); } catch { } }; watch.Start();
         }
         static System.Windows.Forms.Timer watch; static readonly Dictionary<Rig, DateTime> lostSince = new Dictionary<Rig, DateTime>();
+        // la réinitialisation automatique ne coupe jamais une émission : elle attend que tous les postes soient en réception depuis 2 s
+        static bool due; static DateTime rxSince = DateTime.MaxValue;
+        static bool AnyTx() { try { if (AllRigs != null) foreach (Rig r in AllRigs()) if (r.Link != null && r.Connected && r.Tx) return true; } catch { } return false; }
+        static void Postponed() { if (!due) return; if (!On || !Auto) { due = false; return; } if (AnyTx()) { rxSince = DateTime.MaxValue; return; } if (rxSince == DateTime.MaxValue) { rxSince = DateTime.Now; return; } if ((DateTime.Now - rxSince).TotalSeconds < 2) return; due = false; rxSince = DateTime.MaxValue; ReinitAll(false); }
         // perte subite de liaison (« Plus de réponse du poste ») : au bout de LossSec secondes, le port COM du poste est rouvert ; nouvel essai toutes les LossSec secondes tant que le poste ne répond pas
         static void WatchLoss()
         {
-            bool lostNow = Beep && AnyLost();
+            Postponed(); bool lostNow = Beep && AnyLost();
             if (!lostNow) muted = false; else if (!beeping && !muted) StartBeeper();
             StopButton(lostNow && beeping && !muted);
             if (!Loss || AllRigs == null) { lostSince.Clear(); return; }
@@ -152,7 +156,15 @@ namespace HamRadioLink
             }, out e);
             Log(e == null ? "liaison rétablie" : "réouverture impossible (" + e + ")");
         }
-        static bool Reopen(Rig r, Action between, out string err) { return r.ReopenLink(between, out err); }
+        // un port Bluetooth n'est pas toujours prêt tout de suite : 5 essais espacés de 3 s avant d'abandonner
+        static bool Reopen(Rig r, Action between, out string err)
+        {
+            for (int n = 1; ; n++)
+            {
+                if (r.ReopenLink(n == 1 ? between : null, out err)) return true; if (n >= 5 || r.Link == null) return false;
+                Log("réouverture impossible (" + err + ") : nouvel essai dans 3 s (" + n + "/5)"); Thread.Sleep(3000);
+            }
+        }
 
         // active / désactive un périphérique : USBDeview s'il est présent (C:\USBDeview.exe), sinon les commandes PnP de Windows (droits administrateur requis)
         static void Dev(string id, bool enable)

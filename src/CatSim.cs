@@ -15,7 +15,7 @@ namespace HamRadioLink
         {
             public string Cmd, Name, SetF, ReadF; public List<Tok> Set, Read; public Regex SetRx, ReadRx; public bool Variable;
         }
-        readonly Dictionary<string, Ent> ents = new Dictionary<string, Ent>();
+        static readonly Dictionary<string, Dictionary<string, Ent>> cats = new Dictionary<string, Dictionary<string, Ent>>(); readonly Dictionary<string, Ent> ents;      // catalogue lu une seule fois par modèle et partagé (jamais modifié ensuite)
         readonly Dictionary<string, string> st = new Dictionary<string, string>();   // clé (ex. « AG0 ») -> dernière trame complète
         readonly List<string> Bad; readonly List<string> Seen; readonly Dictionary<string, string> S; readonly RadioDef Def; public int Count;
         readonly StringBuilder buf = new StringBuilder();
@@ -45,7 +45,12 @@ namespace HamRadioLink
         public CatalogSim(RadioDef def, List<string> bad, List<string> seen, Dictionary<string, string> s)
         {
             Def = def; Bad = bad; Seen = seen; S = s; IdAnswer = def.IdAnswer; S["tx"] = "0"; S["ps"] = "1"; Kw = def.Catalog != null && (def.Catalog.StartsWith("ts") || def.Catalog.StartsWith("k"));
-            foreach (string line in (Catalogs.D[def.Catalog] + "\n" + (def.CatExtra ?? "")).Split('\n'))
+            ents = Read(def.Catalog, def.CatExtra ?? ""); Seed("FA", 14074000); Seed("FB", 7100000);
+        }
+        static Dictionary<string, Ent> Read(string cat, string extra)
+        {
+            string key = cat + "\n" + extra; Dictionary<string, Ent> ents; lock (cats) if (cats.TryGetValue(key, out ents)) return ents; ents = new Dictionary<string, Ent>();
+            foreach (string line in (Catalogs.D[cat] + "\n" + extra).Split('\n'))
             {
                 string[] p = line.TrimEnd('\r').Split('|'); if (p.Length < 4 || p[0].Length < 2 || p[0].Length > 5 || p[0][0] == '#') continue;
                 Ent e = new Ent(); e.Cmd = p[0]; e.Name = p[1]; e.SetF = p[2]; e.ReadF = p[3]; bool v1 = false, v2 = false;
@@ -54,7 +59,7 @@ namespace HamRadioLink
                 if (e.ReadF.Length > 0) { e.Read = Toks(e.ReadF, e.Cmd.Length, out v2); e.ReadRx = Rx(e.Read, v2); }
                 e.Variable = v1; ents[e.Cmd] = e;
             }
-            Seed("FA", 14074000); Seed("FB", 7100000);
+            lock (cats) cats[key] = ents; return ents;
         }
         void Seed(string cmd, long f) { Ent e; if (!ents.TryGetValue(cmd, out e) || e.Set == null) return; st[cmd] = cmd + f.ToString().PadLeft(e.Set.Count - 2, '0') + ";"; S[cmd.ToLowerInvariant()] = st[cmd].Substring(2).TrimEnd(';'); }
         public bool Known(string cmd2) { return ents.ContainsKey(cmd2); }
@@ -133,6 +138,7 @@ namespace HamRadioLink
             if (!t890 && cmd == "SM0") return "SM0" + (Wob(60, 40) * 30 / 255).ToString("0000") + ";";
             if (!t890 && cmd == "SM1") return "SM1" + (Wob(60, 40) * 15 / 255).ToString("0000") + ";";
             if (t890 && cmd == "SM") return "SM" + (Wob(90, 40) * 70 / 255).ToString("0000") + ";";
+            if (cmd == "OM1" && e.Set == null) return "OM12;";      // TS-990 : mode de la sous-bande, lecture seule (OM règle toujours la bande en service)
             // ---- ajouts Kenwood / Elecraft (faces corrigées d'après les manuels) : TQ ; SM / SW / PO sans paramètre ; RM = « RM n; » choisit le vumètre puis « RM; » le lit (TS-480 à TS-2000) ou lit tous les vumètres activés (TS-890 / TS-990)
             if (cmd == "TM1") return "TM" + (Tx ? "010005050015" : "000000000000") + ";";   // K4 : flux TM aaabbbcccddd (ALC, COMP, Po, ROS)
             if (cmd == "TQ") return "TQ" + (Tx ? "1" : "0") + ";";
@@ -167,6 +173,7 @@ namespace HamRadioLink
             if (c2 == "EX" && cmd.Length > 5 && e.SetRx != null && e.SetRx.IsMatch(cmd)) { st["EXV" + cmd.Substring(2, 3)] = cmd.Substring(5); return ""; }
             if (c2 == "SM" && cmd.Length == 3) return "SM" + cmd[2] + Wob(90, 40).ToString("000") + ";";
             if (c2 == "RM" && cmd.Length == 3) { int n = cmd[2] - '0'; int v = n == 1 ? Wob(90, 40) : (Tx ? Wob(120, 30) : 0); return "RM" + cmd[2] + v.ToString("000") + "000;"; }
+            if (c2 == "RM" && cmd.Length == 4) return cmd + (cmd == "RM08" && Tx ? Wob(120, 30) : 0).ToString("000") + ";";      // FTdx9000 : numéro du vumètre sur deux chiffres
             if (c2 == "BY" && cmd.Length == 2) return "BY00;";
             if (c2 == "VT" && !Kw) { if (cmd.Length == 3) { string vs, vp; return "VT" + cmd[2] + (st.TryGetValue("VTS" + cmd[2], out vs) ? vs : "0") + (st.TryGetValue("VTP" + cmd[2], out vp) ? vp : "128") + "1;"; } if (cmd.Length == 6) { st["VTS" + cmd[2]] = cmd[3].ToString(); string vq; int pos = st.TryGetValue("VTP" + cmd[2], out vq) ? int.Parse(vq) : 128; pos = Math.Max(0, Math.Min(255, pos + (cmd[4] == '-' ? -3 : 3) * (cmd[5] - '0'))); st["VTP" + cmd[2]] = pos.ToString("000"); return ""; } }   // FTdx101 : VT P1 P2 P5P5P5 P6 (état, position 0 à 255, plage)
             // ---- lecture

@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -11,7 +12,7 @@ namespace HamRadioLink.Journal
     {
         public string Key, Name; public Func<List<Qso>, string> Fn; public int Batch, PauseMs; public Func<Qso, bool> Skip; public string Mark;   // Mark : "eqsl" / "lotw" / "clublog" = état « envoyé » à mettre à jour
         public Action<SendSvc, string, List<Qso>> OnFail;   // OnFail(service, message d'erreur, QSO restant à envoyer) : appelé dans le fil de l'interface
-        public List<Qso> Done = new List<Qso>(); public bool Failed; public int Bad; public ProgressBar Bar; public Label Lbl;
+        public List<Qso> Done = new List<Qso>(); public bool Failed; public int Bad, BadRow; public ProgressBar Bar; public Label Lbl;   // Bad = contacts refusés par le service, BadRow = refus de suite
         public List<Qso> Queue = new List<Qso>(); public HashSet<int> Pending = new HashSet<int>(); public int Total, Since; public bool Active; public DateTime LastEnd;   // 2.23 : file des QSO à envoyer (on peut en ajouter pendant l'envoi), Since = QSO envoyés depuis la dernière pause de session
     }
 
@@ -20,6 +21,7 @@ namespace HamRadioLink.Journal
     {
         readonly List<SendSvc> svcs; readonly List<Qso> qsos; volatile bool cancel, running; readonly TextBox log; readonly Button bCancel; readonly Label head;
         readonly SynchronizationContext ui; public Action<List<SendSvc>> Finished; public Action<SendSvc, List<Qso>, HashSet<int>> BatchDone;   // appelé dans le fil de l'interface, même si la fenêtre est fermée
+        public readonly PeerLog From = App.Log;   // journal d'où viennent les contacts : c'est lui qui est marqué, même si l'opérateur change d'onglet pendant l'envoi
 
         public SendAllForm(List<SendSvc> s, List<Qso> q)
         {
@@ -66,7 +68,7 @@ namespace HamRadioLink.Journal
         readonly Dictionary<SendSvc, int> errPos = new Dictionary<SendSvc, int>();
         void GoToError(SendSvc sv)
         {
-            string[] keys = { "ERREUR", "refus", "rejet", "échec", "echec", "erreur" };
+            string[] keys = { "refus", "rejet", "échec", "echec", "erreur", "error", "reject", "fail" };
             int start; if (!errPos.TryGetValue(sv, out start)) start = 0;
             string txt = log.Text; int best = -1;
             for (int pass = 0; pass < 2 && best < 0; pass++)
@@ -100,7 +102,8 @@ namespace HamRadioLink.Journal
         // 2.23 : un nouvel envoi demandé pendant qu'un autre tourne est AJOUTÉ à la fenêtre ouverte : service déjà terminé = il repart avec les nouveaux QSO, service en cours = les QSO s'ajoutent à sa file,
         // service absent = une nouvelle ligne apparaît. Retourne faux si aucun envoi n'est en cours (l'appelant ouvre alors sa propre fenêtre).
         public static SendAllForm Current;
-        public static bool TryJoin(List<SendSvc> news, List<Qso> list) { SendAllForm c = Current; return c != null && !c.IsDisposed && c.Join(news, list); }
+        // Contacts d'un autre journal : ils ne se mélangent pas à l'envoi en cours, leur fenêtre attend son tour.
+        public static bool TryJoin(List<SendSvc> news, List<Qso> list) { SendAllForm c = Current; return c != null && !c.IsDisposed && (c.From == App.Log || (c.From != null && c.From.Same(App.Log))) && c.Join(news, list); }
 
         readonly List<SendSvc> initial; readonly object life = new object(); int active; bool started, acquired;
         public bool Join(List<SendSvc> news, List<Qso> list)
@@ -127,12 +130,12 @@ namespace HamRadioLink.Journal
         int Enqueue(SendSvc s, List<Qso> list)
         {
             List<Qso> mine = s.Skip == null ? list : list.FindAll(x => !s.Skip(x));
-            if (mine.Count < list.Count) { Qso ex0 = list.Find(x => s.Skip != null && s.Skip(x)); Say(s.Name + " : " + (list.Count - mine.Count) + " QSO ignorés car déjà marqués envoyés sur " + list.Count + (ex0 != null ? " (ex. n° " + ex0.Id + ", date " + ex0.S("COL_TIME_ON") + ", indicatif " + ex0.S("COL_CALL") + ")" : "")); }
+            if (mine.Count < list.Count) { Qso ex0 = list.Find(x => s.Skip != null && s.Skip(x)); Say(s.Name + " : " + (list.Count - mine.Count) + Tr.T(" QSO ignorés car déjà marqués envoyés sur ") + list.Count + (ex0 != null ? " (ex. n° " + ex0.Id + ", date " + ex0.S("COL_TIME_ON") + Tr.T(", indicatif ") + ex0.S("COL_CALL") + ")" : "")); }
             int add = 0; lock (life) { foreach (Qso q in mine) if (s.Pending.Add(q.Id)) { s.Queue.Add(q); add++; } s.Total += add; }
             return add;
         }
 
-        void UpdateBar(SendSvc sv) { int total = Math.Max(1, sv.Total), n = sv.Done.Count, bad = sv.Bad; Post(delegate { if (!IsDisposed) { sv.Bar.Maximum = total; sv.Bar.Value = Math.Min(total, n); sv.Lbl.Text = sv.Name + " : " + (n - bad) + " / " + sv.Total + (bad > 0 ? " (" + bad + " refusés)" : ""); } }); }
+        void UpdateBar(SendSvc sv) { int total = Math.Max(1, sv.Total), n = sv.Done.Count, bad = sv.Bad; Post(delegate { if (!IsDisposed) { sv.Bar.Maximum = total; sv.Bar.Value = Math.Min(total, n); sv.Lbl.Text = sv.Name + " : " + (n - bad) + " / " + sv.Total + (bad > 0 ? " (" + bad + Tr.T(" refusés)") : ""); } }); }
 
         // Service sans rien à envoyer (file vide, aucun travailleur) : la barre est pleine, comme un transfert terminé.
         void MarkEmpty(SendSvc s)
@@ -146,7 +149,7 @@ namespace HamRadioLink.Journal
             if (!started || cancel || s.Active) return;
             if (s.Queue.Count == 0) { MarkEmpty(s); return; }
             s.Active = true; active++;
-            new Thread(delegate() { try { RunSvc(s); } catch (Exception ex) { s.Failed = true; Say(s.Name + " : ERREUR : " + ex.Message); EndSvc(s, true); } }) { IsBackground = true, Name = "envoi-" + s.Key, Priority = ThreadPriority.BelowNormal }.Start();
+            new Thread(delegate() { try { RunSvc(s); } catch (Exception ex) { s.Failed = true; Say(s.Name + Tr.T(" : ERREUR : ") + ex.Message); EndSvc(s, true); } }) { IsBackground = true, Name = "envoi-" + s.Key, Priority = ThreadPriority.BelowNormal }.Start();
         }
 
         void Run()
@@ -178,7 +181,7 @@ namespace HamRadioLink.Journal
         // Envoi d'un service (dans son propre fil) : lots successifs, pauses imposées par le service, reprise sur l'envoi automatique.
         void RunSvc(SendSvc s)
         {
-            SendSvc sv = s; Post(delegate { if (!IsDisposed) sv.Lbl.Text = sv.Name + " : envoi en cours…"; }); Say(s.Name + " : début");
+            SendSvc sv = s; Post(delegate { if (!IsDisposed) sv.Lbl.Text = sv.Name + Tr.T(" : envoi en cours…"); }); Say(s.Name + Tr.T(" : début"));
             int bsz = Math.Max(1, Math.Min(s.Batch, SessionSize));   // un lot ne dépasse jamais une session
             if (s.Total == 0) UpdateBar(s);
             while (true)
@@ -187,8 +190,8 @@ namespace HamRadioLink.Journal
                 {
                     if (cancel || s.Failed || s.Queue.Count == 0)   // fin : l'état est posté ICI, avant de libérer le service, pour qu'un ajout immédiat ne soit pas écrasé
                     {
-                        int dn0 = s.Done.Count - s.Bad, tot0 = s.Total; string state = tot0 == 0 ? Tr.T("rien à envoyer, tous déjà marqués envoyés") : s.Failed ? Tr.T("arrêté sur erreur") : (cancel ? "interrompu" : "terminé");
-                        Post(delegate { if (!IsDisposed) { sv.Lbl.Text = sv.Name + " : " + state + " (" + dn0 + " / " + tot0 + (sv.Bad > 0 ? ", " + sv.Bad + " refusés" : "") + ")"; sv.Bar.Maximum = Math.Max(1, tot0); if (!sv.Failed && !cancel) sv.Bar.Value = sv.Bar.Maximum; sv.Lbl.Cursor = (sv.Failed || sv.Bad > 0) ? Cursors.Hand : Cursors.Default; } }); Say(s.Name + " : " + state + " (" + dn0 + " / " + tot0 + ")");
+                        int dn0 = s.Done.Count - s.Bad, tot0 = s.Total; string state = tot0 == 0 ? Tr.T("rien à envoyer, tous déjà marqués envoyés") : s.Failed ? Tr.T("arrêté sur erreur") : (cancel ? Tr.T("interrompu") : Tr.T("terminé"));
+                        Post(delegate { if (!IsDisposed) { sv.Lbl.Text = sv.Name + " : " + state + " (" + dn0 + " / " + tot0 + (sv.Bad > 0 ? ", " + sv.Bad + Tr.T(" refusés") : "") + ")"; sv.Bar.Maximum = Math.Max(1, tot0); if (!sv.Failed && !cancel) sv.Bar.Value = sv.Bar.Maximum; sv.Lbl.Cursor = (sv.Failed || sv.Bad > 0) ? Cursors.Hand : Cursors.Default; } }); Say(s.Name + " : " + state + " (" + dn0 + " / " + tot0 + ")");
                         EndSvc(s, cancel || s.Failed); return;
                     }
                 }
@@ -200,56 +203,96 @@ namespace HamRadioLink.Journal
                 }
                 if (pause > 0)
                 {
-                    if (pause >= 1000) Say(s.Name + " : lot terminé, pause de " + (pause / 1000) + " s avant le suivant");
+                    if (pause >= 1000) Say(s.Name + Tr.T(" : lot terminé, pause de ") + (pause / 1000) + Tr.T(" s avant le suivant"));
                     for (int w = 0; w < pause && !cancel; w += 250) Thread.Sleep(250);
                 }
-                bool waited = false; while (Thread.VolatileRead(ref AutoWaiting) > 0 && !cancel) { if (!waited) { waited = true; Say(s.Name + " : pause, envoi automatique d'un contact qui vient d'arriver"); } Thread.Sleep(200); }
+                bool waited = false; while (Thread.VolatileRead(ref AutoWaiting) > 0 && !cancel) { if (!waited) { waited = true; Say(s.Name + Tr.T(" : pause, envoi automatique d'un contact qui vient d'arriver")); } Thread.Sleep(200); }
                 if (cancel) continue;
                 List<Qso> part; lock (life) { int take = Math.Min(bsz, s.Queue.Count); part = s.Queue.GetRange(0, take); s.Queue.RemoveRange(0, take); foreach (Qso q in part) s.Pending.Remove(q.Id); }
-                try
+                string m = null; Exception fail = null; HashSet<int> refused, accepted;   // listes propres au fil de ce service, recopiées tout de suite
+                lock (WireFor(s.Key ?? s.Name))
                 {
-                    string m; int badNow = 0; HashSet<int> refused;   // « refusés » : liste propre au fil de ce service, recopiée tout de suite
-                    lock (WireFor(s.Key ?? s.Name)) { m = s.Fn(part); refused = new HashSet<int>(Online.Refused); if (s.Key == "wrl") foreach (Qso rq in part) if (refused.Contains(rq.Id)) badNow++; }
-                    s.Done.AddRange(part); s.Bad += badNow; s.Since += part.Count; s.LastEnd = DateTime.UtcNow; Say(m); List<Qso> pp = part; HashSet<int> rr = refused; Post(delegate { Action<SendSvc, List<Qso>, HashSet<int>> bd = BatchDone; if (bd != null) bd(sv, pp, rr); });
+                    Online.Begin(); try { m = s.Fn(part); } catch (Exception ex) { fail = ex; }
+                    refused = new HashSet<int>(Online.Refused); accepted = new HashSet<int>(Online.Accepted);
                 }
-                catch (Exception ex)
+                // envoi coupé au milieu d'un lot : les contacts déjà acceptés ou refusés par le service comptent, seuls les autres restent à envoyer
+                List<Qso> gone = fail == null ? part : part.FindAll(x => accepted.Contains(x.Id) || refused.Contains(x.Id));
+                if (gone.Count > 0)
                 {
-                    s.Failed = true; Say(s.Name + " : ERREUR : " + ex.Message); string em = ex.Message; List<Qso> rest = new List<Qso>(part); lock (life) rest.AddRange(s.Queue);
-                    Post(delegate { Action<SendSvc, string, List<Qso>> h = sv.OnFail; if (h != null) h(sv, em, rest); }); continue;   // la boucle s'arrête au tour suivant (Failed)
+                    int badNow = gone.FindAll(x => refused.Contains(x.Id)).Count; s.Done.AddRange(gone); s.Bad += badNow; s.BadRow = badNow == gone.Count ? s.BadRow + badNow : 0; s.Since += gone.Count;
+                    Post(delegate { Action<SendSvc, List<Qso>, HashSet<int>> bd = BatchDone; if (bd == null) return; try { bd(sv, gone, refused); } catch (Exception ex) { Say(sv.Name + " : " + Tr.T("ERREUR : contacts envoyés mais pas marqués « envoyés » : ") + ex.Message); } });
+                }
+                s.LastEnd = DateTime.UtcNow; if (m != null) Say(m);
+                if (fail != null)
+                {
+                    s.Failed = true; Say(s.Name + " : ERREUR : " + fail.Message); HamRadioLink.CatLog.Event("envoi en ligne", s.Name + " : " + fail.Message); string em = fail.Message;
+                    if (!(fail is NetDown))   // panne de réseau ou du service : rien à importer à la main, il suffit de relancer l'envoi plus tard
+                    {
+                        List<Qso> rest = part.FindAll(x => !gone.Contains(x)); lock (life) rest.AddRange(s.Queue);
+                        Post(delegate { Action<SendSvc, string, List<Qso>> h = sv.OnFail; if (h != null) h(sv, em, rest); });
+                    }
+                    continue;   // la boucle s'arrête au tour suivant (Failed)
                 }
                 UpdateBar(s);
+                if (s.BadRow >= MaxBadRow) { s.Failed = true; Say(s.Name + Tr.T(" : ERREUR : ") + s.BadRow + Tr.T(" contacts refusés de suite, envoi arrêté : vérifiez les réglages de ce service.")); }
             }
         }
+        const int MaxBadRow = 25;
     }
 
     // État « envoyé » pour les services sans champ dans la table du journal (Club Log, QRZ.com) : la table est partagée avec d'autres logiciels, on ne la modifie pas ;
     // la liste des QSO envoyés est gardée dans data\journal\<service>-<base>.txt (un numéro de QSO par ligne).
     public static class SentState
     {
-        static readonly Dictionary<string, HashSet<int>> sets = new Dictionary<string, HashSet<int>>();
-        static string Path_(string svc) { string sch = App.Log != null ? App.Log.Schema : "journal"; foreach (char c in System.IO.Path.GetInvalidFileNameChars()) sch = sch.Replace(c, '_'); return System.IO.Path.Combine(App.DataDir ?? ".", svc + "-" + sch + ".txt"); }
-        static HashSet<int> Cur(string svc)
+        static readonly Dictionary<string, HashSet<int>> sets = new Dictionary<string, HashSet<int>>(); static readonly Dictionary<string, string> paths = new Dictionary<string, string>();
+        // lg : journal concerné (rien : celui qui est affiché)
+        static string Path_(string svc, PeerLog lg)
         {
-            string p = Path_(svc); HashSet<int> h;
+            PeerLog l = lg ?? App.Log; string sch = l != null ? l.Schema : "journal", k = svc + "|" + sch, p; if (paths.TryGetValue(k, out p)) return p;
+            p = System.IO.Path.Combine(App.DataDir ?? ".", svc + "-" + Clean(sch) + ".txt"); paths[k] = p; return p;
+        }
+        static string Clean(string sch) { foreach (char c in System.IO.Path.GetInvalidFileNameChars()) sch = sch.Replace(c, '_'); return sch; }
+        static HashSet<int> Cur(string p)
+        {
+            HashSet<int> h;
             if (!sets.TryGetValue(p, out h)) { h = new HashSet<int>(); try { if (System.IO.File.Exists(p)) foreach (string l in System.IO.File.ReadAllLines(p)) { int n; if (int.TryParse(l.Trim(), out n)) h.Add(n); } } catch { } sets[p] = h; }
             return h;
         }
-        public static bool IsSent(string svc, int id) { lock (sets) return Cur(svc).Contains(id); }
-        public static void Unmark(string svc, IEnumerable<int> ids)
+        static void Save(string p, HashSet<int> h)
+        {
+            StringBuilder b = new StringBuilder(); foreach (int i in h) b.Append(i).Append("\r\n");
+            try { SafeFile.Write(p, b.ToString(), new UTF8Encoding(false), false); } catch (Exception ex) { Fail(ex); }
+        }
+        static void Fail(Exception ex) { HamRadioLink.CatLog.Event("envoi en ligne", "contacts envoyés, mais leur marquage n'a pas pu être écrit : " + ex.Message); }
+        public static bool IsSent(string svc, int id, PeerLog lg = null) { lock (sets) return Cur(Path_(svc, lg)).Contains(id); }
+        public static void Unmark(string svc, IEnumerable<int> ids, PeerLog lg = null)
+        {
+            lock (sets) { string p = Path_(svc, lg); HashSet<int> h = Cur(p); bool ch = false; foreach (int i in ids) if (h.Remove(i)) ch = true; if (ch) Save(p, h); }
+        }
+        public static void Mark(string svc, IEnumerable<int> ids, PeerLog lg = null)
         {
             lock (sets)
             {
-                HashSet<int> h = Cur(svc); bool ch = false; foreach (int i in ids) if (h.Remove(i)) ch = true;
-                if (ch) try { List<string> l = new List<string>(); foreach (int i in h) l.Add(i.ToString()); System.IO.File.WriteAllLines(Path_(svc), l.ToArray()); } catch { }
+                string p = Path_(svc, lg); HashSet<int> h = Cur(p); List<string> add = new List<string>(); foreach (int i in ids) if (h.Add(i)) add.Add(i.ToString());
+                if (add.Count > 0) try { System.IO.File.AppendAllLines(p, add.ToArray()); } catch (Exception ex) { Fail(ex); }
             }
         }
-        public static void Mark(string svc, IEnumerable<int> ids)
+        // Services dont l'état est gardé ici (les services ajoutés par l'utilisateur compris)
+        static List<string> Services() { List<string> l = new List<string> { "qrz", "clublog", "hrdlog", "qrzcq", "hamqth", "wrl", "hamqso" }; foreach (CustomSvc c in CustomSvcs.All()) l.Add(c.SentKey); return l; }
+        // Base supprimée, recréée ou restaurée : les numéros de contact repartent. Sans cela, un nouveau contact qui reprend un ancien numéro passerait pour déjà envoyé.
+        // above : seuls les numéros plus grands sont oubliés (0 = tous).
+        public static void Forget(string schema, int above)
         {
-            lock (sets)
+            lock (sets) foreach (string s in Services())
             {
-                HashSet<int> h = Cur(svc); List<string> add = new List<string>(); foreach (int i in ids) if (h.Add(i)) add.Add(i.ToString());
-                if (add.Count > 0) try { System.IO.File.AppendAllLines(Path_(svc), add.ToArray()); } catch { }
+                string p = System.IO.Path.Combine(App.DataDir ?? ".", s + "-" + Clean(schema) + ".txt"); HashSet<int> h = Cur(p); int n = h.RemoveWhere(i => i > above); if (n == 0) continue;
+                if (h.Count > 0) Save(p, h); else try { System.IO.File.Delete(p); } catch { Save(p, h); }
             }
+        }
+        // Contact fusionné dans un autre (doublon supprimé) : celui qui reste est marqué « envoyé » partout où l'autre l'était
+        public static void Merge(int from, int to, PeerLog lg)
+        {
+            foreach (string s in Services()) if (IsSent(s, from, lg) && !IsSent(s, to, lg)) Mark(s, new[] { to }, lg);
         }
     }
     public static class ClubLogState { public static bool IsSent(int id) { return SentState.IsSent("clublog", id); } public static void Mark(IEnumerable<int> ids) { SentState.Mark("clublog", ids); } }

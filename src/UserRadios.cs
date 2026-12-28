@@ -12,14 +12,15 @@ namespace HamRadioLink
     public static class UserRadios
     {
         static readonly string[] kinds = { "layout", "cat", "custom" };
-        static List<string[]> cache;
+        static List<string[]> cache; static bool unread;      // unread : la liste est là mais n'a pas pu être lue ; elle n'est alors ni gardée en mémoire, ni réécrite
         static string F { get { return Path.Combine(Cfg.Dir ?? ".", "userradios.ini"); } }
 
         public static List<string[]> List()
         {
             if (cache != null) return cache;
             List<string[]> l = new List<string[]>();
-            try { if (File.Exists(F)) foreach (string s in File.ReadAllLines(F, Encoding.UTF8)) { string[] p = s.Split('\t'); if (p.Length >= 3 && p[0].StartsWith("u-") && p[1].Length > 0) l.Add(p); } } catch { }
+            string[] a = File.Exists(F) ? SafeFile.Lines(F) : new string[0]; unread = a == null; if (unread) return l;
+            foreach (string s in a) { string[] p = s.Split('\t'); if (p.Length >= 3 && p[0].StartsWith("u-") && p[1].Length > 0) l.Add(p); }
             cache = l; return l;
         }
         public static bool Any { get { return List().Count > 0; } }
@@ -27,8 +28,8 @@ namespace HamRadioLink
         {
             try
             {
-                List<string> o = new List<string>(); foreach (string[] p in List()) o.Add(p[0] + "\t" + p[1] + "\t" + p[2] + (p.Length > 3 && p[3] == "P" ? "\tP" : ""));
-                if (o.Count == 0) { if (File.Exists(F)) File.Delete(F); } else File.WriteAllLines(F, o.ToArray(), Encoding.UTF8);
+                List<string> o = new List<string>(); foreach (string[] p in List()) o.Add(p[0] + "\t" + p[1] + "\t" + p[2] + (p.Length > 3 && p[3] == "P" ? "\tP" : "")); if (unread) { CatLog.Event("programme", "liste des postes créés illisible : elle n'est pas réécrite"); return; }
+                if (o.Count == 0) { if (File.Exists(F)) File.Delete(F); } else SafeFile.Write(F, string.Join("\r\n", o.ToArray()) + "\r\n", Encoding.UTF8, false);
             }
             catch { }
         }
@@ -57,9 +58,17 @@ namespace HamRadioLink
         public static void Remove(string key)
         {
             List().RemoveAll(delegate(string[] p) { return p[0] == key; }); Save();
-            try { if (Cfg.Dir != null) foreach (string f in Directory.GetFiles(Cfg.Dir, key + ".*.ini")) File.Delete(f); } catch { }
+            try { if (Cfg.Dir != null) { foreach (string f in Directory.GetFiles(Cfg.Dir, key + ".*.ini")) File.Delete(f); foreach (string f in RigMenu.Files(key)) File.Delete(f); } } catch { }
             foreach (KeyValuePair<string, string> kv in CfgOf(key)) Cfg.Remove(kv.Key);
+            foreach (string k in new string[] { "srv.radio", "srv2.radio" }) if (Cfg.Get(k, "") == key) Cfg.Set(k, "");      // serveurs de commande liés à ce poste
+            List<string> pin = new List<string>(Cfg.Get("pins", "").Split(',')); if (pin.Remove(key)) Cfg.Set("pins", string.Join(",", pin.ToArray()));
             Cfg.Save();
+        }
+        // ce qu'un nouveau poste ne reprend pas de l'original : connexion au lancement (les deux se disputeraient le port), écoute sur le PC, volume et puissance en attente d'être rendus au poste
+        public static void Apart(string key)
+        {
+            foreach (KeyValuePair<string, string> kv in CfgOf(key)) if (Cfg.IsLive(kv.Key)) Cfg.Remove(kv.Key);
+            if (Cfg.GetBool("auto." + key, false)) Cfg.SetBool("auto." + key, false); if (Cfg.GetBool("rx." + key + ".on", false)) Cfg.SetBool("rx." + key + ".on", false);
         }
 
         // Poste copié : une instance neuve de l'original (déjà complétée par Harmonize avec la clé d'origine), puis renommée
@@ -67,7 +76,7 @@ namespace HamRadioLink
         {
             string[] p = Find(key); if (p == null) return null;
             RadioDef b = Radios.ByKey(p[1]); if (b == null) return null;
-            b.Key = key; b.Name = p[2]; b.BaseKey = p[1]; b.Portrait = p.Length > 3 && p[3] == "P"; return b;
+            b.BaseName = b.Name; b.Key = key; b.Name = p[2]; b.BaseKey = p[1]; if (p.Length > 3 && p[3] == "P") b.Portrait = true; return b;
         }
         public static List<RadioDef> Build()
         {
@@ -125,8 +134,9 @@ namespace HamRadioLink
                 string a = Path.Combine(Cfg.Dir, from + "." + kind + ".ini"), b = Path.Combine(Cfg.Dir, to + "." + kind + ".ini");
                 try { if (File.Exists(a)) File.Copy(a, b, true); else if (File.Exists(b)) File.Delete(b); } catch { }
             }
+            string[] ma = RigMenu.Files(from), mb = RigMenu.Files(to); for (int i = 0; i < ma.Length; i++) try { if (File.Exists(ma[i])) File.Copy(ma[i], mb[i], true); else if (File.Exists(mb[i])) File.Delete(mb[i]); } catch { }   // valeurs relevées du menu du poste
             foreach (KeyValuePair<string, string> kv in CfgOf(from)) Cfg.Set(Rename(kv.Key, from, to), kv.Value);
-            Cfg.Save();
+            Apart(to); Cfg.Save();
         }
     }
 }

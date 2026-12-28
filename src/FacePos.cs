@@ -11,11 +11,10 @@ namespace HamRadioLink
         // l'élément ni de son cadre ni sur un autre élément. HRL_NOSNAP=1 le désactive (essais).
         internal static int PosCls(Ctl c)
         {
+            if (c.K != Kind.Knob && c.K != Kind.Toggle && c.K != Kind.Action && (c.K != Kind.Choice || c.Row)) return 0;
             if (c.Removed || c.Hidden || c.Ghost || c.Id == null || c.TailOf != null || c.W < 14 || c.H < 14) return 0;
             if (c.Id == "bigmeter" || c.Id == "bigmeter2" || c.Id == "tunemic" || c.Id == "rosmeas") return 0;
-            if (c.K == Kind.Knob) return 2;
-            if (c.K == Kind.Toggle || c.K == Kind.Action || (c.K == Kind.Choice && !c.Row)) return 1;
-            return 0;
+            return c.K == Kind.Knob ? 2 : 1;
         }
         // valeur retenue pour v parmi vals (voisines) : la plus fréquente dans ±4, à égalité la plus petite
         static int PosVote(int v, List<int> vals)
@@ -129,11 +128,11 @@ namespace HamRadioLink
         }        // dernier raffinement : nombre d'écarts de 1 à 4 points entre la boîte (x,y,w,h) de a et ses voisines (mêmes critères que l'audit)
         static int PosViol(Ctl a, int x, int y, int w, int h, List<Ctl> b)
         {
-            int n = 0;
-            foreach (Ctl o in b)
+            int n = 0, cls = PosCls(a);
+            for (int i = 0; i < b.Count; i++)
             {
-                if (o == a || PosCls(o) != PosCls(a)) continue;
-                int ov = Math.Min(y + h, o.Y + o.H) - Math.Max(y, o.Y), oh = Math.Min(x + w, o.X + o.W) - Math.Max(x, o.X);
+                Ctl o = b[i]; int ov = Math.Min(y + h, o.Y + o.H) - Math.Max(y, o.Y), oh = Math.Min(x + w, o.X + o.W) - Math.Max(x, o.X);
+                if ((ov <= 0 && oh <= 0) || o == a || PosCls(o) != cls) continue;      // ni sur la même rangée, ni dans la même colonne : rien à comparer
                 int gx = Math.Max(x, o.X) - Math.Min(x + w, o.X + o.W), gy = Math.Max(y, o.Y) - Math.Min(y + h, o.Y + o.H);
                 if (ov > Math.Min(h, o.H) / 2 && gx <= 40) { if (PosOff(y, o.Y)) n++; if (PosOff(y + h, o.Y + o.H)) n++; if (PosOff(h, o.H)) n++; }
                 if (oh > Math.Min(w, o.W) / 2 && gy <= 40) { if (PosOff(x, o.X)) n++; if (PosOff(x + w, o.X + o.W)) n++; if (PosOff(w, o.W)) n++; }
@@ -174,9 +173,10 @@ namespace HamRadioLink
                 if (!any) break;
             }
         }
+        static readonly bool noSnap = Environment.GetEnvironmentVariable("HRL_NOSNAP") == "1", noGaps = Environment.GetEnvironmentVariable("HRL_NOGAPS") == "1";
         public static void SnapPos(RadioDef r)
         {
-            if (r == null || Environment.GetEnvironmentVariable("HRL_NOSNAP") == "1") return;
+            if (r == null || noSnap) return;
             List<Ctl> b = r.C.FindAll(delegate(Ctl c) { return PosCls(c) != 0; }); if (b.Count < 2) return;
             List<Ctl> frames = r.C.FindAll(delegate(Ctl c) { return c.K == Kind.Frame && !c.Removed && !c.Hidden; });
             SnapEqual(b); SnapEqual(b);   // d'abord les tailles, puis les bords (un bord aligné l'emporte sur la taille)
@@ -206,7 +206,7 @@ namespace HamRadioLink
                     c.X = c.DX = q[0]; c.Y = c.DY = q[1]; c.W = c.DW = q[2]; c.H = c.DH = q[3];
                 }
             }
-            SnapEqual3(r, b, frames); SnapSizeHarmony(b); if (Environment.GetEnvironmentVariable("HRL_NOGAPS") != "1") SnapGaps(r, b, frames);
+            SnapEqual3(r, b, frames); SnapSizeHarmony(b); if (!noGaps) SnapGaps(r, b, frames);
         }
     }
 }

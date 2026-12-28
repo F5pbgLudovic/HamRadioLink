@@ -43,7 +43,7 @@ namespace HamRadioLink
             string q = "Le partage par port COM virtuel a besoin de com0com : un pilote gratuit qui crée des paires de ports COM reliés entre eux (HamRadioLink prend une extrémité, OmniRig, OpsLog ou un autre logiciel prend l'autre).\n\ncom0com n'est pas installé sur cet ordinateur. HamRadioLink contient son installateur signé et peut l'installer maintenant, sans rien à régler : Windows demandera seulement l'autorisation d'administrateur (et peut-être de confirmer le pilote).\n\nInstaller com0com maintenant ?" + (fromActivation ? "\n\n(Non = vous n'utiliserez que le serveur TCP.)" : "");
             if (MessageBox.Show(this, q, "Partage du poste — com0com", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return false;
             string err; Cursor = Cursors.WaitCursor; bool ok; try { ok = Com0Com.Install(out err); } finally { Cursor = Cursors.Default; }
-            if (!ok) { MessageBox.Show(this, "Installation de com0com impossible : " + err + "\n\nVous pouvez l'installer à la main (sourceforge.net/projects/com0com, version « signed ») ou n'utiliser que le serveur TCP.", "Partage du poste", MessageBoxButtons.OK, MessageBoxIcon.Warning); return false; }
+            if (!ok) { MessageBox.Show(this, "Installation de com0com impossible : " + err + "\n\nVous pouvez l'installer à la main (sourceforge.net/projects/com0com, version « signed ») ou n'utiliser que le serveur TCP." + Com0Com.Where, "Partage du poste", MessageBoxButtons.OK, MessageBoxIcon.Warning); return false; }
             blocked = Com0Com.BlockedCode(); if (blocked != 0) { Refused(); return false; }
             MessageBox.Show(this, "com0com est installé.", "Partage du poste"); return true;
         }
@@ -92,7 +92,7 @@ namespace HamRadioLink
             if (p.Status != 0) { MessageBox.Show(this, "Cette paire est utilisée (" + (p.Status == 2 ? "par un autre programme : fermez-le d'abord" : "par HamRadioLink : déconnectez d'abord le poste " + p.Owner) + ") : elle ne peut pas être supprimée maintenant.", "Partage du poste"); return; }
             if (MessageBox.Show(this, "Supprimer la paire " + p.A + " \u2194 " + p.B + " ?\n\nLes deux ports COM disparaissent de Windows. Tout logiciel configuré sur ces ports (OmniRig, OpsLog…) devra être reconfiguré. Fermez-les avant de continuer.\n\nWindows demandera l'autorisation d'administrateur.", "Supprimer la paire", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
             string err; Cursor = Cursors.WaitCursor; bool ok; try { ok = Com0Com.RemovePair(p, out err); } finally { Cursor = Cursors.Default; }
-            if (!ok) { MessageBox.Show(this, "Suppression impossible : " + err, "Partage du poste", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
+            if (!ok) { MessageBox.Show(this, "Suppression impossible : " + err + Com0Com.Where, "Partage du poste", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
             if (Cfg.Get(ShareOpts.K(rk, "com"), "").Equals(p.A, StringComparison.OrdinalIgnoreCase)) Cfg.Set(ShareOpts.K(rk, "com"), "");
             RefreshPairs(true); MessageBox.Show(this, "Paire " + p.A + " \u2194 " + p.B + " supprimée.", "Partage du poste");
         }
@@ -106,7 +106,7 @@ namespace HamRadioLink
                 if (d.ShowDialog(this) != DialogResult.OK) return; a = d.A; b = d.B;
             }
             string err; Cursor = Cursors.WaitCursor; bool ok; try { ok = Com0Com.CreatePair(a, b, out err); } finally { Cursor = Cursors.Default; }
-            if (!ok) { blocked = Com0Com.BlockedCode(); if (blocked != 0) { offered = true; RefreshPairs(true); Refused(); return; } MessageBox.Show(this, "Création de la paire impossible : " + err, "Partage du poste", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
+            if (!ok) { blocked = Com0Com.BlockedCode(); if (blocked != 0) { offered = true; RefreshPairs(true); Refused(); return; } MessageBox.Show(this, "Création de la paire impossible : " + err + Com0Com.Where, "Partage du poste", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
             Cfg.Set(ShareOpts.K(rk, "com"), a); RefreshPairs(true);
             MessageBox.Show(this, "Paire créée : " + a + " ↔ " + b + ".\n\nHamRadioLink utilisera " + a + ".\nDans OmniRig, OpsLog ou tout autre logiciel, choisissez " + b + ".", "Partage du poste");
         }

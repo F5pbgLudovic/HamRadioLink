@@ -104,13 +104,14 @@ namespace HamRadioLink
     }
 
     // Liaison : CAT texte du moteur ↔ ancien protocole binaire de 5 octets
-    public class YLegLink : ILink
+    public class YLegLink : ILink, IWrap
     {
+        public ILink Inner { get { return inner; } }
         public static bool NoDelay;      // essais : pas de pauses entre octets
         readonly ILink inner; readonly LM m; readonly StringBuilder rx = new StringBuilder(); readonly object lk = new object(), io = new object();
         readonly Dictionary<int, int> send, recv; readonly Stopwatch clock = Stopwatch.StartNew();
         string block; long blockT = -10000; long lastHz; string lastMode = "", lastTx = "0";
-        string flags; long flagsT = -10000, meterT = -10000; string meterBlk; int meterFails;      // drapeaux FA et mesures F7 en cache bref ; trois lectures de mesure sans réponse de suite : on n'insiste plus
+        string flags; long flagsT = -10000, meterT = -10000; string meterBlk; int meterFails; long meterOffT;      // drapeaux FA et mesures F7 en cache bref ; trois lectures de mesure sans réponse de suite : pause de 15 s (poste éteint un moment), puis nouvel essai
         public event Action<string> Data;
         public string Name { get { return inner.Name + " · " + m.Name; } }
         public int Baud { get { return inner.Baud; } }
@@ -232,7 +233,8 @@ namespace HamRadioLink
         // mesures F7 (FT-1000MP : S, FT-100 : S / Po / ALC), S-mètre du FT-757GXII, E7 / F7 du FT-736R : valeurs brutes du poste (0-255), sans étalonnage
         string ReadMeter(string tok)
         {
-            if (m.MeterKind == 0 || meterFails >= 3) return null; string r = null; string s;
+            if (m.MeterKind == 0) return null; string r = null; string s;
+            if (meterFails >= 3) { if (clock.ElapsedMilliseconds - meterOffT < 15000) return null; meterFails = 2; }
             switch (m.MeterKind)
             {
                 case 1:
@@ -263,7 +265,7 @@ namespace HamRadioLink
                     else return null;
                     break;
             }
-            if (r == null) meterFails++; else meterFails = 0; return r;
+            if (r == null) { meterFails++; meterOffT = clock.ElapsedMilliseconds; } else meterFails = 0; return r;
         }
         void SetFreq(long hz)
         {

@@ -92,8 +92,9 @@ namespace HamRadioLink.IC7760
         {
             while (run)
             {
-                TcpClient c; try { c = ls.AcceptTcpClient(); } catch { break; }
-                c.NoDelay = true; NetworkStream ns = c.GetStream(); ns.WriteTimeout = 300; lock (conns) conns.Add(ns);
+                TcpClient c; TcpListener l = ls; if (l == null) break; try { c = l.AcceptTcpClient(); } catch { if (!run) break; Thread.Sleep(200); continue; }
+                NetworkStream ns; try { HamRadioLink.NetUtil.Client(c, 300); ns = c.GetStream(); } catch { try { c.Close(); } catch { } continue; }
+                lock (conns) conns.Add(ns);
                 Thread t = new Thread(delegate()
                 {
                     FrameParser p = new FrameParser(); p.Frame += FromExt; byte[] rb = new byte[1024];

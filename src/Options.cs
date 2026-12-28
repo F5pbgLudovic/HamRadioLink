@@ -65,11 +65,17 @@ namespace HamRadioLink
             page.SetBounds(310, 0, 630, 580); Controls.Add(page); { int op; SelectId(int.TryParse(Environment.GetEnvironmentVariable("HRL_OPTPAGE"), out op) ? op : rowId[0]); }
         }
         public Action<int> OpenIc; public Func<bool> IcActive;
+        // page quittée : ses éléments sont libérés avec leurs minuteurs et leurs abonnements (Controls.Clear les gardait en mémoire), un peu après, car c'est parfois l'un d'eux qui vient d'être cliqué
+        void Wipe()
+        {
+            Control[] old = new Control[page.Controls.Count]; page.Controls.CopyTo(old, 0); page.Controls.Clear(); if (old.Length == 0) return;
+            Action free = delegate { foreach (Control c in old) { try { c.Dispose(); } catch { } } }; if (IsHandleCreated) BeginInvoke(free); else free();
+        }
         // Raccourcis clavier : l'opérateur remplit lui-même la case en face de chaque commande (aucune combinaison fournie)
         void ShortPage()
         {
-            page.Controls.Clear(); RadioDef d = rig != null ? rig.Def : null;
-            Head("Raccourcis", "Cliquez dans la case en face d'une commande, puis tapez la combinaison voulue (par exemple Ctrl + F5). Retour arrière ou Suppr = effacer. Actif quand HamRadioLink est la fenêtre active. Les touches du poste valent pour le poste affiché" + (d != null ? " (" + d.Name + ")." : "."));
+            Wipe(); RadioDef d = rig != null ? rig.Def : null;
+            Head("Raccourcis", "Cliquez dans la case en face d'une commande, puis tapez la combinaison voulue (par exemple Ctrl + F5). Retour arrière ou Suppr = effacer. Actif quand HamRadioLink est devant (ordres parlés : partout). Les touches du poste valent pour le poste affiché" + (d != null ? " (" + d.Name + ")." : "."));
             Label msg = new Label(); msg.SetBounds(6, 96, 610, 20); msg.ForeColor = T.Red; page.Controls.Add(msg);
             Panel sp = new Panel(); sp.SetBounds(6, 120, 612, 450); sp.AutoScroll = true; sp.BackColor = T.Panel; page.Controls.Add(sp);
             List<Shortcuts.Cmd> all = Shortcuts.Fixed(); all.AddRange(Shortcuts.ForRig(d)); string cat = null; int y = 4;
@@ -88,7 +94,7 @@ namespace HamRadioLink
         // Paramètres auto USB/LSB : ce que HamRadioLink règle une fois quand le poste passe en USB / LSB, change de bande ou quand on reclique sur USB / LSB (moteur : RigAuto.cs)
         void AutoSsbPage()
         {
-            page.Controls.Clear(); RadioDef d = rig != null ? rig.Def : null;
+            Wipe(); RadioDef d = rig != null ? rig.Def : null;
             Head("Paramètres auto USB/LSB", "Cochez ce qui s'active tout seul, une seule fois, dès que le poste passe en USB ou en LSB, change de bande, ou quand vous recliquez sur USB ou LSB (même si le mode est déjà celui-là). Ce n'est pas une surveillance : après ce réglage, vous gardez la main.");
             Label nm = Lbl(d != null ? "Poste : " + d.Name + " (les réglages sont propres à chaque poste)" : "Aucun poste", 6, 96, 600); nm.ForeColor = T.Cyan;
             int y = 130; int n = 0;
@@ -117,7 +123,7 @@ namespace HamRadioLink
         // réglages propres à l'IC-7760 (ses 5 pages d'options), ouverts depuis cette roue dentée commune
         void IcPage()
         {
-            page.Controls.Clear(); page.AutoScroll = false;
+            Wipe(); page.AutoScroll = false;
             Head("Réglages complémentaires IC7760", "Couleurs du waterfall et de l'interface, réglages avancés du poste, monitoring CI-V de la fenêtre IC-7760." + (IcActive != null && IcActive() ? "" : "\nLe poste actif n'est pas l'IC-7760 : choisissez-le dans la liste Radio."));
             string[] nm = { "Couleurs du waterfall", "Couleurs de l'interface", "Réglages avancés du poste", "Monitoring et détection CI-V" };
             for (int i = 0; i < nm.Length; i++)
@@ -172,12 +178,12 @@ namespace HamRadioLink
                 string pn = pnames[i]; sidx.Add(new string[] { i.ToString(), pn, "" });
                 try { ShowPage(i); SHarvest(page, i, pn); } catch { }
             }
-            page.Controls.Clear(); page.ResumeLayout();
+            Wipe(); page.ResumeLayout();
         }
         void SearchPage()
         {
             if (sidx == null) { Cursor.Current = Cursors.WaitCursor; SBuild(); Cursor.Current = Cursors.Default; }
-            page.Controls.Clear(); page.AutoScroll = false; page.AutoScrollMinSize = Size.Empty; page.AutoScrollPosition = Point.Empty;
+            Wipe(); page.AutoScroll = false; page.AutoScrollMinSize = Size.Empty; page.AutoScrollPosition = Point.Empty;
             Head("Rechercher un réglage", "Tapez un mot : les réglages correspondants s'affichent au fil de la frappe, avec le menu qui les contient. Cliquez sur une ligne (ou Entrée) pour ouvrir ce menu.");
             TextBox tb = new TextBox(); tb.SetBounds(6, 100, 586, 26); tb.Font = new Font("Segoe UI", 11f); tb.BackColor = T.Panel2; tb.ForeColor = T.Text; tb.BorderStyle = BorderStyle.FixedSingle; page.Controls.Add(tb);
             ListBox lb = new ListBox(); lb.SetBounds(6, 136, 586, 430); lb.BackColor = Color.FromArgb(14, 18, 26); lb.ForeColor = T.Text; lb.BorderStyle = BorderStyle.FixedSingle; lb.IntegralHeight = false; lb.ItemHeight = 20; page.Controls.Add(lb);
@@ -233,14 +239,14 @@ namespace HamRadioLink
         // Fenêtres survolées (info-bulles) : une coche pour les afficher ou non, appliquée tout de suite
         void TipsPage()
         {
-            page.Controls.Clear(); Head("Fenêtres survolées", "Petites fenêtres d'aide qui s'ouvrent quand la souris reste sur le débit ou sur les bits d'arrêt de la liaison série.");
+            Wipe(); Head("Fenêtres survolées", "Petites fenêtres d'aide qui s'ouvrent quand la souris reste sur le débit ou sur les bits d'arrêt de la liaison série.");
             CheckBox c = new CheckBox(); c.Text = "Afficher les fenêtres d'aide au survol (débit, bits d'arrêt)"; c.SetBounds(6, 100, 580, 24); c.ForeColor = T.Text; c.Checked = Cfg.GetBool("tips", true); page.Controls.Add(c);
             c.CheckedChanged += delegate { Cfg.SetBool("tips", c.Checked); Cfg.Save(); if (TipsChanged != null) TipsChanged(); };
         }
         // Heure de l'ordinateur d'après l'horloge du FTX-1 (module GPS FGPS-5) : utile pour un ordinateur sans internet
         void GpsTimePage()
         {
-            page.Controls.Clear(); Head("Heure de l'ordinateur (GPS FTX-1)", "Règle l'horloge de Windows sur celle du FTX-1 (lue par CAT, commandes DT). Le module GPS FGPS-5 doit être installé et « GPS TIME SET » du poste sur AUTO. Précision : environ une seconde.");
+            Wipe(); Head("Heure de l'ordinateur (GPS FTX-1)", "Règle l'horloge de Windows sur celle du FTX-1 (lue par CAT, commandes DT). Le module GPS FGPS-5 doit être installé et « GPS TIME SET » du poste sur AUTO. Précision : environ une seconde.");
             bool adm; try { using (System.Security.Principal.WindowsIdentity id = System.Security.Principal.WindowsIdentity.GetCurrent()) adm = new System.Security.Principal.WindowsPrincipal(id).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator); } catch { adm = false; }
             Label ad = new Label(); ad.SetBounds(6, 94, 590, 56); ad.Font = new Font("Segoe UI Semibold", 11f); ad.TextAlign = ContentAlignment.MiddleLeft; page.Controls.Add(ad);
             if (adm) { ad.Text = "HamRadioLink est lancé en administrateur : Windows acceptera le changement d'heure."; ad.ForeColor = Color.FromArgb(90, 220, 110); }
@@ -260,7 +266,7 @@ namespace HamRadioLink
         // Programmes au démarrage : lancés en même temps que HamRadioLink (cases cochées), dans l'ordre de la liste
         void StartPage()
         {
-            page.Controls.Clear(); Head("Programmes au démarrage", "Programmes lancés en même temps que HamRadioLink (cochés = lancés). Un programme déjà ouvert n'est pas relancé. Rien n'est lancé sur le poste virtuel de test.");
+            Wipe(); Head("Programmes au démarrage", "Programmes lancés en même temps que HamRadioLink (cochés = lancés). Un programme déjà ouvert n'est pas relancé. Rien n'est lancé sur le poste virtuel de test.");
             List<StartupProgs.Item> items = StartupProgs.Load();
             CheckedListBox lb = new CheckedListBox(); lb.SetBounds(6, 100, 590, 300); lb.BackColor = T.Panel2; lb.ForeColor = T.Text; lb.BorderStyle = BorderStyle.FixedSingle; lb.CheckOnClick = true; lb.HorizontalScrollbar = true; page.Controls.Add(lb);
             Label info = Lbl("", 6, 404, 590); info.ForeColor = T.Amber;
@@ -286,7 +292,7 @@ namespace HamRadioLink
         }
         void BtPage()
         {
-            page.Controls.Clear(); Head("Gestion interface Bluetooth", "Pour un poste relié par un port COM Bluetooth : réinitialise la liaison (réouverture du port) à la main ou toutes les N heures, et peut redémarrer le périphérique Bluetooth. Pendant ce temps le partage vers les autres logiciels reste ouvert : aucune déconnexion visible. Désactivé par défaut.");
+            Wipe(); Head("Gestion interface Bluetooth", "Pour un poste relié par un port COM Bluetooth : réinitialise la liaison (réouverture du port) à la main ou toutes les N heures, et peut redémarrer le périphérique Bluetooth. Pendant ce temps le partage vers les autres logiciels reste ouvert : aucune déconnexion visible. Désactivé par défaut.");
             Rig r = BtLink.ActiveRig != null ? BtLink.ActiveRig() : null; string port = BtLink.PortOf(r); bool bt = BtLink.IsBluetoothPort(port);
             CheckBox on = new CheckBox(); on.Text = "Activer la gestion de l'interface Bluetooth"; on.SetBounds(6, 100, 520, 24); on.ForeColor = T.Text; on.Checked = BtLink.On; page.Controls.Add(on);
             Label st = Lbl(bt ? "Port " + port + " : interface Bluetooth détectée." : (port.Length == 0 ? "Aucun port COM détecté : vous pouvez réinitialiser la liaison ou redémarrer l'interface Bluetooth ci-dessous." : "Port " + port + " : interface Bluetooth non reconnue sur ce port (les boutons restent utilisables)."), 6, 128, 720); st.ForeColor = bt ? T.Green : T.Amber;
@@ -338,12 +344,12 @@ namespace HamRadioLink
         }
         void MicPage()
         {
-            page.Controls.Clear(); Head("Micro vers le poste", "Envoie le micro du PC sur la carte son reliée au poste, seulement pendant l'émission (PTT enfoncé, ou VOX du poste allumé). Micro commun ; la carte son se choisit pour chaque poste (celui qui est actif) ; aussi par clic droit sur la touche PTT.");
+            Wipe(); Head("Micro vers le poste", "Envoie le micro du PC sur la carte son reliée au poste, seulement pendant l'émission (PTT enfoncé, ou VOX du poste allumé). Micro commun ; la carte son se choisit pour chaque poste (celui qui est actif) ; aussi par clic droit sur la touche PTT.");
             MicBlock(100);
         }
         void Colors()
         {
-            page.Controls.Clear(); Head("Couleurs de l'interface", "Cliquez sur une couleur pour la modifier (palette 64 couleurs ou RVB). Le changement est immédiat et mémorisé.");
+            Wipe(); Head("Couleurs de l'interface", "Cliquez sur une couleur pour la modifier (palette 64 couleurs ou RVB). Le changement est immédiat et mémorisé.");
             for (int i = 0; i < Theme.Names.Length; i++)
             {
                 if (i == 12) continue; int k = i; int j = i > 12 ? i - 1 : i; int x = 6 + (j / 9) * 296, y = 92 + (j % 9) * 32;
@@ -388,7 +394,7 @@ namespace HamRadioLink
         }
         void Meters()
         {
-            page.Controls.Clear(); Head("Vumètres", "Clic droit sur un vumètre : bascule entre barres (bargraphe) et aiguille, mémorisé pour ce vumètre. Ces boutons changent tous les vumètres du poste d'un coup.");
+            Wipe(); Head("Vumètres", "Clic droit sur un vumètre : bascule entre barres (bargraphe) et aiguille, mémorisé pour ce vumètre. Ces boutons changent tous les vumètres du poste d'un coup.");
             Button a = Mk("Tous en aiguille", 6, 110, 200); a.Click += delegate { if (AllMeters != null) AllMeters(true); };
             Button b = Mk("Tous en barres", 216, 110, 200); b.Click += delegate { if (AllMeters != null) AllMeters(false); };
             Label lh = new Label(); lh.Text = "Maintien de la valeur maximale (S-mètre et autres vumètres) : le repère et la valeur lue restent affichés ce temps-là avant de redescendre."; lh.ForeColor = T.Text; lh.SetBounds(6, 170, 584, 36); page.Controls.Add(lh);
@@ -401,7 +407,7 @@ namespace HamRadioLink
         }
         void Wheel()
         {
-            page.Controls.Clear(); Head("Réglage molette souris", "Variation d'un potentiomètre pour un cran de molette, en % de sa course (1 à 10 %, 1 % par défaut). Maj + molette = pas plus fin.");
+            Wipe(); Head("Réglage molette souris", "Variation d'un potentiomètre pour un cran de molette, en % de sa course (1 à 10 %, 1 % par défaut). Maj + molette = pas plus fin.");
             Label lv = new Label(); lv.Font = new Font("Segoe UI Semibold", 11f); lv.ForeColor = T.Cyan; lv.SetBounds(500, 104, 90, 24); page.Controls.Add(lv);
             TrackBar tb = new TrackBar(); tb.Minimum = 1; tb.Maximum = 10; tb.TickFrequency = 1; tb.LargeChange = 1; tb.SetBounds(6, 96, 480, 45); tb.Value = Math.Max(1, Math.Min(10, HW.WheelPct)); page.Controls.Add(tb);
             lv.Text = tb.Value + " % / cran";
@@ -411,7 +417,7 @@ namespace HamRadioLink
         }
         void Locks()
         {
-            page.Controls.Clear(); Head("Verrous", "Clic droit sur un bouton ou un potentiomètre : il se verrouille (cadre rouge) et ne répond plus ; nouveau clic droit pour le libérer. Pour un choix à liste : Ctrl + clic droit. Mémorisé par poste.");
+            Wipe(); Head("Verrous", "Clic droit sur un bouton ou un potentiomètre : il se verrouille (cadre rouge) et ne répond plus ; nouveau clic droit pour le libérer. Pour un choix à liste : Ctrl + clic droit. Mémorisé par poste.");
             Label n = new Label(); n.Font = new Font("Segoe UI Semibold", 11f); n.ForeColor = T.Cyan; n.SetBounds(6, 110, 400, 24); n.Text = lockCount() + " élément(s) verrouillé(s) sur ce poste"; page.Controls.Add(n);
             Button u = Mk("Tout déverrouiller", 6, 146, 200); u.Click += delegate { if (UnlockAll != null) UnlockAll(); n.Text = lockCount() + " élément(s) verrouillé(s) sur ce poste"; };
             // niveau du « flou » (voile) posé sur un organe verrouillé par clic droit
@@ -425,7 +431,7 @@ namespace HamRadioLink
         // réinitialisation générale des verrous (tous les postes), après confirmation
         void ResetLocks()
         {
-            page.Controls.Clear(); Head("Réinitialiser les verrous", "Supprime TOUS les verrous posés par clic droit (organes entiers et touches d'une rangée de modes ou de bandes), sur TOUS les postes, après confirmation. La touche Lock du haut de la fenêtre n'est pas concernée.");
+            Wipe(); Head("Réinitialiser les verrous", "Supprime TOUS les verrous posés par clic droit (organes entiers et touches d'une rangée de modes ou de bandes), sur TOUS les postes, après confirmation. La touche Lock du haut de la fenêtre n'est pas concernée.");
             Label n = new Label(); n.Font = new Font("Segoe UI Semibold", 11f); n.ForeColor = T.Cyan; n.SetBounds(6, 110, 560, 24); n.Text = Cfg.CountPrefix("lock.") + " verrou(s) enregistré(s), tous postes confondus"; page.Controls.Add(n);
             Button b = Mk("Réinitialiser tous les verrous…", 6, 146, 280);
             b.Click += delegate
@@ -439,7 +445,7 @@ namespace HamRadioLink
         // journal des commandes : un fichier par jour, les plus vieux sont supprimés
         void TunePage()
         {
-            page.Controls.Clear(); Head("Bouton TUNE", "Émet une tonalité de 1500 Hz sur la carte son d'émission du poste (celle de « Micro vers le poste »), avec le PTT par CAT ou le VOX du poste. Réglages communs à tous les postes.");
+            Wipe(); Head("Bouton TUNE", "Émet une tonalité de 1500 Hz sur la carte son d'émission du poste (celle de « Micro vers le poste »), avec le PTT par CAT ou le VOX du poste. Réglages communs à tous les postes.");
             Label l1 = new Label(); l1.Text = "Niveau de la tonalité (%)"; l1.SetBounds(6, 104, 220, 24); page.Controls.Add(l1);
             NumericUpDown n1 = new NumericUpDown(); n1.Minimum = 1; n1.Maximum = 100; n1.Value = TuneMic.Level; n1.SetBounds(230, 101, 70, 24); n1.BackColor = T.Panel2; n1.ForeColor = T.Text; page.Controls.Add(n1);
             n1.ValueChanged += delegate { Cfg.SetInt("tune.niveau", (int)n1.Value); Cfg.Save(); TuneMic.ApplyLevel(); };
@@ -465,7 +471,7 @@ namespace HamRadioLink
         // Look des boutons rotatifs et du vernier de CE poste : habituel (cadran sombre) ou acier brossé. Aucun autre poste n'est touché.
         void LookPage()
         {
-            page.Controls.Clear(); string key = rig != null && rig.Def != null ? rig.Def.Key : null;
+            Wipe(); string key = rig != null && rig.Def != null ? rig.Def.Key : null;
             Head("Look des boutons", "Aspect des boutons rotatifs et du vernier de ce poste : cadran sombre habituel ou acier brossé. Choix mémorisé séparément pour chaque poste ; les autres postes ne changent pas.");
             if (key == null) { Label n = new Label(); n.Text = "Aucun poste sélectionné."; n.SetBounds(6, 110, 500, 24); page.Controls.Add(n); return; }
             CheckBox cb = new CheckBox(); cb.Text = "Boutons et vernier en acier brossé (poste " + (rig.Def.Name ?? key) + ")"; cb.AutoSize = true; cb.Location = new Point(6, 110); cb.Checked = Look.Enabled(key);
@@ -474,7 +480,7 @@ namespace HamRadioLink
         }
         void Ft8Page()
         {
-            page.Controls.Clear(); Head("Touche FT8/FT4", "Touche « FT8/FT4 ... » du poste. Cochez ce qu'elle modifie ; au second clic, chaque fonction cochée retrouve son état et sa valeur d'avant. Seuls les réglages que possède le poste connecté sont listés. Si la touche était active à l'arrêt du programme, ses réglages sont vérifiés au démarrage, puis à l'intervalle choisi ; un réglage qui a changé est remis.").Height = 62;
+            Wipe(); Head("Touche FT8/FT4", "Touche « FT8/FT4 ... » du poste. Cochez ce qu'elle modifie ; au second clic, chaque fonction cochée retrouve son état et sa valeur d'avant. Seuls les réglages que possède le poste connecté sont listés. Si la touche était active à l'arrêt du programme, ses réglages sont vérifiés au démarrage, puis à l'intervalle choisi ; un réglage qui a changé est remis.").Height = 62;
             string rk0 = rig != null && rig.Def != null ? rig.Def.Key : "ft2000";
             string[][] all = { new[] { "md0", "VFO principal en USB" }, new[] { "txbpf", "TX BPF le plus large" }, new[] { "width", "WIDTH au maximum" }, new[] { "shift", "SHIFT à zéro" }, new[] { "notch", "NOTCH désactivé" }, new[] { "cont", "CONTOUR désactivé" }, new[] { "clarrx", "CLAR RX désactivé" }, new[] { "clartx", "CLAR TX désactivé" }, new[] { "dnf", "DNF désactivé" }, new[] { "dnr", "DNR désactivé" }, new[] { "extgnd", "EXT-GND PA désactivé (sortie PTT vers l'ampli)" }, new[] { "proc", "PROC désactivé" }, new[] { "meq", "MIC EQ désactivé" } };
             List<string[]> it = new List<string[]>();
@@ -490,11 +496,11 @@ namespace HamRadioLink
             y0 -= 104 - 104;
             for (int i = 0; i < it.Count; i++)
             {
-                string k = Rig.Ft8Key(rk0, it[i][0]); bool dflt = Rig.Ft8Def(rk0, it[i][0]); CheckBox cb = new CheckBox(); cb.Text = it[i][1]; cb.SetBounds(6, y0 + sp * i, 580, 24); cb.ForeColor = T.Text; cb.Checked = Cfg.GetBool(k, dflt); page.Controls.Add(cb);
+                string k = Rig.Ft8Key(rk0, it[i][0]); bool dflt = Rig.Ft8Def(Radios.Fam(rk0), it[i][0]); CheckBox cb = new CheckBox(); cb.Text = it[i][1]; cb.SetBounds(6, y0 + sp * i, 580, 24); cb.ForeColor = T.Text; cb.Checked = Cfg.GetBool(k, dflt); page.Controls.Add(cb);
                 cb.CheckedChanged += delegate { Cfg.SetBool(k, cb.Checked); Cfg.Save(); };
             }
             Button bd = Mk("Config par défaut", 6, y0 + sp * it.Count + 6, 220);
-            bd.Click += delegate { foreach (string[] x in it) Cfg.SetBool(Rig.Ft8Key(rk0, x[0]), Rig.Ft8Def(rk0, x[0])); Cfg.Save(); Ft8Page(); };
+            bd.Click += delegate { foreach (string[] x in it) Cfg.SetBool(Rig.Ft8Key(rk0, x[0]), Rig.Ft8Def(Radios.Fam(rk0), x[0])); Cfg.Save(); Ft8Page(); };
         }
         NumericUpDown Num(decimal min, decimal max, decimal step, int dec, decimal val, int x, int y, int w)
         {
@@ -504,7 +510,7 @@ namespace HamRadioLink
         // ---- Réglage S-mètre puissance : puissance max de l'émetteur et étalonnage du wattmètre
         void ScalePage()
         {
-            page.Controls.Clear(); Head("Réglage S-mètre puissance et Pmax", "Indiquez la puissance maximale de l'émetteur : les vumètres Po, Vdd, Id, SWR, ALC et COMP sont gradués en conséquence. Le wattmètre Po peut ensuite être étalonné palier par palier (10 W, 20 W…).");
+            Wipe(); Head("Réglage S-mètre puissance et Pmax", "Indiquez la puissance maximale de l'émetteur : les vumètres Po, Vdd, Id, SWR, ALC et COMP sont gradués en conséquence. Le wattmètre Po peut ensuite être étalonné palier par palier (10 W, 20 W…).");
             if (rig == null || rig.Def == null || !MeterCal.Active(rig.Def)) { Lbl("Ce poste n'a pas de vumètre d'émission (Po, SWR, ALC, COMP, Id, Vdd) à graduer.", 6, 100, 580); return; }
             string key = rig.Def.Key; Lbl("Puissance maximale de l'émetteur (W)", 6, 100, 280); NumericUpDown pm = Num(5m, 2000m, 5m, 0, MeterCal.PMax(key), 290, 98, 80);
             Lbl("Puissance max de l'émetteur en FT8/FT4 (W)", 6, 132, 340); NumericUpDown pm8 = Num(5m, 2000m, 5m, 0, PmaxGuard.Ft8Max(key), 350, 130, 80); Lbl("(si la touche FT8/FT4 est active)", 434, 132, 196);
@@ -512,7 +518,7 @@ namespace HamRadioLink
             CheckBox pl = new CheckBox(); pl.Text = "Empêcher le dépassement de la Puissance max"; pl.SetBounds(6, 164, 400, 24); pl.ForeColor = T.Text; pl.Checked = PmaxGuard.Limit(key); page.Controls.Add(pl); pl.CheckedChanged += delegate { Cfg.SetBool("cal." + key + ".pmaxlim", pl.Checked); Cfg.Save(); };
             CheckBox pa = new CheckBox(); pa.Text = "Alerte"; pa.SetBounds(420, 164, 150, 24); pa.ForeColor = T.Text; pa.Checked = PmaxGuard.Alert(key); page.Controls.Add(pa); pa.CheckedChanged += delegate { Cfg.SetBool("cal." + key + ".pmaxalert", pa.Checked); Cfg.Save(); };
             Lbl("Pleine déviation Échelle Po / Potentiomètre RF Power (W)", 6, 226, 340); NumericUpDown pfn = Num(5m, 2000m, 5m, 0, MeterCal.PFull(key), 350, 224, 70); CheckBox pfm = new CheckBox(); pfm.Text = "Fonction du mode"; pfm.SetBounds(430, 224, 170, 24); pfm.ForeColor = T.Text; pfm.Checked = MeterCal.PFullAuto(key); page.Controls.Add(pfm); pfn.Enabled = !pfm.Checked;
-            pfm.CheckedChanged += delegate { MeterCal.SetPFullAuto(key, pfm.Checked); pfn.Enabled = !pfm.Checked; };
+            pfm.CheckedChanged += delegate { MeterCal.SetPFullAuto(key, pfm.Checked); pfn.Enabled = !pfm.Checked; pfn.Value = Math.Max(pfn.Minimum, Math.Min(pfn.Maximum, MeterCal.PFull(key))); };
             Lbl("Fixe : valeur saisie. Fonction du mode : puissance de l'étalonnage (S-mètre, vumètre, potentiomètre), ou puissance FT8/FT4 quand la touche FT8/FT4 est active.", 6, 254, 584).Height = 36;
             CheckBox pf = new CheckBox(); pf.Text = "Empêcher le dépassement de la puissance max en FT8/FT4..."; pf.SetBounds(6, 188, 560, 24); pf.ForeColor = T.Text; pf.Checked = PmaxGuard.Ft8Opt(key); page.Controls.Add(pf); pf.CheckedChanged += delegate { Cfg.SetBool("cal." + key + ".pmaxft8", pf.Checked); Cfg.Save(); };
             Label vd = Lbl("", 6, 294, 580); Label st = Lbl("", 6, 392, 584); st.Height = 120; Button cal = Mk("Étalonner le wattmètre…", 6, 356, 240), clr = Mk("Effacer l'étalonnage", 256, 356, 200);
@@ -522,10 +528,12 @@ namespace HamRadioLink
                 List<double[]> pts = MeterCal.Points(key); StringBuilder sb = new StringBuilder();
                 if (pts.Count == 0) sb.Append("Wattmètre non étalonné : l'échelle Po est linéaire de 0 à " + p + " W (approximation).");
                 else { sb.Append("Wattmètre étalonné (" + pts.Count + " points) :\n"); foreach (double[] x in pts) sb.Append("lecture " + x[0].ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " = " + x[1].ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " W    "); }
-                st.Text = sb.ToString(); clr.Enabled = pts.Count > 0;
+                bool idle = pts.Count == 0 && (pl.Checked || pa.Checked); if (idle) sb.Append("\nSans étalonnage, la puissance lue ne peut pas dépasser la puissance maximale réglée ici : « Empêcher le dépassement » et « Alerte » n'agissent pas, sauf en FT8/FT4. Étalonnez d'abord le wattmètre.");
+                st.Text = sb.ToString(); st.ForeColor = idle ? T.Red : T.Text; clr.Enabled = pts.Count > 0;
             };
             vd.Height = 56; pm.ValueChanged += delegate { MeterCal.SetPMax(key, (int)pm.Value); pfn.Value = Math.Max(pfn.Minimum, Math.Min(pfn.Maximum, MeterCal.PFull(key))); show(); };
-            pfn.ValueChanged += delegate { MeterCal.SetPFull(key, (int)pfn.Value); };
+            pfn.ValueChanged += delegate { if (!pfm.Checked) MeterCal.SetPFull(key, (int)pfn.Value); };      // « Fonction du mode » : la valeur fixe enregistrée est gardée
+            EventHandler lim = delegate { show(); }; pl.CheckedChanged += lim; pa.CheckedChanged += lim;
             cal.Click += delegate
             {
                 if (!rig.Live) { MessageBox.Show(this, "Connectez d'abord le poste.", "Étalonnage"); return; }
@@ -539,7 +547,7 @@ namespace HamRadioLink
         // ---- Réglage autres S-mètres : SWR, ALC, COMP, Id, Vdd (valeur lue sur le poste <-> lecture brute, puis extrapolation)
         void OtherScalePage()
         {
-            page.Controls.Clear(); Head("Réglage autres S-mètres", "Pour chaque vumètre, vous émettez, vous lisez la valeur réelle sur le poste et vous la saisissez : le programme relie sa lecture à cette valeur puis extrapole toute l'échelle. Un point suffit, plusieurs sont plus justes.");
+            Wipe(); Head("Réglage autres S-mètres", "Pour chaque vumètre, vous émettez, vous lisez la valeur réelle sur le poste et vous la saisissez : le programme relie sa lecture à cette valeur puis extrapole toute l'échelle. Un point suffit, plusieurs sont plus justes.");
             if (rig == null || rig.Def == null || !MeterCal.Active(rig.Def)) { Lbl("Ce poste n'a pas de vumètre d'émission (Po, SWR, ALC, COMP, Id, Vdd) à graduer.", 6, 100, 580); return; }
             string key = rig.Def.Key; int y = 100;
             foreach (string id in MeterTestDlg.Ids)
@@ -558,7 +566,7 @@ namespace HamRadioLink
         // ---- Réglage Width / RF PWR (FT-2000) : le bouton affiche des Hz / des watts au lieu de la valeur brute du poste
         void KnobScalePage()
         {
-            page.Controls.Clear(); Head("Réglage Width / CONT / RF PWR", "Les boutons WIDTH et CONT affichent des fréquences en Hz et le bouton RF PWR la puissance en W, au lieu de la valeur interne du poste. Vous réglez le poste sur chaque valeur et le programme relève la position correspondante.");
+            Wipe(); Head("Réglage Width / CONT / RF PWR", "Les boutons WIDTH et CONT affichent des fréquences en Hz et le bouton RF PWR la puissance en W, au lieu de la valeur interne du poste. Vous réglez le poste sur chaque valeur et le programme relève la position correspondante.");
             if (rig == null || rig.Def == null || !MeterCal.KnobAny(rig.Def)) { Lbl("Ce poste n'a pas de bouton Width, CONT ou RF PWR à graduer.", 6, 100, 580); return; }
             string key = rig.Def.Key; int y = 100;
             foreach (string kid in new string[] { "width", "widthcw", "contf", "rfpwr" })
@@ -579,7 +587,7 @@ namespace HamRadioLink
         }
         void RosPage()
         {
-            page.Controls.Clear(); Head("Alerte ROS", "En émission, si le ROS lu sur le poste dépasse le seuil, bips continus jusqu'à ce que vous les arrêtiez (bouton de la fenêtre d'alerte). Réglages communs à tous les postes ; sans lecture du ROS, rien ne se déclenche.");
+            Wipe(); Head("Alerte ROS", "En émission, si le ROS lu sur le poste dépasse le seuil, bips continus jusqu'à ce que vous les arrêtiez (bouton de la fenêtre d'alerte). Réglages communs à tous les postes ; sans lecture du ROS, rien ne se déclenche.");
             CheckBox on = new CheckBox(); on.Text = "Alerte ROS activée"; on.SetBounds(6, 96, 300, 24); on.ForeColor = T.Text; on.Checked = RosGuard.On; page.Controls.Add(on); on.CheckedChanged += delegate { Cfg.SetBool("ros.on", on.Checked); Cfg.Save(); };
             Lbl("Seuil de ROS", 6, 128, 200); NumericUpDown ns = Num(1.1m, 20m, 0.1m, 1, (decimal)RosGuard.Threshold, 230, 126, 70); ns.ValueChanged += delegate { Cfg.SetInt("ros.seuil", (int)Math.Round(ns.Value * 100)); Cfg.Save(); };
             Lbl("Délai avant déclenchement (s)", 6, 158, 220); NumericUpDown nd = Num(0m, 10m, 0.05m, 2, RosGuard.DelayMs / 1000m, 230, 156, 70); nd.ValueChanged += delegate { Cfg.SetInt("ros.delai", (int)Math.Round(nd.Value * 1000)); Cfg.Save(); };
@@ -605,14 +613,14 @@ namespace HamRadioLink
             Label cdesc = Lbl("Émettez sur une charge de ROS connu (ou lisez le ROS sur un appareil de mesure) et saisissez la valeur réelle : le programme la fait coïncider avec la lecture du poste. Plusieurs mesures sont possibles, « Passer » saute une étape, le reste est extrapolé.", 6, 462, 584); cdesc.Height = 48; cdesc.ForeColor = T.Dim;
             Label cst = Lbl("", 6, 520, 250); Button cbtn = Mk("Étalonner le ROS…", 262, 514, 190), cclr = Mk("Effacer", 460, 514, 110);
             Ctl swc = rig != null && rig.Def != null ? rig.Def.Find("swr") : null; bool hasSwr = swc != null && swc.HasCat; string rk = rig != null && rig.Def != null ? rig.Def.Key : "";
-            Action cshow = delegate { if (!hasSwr) { cst.Text = "ce poste ne donne pas le ROS"; cbtn.Enabled = cclr.Enabled = false; return; } int n = MeterCal.Points(rk, "swr").Count; cst.Text = n == 0 ? "échelle d'origine" : "étalonné (" + n + " point" + (n > 1 ? "s" : "") + ")"; cclr.Enabled = n > 0; };
+            Action cshow = delegate { if (!hasSwr) { cst.Text = "ce poste ne donne pas le ROS"; cbtn.Enabled = cclr.Enabled = false; return; } List<double[]> cp = MeterCal.Points(rk, "swr"); int n = cp.Count; cst.Text = n == 0 ? "échelle d'origine" : !MeterCal.SwrPtsOk(cp) ? "étalonnage à refaire (ignoré)" : "étalonné (" + n + " point" + (n > 1 ? "s" : "") + ")"; cclr.Enabled = n > 0; };
             cbtn.Click += delegate { if (!rig.Live) { MessageBox.Show(this, "Connectez d'abord le poste.", "Étalonnage du ROS"); return; } { SwrCalDlg d = new SwrCalDlg(rig); d.FormClosed += delegate { cshow(); }; d.Show(this); } };
             cclr.Click += delegate { MeterCal.SavePoints(rk, "swr", new List<double[]>()); cshow(); };
             cshow();
         }
         void UpdatePage()
         {
-            page.Controls.Clear(); Head("Mise à jour", "Version installée : " + MainForm.Version + ". La dernière version publiée sur GitHub peut être installée en un clic ; seul le programme est remplacé (réglages, dispositions, commandes et journal restent en place).");
+            Wipe(); Head("Mise à jour", "Version installée : " + MainForm.Version + ". La dernière version publiée sur GitHub peut être installée en un clic ; seul le programme est remplacé (réglages, dispositions, commandes et journal restent en place).");
             CheckBox au = new CheckBox(); au.Text = "Mise à jour automatique : vérifier la dernière version au démarrage"; au.SetBounds(6, 110, 580, 24); au.ForeColor = T.Text; au.Checked = Updater.AutoOn; page.Controls.Add(au);
             au.CheckedChanged += delegate { Cfg.SetBool("maj.auto", au.Checked); Cfg.Save(); };
             Label ex = Lbl("À jour : rien n'est dit. Sinon une fenêtre propose la mise à jour (un clic), avec la liste de ce qui peut être conservé ou remis à zéro, et une copie de sécurité des réglages.", 6, 140, 584); ex.Height = 54; ex.ForeColor = T.Dim;
@@ -622,7 +630,7 @@ namespace HamRadioLink
         // Log de dépannage : rapport complet (ordinateur, réglages sans mots de passe, état de l'ampli et du son LAN, événements des dernières 24 h) à envoyer pour analyse
         void DiagPage()
         {
-            page.Controls.Clear(); Head("Log de dépannage", "Rapport de configuration et d'événements des dernières 24 h (les plus anciens sont effacés). Les mots de passe, jetons et clés sont masqués. Cliquez sur Exporter pour l'enregistrer dans un fichier à transmettre.");
+            Wipe(); Head("Log de dépannage", "Rapport de configuration et d'événements des dernières 24 h (les plus anciens sont effacés). Les mots de passe, jetons et clés sont masqués. Cliquez sur Exporter pour l'enregistrer dans un fichier à transmettre.");
             TextBox tb = new TextBox(); tb.Multiline = true; tb.ReadOnly = true; tb.ScrollBars = ScrollBars.Both; tb.WordWrap = false; tb.Font = new Font("Consolas", 8.5f); tb.BackColor = Color.FromArgb(14, 18, 26); tb.ForeColor = T.Text; tb.BorderStyle = BorderStyle.FixedSingle; tb.SetBounds(6, 142, 586, 420); page.Controls.Add(tb);
             Action fill = delegate { Cursor.Current = Cursors.WaitCursor; try { tb.Text = DiagLog.Build(); tb.SelectionStart = tb.TextLength; tb.ScrollToCaret(); } finally { Cursor.Current = Cursors.Default; } };
             Button rf = Mk("Actualiser", 6, 104, 120); rf.Click += delegate { fill(); };
@@ -635,7 +643,7 @@ namespace HamRadioLink
         }
         void LogPage()
         {
-            page.Controls.Clear(); Head("Journal des commandes", "Enregistre les commandes envoyées, les réponses du poste, les erreurs et les événements (connexion, partage, paires com0com, serveur) dans UN fichier par jour (dossier « logs » à côté du programme). Les fichiers plus vieux que la durée choisie sont supprimés.");
+            Wipe(); Head("Journal des commandes", "Enregistre les commandes envoyées, les réponses du poste, les erreurs et les événements (connexion, partage, paires com0com, serveur) dans UN fichier par jour (dossier « logs » à côté du programme). Les fichiers plus vieux que la durée choisie sont supprimés.");
             CheckBox on = new CheckBox(); on.Text = "Écrire le journal"; on.SetBounds(6, 100, 400, 24); on.ForeColor = T.Text; on.Checked = Cfg.GetBool("log.on", true); page.Controls.Add(on);
             CheckBox det = new CheckBox(); det.Text = "Journal détaillé (toutes les relectures périodiques : fichier beaucoup plus gros)"; det.SetBounds(6, 130, 580, 24); det.ForeColor = T.Text; det.Checked = Cfg.GetBool("log.detail", false); page.Controls.Add(det);
             Label ld = new Label(); ld.Text = "Archives : 24 h au plus (réinitialisé à 25 Mo)"; ld.SetBounds(6, 166, 400, 24); page.Controls.Add(ld);
@@ -650,7 +658,7 @@ namespace HamRadioLink
         // ports de réception des QSO du journal (WSJT-X, N1MM, ADIF) : mêmes ports par défaut que le logiciel remplacé
         void PortsPage()
         {
-            page.Controls.Clear(); Head("Réglages des ports", "Ports UDP où HamRadioLink reçoit les QSO enregistrés par WSJT-X (0 = inutilisé). Un même port ne peut être écouté que par un seul programme à la fois.");
+            Wipe(); Head("Réglages des ports", "Ports UDP où HamRadioLink reçoit les QSO enregistrés par WSJT-X (0 = inutilisé). Un même port ne peut être écouté que par un seul programme à la fois.");
             Journal.PortDef[] ps = Journal.WsjtListener.Ports; TextBox[] tb = new TextBox[ps.Length]; int y = 98;
             for (int i = 0; i < ps.Length; i++)
             {
@@ -672,7 +680,7 @@ namespace HamRadioLink
         }
         void Manual()
         {
-            page.Controls.Clear(); Head("Commande manuelle", "Envoie une commande brute au poste (CAT texte, ex. FA;  — pour un poste CI-V : octets en hexadécimal, ex. 03). Les réponses apparaissent dans le moniteur. À manier avec précaution : la commande agit sur le vrai poste.");
+            Wipe(); Head("Commande manuelle", "Envoie une commande brute au poste (CAT texte, ex. FA;  — pour un poste CI-V : octets en hexadécimal, ex. 03). Les réponses apparaissent dans le moniteur. À manier avec précaution : la commande agit sur le vrai poste.");
             TextBox t = new TextBox(); t.SetBounds(6, 100, 400, 24); t.BackColor = T.Panel2; t.ForeColor = T.Text; t.BorderStyle = BorderStyle.FixedSingle; page.Controls.Add(t);
             Button s = Mk("Envoyer", 416, 96, 110); s.Click += delegate { if (rig.Link == null) { MessageBox.Show(this, "Le poste n'est pas connecté.", "Commande"); return; } if (t.Text.Trim().Length > 0) rig.Raw(t.Text.Trim()); };
             Button m = Mk("Ouvrir le moniteur CAT", 6, 140, 220); m.Click += delegate { if (OpenMonitor != null) OpenMonitor(); };
@@ -683,7 +691,7 @@ namespace HamRadioLink
     // Export / import par parties : réglages du logiciel et dispositions, réglages du poste (relevés en direct), menu interne du poste (Yaesu à menus « EXnnn »)
     public static class Backup
     {
-        static readonly string[] noRadio = { "ptt", "tune", "tunemic", "rosmeas", "meqwin", "tuner", "poff", "pon", "power_on", "pwr_off" };
+        static readonly string[] noRadio = { "ptt", "mox", "beacon", "tune", "tunemic", "rosmeas", "meqwin", "tuner", "poff", "pon", "power_on", "pwr_off" };
         // postes dont le menu interne se lit / s'écrit par EXnnn (3 chiffres), d'après les catalogues des manuels
         static readonly string[] menuRadios = { "ft2000", "ftdx5000", "ftdx5000-f9pk", "ft450", "ft950", "ft991a", "ft991a-df5dp", "ftdx3000" };
         public static int MenuFrom = 1, MenuTo = 199;   // plage des menus lus (le test la réduit)
@@ -803,9 +811,9 @@ namespace HamRadioLink
                 string f = Path.Combine(Cfg.Dir, k + "." + kind + ".ini");
                 try { if (files.ContainsKey(kind)) { File.WriteAllText(f, files[kind].ToString().Replace("\n", "\r\n"), Encoding.UTF8); c++; } else if (File.Exists(f)) File.Delete(f); } catch { }
             }
-            if (clone) foreach (KeyValuePair<string, string> kv in UserRadios.CfgOf(k)) Cfg.Remove(kv.Key);
+            if (clone) foreach (KeyValuePair<string, string> kv in UserRadios.CfgOf(k)) if (!Cfg.IsLive(kv.Key)) Cfg.Remove(kv.Key);
             foreach (string p in rigPrefixes) Cfg.RemovePrefix(p + k + ".");
-            if (cfg != null) foreach (string line in cfg.ToString().Replace("\r\n", "\n").Split('\n')) { int i = line.IndexOf('='); if (i <= 0) continue; string key = line.Substring(0, i).Trim(); if (clone && UserRadios.Rename(key, k, k) != null) { Cfg.Set(key, line.Substring(i + 1)); c++; continue; } foreach (string p in rigPrefixes) if (key.StartsWith(p + k + ".", StringComparison.Ordinal)) { Cfg.Set(key, line.Substring(i + 1)); c++; } }
+            if (cfg != null) foreach (string line in cfg.ToString().Replace("\r\n", "\n").Split('\n')) { int i = line.IndexOf('='); if (i <= 0) continue; string key = line.Substring(0, i).Trim(); if (Cfg.IsLive(key)) continue; if (clone && UserRadios.Rename(key, k, k) != null) { Cfg.Set(key, line.Substring(i + 1)); c++; continue; } foreach (string p in rigPrefixes) if (key.StartsWith(p + k + ".", StringComparison.Ordinal)) { Cfg.Set(key, line.Substring(i + 1)); c++; } }
             Cfg.Save(); return c;
         }
 
@@ -832,7 +840,7 @@ namespace HamRadioLink
             string nk = UserRadios.NewKey(name); UserRadios.Add(nk, bs, name);
             foreach (string kind in rigKinds) { if (!files.ContainsKey(kind)) continue; try { File.WriteAllText(Path.Combine(Cfg.Dir, nk + "." + kind + ".ini"), files[kind].ToString().Replace("\n", "\r\n"), Encoding.UTF8); } catch { } }
             if (cfg != null) foreach (string line in cfg.ToString().Replace("\r\n", "\n").Split('\n')) { int i = line.IndexOf('='); if (i <= 0) continue; string nn = UserRadios.Rename(line.Substring(0, i).Trim(), k, nk); if (nn != null) Cfg.Set(nn, line.Substring(i + 1)); }
-            Cfg.Save();
+            UserRadios.Apart(nk); Cfg.Save();
             bool already = text.Contains("[[rigportrait:1]]"); if (already) UserRadios.SetPortrait(nk, true);
             if (portrait && !already) { UserRadios.SetPortrait(nk, true); RadioDef d = Radios.ByKey(nk); if (d != null) { d.LoadUser(); UserRadios.Portrait(d); d.SaveLayout(); d.SaveCustom(); d.SaveCat(); } }
             return null;
@@ -1004,7 +1012,7 @@ namespace HamRadioLink
             {
                 string s = null, err = null;
                 try { s = Backup.Dump(cur, rig, a, r, m, delegate(string t) { Say(t); }, delegate { return cancel; }); File.WriteAllText(file, s.Replace("\r\n", "\n").Replace("\n", "\r\n"), Encoding.UTF8); } catch (Exception ex) { err = ex.Message; }
-                try { BeginInvoke(new Action(delegate { if (err != null) MessageBox.Show(this, err, "Erreur"); else { MessageBox.Show(this, "Configuration exportée :\n" + file, "Export"); Close(); } })); } catch { }
+                try { BeginInvoke(new Action(delegate { if (err != null) MessageBox.Show(this, err, "Erreur"); else { MessageBox.Show(this, "Configuration exportée :\n" + file + (a ? "\n\nCe fichier contient vos mots de passe et vos clés en clair (base du journal, services en ligne, serveur) : gardez-le pour vous. Pour envoyer une face à quelqu'un, utilisez « Exporter ce poste… »." : ""), "Export"); Close(); } })); } catch { }
             }); th.IsBackground = true; th.Start();
         }
         void Say(string t) { try { BeginInvoke(new Action(delegate { status.Text = t; })); } catch { } }

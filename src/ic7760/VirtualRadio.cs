@@ -206,7 +206,7 @@ namespace HamRadioLink.IC7760
                 case 0x08: case 0x09: case 0x0A: case 0x0B: case 0x0E: Ok(); return;
                 case 0x18: if (n > 1 && p[1] == 0) { powered = false; Ok(); } else Ok(); return;
                 case 0x19: Emit(new byte[] { 0x19, 0x00, addr }); return;
-                case 0x17: { cwUntil = clock.ElapsedMilliseconds + (n - 1) * 90 + 200; ptt = true; Ok(); return; }
+                case 0x17: { if (n >= 2 && p[1] == 0xFF) { if (cwUntil > 0) { cwUntil = 0; ptt = false; } Ok(); return; } cwUntil = clock.ElapsedMilliseconds + (n - 1) * 90 + 200; ptt = true; Ok(); return; }      // 17 FF = arrêter l'envoi en CW
                 case 0x15: Meters(p, rx, pref); return;
                 case 0x1C: Cmd1C(p); return;
                 case 0x1A:
@@ -254,7 +254,7 @@ namespace HamRadioLink.IC7760
             if (p.Length < 2) { Ng(); return; }
             switch (p[1])
             {
-                case 0x00: if (p.Length == 2) Emit(new byte[] { 0x1C, 0x00, (byte)(ptt ? 1 : 0) }); else { ptt = p[2] == 1; Ok(); } return;
+                case 0x00: if (p.Length == 2) Emit(new byte[] { 0x1C, 0x00, (byte)(ptt ? 1 : 0) }); else { ptt = p[2] == 1; cwUntil = 0; Ok(); } return;
                 case 0x01:
                     if (p.Length == 2) Emit(new byte[] { 0x1C, 0x01, (byte)tuner });
                     else { tuner = p[2]; if (tuner == 2) { ptt = true; tuneUntil = clock.ElapsedMilliseconds + 2500; Emit(new byte[] { 0x1C, 0x00, 0x01 }); } Ok(); }

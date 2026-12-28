@@ -115,12 +115,18 @@ namespace HamRadioLink
                 int w = (int)(w0 * k), h = (int)(h0 * k); if (w < 60 || h < 26) break;
                 foreach (Ctl f in frames)
                 {
-                    int bx = -1, by = -1; double bd = double.MaxValue;
-                    for (int y = f.Y + 26; y + h <= f.Y + f.H - 6; y += 2) for (int x = f.X + 6; x + w <= f.X + f.W - 6; x += 2)
+                    int bx = -1, by = -1; double bd = double.MaxValue; List<Ctl> inner = frames.FindAll(delegate(Ctl g) { return g != f && g.X >= f.X && g.Y >= f.Y && g.X + g.W <= f.X + f.W && g.Y + g.H <= f.Y + f.H; }); List<int> no = new List<int>();
+                    for (int y = f.Y + 26; y + h <= f.Y + f.H - 6; y += 2)
                     {
-                        bool ok = true; foreach (Ctl c in items) if (x < c.X + c.W + 5 && x + w + 5 > c.X && y < c.Y + c.H + 5 && y + h + 5 > c.Y) { ok = false; break; }
-                        if (!ok) continue; foreach (Ctl g in frames) if (g != f && g.X >= f.X && g.Y >= f.Y && g.X + g.W <= f.X + f.W && g.Y + g.H <= f.Y + f.H && x < g.X + g.W && x + w > g.X && y < g.Y + g.H && y + h > g.Y) { ok = false; break; }
-                        if (!ok) continue; double d = Math.Abs(x + w / 2 - rcx) + 1.5 * Math.Abs(y + h / 2 - rcy); if (d < bd) { bd = d; bx = x; by = y; }
+                        double far = 1.5 * Math.Abs(y + h / 2 - rcy); if (far >= bd) continue;      // toute la ligne est plus loin que la place déjà trouvée
+                        // ce qui gêne sur cette ligne : intervalles de x interdits, bornes non comprises ; on saute d'un coup au-delà de chacun
+                        no.Clear(); foreach (Ctl c in items) if (y < c.Y + c.H + 5 && y + h + 5 > c.Y) { no.Add(c.X - w - 5); no.Add(c.X + c.W + 5); } foreach (Ctl g in inner) if (y < g.Y + g.H && y + h > g.Y) { no.Add(g.X - w); no.Add(g.X + g.W); }
+                        for (int x = f.X + 6; x + w <= f.X + f.W - 6; x += 2)
+                        {
+                            int end = x; for (int i = 0; i < no.Count; i += 2) if (x > no[i] && x < no[i + 1]) { end = no[i + 1]; break; }
+                            if (end > x) { x += ((end - x + 1) / 2 - 1) * 2; continue; }
+                            double d = Math.Abs(x + w / 2 - rcx) + far; if (d < bd) { bd = d; bx = x; by = y; }
+                        }
                     }
                     if (bx >= 0) { MemCtl(r, bx, by, w, h); return; }
                 }

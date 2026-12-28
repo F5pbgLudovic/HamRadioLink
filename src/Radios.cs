@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Text.RegularExpressions;
 
 namespace HamRadioLink
 {
@@ -314,13 +316,38 @@ namespace HamRadioLink
             }
             return (a.Length - i).CompareTo(b.Length - j);
         }
-        public static RadioDef ByKey(string k) { RadioDef x = ByKey0(k); if (x != null && x.BaseKey == null && !IsPortable(x.Key)) Harmonize(x); return x; }   // une copie de poste est déjà complétée (avec la clé de l'original)
-        static RadioDef ByKey0(string k) { RadioDef i = IcomByKey(k); if (i != null) return i; i = Y5ByKey(k); if (i != null) return i; i = LegByKey(k); if (i != null) return i; if (k == "tci") return TciDef(); if (IsPortable(k)) return BuildPortable(k); foreach (RadioDef r in Base()) if (r.Key == k) return r; return k != null && k.StartsWith("u-") ? UserRadios.Make(k) : null; }
+        public static RadioDef ByKey(string k) { RadioDef x = ByKey0(k); if (x != null && x.BaseKey == null && !PortKeyed(x.Key)) Harmonize(x); return x; }   // une copie de poste est déjà complétée (avec la clé de l'original)
+        static RadioDef ByKey0(string k) { RadioDef i = IcomByKey(k); if (i != null) return i; i = Y5ByKey(k); if (i != null) return i; i = LegByKey(k); if (i != null) return i; if (k == "tci") return TciDef(); if (PortKeyed(k)) return BuildPortable(k); foreach (RadioDef r in Base()) if (r.Key == k) return r; return k != null && k.StartsWith("u-") ? UserRadios.Make(k) : null; }
 
         const string BANDS = "1.8=00,3.5=01,5=02,7=03,10=04,14=05,18=06,21=07,24.5=08,28=09,50=10,GEN=11";
         public static readonly long[] BandLo = { 1800000, 3500000, 5250000, 7000000, 10100000, 14000000, 18068000, 21000000, 24890000, 28000000, 50000000 };
         public static readonly long[] BandHi = { 2000000, 3999999, 5499999, 7299999, 10149999, 14349999, 18168000, 21449999, 24989999, 29699999, 54000000 };
-        public static string BandCode(long f) { for (int i = 0; i < BandLo.Length; i++) if (f >= BandLo[i] && f <= BandHi[i]) return i.ToString("00"); if (f >= 144000000 && f <= 148000000) return "15"; if (f >= 430000000 && f <= 450000000) return "16"; if (f >= 69500000 && f <= 71000000) return "13"; return "11"; }
+        // touche de bande qui correspond à une fréquence. Ce que veut dire une touche : la fréquence qu'elle envoie (Icom, Kenwood, Yaesu anciens), le code BS commun à tous les Yaesu (00 à 10), sinon son nom (« 70 », « 144 » : leur code change d'un poste à l'autre). GEN = hors des bandes amateurs.
+        static readonly double[] BandMHz = { 0.1357, 0.1378, 0.472, 0.479, 1.8, 2, 3.5, 4, 5.25, 5.5, 7, 7.3, 10.1, 10.15, 14, 14.35, 18.068, 18.168, 21, 21.45, 24.89, 24.99, 28, 29.7, 50, 54, 69.5, 71, 144, 148, 220, 225, 420, 450, 1240, 1300, 2300, 2450, 5650, 5925, 10000, 10500 };
+        static int BandNo(double mhz) { for (int i = 0; i < BandMHz.Length; i += 2) if (mhz >= BandMHz[i] && mhz <= BandMHz[i + 1]) return i / 2; return -1; }
+        static int BandNo(Item it)
+        {
+            long v; double m; string c = it.Code ?? ""; bool num = long.TryParse(c, out v); if (num && c.Length >= 6) return BandNo(v / 1e6); if (num && c.Length == 2 && v <= 10) return (int)v + 2;
+            Match x = Regex.Match(it.Label ?? "", @"^\d+([.,]\d+)?"); if (!x.Success || !double.TryParse(x.Value.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out m)) return -1; for (int i = 0; i < BandMHz.Length; i += 2) if (Math.Abs(BandMHz[i] - m) <= 0.06 * m) return i / 2; return BandNo(m);
+        }
+        static double Mhz(Item it) { long v; double m; if (long.TryParse(it.Code ?? "", out v) && it.Code.Length >= 6) return v / 1e6; Match x = Regex.Match(it.Label ?? "", @"^\d+([.,]\d+)?"); return x.Success && double.TryParse(x.Value.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out m) ? m : 0; }
+        // plusieurs touches pour une même bande (« 28 » et « 29 » du TS-940 ; 144, 144.2, 145 … du TS-711) : celle dont la fréquence est juste en dessous
+        public static int BandAt(Item[] l, long hz)
+        {
+            int n = BandNo(hz / 1e6), hit = -1; double best = 0; for (int i = 0; i < l.Length; i++) { if (n < 0 ? l[i].Label != "GEN" : BandNo(l[i]) != n) continue; double m = Mhz(l[i]); if (hit < 0 || (m * 1e6 <= hz && m > best)) { hit = i; best = m * 1e6 <= hz ? m : 0; } } return hit;
+        }
+        // fréquence qui représente une touche : le milieu de la bande, ou la fréquence écrite sur la touche si plusieurs se partagent la bande (one = faux) ; 0 = pas une bande amateur
+        public static long BandHz(Item[] l, Item it, out bool one)
+        {
+            int n = BandNo(it), k = 0; one = true; if (n < 0) return 0; foreach (Item x in l) if (BandNo(x) == n) k++; one = k < 2; return one ? (long)((BandMHz[2 * n] + BandMHz[2 * n + 1]) * 5e5) : (long)Math.Round(Mhz(it) * 1e6);
+        }
+        // fréquence hors des bandes : la touche de bande la plus proche, au-dessus ou en dessous ; -1 = plus aucune
+        public static int BandNext(Item[] l, long hz, int dir)
+        {
+            int best = -1; long at = 0; for (int i = 0; i < l.Length; i++) { bool one; long f = BandHz(l, l[i], out one); if (f <= 0 || (dir > 0 ? f <= hz : f >= hz)) continue; if (best < 0 || (dir > 0 ? f < at : f > at)) { best = i; at = f; } }
+            return best;
+        }
+        public static string BandId(long hz) { return BandNo(hz / 1e6).ToString(CultureInfo.InvariantCulture); }      // deux fréquences ont le même numéro si elles sont dans la même bande amateur ; -1 = hors des bandes
 
         // =====================================================================================  FTdx10
         // Source : « FTDX10 CAT Operation Reference Manual » 2308-F (E:\...\Yeasu\FTdx10\FTDX10_CAT_OM_ENG_2308-F.pdf)

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Windows.Forms;
 
 namespace HamRadioLink
@@ -13,7 +14,7 @@ namespace HamRadioLink
         // annonces, chacune avec sa case dans Paramètres > Voix : clé, libellé
         public static readonly string[,] Kinds = {
             { "freq", "Fréquence (quand le cadran s'arrête)" }, { "bande", "Changement de bande" }, { "mode", "Mode" }, { "vfo", "VFO actif et split" }, { "pwr", "Puissance" },
-            { "autres", "Autres réglages du poste" }, { "tx", "Émission et réception" }, { "alerte", "Alertes (ROS, puissance, son)" }, { "liaison", "Poste connecté, liaison perdue" } };
+            { "autres", "Autres réglages du poste" }, { "tx", "Émission et réception" }, { "alerte", "Alertes (ROS, puissance, son)" }, { "liaison", "Poste connecté, liaison perdue" }, { Voice.Place, "Arrivée sur la fenêtre (Alt + Tab)" } };
         public static bool Wants(string kind) { return Cfg.GetBool("voix.dire." + kind, true); }
 
         const int StillFreq = 600, StillSet = 500, StillMode = 300, Around = 2500;      // durée (ms) sans changement avant de dire une valeur ; Around : réglages que le poste rappelle seul après un changement de VFO, de bande ou de mode
@@ -25,13 +26,51 @@ namespace HamRadioLink
 
         public static void Start(Func<Rig> act, Func<List<Rig>> rigs)
         {
-            if (active != null) return; active = act; all = rigs; AlertLog.Added += Alarm;
-            Beat.Add(delegate { if (!Voice.On && !VoiceCmd.On) { if (rig != null) Forget(); return; } Air(); if (!Quiet) Tick(active(), Environment.TickCount); });      // annonces coupées mais ordres parlés activés : le suivi continue sans rien dire (ROS de la dernière émission, signal)
+            if (active != null) return; active = act; all = rigs; VoiceLang.Upgrade(); AlertLog.Added += Alarm;
+            Beat.Add(delegate { if (!Voice.On && !VoiceCmd.On) { if (rig != null) Forget(); return; } Air(); List(); if (!Quiet && !VoiceNav.Busy) Tick(active(), Environment.TickCount); });      // annonces coupées mais ordres parlés activés : le suivi continue sans rien dire (ROS de la dernière émission, signal)
             if (Voice.On) Voice.Say("HamRadioLink, prêt.", Voice.Info, null);
         }
 
+        // Arrivée par Alt + Tab sur la fenêtre principale, ou sur l'une de ses boîtes de dialogue (2.42) : « HamRadioLink » dit à l'opérateur où il est, sans regarder l'écran.
+        // Seulement par Alt + Tab (2.43) : rien quand un autre programme, ou le journal, se ferme et laisse HamRadioLink devant ; rien après un clic ; rien au lancement, qui dit « HamRadioLink, prêt. »
+        static bool coming;
+        public static void Window(Control w, Message m)      // WM_ACTIVATEAPP : 0 = un autre programme passe devant, 1 = HamRadioLink revient ; LParam = fil d'exécution de la fenêtre qui était devant
+        {
+            win = w; if (m.WParam == IntPtr.Zero) { Told(false); return; } if (coming || !(Volatile.Read(ref listing) != 0 || unchecked(Environment.TickCount - Volatile.Read(ref listEnd)) < 400 || Desk.Lister((int)m.LParam.ToInt64()))) return;
+            coming = true; try { w.BeginInvoke(new Action(delegate { coming = false; if (Desk.Root(Desk.Fore()) == w.Handle) Arrived(); })); } catch { coming = false; }      // après coup : Windows n'a pas fini de changer de fenêtre
+        }
+        public static void Arrived() { if (!Voice.On || !Wants(Voice.Place) || Fresh()) return; Voice.Hush(Voice.Info); Voice.Say("HamRadioLink.", Voice.Info, Voice.Place); }      // à la place de l'annonce en cours ; une réponse ou une alerte finit d'abord
+        // l'opérateur vient d'entendre où il arrive, dans la liste : l'arrivée ne le redit pas
+        static readonly object gate = new object(); static bool here; static int hereAt;
+        public static void Told(bool yes = true) { lock (gate) { here = yes; hereAt = Environment.TickCount; } }
+        static bool Fresh() { lock (gate) { if (here && unchecked(Environment.TickCount - hereAt) < 2000) return true; here = true; hereAt = Environment.TickCount; return false; } }
+
+        // Liste Alt + Tab (2.43) : tant qu'Alt est tenu, Windows montre la liste des fenêtres et Tab passe de l'une à l'autre. « HamRadioLink » est dit dès que son tour arrive : c'est le moment de lâcher les touches. S'il est dépassé, l'annonce s'arrête.
+        // La liste est à Windows, HamRadioLink ne fait que la lire ; à part, et seulement pendant qu'elle est à l'écran. Trop brève pour s'afficher (Alt + Tab lâché aussitôt) : c'est l'arrivée sur la fenêtre qui est annoncée.
+        static Control win; static int listing, listEnd = unchecked(Environment.TickCount - 100000);      // liste en cours de lecture, instant où la dernière a disparu
+        static void List()
+        {
+            Control w = win; if (w == null || !Voice.On || !Wants(Voice.Place) || !Desk.Switching() || Interlocked.CompareExchange(ref listing, 1, 0) != 0) return; IntPtr h = w.Handle; Told(false);
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                try
+                {
+                    List<string> names = Desk.Titles(h); string was = null; int still = 0;
+                    while (Desk.Switching())
+                    {
+                        string s = Desk.Picked(); bool now = s != null && names.Contains(s), before = was != null && names.Contains(was); still = s == was ? still + 1 : 0; was = s;
+                        if (now && !before) { CatLog.Event("voix", "liste Alt + Tab : HamRadioLink choisi"); Voice.Hush(Voice.Info); Voice.Say("HamRadioLink.", Voice.Info, Voice.Place); } if (now) Told(); else if (before) { Told(false); Voice.Drop(Voice.Place); }
+                        Thread.Sleep(still < 100 ? 25 : 200);      // liste laissée ouverte (Ctrl + Alt + Tab) : cinq fois par seconde suffisent
+                    }
+                }
+                catch (Exception ex) { CatLog.Event("voix", "liste Alt + Tab : " + ErrLog.Say(ex)); } finally { Volatile.Write(ref listEnd, Environment.TickCount); Interlocked.Exchange(ref listing, 0); }
+            });
+        }
+
         // Un ordre parlé est en cours : c'est lui qui dira le résultat. À la fin, ce que le poste a maintenant n'est plus une nouveauté.
-        public static bool Quiet; public static void Resume() { Quiet = false; Rig r = rig; if (r != null && live && r.Def != null) { Base(r); Big(Environment.TickCount); } }
+        public static bool Quiet; public static void Resume() { Quiet = false; Rebase(); }
+        // ce que le poste a maintenant est connu de l'opérateur : seule la suite sera annoncée
+        public static void Rebase() { Rig r = rig; if (r != null && live && r.Def != null) { Base(r); Big(Environment.TickCount); } }
         static bool Is(Rig r, string radio) { return r != null && r.Def != null && (radio == r.Def.Name || radio == r.Def.Key); }
         static void Alarm(string radio, string text)
         {
@@ -108,7 +147,7 @@ namespace HamRadioLink
             if (freq != freqSaid && freq > 0 && Since(freqAt, now, StillFreq))
             {
                 string b = VoiceText.Band(freq), b0 = VoiceText.Band(freqSaid), t = ""; bool same = b == b0 && freq / 1000000 == freqSaid / 1000000, tiny = r.Ft8Active() && same && Math.Abs(freq - freqSaid) < 3000; freqSaid = freq;      // modes numériques : le logiciel décale la fréquence à chaque émission
-                if (b != b0) { Big(now); if (Wants("bande")) t = b.Length > 0 ? b : "hors bande amateur"; } if (Wants("freq")) t += (t.Length > 0 ? ", " : "") + (same ? VoiceText.FreqShort(freq) : VoiceText.Freq(freq)); if (!tiny) Voice.Say(t, Voice.Info, "freq");
+                if (b != b0) { Big(now); if (Wants("bande")) t = b.Length > 0 ? b : "hors bande amateur"; } if (Wants("freq")) t += (t.Length > 0 ? ", " : "") + VoiceText.Freq(freq); if (!tiny) Voice.Say(t, Voice.Info, "freq");
             }
             // ---- mode
             string md = VoiceText.Mode(r); if (md != null && md != mode) { mode = md; modeAt = now; Big(now); } if (mode != modeSaid && Since(modeAt, now, StillMode)) { modeSaid = mode; Say("mode", mode); }
@@ -164,7 +203,7 @@ namespace HamRadioLink
             Voice.Say("Voix activée. " + (KeyOf("v-aide").Length > 0 ? KeyOf("v-aide") + ", liste des touches. " : "") + (Connected(r) ? "" : "Aucun poste connecté."), Voice.Ask, null);
         }
         public static void TurnOff() { Voice.Stop(); Cfg.SetBool("voix.on", false); Cfg.Save(); Voice.Say("Voix coupée.", Voice.Ask, null); }
-        public static void TurnOn() { Cfg.SetBool("voix.on", true); if (!Cfg.GetBool("voix.touches", false)) { ProposeKeys(); Cfg.SetBool("voix.touches", true); } Cfg.Save(); }
+        public static void TurnOn() { VoiceLang.Keep(); Cfg.SetBool("voix.on", true); if (!Cfg.GetBool("voix.touches", false)) { ProposeKeys(); Cfg.SetBool("voix.touches", true); } Cfg.Save(); }
         // pose les touches proposées : seulement sur les commandes sans touche, jamais à la place d'une combinaison déjà prise ; rend le nombre de touches posées
         public static int ProposeKeys()
         {
@@ -187,7 +226,7 @@ namespace HamRadioLink
                 case "v-heure": { DateTime u = DateTime.UtcNow; return u.Hour + (u.Hour < 2 ? " heure " : " heures ") + (u.Minute > 0 ? u.Minute.ToString() : "") + ", U T C."; }
                 case "v-repete": return Voice.Last.Length > 0 ? Voice.Last : "Rien à répéter.";
                 case "v-casque": { bool c = !Voice.Headset; Cfg.SetBool("voix.casque", c); Cfg.Save(); return c ? "Écoute au casque : la voix parle aussi pendant l'émission." : "Écoute au haut-parleur : la voix se tait pendant l'émission et quand le vox écoute le micro."; }
-                case "v-aide": { string s = ""; for (int i = 0; i < Reads.GetLength(0); i++) if (KeyOf(Reads[i, 0]).Length > 0) s += KeyOf(Reads[i, 0]) + ", " + Reads[i, 2] + ". "; if (VoiceCmd.On && KeyOf(VoiceCmd.KeyId).Length > 0) s += KeyOf(VoiceCmd.KeyId) + " à tenir, ordre parlé. "; return s + "Contrôle majuscule V, voix marche ou arrêt."; }
+                case "v-aide": { string s = ""; for (int i = 0; i < Reads.GetLength(0); i++) if (KeyOf(Reads[i, 0]).Length > 0) s += KeyOf(Reads[i, 0]) + ", " + Reads[i, 2] + ". "; if (VoiceCmd.On && KeyOf(VoiceCmd.KeyId).Length > 0) s += KeyOf(VoiceCmd.KeyId) + " à tenir, ordre parlé. "; return s + "Tabulation, touche suivante. Juste au-dessus, touche précédente. Plus ou moins, régler la touche choisie. Contrôle majuscule V, voix marche ou arrêt."; }
             }
             Rig r = active != null ? active() : rig; if (!Connected(r)) return "Aucun poste connecté."; RadioDef d = r.Def; if (r.Loading && (!live || (id != "v-freq" && id != "v-mode"))) return "Lecture du poste en cours.";
             switch (id)
@@ -221,6 +260,7 @@ namespace HamRadioLink
             double q = top / (double)(c.Max > 0 ? c.Max : 255); int db = (int)Math.Round((q - 0.5) / 0.5 * 12) * 5; return q <= 0.5 ? "S " + (int)Math.Round(q / 0.5 * 9) : db > 0 ? "S 9 plus " + db + " décibels" : "S 9";      // de 5 en 5 dB : l'aiguille bouge sans cesse
         }
         public static void TestReset(Func<Rig> act, Func<List<Rig>> rigs) { Forget(); active = act; all = rigs; }      // essais automatiques
+        public static void TestList(Control w) { win = w; List(); } public static bool TestListing { get { return Volatile.Read(ref listing) != 0; } }
         public static void TestAir() { Air(); }
         public static void TestAlarm(string radio, string text) { Alarm(radio, text); }
     }

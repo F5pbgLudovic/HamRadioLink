@@ -15,17 +15,17 @@ namespace HamRadioLink.Journal
 
         // mots que l'on peut taper pour retrouver une rubrique dont le texte du menu ne les cite pas (clé = morceau du chemin, comparé sans accent ni majuscule)
         static readonly string[][] Extra = {
-            new[] { "services en ligne", "online services qrz.com qrz logbook club log clublog eqsl lotw tqsl hrdlog hrdlog.net qrzcq hamqth world radio league wrl hamqso udp port personnel api cle jeton token mot de passe password identifiant ajouter supprimer service personnalise colonne sent envoye" },
+            new[] { "services en ligne|online services", "online services qrz.com qrz logbook club log clublog eqsl lotw tqsl hrdlog hrdlog.net qrzcq hamqth world radio league wrl hamqso udp port personnel api cle jeton token mot de passe password identifiant ajouter supprimer service personnalise colonne sent envoye" },
             new[] { "station", "indicatif callsign locator grille gridsquare qth cq itu zone puissance antenne operateur" },
             new[] { "dx cluster", "cluster spot spots telnet filtre pays continent bande mode secours connexion tester" },
-            new[] { "colonnes", "colonne largeur affichage masquer afficher ordre" },
-            new[] { "import adif", "adif adi importer fichier journal" },
-            new[] { "export adif", "adif adi exporter fichier sauvegarde selection" },
-            new[] { "langue", "language francais anglais traduction" },
-            new[] { "doublons", "doublon dupes duplicate" },
+            new[] { "colonnes|columns", "colonne largeur affichage masquer afficher ordre width show hide order" },
+            new[] { "import adif|importer un adif", "adif adi importer fichier journal file log" },
+            new[] { "export adif", "adif adi exporter fichier sauvegarde selection file backup" },
+            new[] { "langue|language", "language francais anglais traduction french english translation" },
+            new[] { "doublons|duplicates", "doublon dupes duplicate" },
             new[] { "distances", "distance km locator grille" },
             new[] { "incoming", "qrz.com qrz nettoyer liste edge" },
-            new[] { "importer / partager", "reglages exporter partager configuration fichier" },
+            new[] { "importer / partager|import / share", "reglages exporter partager configuration fichier settings file" },
         };
         // rubriques qui ne sont pas dans un menu (clic droit sur un contact, fenêtres...) : information seulement
         static readonly string[][] Info = {
@@ -45,7 +45,7 @@ namespace HamRadioLink.Journal
             lv.Columns.Add(Tr.T("Rubrique"), 280); lv.Columns.Add(Tr.T("Où la trouver"), 430); Controls.Add(lv);
             st = new Label { Left = 12, Top = 490, Width = 736, Height = 22, Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right }; Controls.Add(st);
             foreach (ToolStripItem it in ms.Items) { ToolStripMenuItem t = it as ToolStripMenuItem; if (t != null && t.Tag as string != "helpsearch") Walk(t, Clean(t.Text), true); }
-            foreach (string[] i in Info) all.Add(new Ent { Title = i[0], Path = i[1], Words = Norm(i[0] + " " + i[1] + " " + i[2]) });
+            foreach (string[] i in Info) { string t0 = Tr.T(i[0]), p0 = Tr.T(i[1]); all.Add(new Ent { Title = t0, Path = p0, Words = Norm(t0 + " " + p0 + " " + i[0] + " " + i[2]) }); }
             tb.TextChanged += (a, b) => Refilter();
             tb.KeyDown += (a, b) =>
             {
@@ -66,7 +66,7 @@ namespace HamRadioLink.Journal
         }
         static string Words(string path)
         {
-            string n = Norm(path), w = n; foreach (string[] e in Extra) if (n.Contains(e[0])) w += " " + e[1];
+            string n = Norm(path), w = n; foreach (string[] e in Extra) if (Array.Exists(e[0].Split('|'), n.Contains)) w += " " + e[1];
             return w;
         }
         static string Norm(string s)

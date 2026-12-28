@@ -14,9 +14,9 @@ namespace HamRadioLink
         // postes dont la documentation Xiegu décrit une sortie I/Q
         static readonly string[] rigs = { "g90", "x6100", "x6200" };   // G90 : « I/Q port » (Cheat Sheet V1.79) ; X6100 : « I/Q OUT » (manuel, menu RADIO SETTING 2 « IQ OUT EN »). X6200 : pas de sortie I/Q (revue QST 07/2025). X5105 : FI 70 MHz seulement ; X108G : aucune
         // largeur de bande de la sortie I/Q du poste : G90 48 kHz (±24 kHz), X6100 96 kHz (±48 kHz) ; une carte son réglée plus haut est coupée à cette largeur
-        public static int SpanHz(string key) { if (key == "x6200") { int s = Cfg.GetInt("iq.x6200.span", 96000); return s == 48000 || s == 96000 || s == 192000 || s == 384000 ? s : 96000; } return key == "x6100" ? 96000 : 48000; }
+        public static int SpanHz(string key) { string f = Radios.Fam(key); if (f == "x6200") { int s = Cfg.GetInt("iq." + key + ".span", 96000); return s == 48000 || s == 96000 || s == 192000 || s == 384000 ? s : 96000; } return f == "x6100" ? 96000 : 48000; }
         public static void SetSpan(string key, int hz) { Cfg.SetInt("iq." + key + ".span", hz); Cfg.Save(); }   // X6200 : 48 / 96 / 192 / 384 kHz (manuel Rev. 05 p. 29, réglage RF FFT SPAN) ; sortie I/Q non documentée, essai
-        public static bool Supports(string key) { return key != null && Array.IndexOf(rigs, key) >= 0; }
+        public static bool Supports(string key) { return key != null && Array.IndexOf(rigs, Radios.Fam(key)) >= 0; }
 
         static string K(string key, string n) { return "iq." + key + "." + n; }
         public static string CardId(string key) { return Cfg.Get(K(key, "carte"), ""); }

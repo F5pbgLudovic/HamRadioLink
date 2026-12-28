@@ -55,7 +55,7 @@ namespace HamRadioLink.Journal
                 System.Net.ServicePointManager.SecurityProtocol |= (System.Net.SecurityProtocolType)3072;
                 System.Net.HttpWebRequest rq = (System.Net.HttpWebRequest)System.Net.WebRequest.Create("https://www.country-files.com/cty/cty.csv"); rq.Timeout = 10000; rq.UserAgent = "HamRadioLink";
                 string t; using (System.Net.WebResponse rs = rq.GetResponse()) using (StreamReader sr = new StreamReader(rs.GetResponseStream(), Encoding.UTF8)) t = sr.ReadToEnd();
-                if (t.Length < 20000 || t.IndexOf(",France,") < 0) { LastError = "fichier reçu inattendu (" + t.Length + " octets)"; return false; }
+                if (t.Length < 20000 || t.IndexOf(",France,") < 0) { LastError = Tr.T("fichier reçu inattendu (") + t.Length + " octets)"; return false; }
                 if (have && File.ReadAllText(f, Encoding.UTF8) == t) { LastChanged = false; LastOk = true; File.SetLastWriteTime(f, DateTime.Now); return false; }   // déjà à jour : le délai de 7 jours repart
                 Directory.CreateDirectory(App.DataDir); string tmp = f + ".tmp"; File.WriteAllText(tmp, t, new UTF8Encoding(false)); if (have) File.Delete(f); File.Move(tmp, f); LastChanged = true; LastOk = true; return true;
             }
@@ -112,6 +112,7 @@ namespace HamRadioLink.Journal
             if (g.Length < 4 || g.Length % 2 != 0) return false;
             if (g[0] < 'A' || g[0] > 'R' || g[1] < 'A' || g[1] > 'R' || !char.IsDigit(g[2]) || !char.IsDigit(g[3])) return false;
             lon = (g[0] - 'A') * 20 - 180 + (g[2] - '0') * 2; lat = (g[1] - 'A') * 10 - 90 + (g[3] - '0');
+            if (g.Length >= 6 && (g[4] < 'A' || g[4] > 'X' || g[5] < 'A' || g[5] > 'X')) return false;
             if (g.Length >= 6) { lon += (g[4] - 'A') / 12.0; lat += (g[5] - 'A') / 24.0; lon += 1 / 24.0; lat += 1 / 48.0; }
             else { lon += 1; lat += 0.5; }
             return true;
@@ -119,7 +120,7 @@ namespace HamRadioLink.Journal
 
         public static string LatLonToGrid(double lat, double lon)
         {
-            lon += 180; lat += 90;
+            lon = Math.Min(Math.Max(lon + 180, 0), 359.9999); lat = Math.Min(Math.Max(lat + 90, 0), 179.9999);      // 180° Est et pôle Nord : dernier carré, pas une lettre qui n'existe pas
             StringBuilder s = new StringBuilder();
             s.Append((char)('A' + (int)(lon / 20))).Append((char)('A' + (int)(lat / 10)));
             s.Append((int)((lon % 20) / 2)).Append((int)(lat % 10));

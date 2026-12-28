@@ -122,8 +122,7 @@ namespace HamRadioLink.Journal
                 }
                 {   // Rotor 1.14 : décodage des réponses, trame SPID, dialogue avec un faux serveur de rotor réseau
                     double ra; bool pd = Rotor.ParseDigits("+0123\r", out ra) && ra == 123 && Rotor.ParseDigits("AZ=045", out ra) && ra == 45 && !Rotor.ParseDigits("+0999", out ra);
-                    byte[] sf = Rotor.SpidFrame(90); bool spf = sf.Length == 13 && sf[0] == 0x57 && sf[1] == (byte)'0' && sf[2] == (byte)'4' && sf[3] == (byte)'5' && sf[4] == (byte)'0' && sf[11] == 0x2F && sf[12] == 0x20;
-                    byte[] sr = { 0x58, 0, 4, 5, 0, 1, 0, 3, 6, 0, 1, 0x20 }; bool spd = Rotor.SpidDecode(sr, out ra) && Math.Abs(ra - 90) < 0.01;
+                    bool spf, spd; Rotor.SpidCheck(out spd, out spf);
                     System.Net.Sockets.TcpListener tl = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0); tl.Start(); int tp = ((System.Net.IPEndPoint)tl.LocalEndpoint).Port; string got = "0";
                     System.Threading.Thread th = new System.Threading.Thread(() =>
                     {

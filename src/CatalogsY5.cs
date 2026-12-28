@@ -13,7 +13,7 @@ namespace HamRadioLink
         public static string Key(RadioDef d)
         {
             if (d == null || !(d.Bin || d.Leg != null)) return null; Add(Catalogs.D);
-            switch (d.Key)
+            switch (d.Fk)
             {
                 case "ft817": case "ft818": case "rocket": return "y5-ft817";
                 case "ft857": case "ft897": return "y5-ft857";

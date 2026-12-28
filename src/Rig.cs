@@ -29,7 +29,7 @@ namespace HamRadioLink
         readonly HashSet<Ctl> got = new HashSet<Ctl>(); volatile bool loaded; long lastSave, lastLoadMsg; int loadTotal, loadDone;
         readonly StringBuilder rx = new StringBuilder();
         readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
-        volatile bool sendPoll; Thread th; volatile bool run; Ctl lastRead; long lastSentT, lastRxT, startT; string lastCmd = "";
+        volatile bool sendPoll; volatile Thread th; volatile bool run; Ctl lastRead; long lastSentT, lastRxT, startT; string lastCmd = "";
         static readonly Regex IdRx = new Regex(@"^(?:ID(\d{3,4})|1900([0-9A-F]{2}));$");
 
         public string Get(string id) { string v; return V.TryGetValue(id, out v) ? v : null; }
@@ -44,14 +44,52 @@ namespace HamRadioLink
             Reiniting = true;
             try
             {
-                bool ok; ShareLink sl = l as ShareLink;
+                bool mox = MoxOn; if (Tx || PttByButton || mox) { CatLog.Event(Def.Key, "émission arrêtée avant la réouverture du port"); PttByButton = false; WriteOff(l, mox); Thread.Sleep(150); OffAsked(); }      // jamais de port fermé en laissant le poste en émission
+                bool ok; ShareLink sl = Links.Share(l);
                 if (sl != null) ok = sl.Reopen(between, out err);
                 else { l.Close(); if (between != null) between(); else Thread.Sleep(1500); ok = l.Open(out err); }
-                if (ok) { Raw(Def.IdCmd); if (!string.IsNullOrEmpty(Def.Init)) Raw(Def.Init); }
+                if (ok && Link != l) { try { if (offWanted || mox) { WriteOff(l, mox); Thread.Sleep(150); } l.Close(); } catch { } err = "poste déconnecté pendant la réinitialisation"; return false; }      // déconnecté entre-temps : le port n'est pas laissé ouvert
+                if (ok) { if (offWanted) WriteOff(l, mox); Raw(Def.IdCmd); if (!string.IsNullOrEmpty(Def.Init)) Raw(Def.Init); }      // arrêt demandé pendant que le port était fermé : il part maintenant
                 return ok;
             }
             finally { lastRxT = clock.ElapsedMilliseconds; Reiniting = false; }
         }
+        // ---- arrêt de l'émission : il n'est jamais laissé à la seule file des commandes ----
+        // Un arrêt demandé reste « attendu » jusqu'à ce que le poste réponde qu'il est en réception. Tant qu'il répond encore « en émission » (ordre perdu : port rouvert, trame abîmée, poste occupé),
+        // l'ordre est renvoyé toutes les 2 s ; si la liaison se ferme entre-temps, il est écrit une dernière fois avant la fermeture ; si le poste s'est tu (câble débranché), il part dès qu'il répond de nouveau.
+        volatile bool offWanted; long offAt; int offTries; public static int OffEvery = 2000, OffForget = 10000;
+        void OffAsked() { offAt = clock.ElapsedMilliseconds; offTries = 0; offWanted = true; }
+        void TxAsked(Ctl c, string v) { if (c == null || c.Id != "ptt" || v == null) return; if (v == c.OffSend) OffAsked(); else offWanted = false; }
+        internal bool MoxOn { get { Ctl m = Def != null ? Def.Find("mox") : null; return m != null && m.K == Kind.Toggle && IsOn(m); } }
+        // écrit l'arrêt (PTT, et MOX s'il est enclenché) directement sur la liaison, deux fois de suite
+        void WriteOff(ILink l, bool mox)
+        {
+            RadioDef d = Def; if (l == null || d == null) return;
+            for (int n = 0; n < 2; n++)
+                foreach (string id in new string[] { "mox", "ptt" })
+                {
+                    Ctl c = d.Find(id); if (c == null || c.K != Kind.Toggle || string.IsNullOrEmpty(c.Set) || string.IsNullOrEmpty(c.OffSend) || (id == "mox" && !mox)) continue;
+                    try { SendTo(l, Tpl.Fill(c.Set, c.OffSend)); } catch { } Thread.Sleep(Math.Max(20, Gap));
+                }
+        }
+        // arrêt décidé par le programme (délai de sécurité, logiciel ou téléphone disparu, fermeture) : PTT, et MOX s'il est enclenché
+        public void StopTx(string why)
+        {
+            if (Def == null) return; PttByButton = false; Ctl p = Def.Find("ptt"), m = Def.Find("mox");
+            try { if (p != null) Set(p, p.OffSend); if (m != null && m.K == Kind.Toggle && IsOn(m)) Set(m, m.OffSend); } catch (Exception ex) { CatLog.Event(Def.Key, "arrêt de l'émission : " + ex.Message); }
+            if (why != null) CatLog.Event(Def.Key, "émission coupée : " + why);
+        }
+        void OffWatch(long now)
+        {
+            if (!offWanted || Reiniting || !Connected || now - offAt < OffEvery) return;
+            Ctl p = Def.Find("ptt"); if (!Tx) { if (now - offAt > OffForget && (p == null || string.IsNullOrEmpty(p.Read) || p.NoPoll || dead.Contains(p))) offWanted = false; return; }      // rien ne dit que le poste émet : on attend sa réponse, sauf s'il ne sait pas la donner
+            if (p == null || string.IsNullOrEmpty(p.Set) || (Def.Civ < 0 && Get("ptt") == "2")) { offWanted = false; return; }      // Yaesu : « 2 » = émission lancée sur le poste lui-même (micro), plus par le CAT
+            if (++offTries > 15) { offWanted = false; string w = "Le poste émet toujours malgré 15 ordres d'arrêt : arrêtez l'émission sur le poste."; CatLog.Event(Def.Key, w); AlertLog.Add(Def.Name, w); return; }
+            OffAgain(now, "le poste émet encore après l'ordre d'arrêt : ordre renvoyé (" + offTries + ")");
+        }
+        void OffAgain(long now, string why) { Ctl p = Def.Find("ptt"); if (p == null || string.IsNullOrEmpty(p.Set)) return; offAt = now; CatLog.Event(Def.Key, why); Raw(Tpl.Fill(p.Set, p.OffSend)); }
+        // ordres déjà donnés (file des commandes, réglages regroupés) : le temps de partir avant que la liaison se ferme
+        void Drain(int ms) { int t0 = Environment.TickCount; while (unchecked(Environment.TickCount - t0) < ms) { lock (sync) if (outq.Count == 0 && coal.Count == 0) return; Thread.Sleep(10); } }
         public string VoxSrc;   // source audio du VOX lue sur le poste (FT-2000, FTdx10) : "0" micro, "1" data
         public bool PttByButton; long pttSince; bool pttSaw;
         public int PttLimit { get { return Def != null ? Cfg.GetInt("ptt.timeout." + Def.Key, Def.Fk == "ft2000" ? 30 : 0) : 0; } }
@@ -65,7 +103,7 @@ namespace HamRadioLink
             long el = clock.ElapsedMilliseconds - pttSince;
             if (Tx) pttSaw = true; else if (pttSaw || (el > 5000 && Link != null && Connected)) { PttByButton = false; return false; }      // fin d'émission (touche, Échap, poste…) ou le poste n'a jamais émis
             int lim = PttLimit; if (lim <= 0 || el < lim * 1000L) return false;
-            PttByButton = false; Set(p, p.OffSend); { Ctl mx = Def.Find("mox"); if (mx != null && IsOn(mx)) Set(mx, mx.OffSend); } CatLog.Event(Def.Key, "émission coupée après " + lim + " s (délai de sécurité TX)"); return true;
+            StopTx("délai de sécurité TX de " + lim + " s"); return true;
         }
         public bool Tx { get { Ctl p = Def != null ? Def.Find("ptt") : null; return p != null && p.IsOn(Get("ptt")); } }
         public void Feed(string s) { OnData(s); }
@@ -149,15 +187,24 @@ namespace HamRadioLink
         }
         public void Disconnect()
         {
-            SaveState(); run = false; if (Def != null && Def.Fk == Ts890Net.Key) { try { Ts890Net.Detach(this); } catch { } } ILink l = Link; Link = null; if (l != null) CatLog.Event(Def != null ? Def.Key : "?", "déconnexion de " + l.Name);
-            if (l != null) { try { l.Data -= OnData; l.Close(); } catch { } }
+            if (Link != null && th != Thread.CurrentThread) { TuneMic.Leave(this); TCall.Leave(this); RxAudio.Leave(this); }      // réglages provisoires (puissance du TUNE, volume coupé par l'écoute sur le PC) : rendus au poste avant de le quitter
+            SaveState(); ILink l = Link; Thread t = th; bool own = t == null || t == Thread.CurrentThread; bool mox = l != null && MoxOn, tx = l != null && (Tx || PttByButton || offWanted);
+            if (l != null && !own && Connected && !Reiniting) Drain(400);
+            run = false; th = null; if (Def != null && Def.Fk == Ts890Net.Key) { try { Ts890Net.Detach(this); } catch { } } Link = null; if (l != null) CatLog.Event(Def != null ? Def.Key : "?", "déconnexion de " + l.Name);
+            if (l != null)
+            {
+                if (!own) { try { t.Join(tx || mox ? 1500 : 600); } catch { } }      // la boucle n'écrit plus rien après l'arrêt
+                if (tx || mox) { CatLog.Event(Def.Key, "émission arrêtée avant la fermeture de la liaison"); try { WriteOff(l, mox); Thread.Sleep(150); } catch { } }      // un poste n'est jamais quitté en émission ; 150 ms : le temps que les octets partent (fermer le port jette ceux qui attendent)
+                try { l.Data -= OnData; l.Close(); } catch { }
+            }
+            PttByButton = false; offWanted = false; lock (sync) { outq.Clear(); coal.Clear(); }
             Connected = false; Status = "Déconnecté — choisissez l'interface et le port en haut à droite, puis CONNECTER (le poste virtuel sert de démonstration)"; Version++;
-            string oldPtt; V.TryRemove("ptt", out oldPtt);      // plus de liaison : l'état émission n'est plus connu (sinon la dernière valeur restait servie aux logiciels, « TX = 1 » à l'infini)
+            string oldPtt; V.TryRemove("ptt", out oldPtt); if (mox) V.TryRemove("mox", out oldPtt);      // plus de liaison : l'état émission n'est plus connu (sinon la dernière valeur restait servie aux logiciels, « TX = 1 » à l'infini)
         }
 
         // ------------------------------------------------------------- écriture
         // v : valeur à placer dans {v} (pour une action : null). La mise à jour locale est immédiate.
-        public string[] G90Modes = new string[2]; public int G90SwapTick = int.MinValue / 2;   // G90 : dernier mode connu de chaque VFO (A, B), sauvegardé dans settings.ini (g90.modeA / g90.modeB)
+        public string[] G90Modes = new string[2]; public int G90SwapTick = Environment.TickCount - 10000;   // G90 : dernier mode connu de chaque VFO (A, B), sauvegardé dans settings.ini (g90.modeA / g90.modeB)
         public bool G90Data;   // G90 : mode données (DATA-U / DATA-L) activé par la face
         public bool G90B;   // G90 : VFO B sélectionné (suivi des touches A ⇄ B, le poste ne le dit pas)
         // G90 : le poste ne connaît que « le VFO sélectionné » (élément fa) et « l'autre » (élément fb), à la lecture comme à l'écriture. Une case VFO A ou VFO B de la face désigne donc l'un ou l'autre selon le VFO actif ;
@@ -215,7 +262,7 @@ namespace HamRadioLink
                 if (v == "D1" || v == "D0") { G90Data = true; V[c.Id] = v == "D1" ? "01" : "00"; Version++; Raw("2600" + (v == "D1" ? "01" : "00") + "0101;"); return; }
                 G90Data = false;
             }
-            if (v != null) V[c.Id] = v; if (c.Id == "clar0" && Def != null && Def.Bin && Def.Find("clarf") != null) V["clarf"] = "0";      // FT-817 et assimilés : CLAR 0 remet aussi le décalage affiché à zéro (le poste ne le renvoie pas)
+            TxAsked(c, v); if (v != null) V[c.Id] = v; if (c.Id == "clar0" && Def != null && Def.Bin && Def.Find("clarf") != null) V["clarf"] = "0";      // FT-817 et assimilés : CLAR 0 remet aussi le décalage affiché à zéro (le poste ne le renvoie pas)
             Version++;
             Hooks(c, v);
             if (c.Local) { if (c.K == Kind.Choice && v != null) Cfg.Set("local." + c.Id, v); return; }
@@ -399,10 +446,10 @@ namespace HamRadioLink
         long ft8Until;
         void Ft8Hold(int ms) { long t = clock.ElapsedMilliseconds + ms; if (t > ft8Until) ft8Until = t; }
         // FT-2000, touche PROC (relevé sur le vrai poste, 2026-12-07) : PR0 = rien, PR2 = MIC EQ seul, PR1 = MIC EQ + PROC ; la touche du poste fait 0 -> 2 -> 1 -> 0
-        public void Ft2000ProcCycle()
+        public void Ft2000ProcCycle(string to = null)      // to : état voulu, sinon le suivant du cycle
         {
             Ctl pr = Def.Find("proc"); if (pr == null) return;
-            string cur = Get("proc"); string nx = cur == "2" ? "1" : cur == "1" ? "0" : "2";
+            string cur = Get("proc"); string nx = to ?? (cur == "2" ? "1" : cur == "1" ? "0" : "2");
             SetRadio(pr, nx);
         }
         void Seq(List<KeyValuePair<Ctl, string>> q)
@@ -487,7 +534,7 @@ namespace HamRadioLink
         {
             if (c == null || string.IsNullOrEmpty(c.Set) || v == null) return;
             if (Loading && !(c.Id == "ptt" && v == c.OffSend)) return;
-            V[c.Id] = v; hold[c.Id] = clock.ElapsedMilliseconds + 2500; Version++; Raw(Tpl.Fill(c.Set, v));
+            TxAsked(c, v); V[c.Id] = v; hold[c.Id] = clock.ElapsedMilliseconds + 2500; Version++; Raw(Tpl.Fill(c.Set, v));
         }
         // texte brut (déjà complet, peut contenir {wait:ms})
         public void Raw(string text) { if (string.IsNullOrEmpty(text)) return; lock (sync) outq.Enqueue(text); }
@@ -510,7 +557,7 @@ namespace HamRadioLink
         // ------------------------------------------------------------- boucle
         void Loop()
         {
-            while (run)
+            while (run && th == Thread.CurrentThread)      // une reconnexion immédiate démarre une nouvelle boucle : l'ancienne s'arrête, jamais deux à la fois
             {
                 try
                 {
@@ -527,7 +574,7 @@ namespace HamRadioLink
                             }
                         }
                     }
-                    CheckLoaded(now); if (loaded && now - lastSave > 15000) SaveState(); if (loaded) Ft8Watch(now);
+                    CheckLoaded(now); if (loaded && now - lastSave > 15000) SaveState(); if (loaded) Ft8Watch(now); OffWatch(now);
                     bool poll = false; if (cmd == null) { cmd = NextPoll(now); poll = cmd != null; } sendPoll = poll;
                     if (cmd != null) SendText(cmd);
                     Thread.Sleep(Gap);
@@ -560,9 +607,10 @@ namespace HamRadioLink
             next[best] = now + period; lastRead = best; return best.Read;
         }
 
-        void SendText(string text)
+        void SendText(string text) { SendTo(Link, text); }
+        void SendTo(ILink l, string text)
         {
-            ILink l = Link; if (l == null) return;
+            if (l == null) return;
             foreach (string st in Tpl.Steps(text))
             {
                 if (st.Length > 0 && st[0] == '\0') { Thread.Sleep(Math.Min(5000, int.Parse(st.Substring(1)))); continue; }
@@ -602,7 +650,11 @@ namespace HamRadioLink
             }
             Match idm = IdRx.Match(m);
             if (idm.Success) { SeenId = idm.Groups[1].Success ? idm.Groups[1].Value : idm.Groups[2].Value; }
-            if (!Connected) { Connected = true; Status = "Connecté"; }
+            if (!Connected)
+            {
+                Connected = true; Status = "Connecté"; if (offWanted && !Reiniting) OffAgain(now, "arrêt de l'émission demandé pendant que le poste ne répondait plus : ordre renvoyé");
+                if (loaded && !Reiniting) { CatLog.Event(Def.Key, "le poste répond de nouveau"); if (!string.IsNullOrEmpty(Def.Init)) Raw(Def.Init); }      // poste éteint puis rallumé : ses ordres de départ (information automatique, choix des mesures…) sont à redonner
+            }
             bool any = false;
             string pre = m.Substring(0, Math.Min(2, m.Length));
             foreach (Ctl c in Def.C)
@@ -613,8 +665,9 @@ namespace HamRadioLink
                 foreach (string gn in re.GetGroupNames())
                 {
                     if (char.IsDigit(gn[0])) continue; string key = gn == "v" ? c.Id : gn; Group g = mt.Groups[gn]; if (!g.Success) continue;
+                    if (offWanted && key == "ptt") { Ctl pk = Def.Find("ptt"); if (pk != null && !pk.IsOn(g.Value)) offWanted = false; }      // le poste confirme qu'il est en réception
                     long h; if (hold.TryGetValue(key, out h) && now < h) continue;
-                    if (key == "af" && RxAudio.Active(this)) continue;   // volume AF affiché = volume de l'écoute sur le PC (le poste, lui, est à 0)
+                    if (key == "af" && RxAudio.Active(this) && RxAudio.Held(Def.Key)) continue;   // volume AF affiché = volume de l'écoute sur le PC (le poste, lui, est à 0)
                     string val = g.Value; if (key.StartsWith("vctf")) { int vr; if (int.TryParse(val, out vr)) val = VctShow(vr).ToString(); } Ctl tgt = key == c.Id ? c : Def.Find(key);
                     if (tgt != null && tgt.K == Kind.Choice) { foreach (Item it in tgt.ItemList) if (it.Match(val)) { val = it.Code; break; } }
                     string old; if (!V.TryGetValue(key, out old) || old != val) { V[key] = val; any = true; }

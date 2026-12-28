@@ -45,7 +45,7 @@ namespace HamRadioLink
             }
         }
         // page Ordres parlés avec ses plus longs messages : reconnaissance vocale absente de Windows (rien n'est ouvert)
-        const string Orders = "Ordres parlés"; static void Longest(bool on) { Cfg.SetBool("voix.ordres", on); VoiceCmd.TestTrouble(on ? VoiceEngine.None : null); }
+        const string Orders = "Ordres parlés"; static void Longest(bool on) { Cfg.SetBool("voix.ordres", on); VoiceCmd.TestTrouble(on ? VoiceEngine.None("en") : null); }
         public static void Run(Action<bool, string> check, Action<string> info)
         {
             string img = Environment.GetEnvironmentVariable("HRL_IMAGES"), cut = Environment.GetEnvironmentVariable("HRL_TRANCHE");      // HRL_TRANCHE=1/3 : un poste sur trois, à partir du premier
@@ -57,7 +57,7 @@ namespace HamRadioLink
                 RadioDef d = Radios.ByKey(key); if (d == null) { check(false, "pages : pas de poste " + key); continue; } Rig r = new Rig(); r.Def = d;
                 using (OptionsDlg o = new OptionsDlg(r, delegate { return 0; })) for (int i = 0; i < o.TestNames.Count; i++)
                 {
-                    if (o.TestNames[i] == Orders) { Longest(true); Panel q = o.TestShow(i); foreach (Control c in q.Controls) if (c is Label && c.Text.StartsWith("Gardez le bouton")) c.Text = "Écoute impossible : " + VoiceEngine.None + "."; List<string> cutm = new List<string>(); Look(q, q.Width, q.Height, "Ordres parlés, message long", cutm); Longest(false); foreach (string b in cutm) if (seen.Add(b)) check(false, b + "  [" + key + "]"); }
+                    if (o.TestNames[i] == Orders) { Longest(true); Panel q = o.TestShow(i); foreach (Control c in q.Controls) if (c is Label && c.Text.StartsWith("Gardez le bouton")) c.Text = "Écoute impossible : " + VoiceEngine.None("en") + "."; List<string> cutm = new List<string>(); Look(q, q.Width, q.Height, "Ordres parlés, message long", cutm); Longest(false); foreach (string b in cutm) if (seen.Add(b)) check(false, b + "  [" + key + "]"); }
                     Panel p = o.TestShow(i); pages++; List<string> bad = new List<string>(); bool roll = p.AutoScroll; Look(p, p.Width - (roll ? SystemInformation.VerticalScrollBarWidth : 0), roll ? 9999 : p.Height, o.TestNames[i], bad); foreach (string b in bad) if (seen.Add(b)) check(false, b + "  [" + key + "]");
                 }
             }

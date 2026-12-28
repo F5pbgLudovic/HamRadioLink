@@ -62,7 +62,7 @@ namespace HamRadioLink
             for (int i = 0; i < n; i++) { double e = Math.Min(1.0, Math.Min(i, n - 1 - i) / (double)fade); w.Write((short)Math.Round(Math.Sin(2 * Math.PI * hz * i / sr) * amp * e)); }
             w.Flush(); return m.ToArray();
         }
-        static volatile bool alarm; static Thread th; static System.Windows.Forms.Timer tm; static Func<List<Rig>> rigs; static readonly Dictionary<Rig, int> since = new Dictionary<Rig, int>();
+        static volatile bool alarm; static Thread th; static System.Windows.Forms.Timer tm; internal static Func<List<Rig>> rigs; static readonly Dictionary<Rig, int> since = new Dictionary<Rig, int>();
         static Rig dropRig; static Ctl dropCtl; static string dropOrig; static Form alertForm; static Label alertLbl; static Button btnRest;
         public static bool Alarming { get { return alarm; } }
         public static string Notice;                 // message à afficher (alerte terminée toute seule)
@@ -93,7 +93,7 @@ namespace HamRadioLink
         public static bool Silent;                   // essais automatiques : ni bips ni fenêtre
         public static void Tick(int now)
         {
-            if (alarm) { if (alertLbl != null) alertLbl.Text = Msg(alarmRig, Ratio(alarmRig)); double rc = Ratio(alarmRig); bool idle = alarmRig == null || !alarmRig.Tx; if (ShouldClear(idle && (rc < 0 || rc >= Threshold) ? 1.0 : rc, ref clearSince, now, Threshold, ClearMs)) { bool keep = KeepReduced; string w = "Alerte ROS terminée : " + (idle && (rc < 0 || rc >= Threshold) ? "l'émission est terminée" : "le ROS est revenu à " + rc.ToString("0.0")) + (dropCtl != null ? (keep ? ". Puissance laissée réduite (" + dropOrig + " avant), comme demandé dans les paramètres." : ". Puissance rétablie à " + dropOrig + ".") : "."); CatLog.Event("ros", w); Notice = w; Stop(!keep); } return; }
+            if (alarm) { if (alertLbl != null) alertLbl.Text = Msg(alarmRig, Ratio(alarmRig)); double rc = Ratio(alarmRig); bool idle = alarmRig == null || !alarmRig.Tx; if (ShouldClear(idle && (rc < 0 || rc >= Threshold) ? 1.0 : rc, ref clearSince, now, Threshold, ClearMs)) { bool keep = KeepReduced, live = dropRig != null && dropRig.Live, ours = live && DropIsOurs(); string w = "Alerte ROS terminée : " + (idle && (rc < 0 || rc >= Threshold) ? "l'émission est terminée" : "le ROS est revenu à " + rc.ToString("0.0")) + (dropCtl != null ? (keep ? ". Puissance laissée réduite (" + dropOrig + " avant), comme demandé dans les paramètres." : ours ? ". Puissance rétablie à " + dropOrig + "." : live ? ". Puissance changée pendant l'alerte : laissée comme elle est." : ". Poste déconnecté : puissance non rétablie (" + dropOrig + " avant).") : "."); CatLog.Event("ros", w); Notice = w; Stop(!keep && ours); } return; }
             if (!On || rigs == null) return;
             foreach (Rig r in rigs())
             {
@@ -105,6 +105,8 @@ namespace HamRadioLink
             }
         }
         static Rig alarmRig;
+        // la puissance est encore celle que l'alerte a réglée ? (sinon l'opérateur ou la sécurité de l'ampli l'a changée entre-temps : la valeur d'avant n'est pas remise toute seule)
+        static bool DropIsOurs() { int ov, cv; return dropRig == null || dropCtl == null || !int.TryParse(dropOrig, out ov) || !int.TryParse(dropRig.Get(dropCtl.Id) ?? "", out cv) || Math.Abs(cv - Reduced(dropCtl, ov)) <= Math.Max(1, (dropCtl.Max - dropCtl.Min) / 50); }
         static string Msg(Rig r, double ro) { return "ROS " + (ro < 0 ? "?" : ro.ToString("0.0")) + " — seuil " + Threshold.ToString("0.0") + "\n" + (r != null && r.Def != null ? CmdServer.ModelName(r.Def) : "") + (dropCtl != null ? "\nPuissance réduite à " + DropPct + " % (était " + dropOrig + ")." : ""); }
         static void Trigger(Rig r, double ro)
         {

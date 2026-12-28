@@ -21,8 +21,9 @@ namespace HamRadioLink
             Stop();
             if (!Cfg.GetBool("noip.on", false)) return;
             Status = Names[Svc] + " : démarrage…";
-            timer = new Timer(delegate { Run(); }, null, 3000, 5 * 60 * 1000);
+            timer = new Timer(delegate { Run(); }, null, First, Every);
         }
+        internal static int First = 3000, Every = 5 * 60 * 1000; internal static Func<string, string> Fake;      // Fake : essais automatiques, réponse sans Internet
         public static void Stop() { lock (gate) { if (timer != null) { timer.Dispose(); timer = null; } } Status = "DDNS : inactif"; }
 
         static void Run()
@@ -33,9 +34,11 @@ namespace HamRadioLink
                 string host = Cfg.Get("noip.host", ""), user = Cfg.Get("noip.user", ""), pw = Cfg.Get("noip.pw", "");
                 long last; long.TryParse(Cfg.Get("noip.last", "0"), out last);
                 bool refresh = DateTime.UtcNow.Ticks - last > TimeSpan.FromDays(7).Ticks;
-                string r = Update(host, user, pw, Cfg.Get("noip.ip", ""), refresh);
-                if (r != null) Status = r;
-                if (r != null && r.IndexOf("identifiants refusés") >= 0) Stop2();      // inutile d'insister : No-IP bloque les comptes qui répètent
+                string code; Status = Update(Svc, host, user, pw, Cfg.Get("noip.ip", ""), refresh, out code);
+                if (code.Length == 0 || code == "good" || code == "nochg") return;
+                // refus : inutile d'insister, ces services bloquent les comptes qui répètent la même demande ; panne de leur côté ou réponse inconnue : pas de nouvel essai avant 30 minutes (leur règle)
+                if (Array.IndexOf(Final, code) >= 0) { Stop2(); Status += " ; plus aucun essai avant un changement de réglage"; }
+                else lock (gate) { if (timer != null) timer.Change(30 * 60 * 1000, Every); }
             }
             catch (Exception ex) { Status = Names[Svc] + " : " + ex.Message; }
             finally { lock (gate) { busy = false; } }
@@ -47,12 +50,12 @@ namespace HamRadioLink
         static readonly string[] Urls = { "https://dynupdate.no-ip.com/nic/update", "https://api.dynu.com/nic/update", "https://freedns.afraid.org/nic/update", "https://www.duckdns.org/update", "https://nic.changeip.com/nic/update", "https://members.dyndns.org/nic/update" };
         public static readonly string[] Sites = { "noip.com", "dynu.com", "freedns.afraid.org", "duckdns.org", "changeip.com", "dyn.com" };
         public static int Svc { get { int v = Cfg.GetInt("noip.svc", 0); return v >= 0 && v < Names.Length ? v : 0; } }
-        public static string Update(string host, string user, string pw, string knownIp, bool force) { return Update(Svc, host, user, pw, knownIp, force); }
+        static readonly string[] Final = { "badauth", "nohost", "notfqdn", "numhost", "badagent", "!donator", "abuse" };
 
-        /// <summary>Lit l'adresse publique et met à jour le service choisi si nécessaire (force = même sans changement). Renvoie un texte d'état.</summary>
-        public static string Update(int svc, string host, string user, string pw, string knownIp, bool force)
+        /// <summary>Lit l'adresse publique et met à jour le service choisi si nécessaire (force = même sans changement). Renvoie un texte d'état ; code = premier mot de la réponse du service, vide si rien ne lui a été demandé.</summary>
+        public static string Update(int svc, string host, string user, string pw, string knownIp, bool force, out string code)
         {
-            string n = Names[svc]; bool duck = svc == 3;
+            code = ""; string n = Names[svc]; bool duck = svc == 3;
             if (host.Length == 0 || pw.Length == 0 || (!duck && user.Length == 0)) return n + " : nom d'hôte, compte ou mot de passe manquant";
             try { ServicePointManager.SecurityProtocol = (SecurityProtocolType)(3072 | 768 | 192); } catch { }
             string ip = Get(svc == 0 ? "https://ip1.dynupdate.no-ip.com/" : "https://api.ipify.org/", null, null).Trim();
@@ -73,6 +76,7 @@ namespace HamRadioLink
                     case "good": txt = n + " : " + host + " mis à jour → " + ip; break;
                     case "nochg": txt = n + " : " + host + " = " + ip + " (déjà à jour)"; break;
                     case "nohost": txt = n + " : nom d'hôte inconnu sur ce compte"; break;
+                    case "notfqdn": txt = n + " : nom d'hôte incomplet (il faut le nom entier, par exemple monposte.ddns.net)"; break;
                     case "badauth": txt = n + " : identifiants refusés (utiliser les identifiants DDNS du nom d'hôte si l'authentification à deux facteurs est active)"; break;
                     case "badagent": txt = n + " : client refusé"; break;
                     case "abuse": txt = n + " : compte bloqué pour abus (trop de mises à jour)"; break;
@@ -81,12 +85,13 @@ namespace HamRadioLink
                 }
             }
             if (w == "good" || w == "nochg") { Cfg.Set("noip.ip", ip); Cfg.Set("noip.last", DateTime.UtcNow.Ticks.ToString()); Cfg.Save(); }
-            CatLog.Event("noip", txt);
+            code = w; CatLog.Event("noip", txt);
             return txt;
         }
 
         static string Get(string url, string user, string pw)
         {
+            if (Fake != null) return Fake(url);
             HttpWebRequest rq = (HttpWebRequest)WebRequest.Create(url);
             rq.UserAgent = "HamRadioLink/" + MainForm.Version; rq.Timeout = 15000;
             if (user != null) rq.Headers["Authorization"] = "Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes(user + ":" + pw));

@@ -42,7 +42,7 @@ namespace HamRadioLink
         protected override void Wheel(MouseEventArgs e)
         {
             Point p = PointToClient(Control.MousePosition); bool o = OnRing(p); Ctl c = Pick(o); if (c == null) return;
-            int s = Math.Max(Math.Max(1, c.Step), (int)Math.Round((Mx(c) - c.Min) * WheelPct / 100.0)); if ((Control.ModifierKeys & Keys.Shift) != 0) s = Math.Max(Math.Max(1, c.Step), s / 4);
+            int s = HKnob.NotchOf(c, Mx(c)); if ((Control.ModifierKeys & Keys.Shift) != 0) s = Math.Max(Math.Max(1, c.Step), s / 4);
             User(o, (o ? vo : vi) + (e.Delta > 0 ? s : -s));
         }
         static double Frac(Ctl c, int v, int mx) { return mx > c.Min ? Math.Max(0, Math.Min(1, (v - c.Min) / (double)(mx - c.Min))) : 0; }
@@ -96,7 +96,7 @@ namespace HamRadioLink
         protected override void DblClick(MouseEventArgs e) { Ctl s = Src; if (s == null || LockPots) return; if (s.Mid != int.MinValue) Set(s.Mid); else if (s.Min < 0 && s.Max > 0) Set(0); }
         protected override void Wheel(MouseEventArgs e)
         {
-            Ctl s = Src; if (s == null || LockPots) return; int st = Math.Max(Math.Max(1, s.Step), (int)Math.Round((Mx(s) - s.Min) * WheelPct / 100.0)); if ((Control.ModifierKeys & Keys.Shift) != 0) st = Math.Max(Math.Max(1, s.Step), st / 4);
+            Ctl s = Src; if (s == null || LockPots) return; int st = HKnob.NotchOf(s, Mx(s)); if ((Control.ModifierKeys & Keys.Shift) != 0) st = Math.Max(Math.Max(1, s.Step), st / 4);
             Set(val + (e.Delta > 0 ? st : -st));
         }
         protected override void Draw(Graphics g)

@@ -30,41 +30,41 @@ namespace HamRadioLink.Journal
             new PortDef("x1", Tr.T("Port libre n° 1 (0 = inutilisé)"), 0, Tr.T("ex. 2238 pour une seconde instance de WSJT-X")),
             new PortDef("x2", Tr.T("Port libre n° 2 (0 = inutilisé)"), 0, Tr.T("ex. 2239 pour une troisième instance de WSJT-X")) };
 
-        static readonly List<UdpClient> socks = new List<UdpClient>(); static SynchronizationContext ui; static volatile bool run;
+        static readonly List<UdpClient> socks = new List<UdpClient>(); static volatile bool run;
         public static bool Disabled; public static int Received = 0; public static string Error = ""; public static List<int> Open = new List<int>();
 
         public static void Start()
         {
             if (run || Disabled) return;
-            ui = SynchronizationContext.Current; Error = ""; Open.Clear(); run = true;
+            Error = ""; Open.Clear(); run = true; Inbox.Start();
             foreach (PortDef p in Ports)
             {
                 int port = p.Value; if (port <= 0 || Open.Contains(port)) continue;
                 try
                 {
                     UdpClient u = new UdpClient(); u.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
-                    u.Client.Bind(new IPEndPoint(IPAddress.Any, port)); socks.Add(u); Open.Add(port);
+                    u.Client.Bind(new IPEndPoint(IPAddress.Any, port)); lock (socks) socks.Add(u); Open.Add(port);
                     Thread th = new Thread(delegate() { Loop(u); }) { IsBackground = true, Name = "qso-udp-" + port }; th.Start();
                 }
                 catch (Exception ex) { Error += Tr.T("port UDP ") + port + " : " + ex.Message + "\r\n"; }
             }
         }
 
-        public static void Stop() { run = false; foreach (UdpClient u in socks) { try { u.Close(); } catch { } } socks.Clear(); Open.Clear(); }
+        public static void Stop() { run = false; List<UdpClient> l; lock (socks) { l = new List<UdpClient>(socks); socks.Clear(); } foreach (UdpClient u in l) { try { u.Close(); } catch { } } Open.Clear(); }
+        static bool Alive(UdpClient u) { lock (socks) return socks.Contains(u); }      // faux : port refermé (réglages changés, fermeture), son fil se termine
         public static void Restart() { Stop(); Start(); }
 
         static void Loop(UdpClient u)
         {
-            while (run)
+            while (Alive(u))
             {
                 try
                 {
                     IPEndPoint ep = new IPEndPoint(IPAddress.Any, 0); byte[] d = u.Receive(ref ep);
                     string adif = Decode(d); if (adif == null) continue;
-                    Received++;
-                    if (ui != null) ui.Post(delegate { Store(adif); }, null); else Store(adif);
+                    Received++; Inbox.Add(adif);
                 }
-                catch { if (!run) return; Thread.Sleep(200); }
+                catch (Exception ex) { if (!Alive(u)) return; Error = ex.Message; Thread.Sleep(200); }
             }
         }
 
@@ -80,9 +80,9 @@ namespace HamRadioLink.Journal
                     if (U32(d, 8) != 12) return null;      // schéma WSJT-X (Qt, grand-boutiste) : magic, schéma, type, id, puis le texte ADIF
                     int o = 12; uint n = U32(d, o); o += 4; if (n != 0xFFFFFFFF) o += (int)n;
                     uint m = U32(d, o); o += 4; if (m == 0xFFFFFFFF || o + m > d.Length) return null;
-                    return Encoding.UTF8.GetString(d, o, (int)m);
+                    byte[] x = new byte[m]; Array.Copy(d, o, x, 0, (int)m); return Adif.Decode(x);
                 }
-                string t = Encoding.UTF8.GetString(d);
+                string t = Adif.Decode(d);
                 if (t.IndexOf("<contactinfo", StringComparison.OrdinalIgnoreCase) >= 0) return FromN1mm(t);
                 if (t.IndexOf("<eor>", StringComparison.OrdinalIgnoreCase) >= 0 && t.IndexOf("<call:", StringComparison.OrdinalIgnoreCase) >= 0) return t;
             }
@@ -112,25 +112,6 @@ namespace HamRadioLink.Journal
         public static readonly string[] BandNames = { "160m", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m", "2m", "70cm" };
         public static string BandOf(long hz) { double m = hz / 1e6; for (int i = 0; i < Bands.Length; i++) if (m >= Bands[i][0] && m <= Bands[i][1]) return BandNames[i]; return ""; }
 
-        // Dans le fil de la fenêtre principale (la connexion à la base n'est utilisée que là).
-        static void Store(string adif)
-        {
-            try
-            {
-                if (App.Log == null && !Hub.Connect(null)) return;
-                string want = HamRadioLink.Cfg.Get("wsjt.log", ""); LogRef dest = null;   // journal de destination choisi (vide = journal actif)
-                if (want.Length > 0 && App.Logs != null) { dest = App.Logs.Find(l => l.Name == want); if (dest == App.CurrentLog) dest = null; }
-                if (dest != null)
-                {   // autre journal que celui affiché : connexion séparée, le journal affiché ne change pas
-                    string h, u, p; int pt; App.ServerOf(dest, out h, out pt, out u, out p);
-                    using (MySqlClient db2 = new MySqlClient(h, pt, u, p, dest.Schema)) { db2.Open(); int a2, d2; AdifImport.Live(new PeerLog(db2, dest.Schema), adif, out a2, out d2); }
-                    return;
-                }
-                int a, du; AdifImport.Live(App.Log, adif, out a, out du);
-                Hub.Refresh();
-            }
-            catch (Exception ex) { Error = ex.Message; }
-        }
     }
 
     // « Réglages des ports » : tous les ports de réception, leurs valeurs par défaut et un exemple.
@@ -158,7 +139,7 @@ namespace HamRadioLink.Journal
             Ui.Btn(this, Tr.T("Valeurs par défaut"), 12, 470 - 40, 140, 28, (s, e) => { for (int i = 0; i < tb.Length; i++) tb[i].Text = WsjtListener.Ports[i].Default.ToString(); });
             ShowState();
         }
-        void ShowState() { status.Text = WsjtListener.Open.Count == 0 ? Tr.T("Aucun port ouvert.") + (WsjtListener.Error.Length > 0 ? "\r\n" + WsjtListener.Error : "") : Tr.T("Ports ouverts : ") + string.Join(", ", WsjtListener.Open.ConvertAll(x => x.ToString()).ToArray()) + (WsjtListener.Error.Length > 0 ? "\r\nOccupés : " + WsjtListener.Error.Replace("\r\n", " ; ") : ""); }
+        void ShowState() { status.Text = WsjtListener.Open.Count == 0 ? Tr.T("Aucun port ouvert.") + (WsjtListener.Error.Length > 0 ? "\r\n" + WsjtListener.Error : "") : Tr.T("Ports ouverts : ") + string.Join(", ", WsjtListener.Open.ConvertAll(x => x.ToString()).ToArray()) + (WsjtListener.Error.Length > 0 ? Tr.T("\r\nOccupés : ") + WsjtListener.Error.Replace("\r\n", " ; ") : ""); }
         void Apply()
         {
             for (int i = 0; i < tb.Length; i++) { int v; if (!int.TryParse(tb[i].Text.Trim(), out v) || v < 0 || v > 65535) { MessageBox.Show(this, Tr.T("Port invalide : ") + WsjtListener.Ports[i].Label); return; } WsjtListener.Ports[i].Value = v; }

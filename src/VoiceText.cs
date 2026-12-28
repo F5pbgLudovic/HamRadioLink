@@ -13,8 +13,6 @@ namespace HamRadioLink
         static string Three(long n) { return n >= 100 ? n.ToString(CultureInfo.InvariantCulture) : n >= 10 ? "zéro " + n : n > 0 ? "zéro zéro " + n : "zéro zéro zéro"; }
         static string Hz(long h) { return h > 0 ? " virgule " + Digits(h.ToString("000", CultureInfo.InvariantCulture).TrimEnd('0')) : ""; }      // les hertz après la virgule, sans zéros inutiles : 500 = « 5 », 50 = « zéro 5 », 250 = « 25 »
         public static string Freq(long hz) { if (hz <= 0) return "fréquence inconnue"; long m = hz / 1000000; return m > 0 ? m + " mégahertz " + Three(hz / 1000 % 1000) + Hz(hz % 1000) : hz / 1000 + Hz(hz % 1000) + " kilohertz"; }
-        // après un petit déplacement dans le même mégahertz : « 230 virgule 5 »
-        public static string FreqShort(long hz) { return hz < 1000000 ? Freq(hz) : Three(hz / 1000 % 1000) + Hz(hz % 1000); }
         // « 20 mètres », « 70 centimètres », "" hors bande amateur
         public static string Band(long hz)
         {
@@ -28,11 +26,11 @@ namespace HamRadioLink
             "OFF=arrêt,STOP=arrêt,ON=marche,FAST=rapide,MID=moyen,MEDIUM=moyen,SLOW=lent,AUTO=automatique,NORM=normal,WIDE=large,NAR=étroit,NARROW=étroit,FULL=complet,SOFT=doux,SHARP=raide,FLAT=plat,THRU=direct,SYNC=synchro,BAL=balance,"
             + "DB=décibels,HZ=hertz,KHZ=kilohertz,MHZ=mégahertz,W=watts,WPM=mots par minute,MS=millisecondes,ANT=antenne,FIL=filtre,MAN=manuel,NIV=niveau,LEV=niveau,LARG=largeur,FRÉQ=fréquence,DLY=délai,DELAY=délai,POS=position,"
             + "PRE=préampli,AMP=préampli,PRÉAMP=préampli,MAIN=principal,SUB=secondaire,DUAL=double,MIC=micro,SIMPLEX=simplexe,DIG=numérique,DIGL=dig L,DIGU=dig U,MEM=mémoire,MÉM=mémoire,EXT=externe,INT=interne,IN=entrée,DÉF=par défaut,"
-            + "PKT=paquet,NFM=F M étroite,WFM=F M large,ENC=encodeur,DEC=décodeur,TONE=tonalité,TUNE=accord,MUTE=muet,MSG=message,NCH=notch,CAR=porteuse,OPT=optique,MONI=monitoring,MON=monitoring,PRÉSÉLECT=présélecteur,PROG=programme,DUP=duplex");
+            + "CENTER=centré,FIXED=fixe,FIX=fixe,SCROLL=défilement,CURSOR=curseur,MOY=moyen,ÉTR=étroit,ABS=absolu,COMP=compresseur,SWR=R O S,PKT=paquet,NFM=F M étroite,WFM=F M large,ENC=encodeur,DEC=décodeur,TONE=tonalité,TUNE=accord,MUTE=muet,MSG=message,NCH=notch,CAR=porteuse,OPT=optique,MONI=monitoring,MON=monitoring,PRÉSÉLECT=présélecteur,PROG=programme,DUP=duplex");
         // un mot en capitales sans voyelle, ou de deux lettres, est épelé ; ces sigles-là aussi, malgré leur voyelle ; ces petits mots jamais
-        static readonly HashSet<string> Letters = new HashSet<string>("USB,AGC,ATU,AFC,AIP,AMC,ANC,ANF,APF,AQS,RIT,XIT,VFO,IPO,EDSP,ESSB,AFSK,TCI,IAB,ACC,ARS,BEF,SAM,DSE,UTC,QSO".Split(',')), Small = new HashSet<string>("DU,DE,EN,ET,OU,LE,LA,AU,UN".Split(','));
+        static readonly HashSet<string> Letters = new HashSet<string>("USB,AGC,ALC,ATU,AFC,AIP,AMC,ANC,ANF,APF,AQS,RIT,XIT,VFO,IPO,EDSP,ESSB,AFSK,TCI,IAB,ACC,ARS,BEF,SAM,DSE,UTC,QSO".Split(',')), Small = new HashSet<string>("DU,DE,EN,ET,OU,LE,LA,AU,UN".Split(','));
         static readonly Regex Tok = new Regex(@"[A-Za-zÀ-ÿ]+|\d+(?:[.,]\d+)?|[%+\-]", RegexOptions.CultureInvariant), Vowel = new Regex("[AEIOUÀ-Ý]", RegexOptions.CultureInvariant);
-        static readonly Regex Units = new Regex(@"(?<=\d)\s?([kM])\b", RegexOptions.CultureInvariant), Narrow = new Regex(@"(?<=[A-Z])-N\b|(?<=\bCW)N\b", RegexOptions.CultureInvariant);
+        static readonly Regex Falls = new Regex(@"W/F(?:-([LNS])\b)?", RegexOptions.CultureInvariant), Units = new Regex(@"(?<=\d)\s?([kM])\b", RegexOptions.CultureInvariant), Narrow = new Regex(@"(?<=[A-Z])-N\b|(?<=\bCW)N\b", RegexOptions.CultureInvariant);
         static string One(string w)
         {
             string k; if (Word.TryGetValue(w, out k)) return k; if (w != w.ToUpperInvariant() || Small.Contains(w) || (w.Length > 2 && !Letters.Contains(w) && Vowel.IsMatch(w))) return w.ToLowerInvariant();
@@ -48,7 +46,8 @@ namespace HamRadioLink
         // « AMP 2 » -> « préampli 2 », « CW-R » -> « C W R », « 12 dB » -> « 12 décibels », « -5 » -> « moins 5 », « 300-2700 » -> « 300 à 2700 »
         public static string Speak(string label)
         {
-            if (string.IsNullOrEmpty(label)) return ""; label = Units.Replace(Narrow.Replace(label, " étroite"), " $1Hz"); List<string> o = new List<string>(); string prev = null; int end = -1;
+            if (string.IsNullOrEmpty(label)) return ""; if (label.Contains("W/F")) label = Falls.Replace(label, delegate(Match f) { return "cascade " + (f.Groups[1].Value == "L" ? "grande" : f.Groups[1].Value == "N" ? "normale" : f.Groups[1].Value == "S" ? "petite" : ""); });      // bandscope du FTdx10 : « CENTER W/F-L »
+            label = Units.Replace(Narrow.Replace(label.Replace("SCROLL-C", "SCROLL CENTER").Replace("SCROLL-F", "SCROLL FIXED"), " étroite"), " $1Hz"); List<string> o = new List<string>(); string prev = null; int end = -1;
             foreach (Match m in Tok.Matches(label))
             {
                 string w = m.Value; bool glued = m.Index == end; end = m.Index + m.Length;
@@ -85,6 +84,7 @@ namespace HamRadioLink
             + "CTCSS / DCS=squelch codé,MODE CTCSS / DCS=squelch codé,CTCSS / DCS RX=squelch codé réception,CTCSS / DCS TX=squelch codé émission,FILTRE 2E FI=filtre de deuxième F I,FILTRE 3E FI=filtre de troisième F I,CTRL / TX=bande de commande,MAX-PO=puissance maximale,"
             + "LOCK POTENTIOMÈTRES VERTICAUX=verrouillage des potentiomètres,BIN=binaural,SPEED MACROS=vitesse des macros,HAM / GEN=couverture,MODE B=mode secondaire,MODE SUB=mode secondaire,MODE VFO-B=mode secondaire,MODE SOUS-RX=mode secondaire,BEACON=balise,SCAN=balayage,VFO A / B=,VFO / MÉMOIRE=,MÉMOIRE / VFO=,FONCTION=,MENU A / B=");
         static string Table(string l, bool turn) { string n; return (turn && Names.TryGetValue("!" + l, out n)) || Names.TryGetValue(l, out n) ? n : null; }
+        public static string NameOf(string label, bool turn) { return Table(label.ToUpperInvariant(), turn) ?? Speak(label); }      // touche connue par son seul libellé (IC-7760)
         // nom d'un réglage ; « secondaire » pour le second récepteur : libellé « … SUB » ou « … B », ou élément jumeau de même libellé (af et af2, nb et nbb)
         public static string Name(RadioDef d, Ctl c)
         {
@@ -96,10 +96,10 @@ namespace HamRadioLink
 
         // ------------------------------------------------------------ valeurs
         // le libellé d'un choix répète souvent le nom du réglage : « NB OFF » -> « arrêt », « ANT 1 » -> « 1 », « NB » seul -> « marche »
-        static readonly Dictionary<string, string> Own = Map("agc=AGC,agc2=AGC,agcb=AGC,nb=NB,nbb=NB,nr=NR,apf=APF,notch=NT,nw=NCH,nwid=NOTCH,bc=BC,fil=FIL,xfil=FIL,nar=FIL,ant=ANT,antb=ANT,pre=PRÉAMP|PRE,ipo=AMP,ipo2=AMP,ipob=AMP,txbw=TX,dvox=DV,scanres=REPRISE,bi=BK-IN,att=ATT,data=DATA,memsel=MÉMOIRE,edsprx=EDSP RX,edsptx=EDSP TX,cont=CONT,contb=CONT");
+        static readonly Dictionary<string, string> Own = Map("agc=AGC,agc2=AGC,agcb=AGC,nb=NB,nbb=NB,nr=NR,apf=APF,notch=NT,nw=NCH,nwid=NOTCH,bc=BC,fil=FIL,xfil=FIL,nar=FIL,ant=ANT,antb=ANT,pre=PRÉAMP|PRE,ipo=AMP,ipo2=AMP,ipob=AMP,txbw=TX,dvox=DV,scanres=REPRISE,bi=BK-IN,att=ATT,data=DATA,memsel=MÉMOIRE,edsprx=EDSP RX,edsptx=EDSP TX,cont=CONT,contb=CONT,scpa=ATT,scpr=RBW,scpv=VBW,scpc=CENTRE");
         public static string Choice(Ctl c, Item it)
         {
-            string own, s = it.Label; if (s == "IPO") return "coupé, I P O"; if (!Own.TryGetValue(c.Id ?? "", out own)) return Speak(s); s = Regex.Replace(s, "^(" + own + @")(?=$|[ \d-])[ -]*", "");
+            string own, s = it.Label; if (s == "IPO") return "coupé, I P O"; if (s == "GEN" && (c.Id ?? "").StartsWith("band")) return "hors bande amateur"; if (!Own.TryGetValue(c.Id ?? "", out own)) return Speak(s); s = Regex.Replace(s, "^(" + own + @")(?=$|[ \d-])[ -]*", "");
             if (s.Length == 0) return "marche"; if (s == it.Label || s.Length > 1) return Speak(s);
             switch (s) { case "F": return "rapide"; case "S": return "lent"; case "W": return "large"; case "M": return "moyen"; case "N": return "étroit"; } return Speak(s);      // AGC-F, NCH W : une seule lettre après le nom
         }
@@ -108,7 +108,7 @@ namespace HamRadioLink
         public static string Value(Rig r, Ctl c, string v)
         {
             if (v == null) return null; int n;
-            if (c.K == Kind.Toggle) return c.IsOn(v) ? "marche" : "arrêt";
+            if (c.K == Kind.Toggle) return c.IsOn(v) ? "marche" : c.Id == "proc" && v == "2" && r.Def.Fk == "ft2000" ? "égaliseur du micro" : "arrêt";      // FT-2000 : la touche PROC a trois états
             if (c.K == Kind.Choice) { Item[] l = c.AllItems; int i = Item.At(l, v); return i < 0 ? null : Choice(c, l[i]); }
             if ((c.K != Kind.Knob && c.K != Kind.Slide) || !int.TryParse(v, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out n)) return null;
             string t = Shown(r, c, n); if (string.IsNullOrEmpty(t)) return null; return Speak(t.StartsWith("+") ? t.Substring(1) : t);

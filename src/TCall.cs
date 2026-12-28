@@ -52,6 +52,7 @@ namespace HamRadioLink
             if (DateTime.UtcNow >= until) Stop("T-CALL terminé");
         }
 
+        public static void Leave(Rig r) { if (ActiveFor(r)) Stop("T-CALL arrêté (liaison fermée)"); }
         public static void Stop(string why)
         {
             TuneTone t = tone; if (t == null) return;

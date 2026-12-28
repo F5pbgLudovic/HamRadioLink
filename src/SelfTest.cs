@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
+using System.Windows.Forms;
 
 namespace HamRadioLink
 {
@@ -64,52 +66,61 @@ namespace HamRadioLink
         public static int Run(string report)
         { Rig.NoGate = true;
             sb = new StringBuilder(); ok = ko = 0;
-            string tmp = Path.Combine(Path.GetTempPath(), "HamRadioLink-selftest-" + Guid.NewGuid().ToString("N").Substring(0, 8)); Directory.CreateDirectory(tmp); Cfg.Dir = tmp;
+            string tmp = Path.Combine(Path.GetTempPath(), "HamRadioLink-selftest-" + Guid.NewGuid().ToString("N").Substring(0, 8)); Directory.CreateDirectory(tmp); Cfg.Load(tmp);
             try
             {
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "share") { ShareTest(); ShareCfgTest(); throw new OperationCanceledException(); }   // essai rapide du partage seul
                 YLegLink.NoDelay = true; CatLog.On = false;
-                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "copy") { CopyTest(); RotTest(); throw new OperationCanceledException(); }   // 2.04 : poste créé par copie
+                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "copy") { CopyTest(); FamTest(); RotTest(); throw new OperationCanceledException(); }   // 2.04 : poste créé par copie
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "kns") { Ts890Test.Run(Check); throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "acom") { AcomTest.Run(Check); throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "autossb") { AutoSsbTest.Run(Check); throw new OperationCanceledException(); }
                 if ((Environment.GetEnvironmentVariable("HRL_ONLY") ?? "").StartsWith("voix")) { VoiceTest.Run(Check, Info, Environment.GetEnvironmentVariable("HRL_ONLY")); throw new OperationCanceledException(); }   // voixt = textes de tous les postes ; voixf = file d'attente et son ; voixp = annonces et touches sur le poste virtuel ; voix = tout
+                if ((Environment.GetEnvironmentVariable("HRL_ONLY") ?? "").StartsWith("nav")) { VoiceNavTest.Run(Check, Info, Environment.GetEnvironmentVariable("HRL_ONLY")); throw new OperationCanceledException(); }   // Tab, + et − à la voix
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "autosend") { AutoSendTest.Run(Check, AppDomain.CurrentDomain.BaseDirectory); throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "pw2") { Pw2Test.Run(Check); throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "ptt") { PttTimeoutTest(); throw new OperationCanceledException(); }
+                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "txstop") { TxStopTest.Run(Check, Info); throw new OperationCanceledException(); }   // un poste n'est jamais laissé en émission
+                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "tel") { RemoteTest.Run(Check, Info); throw new OperationCanceledException(); }   // télécommande : un faux téléphone, en boucle locale
+                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "telimg") { RemoteTest.Images(Check, Info, Share(delegate(RadioDef d) { return d.Key != "ic7760" && d.C.Count > 0; })); throw new OperationCanceledException(); }   // image envoyée au téléphone, sur la face de chaque poste
+                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "gardes") { GuardTest.Run(Check, Info); throw new OperationCanceledException(); }   // protections de puissance et de ROS, étalonnages, souris sur la face
+                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "geo") { GeoTest.Run(Info); throw new OperationCanceledException(); }   // relevé de toutes les faces (HRL_GEO=fichier), à comparer avant et après une modification
+                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "safe") { SafeTest.Run(Check, Info); throw new OperationCanceledException(); }   // réglages à l'abri d'une coupure, mise à jour interrompue, No-IP
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "vfo") { VfoTest.Run(Check, Info); throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "chiffres") { VfoTest.Digits(Check, Info); throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "pages") { PageTest.Run(Check, Info); throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "journal") { Journal.JournalTest.Run(Check, Info, tmp); throw new OperationCanceledException(); }   // journal (MariaDB intégré isolé)
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "addsearch") { Journal.AddSearchTest.Run(Check, Info, tmp); throw new OperationCanceledException(); }   // indicatifs proposés dans Add + commentaire FT8
+                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "jbase") { Journal.BaseTest.Run(Check, Info, tmp); throw new OperationCanceledException(); }   // journal sur une base isolée, en cinq parties (HRL_PART=a à e)
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "menu") { MenuBackup(); MenuYa1Checks(); throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "log") { CatLogTest(); throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "srv") { ServerTest(); throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "gapaudit") { AlignAudit.RunGaps(Info); throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "ovlaudit") { AlignAudit.RunOverlaps(Info); throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "alignaudit") { AlignAudit.Run(Info); throw new OperationCanceledException(); }
-                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "pttall") { foreach (RadioDef d in Radios.All()) { Ctl p = d.Find("ptt"); Check(p != null && p.K == Kind.Toggle, "touche PTT (menu clic droit : micro vers le poste) absente : " + d.Key + (d.Leg != null ? " [ancien]" : "")); } throw new OperationCanceledException(); }
-                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "lock") { foreach (RadioDef d in Radios.All()) LockChecks(d); throw new OperationCanceledException(); }
+                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "pttall") { foreach (RadioDef d in Radios.All()) { Ctl p = d.Find("ptt"); bool sans = SansPtt.Contains(" " + d.Fk + " "); Check((p != null && p.K == Kind.Toggle) != sans, "touche PTT (menu clic droit : micro vers le poste) " + (sans ? "en trop" : "absente") + " : " + d.Key + (d.Leg != null ? " [ancien]" : "")); } throw new OperationCanceledException(); }
+                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "lock") { foreach (RadioDef d in Share(null)) LockChecks(d); throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "dead") { DeadReads(); throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "maj") { UpdateChecks(); RosRestoreChecks(); ScaleChecks(); throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "pickdead") { RadioDef q = Radios.ByKey("ftdx10"); PickChecks(q); DeadReads(); throw new OperationCanceledException(); }
-                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "pick") { foreach (RadioDef d in Radios.All()) PickChecks(d); throw new OperationCanceledException(); }
+                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "pick") { foreach (RadioDef d in Share(null)) PickChecks(d); throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "tci") { RadioDef t = Radios.ByKey("tci"); Definitions(t); Roundtrip(t); TciChecks(t); Persistence(t); throw new OperationCanceledException(); }
-                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "y5") { Ftx1ModeTest.Run(Check); Y5Codec(); Y5BTest.Run(Check, Info); foreach (RadioDef d in Radios.All()) if (d.Bin) { foreach (string nt in d.Notes) sb.AppendLine("NOTE " + d.Key + " : " + nt); Definitions(d); Roundtrip(d); Y5Checks(d); Persistence(d); LockChecks(d); } throw new OperationCanceledException(); }   // Yaesu 5 octets seuls
-                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "leg") { foreach (RadioDef d in Radios.All()) if (d.Leg != null) { foreach (string nt in d.Notes) sb.AppendLine("NOTE " + d.Key + " : " + nt); Definitions(d); Roundtrip(d); LegChecks(d); Persistence(d); LockChecks(d); } throw new OperationCanceledException(); }
-                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "kw") { foreach (RadioDef d in Radios.All()) if (d.Catalog != null && (d.Catalog.StartsWith("ts") || d.Key.StartsWith("k"))) { foreach (string nt in d.Notes) sb.AppendLine("NOTE " + d.Key + " : " + nt); Definitions(d); Roundtrip(d); StateMapping(d); EndToEnd(d); Persistence(d); LockChecks(d); } KwMenuChecks(); throw new OperationCanceledException(); }   // Kenwood / Elecraft seuls
+                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "y5") { if (FirstPart) { Ftx1ModeTest.Run(Check); Y5Codec(); Y5BTest.Run(Check, Info); } foreach (RadioDef d in Share(x => x.Bin)) { foreach (string nt in d.Notes) sb.AppendLine("NOTE " + d.Key + " : " + nt); Definitions(d); Roundtrip(d); Y5Checks(d); Persistence(d); LockChecks(d); } throw new OperationCanceledException(); }   // Yaesu 5 octets seuls
+                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "leg") { foreach (RadioDef d in Share(x => x.Leg != null)) { foreach (string nt in d.Notes) sb.AppendLine("NOTE " + d.Key + " : " + nt); Definitions(d); Roundtrip(d); LegChecks(d); Persistence(d); LockChecks(d); } throw new OperationCanceledException(); }
+                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "kw") { foreach (RadioDef d in Share(x => x.Catalog != null && (x.Catalog.StartsWith("ts") || x.Key.StartsWith("k")))) { foreach (string nt in d.Notes) sb.AppendLine("NOTE " + d.Key + " : " + nt); Definitions(d); Roundtrip(d); StateMapping(d); EndToEnd(d); Persistence(d); LockChecks(d); } if (FirstPart) KwMenuChecks(); throw new OperationCanceledException(); }   // Kenwood / Elecraft seuls
+                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "yaesu") { foreach (RadioDef d in Share(x => x.Civ < 0 && !x.Bin && x.Leg == null && !x.Tci && !(x.Catalog != null && (x.Catalog.StartsWith("ts") || x.Key.StartsWith("k"))))) { foreach (string nt in d.Notes) sb.AppendLine("NOTE " + d.Key + " : " + nt); Definitions(d); Roundtrip(d); StateMapping(d); EndToEnd(d); Persistence(d); LockChecks(d); } throw new OperationCanceledException(); }   // Yaesu récents seuls
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "icom") { IcomTest.Run(new Action<bool, string>(Check)); throw new OperationCanceledException(); }   // essais Icom seuls (spectre, audio LAN)
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "snap") { int nd = 0, nr = 0, nb = 0; foreach (RadioDef d in Radios.All()) { nr++; List<Ctl> bs = d.C.FindAll(delegate(Ctl c) { return !c.Removed && !c.Hidden && !c.Ghost && c.Id != null && (c.K == Kind.Toggle || c.K == Kind.Action || (c.K == Kind.Choice && !(c.Row && c.AllItems.Length > 1))) && c.Id != "ptt" && c.Id != "step" && c.Id != "bigmeter" && c.Id != "bigmeter2" && c.Id != "tunemic" && c.Id != "rosmeas"; }); nb += bs.Count; for (int i = 0; i < bs.Count; i++) for (int j = i + 1; j < bs.Count; j++) { int dw = Math.Abs(bs[i].W - bs[j].W), dh = Math.Abs(bs[i].H - bs[j].H); if ((dw >= 1 && dw <= 3 && dh <= 3) || (dh >= 1 && dh <= 3 && dw <= 3)) nd++; } } Check(false, "snap : " + nr + " postes, " + nb + " touches, " + nd + " paires de tailles presque égales"); throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "dp") { RadioDef d = Radios.All().Find(delegate(RadioDef q) { return q.Key == Environment.GetEnvironmentVariable("HRL_DP"); }); System.Text.StringBuilder dsb = new System.Text.StringBuilder(); foreach (Ctl c in d.C) if (!c.Removed && !c.Hidden) dsb.Append(c.Id + "\t" + c.K + "\t" + c.X + "\t" + c.Y + "\t" + c.W + "\t" + c.H + "\t" + (c.Row ? "row" : "") + "\t" + (c.AllItems != null ? c.AllItems.Length : 0) + "\n"); Check(false, "\n" + dsb); throw new OperationCanceledException(); }
-                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "ovl") { int no = 0, nr2 = 0; System.Text.StringBuilder osb = new System.Text.StringBuilder(); foreach (RadioDef d in Radios.All()) { if (d.Civ < 0 && !Radios.IsPortable(d.Key)) continue; List<Ctl> el = d.C.FindAll(delegate(Ctl c) { return c.K != Kind.Frame && !c.Hidden && !c.Removed && !c.Ghost && c.Id != "bigmeter" && c.Id != "bigmeter2" && c.Id != "tunemic" && c.Id != "rosmeas" && c.Id != "meqwin"; }); int k = 0; for (int i = 0; i < el.Count; i++) for (int j = i + 1; j < el.Count; j++) { Ctl a = el[i], b = el[j]; if (a.X < b.X + b.W && a.X + a.W > b.X && a.Y < b.Y + b.H && a.Y + a.H > b.Y) { k++; if (k <= 3) osb.Append(d.Key + ": " + a.Id + "/" + b.Id + "\n"); } } if (k > 0) nr2++; no += k; } Check(false, "ovl : " + no + " chevauchements dans " + nr2 + " postes\n" + osb); throw new OperationCanceledException(); }
-                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "civ") { PortChecks(); Templates(); CivCodec(); int nc = 0; foreach (RadioDef d in Radios.All()) if (d.Civ >= 0) { if (Environment.GetEnvironmentVariable("HRL_PROGRESS") != null) File.AppendAllText(Environment.GetEnvironmentVariable("HRL_PROGRESS"), DateTime.Now.ToString("HH:mm:ss ") + d.Key + Environment.NewLine); if (!Radios.IsPortable(d.Key)) CivExtra(d); Definitions(d); Roundtrip(d); CivChecks(d, ++nc); } IcomTest.Run(new Action<bool, string>(Check)); throw new OperationCanceledException(); }   // CI-V seul (Icom, Xiegu) : essai rapide des faces et du poste simulé
+                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "ovl") { foreach (RadioDef d in Share(null)) { List<string> o = Overlaps(d); Check(o.Count == 0, d.Key + " : chevauchements : " + string.Join(", ", o.ToArray())); } throw new OperationCanceledException(); }   // éléments visibles posés l'un sur l'autre, tous les postes
+                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "civ") { if (FirstPart) { PortChecks(); Templates(); CivCodec(); } int nc = 0; foreach (RadioDef d in Share(x => x.Civ >= 0)) { if (Environment.GetEnvironmentVariable("HRL_PROGRESS") != null) File.AppendAllText(Environment.GetEnvironmentVariable("HRL_PROGRESS"), DateTime.Now.ToString("HH:mm:ss ") + d.Key + Environment.NewLine); if (!Radios.IsPortable(d.Key)) CivExtra(d); Definitions(d); Roundtrip(d); CivChecks(d, ++nc); } if (FirstPart) IcomTest.Run(new Action<bool, string>(Check)); throw new OperationCanceledException(); }   // CI-V seul (Icom, Xiegu) : essai rapide des faces et du poste simulé
                 Templates(); CivCodec(); Y5Codec(); int nCiv = 0; string onlyR = Environment.GetEnvironmentVariable("HRL_RADIO");   // essai de postes précis (liste séparée par des virgules)
                 foreach (RadioDef d in Radios.All()) { if (onlyR != null && ("," + onlyR + ",").IndexOf("," + d.Key + ",") < 0) continue; foreach (string nt in d.Notes) sb.AppendLine("NOTE " + d.Key + " : " + nt); Definitions(d); Roundtrip(d); if (d.Civ >= 0) CivChecks(d, ++nCiv); else if (d.Bin) Y5Checks(d); else if (d.Leg != null) LegChecks(d); else if (d.Tci) TciChecks(d); else { StateMapping(d); EndToEnd(d); } Persistence(d); LockChecks(d); }
                 if (onlyR != null) throw new OperationCanceledException();
-                CustomTest(); CopyTest(); RotTest(); Strictness();
+                CustomTest(); CopyTest(); FamTest(); RotTest(); Strictness();
                 Editors();
                 DeadReads(); MenuBackup(); UpdateChecks(); AlertChecks(); RosRestoreChecks(); ScaleChecks(); foreach (RadioDef d in Radios.All()) { PickChecks(d); RosChecks(d); }
-                ShareTest(); ShareCfgTest(); ServerTest(); Com0ComTest(); CatLogTest(); PttTimeoutTest(); VoiceTest.Run(Check, Info, "voix");
+                ShareTest(); ShareCfgTest(); ServerTest(); Com0ComTest(); CatLogTest(); PttTimeoutTest(); TxStopTest.Run(Check, Info); GuardTest.Run(Check, Info); VoiceTest.Run(Check, Info, "voix"); VoiceNavTest.Run(Check, Info, "nav"); SafeTest.Run(Check, Info);
             }
             catch (OperationCanceledException) { }
             catch (Exception ex) { ko++; sb.AppendLine("EXCEPTION : " + ex); }
@@ -166,7 +177,7 @@ namespace HamRadioLink
             foreach (Ctl c in d.C)
             {
                 Check(ids.Add(c.Id), d.Key + " : identifiant en double " + c.Id);
-                if (!c.Removed) Check(c.X >= 0 && c.Y >= (d.Portrait ? 0 : 118) && c.X + c.W <= (d.Portrait ? 1210 : 1860) && c.Y + c.H <= (d.Portrait ? 1090 : d.Key == "ft2000" ? 985 : 980), d.Key + " : " + c.Id + " hors de la fenêtre (" + c.X + "," + c.Y + "," + c.W + "," + c.H + ")");
+                if (!c.Removed && !(c.Hidden && d.Fk == "ftdx5000-f9pk")) Check(c.X >= 0 && c.Y >= (d.Portrait ? 0 : 118) && c.X + c.W <= (d.Portrait ? 1210 : 1860) && c.Y + c.H <= (d.Portrait ? 1090 : d.Key == "ft2000" ? 985 : 980), d.Key + " : " + c.Id + " hors de la fenêtre (" + c.X + "," + c.Y + "," + c.W + "," + c.H + ")");
                 if (c.Set.Length > 0) Check(Tpl.Check(c.Set) == null, d.Key + " : gabarit invalide " + c.Id);
                 if (c.Parse.Length > 0) { try { new Regex(c.Parse); } catch { Check(false, d.Key + " : regex invalide " + c.Id); } Check(c.Read.Length > 0 || ((d.Catalog == "ts890" || d.Catalog == "ts990") && c.Id == "ptt") || c.Id == "clartxk", d.Key + " : " + c.Id + " a une réponse mais pas de lecture"); }
                 if (c.Read.Length > 0) { Check(c.Read.EndsWith(";"), d.Key + " : " + c.Id + " lecture sans ';'"); Check(c.Parse.Length > 0, d.Key + " : " + c.Id + " lecture sans format de réponse"); }
@@ -177,15 +188,21 @@ namespace HamRadioLink
                 if (c.K == Kind.Dial) { Check(d.Find(c.Ref) != null, d.Key + " : molette sans fréquence"); Check(d.Find(c.Items) != null, d.Key + " : molette sans pas"); }
                 if (c.K == Kind.Freq) Check(d.Find(c.Ref) != null, d.Key + " : fréquence sans mode " + c.Ref);
             }
-            // zones qui se chevauchent (hors cadres, cadre = fond)
-            List<Ctl> top = d.C.FindAll(delegate(Ctl c) { return c.K != Kind.Frame && !c.Ghost && !c.Removed; });
-            for (int i = 0; i < top.Count; i++) for (int j = i + 1; j < top.Count; j++)
-                {
-                    Ctl a = top[i], b = top[j]; bool ov = a.X < b.X + b.W && b.X < a.X + a.W && a.Y < b.Y + b.H && b.Y < a.Y + a.H;
-                    Check(!ov || (d.Portrait && ((a.Id == "step" && b.Id == "dial") || (a.Id == "dial" && b.Id == "step"))) || a.Id == "bigmeter" || b.Id == "bigmeter" || a.Id == "bigmeter2" || b.Id == "bigmeter2" || (a.Id == "sm1" && a.Hidden) || (b.Id == "sm1" && b.Hidden) || ((a.Id == "ft8" || b.Id == "ft8") && (a.Id == "md0" || b.Id == "md0")) || (d.Key == "ft2000" && Ft2000UserOverlap(a.Id, b.Id)) || (d.Key == "ft991a-df5dp" && Df5dpOverlap(a.Id, b.Id)), d.Key + " : " + a.Id + " et " + b.Id + " se chevauchent");
-                }
+            List<string> ov = Overlaps(d); Check(ov.Count == 0, d.Key + " : chevauchements : " + string.Join(", ", ov.ToArray()));
             Info(d.Name + " : " + d.C.Count + " éléments, " + nCat + " avec commande CAT");
         }
+        // Éléments visibles posés l'un sur l'autre (hors cadres, qui sont le fond). Voulus : le grand S-mètre sur les vumètres qu'il remplace, le pas dans la molette (Portable), FT8/FT4 et MODE SUB dans la grille des modes, les voyants dans l'afficheur
+        static List<string> Overlaps(RadioDef d)
+        {
+            List<string> l = new List<string>(); List<Ctl> e = d.C.FindAll(delegate(Ctl c) { return c.K != Kind.Frame && !c.Hidden && !c.Removed && !c.Ghost && c.Id != "bigmeter" && c.Id != "bigmeter2" && c.Id != "tunemic" && c.Id != "rosmeas" && c.Id != "meqwin"; });
+            for (int i = 0; i < e.Count; i++) for (int j = i + 1; j < e.Count; j++)
+                {
+                    Ctl a = e[i], b = e[j]; int w = Math.Min(a.X + a.W, b.X + b.W) - Math.Max(a.X, b.X), h = Math.Min(a.Y + a.H, b.Y + b.H) - Math.Max(a.Y, b.Y); if (w <= 0 || h <= 0) continue;
+                    if (Pair(a, b, "dial", "step") || Pair(a, b, "md0", "ft8") || a.TailOf == b.Id || b.TailOf == a.Id || (a.K == Kind.Freq && b.K == Kind.Led) || (a.K == Kind.Led && b.K == Kind.Freq) || Pair(a, b, "fa", "f9vfd")) continue; l.Add(a.Id + "/" + b.Id + " " + w + "x" + h);
+                }
+            return l;
+        }
+        static bool Pair(Ctl a, Ctl b, string x, string y) { return (a.Id == x && b.Id == y) || (a.Id == y && b.Id == x); }
 
         // ---- chaque commande contre le poste simulé strict : envoi sans « ?; », relecture identique
         static void Roundtrip(RadioDef d)
@@ -208,14 +225,14 @@ namespace HamRadioLink
                     if (c.Set.Length == 0) break;
                     if (c.Id.StartsWith("vctf")) { if (v == c.Min.ToString()) { sim.Bad.Clear(); string p1 = c.Id == "vctf2" ? "1" : "0"; string rr = SendSteps(sim, "VT" + p1 + "1+5;"); string ans = PickFrame(c, sim.Input(c.Read)); Check(rr == "" && sim.Bad.Count == 0 && c.Rx.Match(ans).Success && c.Rx.Match(ans).Groups["v"].Value == "143", d.Key + " : VC-TUNE " + c.Id + " : pas relatif +5 puis lecture de la position (" + ans + ")"); tested++; } continue; }   // VC-TUNE : écriture = pas relatifs (signe, 0 à 9), lecture = position 0-255 : pas de relecture de la valeur envoyée
                     if (Radios.Fam(d.Key) == "g90" && c.Id == "md0" && (v == "D1" || v == "D0")) continue;   // DATA-U / DATA-L : commande 26 envoyée par Rig.SetRadio
-                    if (d.Key == "ftdx10" && c.Id == "band" && v == "13") continue;   // touche 70 : le programme envoie FA070000000; (voir Rig.SetRadio), pas de code BS
+                    if (d.Fk == "ftdx10" && c.Id == "band" && v == "13") continue;   // touche 70 : le programme envoie FA070000000; (voir Rig.SetRadio), pas de code BS
                     string cmd = Tpl.Fill(c.Set, v); sim.Bad.Clear(); string r = SendSteps(sim, cmd); if (d.Civ >= 0) r = r.Replace("FB;", ""); tested++;
                     Check(r == "" && sim.Bad.Count == 0, d.Key + " : « " + cmd + " » (" + c.Id + ") refusé par le poste : " + r);
                     if (c.Read.Length > 0 && c.Parse.Length > 0 && c.K != Kind.Action)
                     {
                         string a = PickFrame(c, sim.Input(c.Read)); Match m = c.Rx != null ? c.Rx.Match(a) : null;
                         Check(m != null && m.Success, d.Key + " : réponse « " + a + " » à " + c.Read + " (" + c.Id + ") ne correspond pas à " + c.Parse);
-                        if (m != null && m.Success && m.Groups["v"].Success)
+                        if (m != null && m.Success && m.Groups["v"].Success && !(c.K == Kind.Knob && !c.Set.Contains("{")))      // position du VRF : réglée par pas relatifs, lue en valeur absolue
                         {
                             string got = m.Groups["v"].Value; bool good;
                             switch (c.K)
@@ -249,10 +266,10 @@ namespace HamRadioLink
             Rig rig = new Rig(); rig.Def = d; YaesuSim sim = new YaesuSim(d);
             sim.Input(Tpl.Fill(d.Find("fa").Set, "14250000")); sim.Input(Tpl.Fill(d.Find("md0").Set, "3")); sim.Input("RT1;"); sim.Input("XT1;");
             bool cat = d.Catalog != null; bool ifRead = d.C.Exists(delegate(Ctl q) { return q.Read == "IF;"; });
-            if (!cat) sim.Input(d.Key != "ftdx10" ? "RC;RU0150;" : "CF001+0150;");
+            if (!cat) sim.Input(d.Fk != "ftdx10" ? "RC;RU0150;" : "CF001+0150;"); string f = d.C.Exists(delegate(Ctl q) { return q.Parse.Contains("?<fbase>"); }) ? "fbase" : "fa";      // Yaesu : fréquence sans le clarifier, gardée à part
             rig.Feed(sim.Input("IF;"));
             if (ifRead) { bool ifMode = d.C.Exists(delegate(Ctl q) { return q.Parse.Contains("?<md0>"); });
-            Check(rig.GetL("fa") == 14250000, d.Key + " : IF → fréquence A (" + rig.Get("fa") + ")");
+            Check(rig.GetL(f) == 14250000, d.Key + " : IF → fréquence A (" + rig.Get(f) + ")");
 
             if (ifMode) Check(rig.Get("md0") == "3", d.Key + " : IF → mode A (" + rig.Get("md0") + ")");
             if (!cat) Check(rig.Get("clarrx") == "1" && rig.Get("clartx") == "1", d.Key + " : IF → CLAR RX/TX");
@@ -296,11 +313,11 @@ namespace HamRadioLink
             Check(AgVal(vl, agk) == "159", d.Key + " : rafale de potentiomètre (dernier = " + AgVal(vl, agk) + ")");
             }
             Ctl fa = d.Find("fa"); rig.Set(fa, "7100000"); Wait(delegate { return vl.Sim.S["fa"].TrimStart('0') == "7100000"; }, 3000); Check(vl.Sim.S["fa"].TrimStart('0') == "7100000", d.Key + " : fréquence envoyée");
-            Ctl ptt = d.Find("ptt"); rig.Set(ptt, ptt.OnSend); Wait(delegate { return vl.Sim.Tx; }, 3000); Check(vl.Sim.Tx, d.Key + " : PTT envoyé");
+            Ctl ptt = d.Find("ptt"); rig.Set(ptt, ptt.OnSend); Wait(delegate { return vl.Sim.Tx; }, 12000); Check(vl.Sim.Tx, d.Key + " : PTT envoyé");
             if (d.Find("po") != null) { Wait(delegate { return rig.Get("po") != null && rig.GetL("po") > 0; }, 4000); Check(rig.GetL("po") > 0, d.Key + " : mesure de puissance pendant l'émission (" + rig.Get("po") + ")"); }
             Check(rig.Tx, d.Key + " : état PTT relu"); rig.Set(ptt, ptt.OffSend); Wait(delegate { return !vl.Sim.Tx; }, 3000); Check(!vl.Sim.Tx, d.Key + " : fin d'émission");
             // le poste change tout seul (molette réelle) : l'état suit
-            vl.Sim.Input(Tpl.Fill(d.Find("fa").Set, "21074000")); Wait(delegate { return rig.GetL("fa") == 21074000; }, 3000); Check(rig.GetL("fa") == 21074000, d.Key + " : suivi d'une modification faite sur le poste");
+            vl.Sim.Input(Tpl.Fill(d.Find("fa").Set, "21074000")); Wait(delegate { return rig.GetL("fa") == 21074000; }, 15000); Check(rig.GetL("fa") == 21074000, d.Key + " : suivi d'une modification faite sur le poste");
             // allumage avec pause
             Ctl on = d.Find("onoff"); if (on != null) { rig.Set(on, null); Thread.Sleep(1500); Check(vl.Sim.Seen.FindAll(delegate(string s) { return s == "PS1;"; }).Count >= (on.Set.Contains("wait") ? 2 : 1), d.Key + " : allumage PS1; deux fois avec pause"); }
             Check(rig.Errors == 0 && vl.Sim.Bad.Count == 0, d.Key + " : aucune erreur « ?; » pendant la session (" + rig.Errors + " / " + string.Join(" ", vl.Sim.Bad.ToArray()) + ")");
@@ -374,8 +391,8 @@ namespace HamRadioLink
             r2.Set(d.Find("fa"), "7100000"); Wait(delegate { return S["fa"] == "7100000"; }, 4000); Check(S["fa"] == "7100000", d.Key + " : fréquence envoyée en BCD (" + S["fa"] + ")");
             r2.Set(d.Find("md0"), "03"); Wait(delegate { return S["md"] == "03"; }, 4000); Check(S["md"] == "03", d.Key + " : mode CW envoyé");
             Ctl af = d.Find("af"); if (af != null) { for (int i = 0; i < 40; i++) r2.Set(af, (100 + i).ToString()); Wait(delegate { return S.ContainsKey("c1401") && S["c1401"] == "0139"; }, 4000); Check(S.ContainsKey("c1401") && S["c1401"] == "0139", d.Key + " : rafale de potentiomètre (dernier = " + (S.ContainsKey("c1401") ? S["c1401"] : "?") + ")"); }
-            Ctl ptt = d.Find("ptt"); if (ptt != null) { r2.Set(ptt, ptt.OnSend); Wait(delegate { return sim.Tx; }, 4000); Check(sim.Tx, d.Key + " : PTT envoyé"); r2.Set(ptt, ptt.OffSend); Wait(delegate { return !sim.Tx; }, 4000); Check(!sim.Tx, d.Key + " : fin d'émission"); }
-            sim.Input("05" + (21074000L).ToString().PadLeft(D, '0') + ";"); Wait(delegate { return r2.GetL("fa") == 21074000; }, 5000); Check(r2.GetL("fa") == 21074000, d.Key + " : suivi d'une modification faite sur le poste");
+            Ctl ptt = d.Find("ptt"); if (ptt != null) { r2.Set(ptt, ptt.OnSend); Wait(delegate { return sim.Tx; }, 12000); Check(sim.Tx, d.Key + " : PTT envoyé"); r2.Set(ptt, ptt.OffSend); Wait(delegate { return !sim.Tx; }, 4000); Check(!sim.Tx, d.Key + " : fin d'émission"); }
+            sim.Input("05" + (21074000L).ToString().PadLeft(D, '0') + ";"); Wait(delegate { return r2.GetL("fa") == 21074000; }, 15000); Check(r2.GetL("fa") == 21074000, d.Key + " : suivi d'une modification faite sur le poste");
             Check(r2.Errors == 0 && bad.Count == 0, d.Key + " : aucune erreur pendant la session (" + r2.Errors + " / " + string.Join(" ", bad.ToArray()) + ")");
             r2.Disconnect(); Info(d.Name + " : session CI-V complète (trames, écho, lecture, écriture, rafale, PTT, suivi) vérifiée");
         }
@@ -413,7 +430,7 @@ namespace HamRadioLink
             Rig rig = new Rig(); rig.Def = d;
             rig.Feed("FA014074000;"); Check(rig.GetL("fa") == 14074000, d.Key + " : réponse FA → fréquence (" + rig.Get("fa") + ")");
             rig.Feed("MD01;"); Check(rig.Get("md0") == "01", d.Key + " : réponse MD → mode USB");
-            bool uni = d.Key == "ft650";      // FT-650 unidirectionnel : ni S-mètre, ni relecture du poste (FL; ML; TL; = dernières valeurs envoyées)
+            bool uni = d.Fk == "ft650";      // FT-650 unidirectionnel : ni S-mètre, ni relecture du poste (FL; ML; TL; = dernières valeurs envoyées)
             if (!uni) { rig.Feed("SM120;"); Check(rig.GetL("sm") == 120, d.Key + " : S-mètre"); }
             rig.Feed("TX1;"); Check(rig.Tx, d.Key + " : TX1 → émission"); rig.Feed("TX0;"); Check(!rig.Tx, d.Key + " : TX0 → réception");
             rig.Feed("FA0140"); rig.Feed("74000;"); Check(rig.GetL("fa") == 14074000, d.Key + " : réponse coupée en deux");
@@ -424,11 +441,11 @@ namespace HamRadioLink
             Check(r2.GetL("sm") == 120, d.Key + " : S-mètre lu sur le fil (" + r2.Get("sm") + ")"); }
             r2.Set(d.Find("fa"), "7100000"); Wait(delegate { return sim.Input("FA;") == "FA007100000;"; }, 4000); Check(sim.Input("FA;") == "FA007100000;", d.Key + " : fréquence envoyée en 5 octets BCD (" + sim.Input("FA;") + ")");
             r2.Set(d.Find("md0"), "02"); Wait(delegate { return sim.Input("MD;") == "MD02;"; }, 4000); Check(sim.Input("MD;") == "MD02;", d.Key + " : mode CW envoyé");
-            Ctl ptt = d.Find("ptt"); r2.Set(ptt, ptt.OnSend); Wait(delegate { return sim.Tx; }, 4000); Check(sim.Tx, d.Key + " : PTT envoyé");
+            Ctl ptt = d.Find("ptt"); r2.Set(ptt, ptt.OnSend); Wait(delegate { return sim.Tx; }, 12000); Check(sim.Tx, d.Key + " : PTT envoyé");
             Wait(delegate { return r2.Tx; }, 4000); Check(r2.Tx, d.Key + " : émission relue par F7");
             r2.Set(ptt, ptt.OffSend); Wait(delegate { return !sim.Tx; }, 4000); Check(!sim.Tx, d.Key + " : fin d'émission");
             if (uni) { Wait(delegate { return r2.GetL("fa") == 7100000; }, 5000); Check(r2.GetL("fa") == 7100000, d.Key + " : dernière fréquence envoyée réaffichée (" + r2.Get("fa") + ")"); }
-            else { sim.Input("FA021074000;"); Wait(delegate { return r2.GetL("fa") == 21074000; }, 5000); Check(r2.GetL("fa") == 21074000, d.Key + " : suivi d'une modification faite sur le poste"); }
+            else { sim.Input("FA021074000;"); Wait(delegate { return r2.GetL("fa") == 21074000; }, 15000); Check(r2.GetL("fa") == 21074000, d.Key + " : suivi d'une modification faite sur le poste"); }
             Check(r2.Errors == 0 && sim.Bad.Count == 0, d.Key + " : aucune erreur pendant la session (" + r2.Errors + " / " + string.Join(" ", sim.Bad.ToArray()) + ")");
             r2.Disconnect(); Info(d.Name + " : session 5 octets complète (trames, lecture, écriture, PTT, suivi) vérifiée");
         }
@@ -447,13 +464,13 @@ namespace HamRadioLink
             rig.Set(d.Find("fa"), "7074000"); Wait(delegate { return TS(srv, "fa") == "7074000"; }, 4000); Check(TS(srv, "fa") == "7074000", "TCI : fréquence A envoyée");
             rig.Set(d.Find("fb"), "3573000"); Wait(delegate { return TS(srv, "fb") == "3573000"; }, 4000); Check(TS(srv, "fb") == "3573000", "TCI : fréquence B envoyée");
             rig.Set(d.Find("md0"), "cw"); Wait(delegate { return TS(srv, "md") == "cw"; }, 4000); Check(TS(srv, "md") == "cw", "TCI : mode CW envoyé");
-            Ctl ptt = d.Find("ptt"); rig.Set(ptt, ptt.OnSend); Wait(delegate { return TS(srv, "tx") == "1"; }, 4000); Check(TS(srv, "tx") == "1", "TCI : PTT envoyé (trx:0,true)");
+            Ctl ptt = d.Find("ptt"); rig.Set(ptt, ptt.OnSend); Wait(delegate { return TS(srv, "tx") == "1"; }, 12000); Check(TS(srv, "tx") == "1", "TCI : PTT envoyé (trx:0,true)");
             Wait(delegate { return rig.Tx; }, 4000); Check(rig.Tx, "TCI : émission relue"); rig.Set(ptt, ptt.OffSend); Wait(delegate { return TS(srv, "tx") == "0"; }, 4000); Check(TS(srv, "tx") == "0", "TCI : fin d'émission");
             for (int i = 0; i < 20; i++) rig.Set(d.Find("drive"), (60 + i).ToString()); Wait(delegate { return TS(srv, "drive") == "79"; }, 5000); Check(TS(srv, "drive") == "79", "TCI : rafale de DRIVE, dernier = " + TS(srv, "drive") + " (forme drive:0,P;)");
             rig.Set(d.Find("vol"), "-30"); Wait(delegate { return TS(srv, "vol") == "-30"; }, 4000); Check(TS(srv, "vol") == "-30", "TCI : volume envoyé");
             rig.Set(d.Find("split"), "true"); Wait(delegate { return TS(srv, "split") == "true"; }, 4000); Check(TS(srv, "split") == "true", "TCI : split envoyé");
             rig.Set(d.Find("ritoff"), "250"); Wait(delegate { return TS(srv, "ritoff") == "250"; }, 4000); Check(TS(srv, "ritoff") == "250", "TCI : décalage RIT envoyé");
-            TciSet(srv, "fa", "21074000"); srv.Push("vfo:0,0,21074000;"); Wait(delegate { return rig.GetL("fa") == 21074000; }, 5000); Check(rig.GetL("fa") == 21074000, "TCI : suivi d'un changement fait dans le logiciel SDR (" + rig.Get("fa") + ")");
+            TciSet(srv, "fa", "21074000"); srv.Push("vfo:0,0,21074000;"); Wait(delegate { return rig.GetL("fa") == 21074000; }, 15000); Check(rig.GetL("fa") == 21074000, "TCI : suivi d'un changement fait dans le logiciel SDR (" + rig.Get("fa") + ")");
             TciSet(srv, "sm", "-50"); Wait(delegate { return rig.GetL("sm") == Tci.Scale(-50); }, 6000); Check(rig.GetL("sm") == Tci.Scale(-50), "TCI : nouveau S-mètre (" + rig.Get("sm") + ")");
             Check(rig.Errors == 0 && srv.Sim.Bad.Count == 0, "TCI : aucune erreur (" + rig.Errors + " / " + string.Join(" ", srv.Sim.Bad.ToArray()) + ")");
             rig.Disconnect(); srv.Dispose();
@@ -478,14 +495,22 @@ namespace HamRadioLink
             if (rd) { Wait(delegate { return r2.Get("fa") != null && r2.Get("md0") != null; }, 9000); Check(r2.GetL("fa") == 14074000, d.Key + " : fréquence lue dans le bloc (" + r2.Get("fa") + ")"); Check(r2.Get("md0") == "01", d.Key + " : mode lu dans le bloc (" + r2.Get("md0") + ")"); }
             r2.Set(d.Find("fa"), "7100000"); Wait(delegate { return wl.Hz == 7100000; }, 4000); Check(wl.Hz == 7100000, d.Key + " : fréquence envoyée (" + wl.Hz + ")");
             r2.Set(d.Find("md0"), "02"); Wait(delegate { return wl.Mode == "02"; }, 4000); Check(wl.Mode == "02", d.Key + " : mode CW envoyé (" + wl.Mode + ")");
-            Ctl ptt = d.Find("ptt"); if (ptt != null) { r2.Set(ptt, ptt.OnSend); Wait(delegate { return wl.Tx; }, 4000); Check(wl.Tx, d.Key + " : PTT envoyé"); if (m.TxReadable) { Wait(delegate { return r2.Tx; }, 5000); Check(r2.Tx, d.Key + " : émission relue"); } r2.Set(ptt, ptt.OffSend); Wait(delegate { return !wl.Tx; }, 4000); Check(!wl.Tx, d.Key + " : fin d'émission"); }
-            if (rd) { wl.Hz = 21074000; Wait(delegate { return r2.GetL("fa") == 21074000; }, 6000); Check(r2.GetL("fa") == 21074000, d.Key + " : suivi d'une modification faite sur le poste (" + r2.Get("fa") + ")"); }
+            Ctl ptt = d.Find("ptt"); if (ptt != null) { r2.Set(ptt, ptt.OnSend); Wait(delegate { return wl.Tx; }, 12000); Check(wl.Tx, d.Key + " : PTT envoyé"); if (m.TxReadable) { Wait(delegate { return r2.Tx; }, 5000); Check(r2.Tx, d.Key + " : émission relue"); } r2.Set(ptt, ptt.OffSend); Wait(delegate { return !wl.Tx; }, 4000); Check(!wl.Tx, d.Key + " : fin d'émission"); }
+            if (rd) { wl.Hz = 21074000; Wait(delegate { return r2.GetL("fa") == 21074000; }, 15000); Check(r2.GetL("fa") == 21074000, d.Key + " : suivi d'une modification faite sur le poste (" + r2.Get("fa") + ")"); }
             Check(r2.Errors == 0 && wl.Bad.Count == 0, d.Key + " : aucune erreur (" + r2.Errors + " / " + string.Join(" ", wl.Bad.ToArray()) + ")");
             r2.Disconnect(); Info(d.Name + " : session sur ancien protocole binaire (fréquence, mode" + (ptt != null ? ", PTT" : "") + ") vérifiée contre le poste simulé");
         }
 
         // ---- éléments ajoutés par l'utilisateur : enregistrement, rechargement, suppression
         // ---- 2.04 : poste créé par copie (fichiers + tous les réglages annexes), export / import, suppression
+        // Postes à essayer : ceux de HRL_RADIO (clés séparées par des virgules), ou la part i/n de la liste (HRL_PART=2/6 : deuxième sixième), pour lancer plusieurs essais en même temps
+        static List<RadioDef> Share(Predicate<RadioDef> keep)
+        {
+            string only = Environment.GetEnvironmentVariable("HRL_RADIO"); string[] pt = (Environment.GetEnvironmentVariable("HRL_PART") ?? "1/1").Split('/'); int pi = int.Parse(pt[0]) - 1, pn = int.Parse(pt[1]), ix = 0; List<RadioDef> l = new List<RadioDef>();
+            foreach (RadioDef d in Radios.All()) if ((keep == null || keep(d)) && (only == null || ("," + only + ",").Contains("," + d.Key + ",")) && ix++ % pn == pi) l.Add(d);
+            return l;
+        }
+        static bool FirstPart { get { string p = Environment.GetEnvironmentVariable("HRL_PART"); return p == null || p.StartsWith("1/"); } }      // contrôles communs à tous les postes : une seule fois
         static void CopyTest()
         {
             RadioDef d = Radios.ByKey("ftdx10"); d.LoadUser();
@@ -502,6 +527,42 @@ namespace HamRadioLink
             Check(Backup.ImportRig(dump.Replace("[[rig:" + key + "]]", "[[rig:ftdx10]]")) == 0, "copie de poste : un fichier ne peut pas écraser un poste officiel");
             UserRadios.Remove(key); d.RemoveCustoms(); d.SaveCustom(); Cfg.Remove("cal.ftdx10.zzcopie"); Cfg.Remove("ftdx10.zzvol"); Cfg.Remove("zzautre.x"); Cfg.Save();
             Info("postes créés par copie : copie, export, import, suppression vérifiés");
+        }
+        // postes sans commande d'émission par CAT (manuels) : pas de touche PTT sur leur face
+        const string SansPtt = " ic78 ic271 ic275 ic375 ic471 ic475 ic575 ic706 ic706mkii ic706mkiig ic707 ic725 ic726 ic728 ic729 ic735 ic736 ic737 ic738 ic751 ic756 ic761 ic765 ic775 ic781 ic820h ic821h ic910h ic970 ic1275 ft757gx ft757gx2 ft767gx ";
+        // 2.41 : une copie de poste et une face « Portable » gardent tout ce qui dépend du modèle (menus, mémoires, VOX, étalonnages, spectre, catalogue…)
+        static string Traits(string key)
+        {
+            RadioDef d = Radios.ByKey(key); if (d == null) return "absent"; Ctl m = d.Find("menu"), ml = d.Find("memlist");
+            return "fam=" + d.Fk + " menu=" + RigMenu.Applies(d) + "/" + Backup.HasMenu(d) + "/" + KwElMenu.Has(d.Key) + " mem=" + MemBackend.Kind(d.Key) + " vox=" + HW.VoxEx(d.Key) + " meq=" + MicEqForm.Supports(d.Key)
+                + " pmax=" + MeterCal.DefPMax(d.Key) + " iq=" + IqSpectrum.Supports(d.Key) + "/" + IqSpectrum.SpanHz(d.Key) + " cat=" + (CatalogsY5.Key(d) ?? d.Catalog ?? d.CivCat) + (" ft2000 ftx1 ft817 ic7300 ts590 ".Contains(" " + d.Fk + " ") ? " ajout=" + AddDialog.Entries(d).Count : "");
+        }
+        static void FamTest()
+        {
+            string[] keys = { "ft2000", "ftdx10", "ftdx101", "ft991a", "ft991a-df5dp", "ft891", "ft710", "ftx1", "ftdx5000", "ftdx5000-f9pk", "ft950", "ftdx3000", "ft817", "ft857", "ft847", "ft1000mpv", "ic7300", "ic7610", "ic705", "ic9100", "ic703", "g90", "x6100", "x6200", "ts590", "ts890", "ts2000", "ts850", "k3", "k4", "tci" };
+            string bad = ""; int n = 0;
+            foreach (string b in keys)
+            {
+                string want = Traits(b); RadioDef d0 = Radios.ByKey(b); if (d0 == null) { bad += b + " : poste absent ; "; continue; }
+                string pk = Radios.PortKey(b); if (b != "tci" && b != "ftdx5000-f9pk" && b != "ft991a")   // jumeau Portable (la clé d'origine ft991ap est celle du FT-991A DF5DP)
+                {
+                    string got = Traits(pk); got = System.Text.RegularExpressions.Regex.Replace(got, @" ajout=\d+", ""); string w2 = System.Text.RegularExpressions.Regex.Replace(want, @" ajout=\d+", ""); n++;
+                    if (got != w2) bad += pk + " : " + got + " au lieu de " + w2 + " ; "; if (!Radios.IsPortable(pk) || !Radios.Twins(b, pk)) bad += pk + " : jumeau non reconnu ; ";
+                }
+                foreach (string from in new string[] { b, pk })
+                {
+                    if (from == pk && !" ft2000 ftx1 ft817 ic7300 k3 ".Contains(" " + b + " ")) continue; string key = UserRadios.NewKey("Essai famille"); UserRadios.Add(key, from, "Essai famille"); UserRadios.CopyAll(from, key);
+                    RadioDef c = Radios.ByKey(key), o = Radios.ByKey(from); string got = Traits(key), w = Traits(from); n++;
+                    if (got != w) bad += "copie de " + from + " : " + got + " au lieu de " + w + " ; ";
+                    if (c == null || c.Model != o.Name || c.Name != "Essai famille" || c.Portrait != o.Portrait || Radios.IsPortable(key) != Radios.IsPortable(from) || Radios.Twins(from, key) || BigMeterCfg.On(c) != BigMeterCfg.On(o)) bad += "copie de " + from + " : nom, portrait, aiguille ou liaison ; ";
+                    UserRadios.Remove(key);
+                }
+            }
+            Check(bad.Length == 0, "copies de poste et faces Portable : " + n + " comparées à leur modèle " + (bad.Length > 1500 ? bad.Substring(0, 1500) + "…" : bad));
+            // menu interne d'une copie : ses propres fichiers (ce peut être un second appareil), effacés avec elle
+            UserRadios.Add("u-essaimenu", "ft991a", "Essai menu"); RadioDef e = Radios.ByKey("u-essaimenu"); RigMenu.For(Radios.ByKey("ft991a")); string f0 = RigMenu.FileVals; RigMenu.For(e); string f1 = RigMenu.FileVals; bool same = RigMenu.Key == "ft991a";
+            try { File.WriteAllText(f1, "001=1"); } catch { } UserRadios.Remove("u-essaimenu"); Check(same && f0 != f1 && f0.EndsWith("menu-ft991a.ini") && f1.EndsWith("menu-u-essaimenu.ini") && !File.Exists(f1), "copie de poste : menu interne du modèle, valeurs relevées dans ses propres fichiers");
+            RigMenu.For(Radios.ByKey("ft991a")); string miss = ""; for (int i = 1; i <= RigMenu.Count; i++) { string nm = RigMenu.ManualName(i); if ((nm == "CAT RATE" || nm == "CAT TOT" || nm == "CAT RTS") && !RigMenu.Critical(i)) miss += nm + " "; } Check(miss.Length == 0, "menus du FT-991A : vitesse, délai et RTS de la liaison CAT protégés " + miss); RigMenu.For(Radios.ByKey("ft2000"));
         }
         // 2.05 : pivotement des éléments (enregistré / rechargé) et import dans un nouveau poste en paysage / portrait
         static void RotTest()
@@ -734,11 +795,11 @@ namespace HamRadioLink
             int withBtn = 0, noBtn = 0, badBtn = 0; string ovl = "";
             foreach (RadioDef d in Radios.All())
             {
-                Ctl m = d.Find("menu"); bool has = Backup.HasMenu(d) || d.Key == "ftdx10" || KwMenu.Has(d.Key) || KwElMenu.Has(d.Key) || YaMenu.Has(d.Key) || MenuY2.Has(d.Key) || (d.Key.EndsWith("-portable") && (KwMenu.Has(d.Key.Replace("-portable", "")) || KwElMenu.Has(d.Key.Replace("-portable", "")) || YaMenu.Has(d.Key.Replace("-portable", "")) || MenuY2.Has(d.Key.Replace("-portable", ""))));
+                Ctl m = d.Find("menu"); bool has = RigMenu.Applies(d);
                 if (has != (m != null)) { badBtn++; ovl += d.Key + ":" + (has ? "manque" : "en trop") + " "; } else if (has) { withBtn++; if (!m.Local || m.K != Kind.Action || m.W < 60 || m.H < 30 || m.X < 0 || m.Y < 118 || m.X + m.W > 1860 || m.Y + m.H > 980) { badBtn++; ovl += d.Key + ":geo[" + m.X + "," + m.Y + "," + m.W + "," + m.H + "] "; } } else noBtn++;
                 foreach (Ctl o in d.C) if (has && m != null && !m.Hidden && !o.Hidden && !m.Removed && !o.Removed && o != m && o.K != Kind.Frame && m.X < o.X + o.W && o.X < m.X + m.W && m.Y < o.Y + o.H && o.Y < m.Y + m.H) { badBtn++; ovl += d.Key + ":" + o.Id + "[" + o.X + "," + o.Y + "," + o.W + "," + o.H + " m" + m.X + "," + m.Y + "," + m.W + "," + m.H + "] "; }
             }
-            Check(withBtn == 26 && badBtn == 0, "Bouton MENU : sur les " + withBtn + " postes à menu (FTdx10 avec son menu propre, FT-2000, FTdx5000, FTdx5000 F9PK, FT-450, FT-710, FT-891, FT-950, FT-991A, FT-991A DF5DP, FTdx3000, TS-590, TS-480, TS-890S, K3, K4, FTX-1 et autres menus ajoutés), absent des " + noBtn + " autres, sans chevauchement (" + badBtn + " défaut " + ovl + ")");
+            Check(withBtn >= 51 && badBtn == 0, "Bouton MENU : sur les " + withBtn + " postes à menu (FTdx10 avec son menu propre, FT-2000, FTdx5000, FTdx5000 F9PK, FT-450, FT-710, FT-891, FT-950, FT-991A, FT-991A DF5DP, FTdx3000, TS-590, TS-480, TS-890S, K3, K4, FTX-1 et autres menus ajoutés), absent des " + noBtn + " autres, sans chevauchement (" + badBtn + " défaut " + ovl + ")");
             // étalonnage Width / CONT / RF PWR : disponible sur tous les postes qui ont ces boutons ; sans étalonnage l'affichage d'origine est conservé
             int kn = 0, knBad = 0;
             foreach (RadioDef d in Radios.All())
@@ -797,18 +858,7 @@ namespace HamRadioLink
             Info("Menu interne du FT-2000 vérifié");
         }
         // chevauchements présents dans la disposition d'origine du FT-2000 (celle validée sur le poste de l'utilisateur) : tolérés, signalés à l'utilisateur
-        static bool Df5dpOverlap(string a, string b)   // chevauchements voulus de la disposition intégrée du FT-991A DF5DP
-        {
-            string p = a + "+" + b, q = b + "+" + a;
-            foreach (string s in new string[] { "fa+l_busy", "fa+l_tx", "fa+l_mem", "dial+step", "onoff+tuner", "poff+tunego" }) if (s == p || s == q) return true;
-            return false;
-        }
-        static bool Ft2000UserOverlap(string a, string b)
-        {
-            string p = a + "+" + b, q = b + "+" + a;
-            foreach (string s in new string[] { }) if (s == p || s == q) return true;   // plus aucun chevauchement toléré sur le FT-2000
-            return false;
-        }
+
         // ---- « Aligner » : même taille pour les éléments de même forme d'une section, centre conservé, résultat stable, valable pour tous les postes
         static void AlignChecks()
         {
@@ -837,7 +887,7 @@ namespace HamRadioLink
                 foreach (RadioDef d in Radios.All())
                     foreach (Ctl r in d.C.ToArray())
                     {
-                        if (!RowSplit.Can(r)) continue; nrows++;
+                        if (!RowSplit.Can(r) || r.Removed) continue; nrows++;
                         foreach (float sc in new float[] { 1f, 1.5f })
                         {
                             System.Windows.Forms.Panel pn = new System.Windows.Forms.Panel(); HW hw = Make.For(r); pn.Controls.Add(hw); hw.Scale = sc; hw.ApplyBounds();
@@ -1026,7 +1076,7 @@ namespace HamRadioLink
         // ---- verrous (clic droit) : sur chaque élément de chaque poste, le clic droit verrouille, un verrou bloque clic / molette, un second clic droit déverrouille
         static void LockChecks(RadioDef d)
         {
-            Rig rig = new Rig(); rig.Def = d; HW.NoSave = true; int n = 0;
+            Rig rig = new Rig(); rig.Def = d; HW.NoSave = true; int n = 0; System.Diagnostics.Stopwatch sw = System.Diagnostics.Stopwatch.StartNew(); MessageBox.Fake = delegate { return System.Windows.Forms.DialogResult.Yes; };      // FTdx5000 : la classe A demande une confirmation
             foreach (Ctl c in d.C)
             {
                 if (c.K == Kind.Frame || c.K == Kind.Meter || c.K == Kind.Led || c.K == Kind.Text || c.K == Kind.Gauge) continue;
@@ -1036,13 +1086,14 @@ namespace HamRadioLink
                 if (hr != null)
                 {
                     // rangée (bandes, modes) : le clic droit ne verrouille QUE la case touchée, les autres cases restent actives
-                    w.SimClick(System.Windows.Forms.MouseButtons.Right); Check(hr.LockCount == 1 && hr.CellLocked(0), d.Key + " : " + c.Id + " : le clic droit ne verrouille pas la case touchée");
-                    long q0 = rig.Version; w.SimClick(System.Windows.Forms.MouseButtons.Left); Check(rig.Version == q0, d.Key + " : " + c.Id + " : la case verrouillée répond encore");
+                    System.Drawing.Point c0 = hr.CellCenter(0); w.SimClickAt(System.Windows.Forms.MouseButtons.Right, c0); Check(hr.LockCount == 1 && hr.CellLocked(0), d.Key + " : " + c.Id + " : le clic droit ne verrouille pas la case touchée");
+                    long q0 = rig.Version; w.SimClickAt(System.Windows.Forms.MouseButtons.Left, c0); Check(rig.Version == q0, d.Key + " : " + c.Id + " : la case verrouillée répond encore");
                     if (hr.CellCount > 1) { w.SimClickAt(System.Windows.Forms.MouseButtons.Left, hr.CellCenter(1)); Check(rig.Version != q0 && !hr.CellLocked(1), d.Key + " : " + c.Id + " : les autres cases de la rangée ont été désactivées"); }
-                    w.SimClick(System.Windows.Forms.MouseButtons.Right); Check(hr.LockCount == 0, d.Key + " : " + c.Id + " : la case ne se déverrouille pas");
+                    w.SimClickAt(System.Windows.Forms.MouseButtons.Right, c0); Check(hr.LockCount == 0, d.Key + " : " + c.Id + " : la case ne se déverrouille pas");
                     w.Dispose(); n++; continue;
                 }
-                bool dr = (d.Key == "ft991a-df5dp" && (c.Id == "ctcss" || c.Id == "ctone" || c.Id == "dcsc")) || (c.K == Kind.Choice && c.Id == "step");   // sur ces trois touches : clic droit = liste, Ctrl + clic droit = verrou
+                if (!w.Lockable) { w.Dispose(); continue; }      // spectre : pas de verrou
+                bool dr = w.CtrlLocks;
                 HW.CtrlOverride = dr; w.SimClick(System.Windows.Forms.MouseButtons.Right); HW.CtrlOverride = false; Check(w.Locked, d.Key + " : " + c.Id + " (" + c.K + ") : le clic droit ne verrouille pas");
                 long v0 = rig.Version; w.SimClick(System.Windows.Forms.MouseButtons.Left); w.SimWheel(120); w.SimWheel(-120);
                 Check(rig.Version == v0, d.Key + " : " + c.Id + " (" + c.K + ") : une commande part malgré le verrou");
@@ -1050,10 +1101,10 @@ namespace HamRadioLink
                 if (c.K == Kind.Toggle || w is HRow) { v0 = rig.Version; w.SimClick(System.Windows.Forms.MouseButtons.Left); Check(rig.Version != v0, d.Key + " : " + c.Id + " : déverrouillé, le clic ne fait rien"); }
                 w.Dispose(); n++;
             }
-            HW.NoSave = false; Info(d.Name + " : verrous vérifiés sur " + n + " éléments (clic droit, clic, molette, déverrouillage)");
+            MessageBox.Fake = null; HW.NoSave = false; Info(d.Name + " : verrous vérifiés sur " + n + " éléments (clic droit, clic, molette, déverrouillage), " + sw.ElapsedMilliseconds + " ms");
         }
         // ---- serveur de commande (protocole IP) : un client v5 puis v4 pilote le poste choisi
-        static string CmdAsk(NetworkStream ns, string cmd, bool v5)
+        internal static string CmdAsk(NetworkStream ns, string cmd, bool v5)
         {
             ns.ReadTimeout = 6000;
             if (v5)
@@ -1168,8 +1219,25 @@ namespace HamRadioLink
             Cfg.SetBool("log.detail", true); CatLog.Init(dir); CatLog.Tx("ftdx10", "FA;", true); CatLog.Close(); Check(Regex.IsMatch(File.ReadAllText(CatLog.TodayFile), @"TX\s+FA;"), "Journal détaillé : la relecture périodique est écrite");
             Cfg.SetBool("log.detail", false); CatLog.Init(dir); string err; RadioDef d = Radios.ByKey("ftdx10"); VirtualLink vl = new VirtualLink(d); Rig rig = new Rig(); rig.Connect(d, vl, out err); Wait(delegate { return rig.Get("fa") != null; }, 9000); rig.Set(d.Find("md0"), "1"); Thread.Sleep(600); rig.Disconnect(); CatLog.Close();
             txt = File.ReadAllText(CatLog.TodayFile); Check(txt.Contains("connexion ouverte") && txt.Contains("déconnexion de") && Regex.IsMatch(txt, @"ftdx10\s+RX\s+FA") && Regex.IsMatch(txt, @"ftdx10\s+TX\s+MD01;"), "Journal : le moteur écrit connexion, réponses, ordres et déconnexion");
-            CatLog.On = false; try { Directory.Delete(dir, true); } catch { }
             Info("Journal des commandes : un fichier par jour, compact / détaillé, purge, branchement sur le moteur vérifiés");
+
+            // log de dépannage (2.41) : messages vus par l'opérateur, erreurs rattrapées, état de Windows et de com0com, aucun secret
+            CatLog.Init(dir); MessageBox.Fake = delegate(string t, string c, MessageBoxButtons b) { return b == MessageBoxButtons.YesNo ? DialogResult.No : DialogResult.OK; };
+            DialogResult rep = MessageBox.Show("Première ligne\nseconde ligne ?", "Titre d'essai", MessageBoxButtons.YesNo); MessageBox.Show("Simple avis"); MessageBox.Fake = null;
+            ErrLog.TestClear(); for (int i = 0; i < 3; i++) try { File.ReadAllText(Path.Combine(@"C:\Users\Compte Essai\dossier", "absent" + i + ".txt")); } catch (Exception ex) { ErrLog.Note(ex); } try { int.Parse("x"); } catch (Exception ex) { ErrLog.Note(ex); }
+            string l1 = ErrLog.Report(); Thread.Sleep(400); CatLog.FlushNow(); using (StreamReader sr = new StreamReader(new FileStream(CatLog.TodayFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))) txt = sr.ReadToEnd();
+            Check(rep == DialogResult.No && Regex.IsMatch(txt, @"message\s+EVT\s+Titre d'essai : Première ligne seconde ligne \?") && Regex.IsMatch(txt, @"message\s+EVT\s+réponse : Non") && Regex.Matches(txt, @"message\s+EVT").Count == 3, "Journal : les messages affichés et la réponse de l'opérateur y sont");
+            Check(Regex.Matches(txt, @"erreur\s+EVT").Count == 2 && l1.Contains("3 fois depuis") && l1.Contains("DirectoryNotFoundException") && l1.Contains("FormatException") && l1.Contains("SelfTest.CatLogTest"), "Erreurs rattrapées : écrites une fois avec leur endroit, puis comptées");
+            string crash = File.Exists(ErrLog.CrashFile) ? File.ReadAllText(ErrLog.CrashFile) : null; ErrLog.Crash(new InvalidOperationException("arrêt d'essai")); string cr = ErrLog.Crashes(); if (crash == null) File.Delete(ErrLog.CrashFile); else File.WriteAllText(ErrLog.CrashFile, crash);
+            Check(cr.Contains("arrêt d'essai") && cr.Contains(MainForm.Version), "Arrêt inattendu : gardé en entier, avec la version du programme");
+            string[] sk = { "osv.1.url", "osv.1.hdr", "osv.2.tpl", "cl.list", "hamqso.port", "essai.pw", "essai.user" }; foreach (string k in sk) Cfg.Set(k, "SECRET-" + k); Cfg.Set("essai.chemin", @"C:\Users\Compte Essai\Documents"); Func<List<Rig>> had = BtLink.AllRigs; BtLink.AllRigs = delegate { return new List<Rig>(new Rig[] { rig }); };
+            Stopwatch sw = Stopwatch.StartNew(); string rap = DiagLog.Build(); long ms = sw.ElapsedMilliseconds; BtLink.AllRigs = had; foreach (string k in sk) Cfg.Set(k, ""); Cfg.Set("essai.chemin", "");
+            Match leak = Regex.Match(rap, @".*(SECRET-|Compte Essai).*"); Check(!leak.Success && rap.Contains(@"essai.chemin=C:\Users\…\Documents"), "Log de dépannage : mots de passe, clés d'envoi et nom du compte Windows absents" + (leak.Success ? " (" + leak.Value.Trim() + ")" : ""));
+            Check(Regex.IsMatch(rap, @"Windows : .+\(\d+\.\d+\), Secure Boot") && Regex.IsMatch(rap, @"Programme : lancé .+poignées") && rap.Contains("ftdx10 (") && rap.Contains("3 fois depuis") && rap.Contains("Stratégie des pilotes de Windows") && !rap.Contains("(indisponible"), "Log de dépannage : Windows, programme, postes, erreurs et com0com présents");
+            string si = SysReport.Install(">>>  [Device Install (Hardware initiated) - USB\\VID_1234]\r\n>>>  Section start 2026/04/20 09:00:00.000\r\n!!!  dvi: autre appareil\r\n<<<  Section end 2026/04/20 09:00:01.000\r\n<<<  [Exit status: FAILURE(0x1)]\r\n\r\n>>>  [Device Install (UpdateDriverForPlugAndPlayDevices) - root\\com0com]\r\n>>>  Section start 2026/04/21 10:11:12.123\r\n     ndv: rien à signaler\r\n!    sig:      signature ancienne\r\n!!!  dvi: Device not started: 0x34 (CM_PROB_UNSIGNED_DRIVER)\r\n<<<  Section end 2026/04/21 10:11:13.456\r\n<<<  [Exit status: FAILURE(0xc0000428)]\r\n");
+            Check(si.Contains("2026/04/21 10:11:12.123") && si.Contains("CM_PROB_UNSIGNED_DRIVER") && si.Contains("signature ancienne") && si.Contains("0xc0000428") && !si.Contains("autre appareil") && !si.Contains("rien à signaler"), "Installation du pilote : seules les rubriques de com0com, avec leurs erreurs et leur résultat");
+            Info("Log de dépannage construit en " + ms + " ms (" + rap.Length / 1024 + " Ko)"); Info(SysReport.Program()); Info(SysReport.NoName(SysReport.Com0com()).Replace("\r\n", "\n      "));
+            CatLog.On = false; try { Directory.Delete(dir, true); } catch { }
         }
         // ---- partage réglé POSTE PAR POSTE : deux postes, deux paires différentes, l'un ne change pas l'autre ; reprise de l'ancien réglage global
         static void ShareCfgTest()

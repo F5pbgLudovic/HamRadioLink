@@ -53,7 +53,7 @@ namespace HamRadioLink.Journal
             foreach (SendSvc s in avail) { CheckBox c = new CheckBox { Text = s.Name, Left = 28, Top = y, Width = 380, Checked = none || sel.Contains(s.Key) }; Controls.Add(c); boxes.Add(c); keys.Add(s.Key); y += 24; }
             foreach (string n in sk) { CheckBox c = new CheckBox { Text = n + Tr.T(" (non réglé)"), Left = 28, Top = y, Width = 400, Enabled = false }; Controls.Add(c); y += 24; }
             y += 10; Ui.Lbl(this, Tr.T("Envoyer :"), 12, y, 70);
-            cd = Ui.Combo(this, 90, y - 2, 330, AutoSend.DelayNames); cd.DropDownStyle = ComboBoxStyle.DropDownList; cd.SelectedIndex = AutoSend.DelayIndex(App.Cfg.GetInt("auto.delay", 0)); y += 36;
+            cd = Ui.Combo(this, 90, y - 2, 330, Array.ConvertAll<string, string>(AutoSend.DelayNames, Tr.T)); cd.DropDownStyle = ComboBoxStyle.DropDownList; cd.SelectedIndex = AutoSend.DelayIndex(App.Cfg.GetInt("auto.delay", 0)); y += 36;
             string last = App.Cfg.Get("auto.last", ""); string st = App.Cfg.Get("auto.status", "");
             Label info = Ui.Lbl(this, Tr.T("Dernier envoi automatique : ") + (last.Length > 0 ? last : Tr.T("jamais")) + (st.Length > 0 ? "\r\n" + st : "") + "\r\n" + Tr.T("Seuls les nouveaux contacts sont envoyés ; un envoi interrompu reprend au prochain démarrage, sans repartir du début du journal."), 12, y, 520); info.Height = 80; y += 88;
             Button ok = Ui.Btn(this, "OK", 340, y, 90, 28, (s, e) => Save()); Ui.Btn(this, Tr.T("Annuler"), 440, y, 90, 28, (s, e) => { DialogResult = DialogResult.Cancel; Close(); });
@@ -77,6 +77,9 @@ namespace HamRadioLink.Journal
         public static int DelayIndex(int v) { for (int i = 0; i < DelayVals.Length; i++) if (DelayVals[i] == v) return i; return 0; }
 
         static System.Windows.Forms.Timer tm; static LogbookForm owner; static volatile bool busy; static volatile bool cancel, quitFlag; static volatile int pDone, pTotal; static volatile string pSvc = ""; static DateTime nextTry = DateTime.MinValue; static bool startup = true;
+        // Service en erreur : il attend 5 minutes après une panne, 1 heure si le compte ou la clé sont refusés ; les autres services continuent.
+        // Contact refusé par un service : il n'y est pas renvoyé tout seul (à corriger, puis à renvoyer à la main), et il ne bloque pas les suivants.
+        static readonly Dictionary<string, DateTime> hold = new Dictionary<string, DateTime>(); static readonly HashSet<string> given = new HashSet<string>();
 
         public static void Attach(LogbookForm f)
         {
@@ -85,79 +88,110 @@ namespace HamRadioLink.Journal
             startup = true;
         }
         public static void ShowDialog(LogbookForm f) { Ui.ShowFree(new AutoSendDlg(f), f); }
-        public static void Changed() { nextTry = DateTime.MinValue; }
+        public static void Changed() { nextTry = DateTime.MinValue; lock (hold) { hold.Clear(); given.Clear(); } }
         public static void OnLogClosed() { Tick(true, false); }     // fenêtre du journal fermée
         public static void OnQuit() { quitFlag = true; if (busy) { WaitQuit(); return; } Tick(true, true); }           // arrêt du programme : encart de progression avec bouton Annuler (un envoi déjà en cours est attendu aussi)
 
         static string Nm() { return App.CurrentLog != null ? App.CurrentLog.Name : "log"; }
+        // Journal renommé, supprimé ou restauré : la mémoire de l'envoi automatique suit
+        public static void Renamed(string a, string b) { foreach (string k in new[] { "auto.wm.", "auto.since." }) { string v = App.Cfg.Get(k + a, ""); App.Cfg.Set(k + a, ""); App.Cfg.Set(k + b, v); } }
+        // Restauré : rien de ce qui est revenu n'est un nouveau contact (max = plus grand numéro)
+        public static void Restored(string name, long max) { if (App.Cfg.Get("auto.wm." + name, "").Length > 0) App.Cfg.Set("auto.wm." + name, max.ToString()); App.Cfg.Set("auto.since." + name, ""); App.Cfg.Save(); }
+        public static void Forgotten(string name) { App.Cfg.Set("auto.wm." + name, ""); App.Cfg.Set("auto.since." + name, ""); }
 
-        static void Tick(bool trigger, bool wait)
+        internal static void Tick(bool trigger, bool wait)
         {
             try
             {
                 if (busy || owner == null || owner.IsDisposed || App.Log == null || App.Db == null || App.Cfg.Get("auto.on", "0") != "1") return;
-                if (DateTime.UtcNow < nextTry) return;
-                string wk = "auto.wm." + Nm(), sk = "auto.since." + Nm(); long wm;
+                if (DateTime.UtcNow < nextTry || DbBackup.Restoring) return;
+                PeerLog lg = App.Log; string wk = "auto.wm." + Nm(), sk = "auto.since." + Nm(); long wm;
                 if (!long.TryParse(App.Cfg.Get(wk, ""), out wm))
                 {   // première activation sur ce journal : on part du dernier contact existant (on n'envoie pas tout l'historique)
-                    string mx = App.Db.Scalar("SELECT MAX(COL_PRIMARY_KEY) FROM " + App.Log.TableRef()); long.TryParse(mx ?? "", out wm);
-                    App.Cfg.Set(wk, wm.ToString()); App.Cfg.Save(); return;
+                    App.Cfg.Set(wk, LastId(lg).ToString()); App.Cfg.Save(); return;
                 }
                 List<Qso> L = new List<Qso>();
-                for (int off = 0; off < 5000; off += 1000) { List<Qso> p = App.Log.Fetch("COL_PRIMARY_KEY > " + wm, "COL_PRIMARY_KEY ASC", off, 1000); L.AddRange(p); if (p.Count < 1000) break; }
-                if (L.Count == 0) { if (App.Cfg.Get(sk, "") != "") { App.Cfg.Set(sk, ""); App.Cfg.Save(); } startup = false; return; }
+                for (int off = 0; off < 5000; off += 1000) { List<Qso> p = lg.Fetch("COL_PRIMARY_KEY > " + wm, "COL_PRIMARY_KEY ASC", off, 1000); L.AddRange(p); if (p.Count < 1000) break; }
+                if (L.Count == 0)
+                {
+                    // base restaurée ou recréée par un autre outil : les numéros sont repartis plus bas, les prochains contacts doivent partir aussi.
+                    // Le même numéro pendant 2 minutes : une restauration encore en route le fait monter sans cesse, et ses contacts ne sont pas nouveaux.
+                    long mx = LastId(lg); if (mx >= wm) lowMax = -1; else if (mx != lowMax) { lowMax = mx; lowAt = DateTime.UtcNow; } else if ((DateTime.UtcNow - lowAt).TotalMinutes >= 2) { App.Cfg.Set(wk, mx.ToString()); App.Cfg.Save(); }
+                    if (App.Cfg.Get(sk, "") != "") { App.Cfg.Set(sk, ""); App.Cfg.Save(); } startup = false; return;
+                }
                 long sinceTicks; DateTime since;
                 if (!long.TryParse(App.Cfg.Get(sk, ""), out sinceTicks)) { since = DateTime.UtcNow; App.Cfg.Set(sk, since.Ticks.ToString()); App.Cfg.Save(); } else since = new DateTime(sinceTicks, DateTimeKind.Utc);
                 int delay = App.Cfg.GetInt("auto.delay", 0);
                 bool due = delay == 0 || (delay > 0 && ((DateTime.UtcNow - since).TotalMinutes >= delay || wait)) || (delay < 0 && (trigger || startup));   // arrêt du programme (wait) : tout ce qui est en attente part tout de suite, même avec « Envoi après X heures »
                 startup = false;
                 if (!due) return;
-                Run(L, wk, sk, wait);
+                Run(L, wk, sk, wait, lg);
             }
             catch (Exception ex) { try { App.Cfg.Set("auto.status", DateTime.Now.ToString("dd/MM HH:mm") + " : " + ex.Message); } catch { } nextTry = DateTime.UtcNow.AddMinutes(5); }
         }
+        static long lowMax = -1; static DateTime lowAt;
+        static long LastId(PeerLog lg) { long n; long.TryParse(lg.Db.Scalar("SELECT MAX(COL_PRIMARY_KEY) FROM " + lg.TableRef()) ?? "", out n); return n; }
 
-        static void Run(List<Qso> L, string wk, string sk, bool wait)
+        // lg : journal d'où viennent les contacts ; c'est lui qui est marqué, même si l'opérateur change d'onglet pendant l'envoi
+        static void Run(List<Qso> L, string wk, string sk, bool wait, PeerLog lg)
         {
             List<string> skipped = new List<string>(); List<SendSvc> avail = owner.BuildSvcs(null, skipped, true);
             List<string> keys = new List<string>(App.Cfg.Get("auto.svc", "").Split(',')); bool all = App.Cfg.Get("auto.svc", "") == "";
             List<SendSvc> sv = avail.FindAll(x => all || keys.Contains(x.Key));
             if (sv.Count == 0) { App.Cfg.Set("auto.status", DateTime.Now.ToString("dd/MM HH:mm") + Tr.T(" : aucun service coché et réglé")); App.Cfg.Save(); nextTry = DateTime.UtcNow.AddMinutes(5); return; }
-            foreach (SendSvc x in sv) { string k = x.Key; x.Skip = q => LogbookForm.IsSentTo(k, q); }
+            foreach (SendSvc x in sv) { string k = x.Key, g = k + "|" + lg.Schema + "|"; x.Skip = q => { lock (hold) if (given.Contains(g + q.Id)) return true; return LogbookForm.IsSentTo(k, q, lg); }; }
             long maxId = 0; foreach (Qso q in L) if (q.Id > maxId) maxId = q.Id;
             // 2.04 : l'envoi automatique ne attend plus la fin d'un envoi manuel (5000 QSO = des heures) : il est PRIORITAIRE, l'envoi manuel se met en pause entre deux lots (SendAllForm.Wire / AutoWaiting)
             busy = true; LogbookForm o = owner; bool quit = wait;
             Thread th = new Thread(delegate()
             {
-                string err = null; int sent = 0; Interlocked.Increment(ref SendAllForm.AutoWaiting);
+                List<string> errs = new List<string>(); int sent = 0, bad = 0; string badMsg = ""; bool late = false; Interlocked.Increment(ref SendAllForm.AutoWaiting);
+                string stop = Tr.T("transfert annulé par l'opérateur : le reste sera envoyé plus tard");
                 try
                 {
                     cancel = false; pDone = 0; pSvc = ""; { int tot = 0; foreach (SendSvc s0 in sv) { SendSvc sx = s0; tot += L.FindAll(q => !sx.Skip(q)).Count; } pTotal = tot; }   // total à envoyer, pour la barre de progression de l'encart de fermeture
                     foreach (SendSvc s in sv)
                     {
-                        List<Qso> mine = L.FindAll(q => !s.Skip(q)); int bsz = Math.Max(1, Math.Min(s.Batch, SendAllForm.SessionSize)); pSvc = s.Name;
-                        for (int i = 0; i < mine.Count; i += bsz)
+                        List<Qso> mine = L.FindAll(q => !s.Skip(q)); if (mine.Count == 0) continue; if (cancel) { late = true; if (!errs.Contains(stop)) errs.Add(stop); break; }
+                        DateTime until; lock (hold) if (hold.TryGetValue(s.Key, out until) && DateTime.UtcNow < until) { late = true; continue; }
+                        int bsz = Math.Max(1, Math.Min(s.Batch, SendAllForm.SessionSize)), n = 0; pSvc = s.Name;
+                        for (int i = 0; i < mine.Count; )
                         {
-                            if (cancel) { err = Tr.T("transfert annulé par l'opérateur : le reste sera envoyé plus tard"); break; }   // arrêt propre : les lots déjà partis sont marqués envoyés, le reste repart au prochain envoi
+                            if (cancel) { errs.Add(stop); break; }   // arrêt propre : les lots déjà partis sont marqués envoyés, le reste repart au prochain envoi
                             if (i > 0)
                             {
-                                int pause = s.PauseMs; if (i % SendAllForm.SessionSize == 0) pause = Math.Max(pause, SendAllForm.SessionPauseMs);
-                                if ((quit || quitFlag) && pause > 10000) { err = s.Name + Tr.T(" : reste à envoyer (reprise au prochain démarrage)"); break; }
+                                int pause = s.PauseMs; if (n >= SendAllForm.SessionSize) { n = 0; pause = Math.Max(pause, SendAllForm.SessionPauseMs); }
+                                if ((quit || quitFlag) && pause > 10000) { errs.Add(s.Name + Tr.T(" : reste à envoyer (reprise au prochain démarrage)")); break; }
                                 for (int w = 0; w < pause && !cancel; w += 100) Thread.Sleep(Math.Min(100, pause - w));   // pause coupée net par « Annuler »
-                                if (cancel) { err = Tr.T("transfert annulé par l'opérateur : le reste sera envoyé plus tard"); break; }
+                                if (cancel) { errs.Add(stop); break; }
                             }
-                            List<Qso> part = mine.GetRange(i, Math.Min(bsz, mine.Count - i)); SendSvc ss = s;
-                            HashSet<int> refused = null; try { lock (SendAllForm.WireFor(s.Key)) { s.Fn(part); refused = new HashSet<int>(Online.Refused); } }
-                            catch (Exception ex) { err = s.Name + " : " + ex.Message; break; }
-                            sent += part.Count; pDone += part.Count;
-                            try { o.Invoke(new Action(() => o.MarkSentTo(ss, part, refused))); } catch { err = err ?? Tr.T("marquage impossible"); break; }
+                            List<Qso> part = mine.GetRange(i, Math.Min(bsz, mine.Count - i)); SendSvc ss = s; string m = null; Exception fail = null; HashSet<int> refused, accepted;
+                            lock (SendAllForm.WireFor(s.Key))
+                            {
+                                Online.Begin(); try { m = s.Fn(part); } catch (Exception ex) { fail = ex; }
+                                refused = new HashSet<int>(Online.Refused); accepted = new HashSet<int>(Online.Accepted);
+                            }
+                            List<Qso> gone = fail == null ? part : part.FindAll(x => accepted.Contains(x.Id) || refused.Contains(x.Id));   // envoi coupé au milieu d'un lot : ce qui est passé compte
+                            if (gone.Count > 0)
+                            {
+                                List<Qso> no = gone.FindAll(x => refused.Contains(x.Id)); sent += gone.Count - no.Count; bad += no.Count; pDone += gone.Count; n += gone.Count;
+                                if (no.Count > 0) { badMsg = m ?? s.Name; lock (hold) foreach (Qso q in no) given.Add(s.Key + "|" + lg.Schema + "|" + q.Id); }
+                                try { o.Invoke(new Action(() => o.MarkSentTo(ss, gone, refused, lg))); } catch (Exception ex) { errs.Add(s.Name + " : " + Tr.T("marquage impossible") + " (" + ex.Message + ")"); lock (hold) hold[s.Key] = DateTime.UtcNow.AddMinutes(5); break; }
+                            }
+                            if (fail != null)
+                            {
+                                bool down = fail is NetDown; if (!down && gone.Count == 0 && part.Count > 1) { bsz = 1; continue; }   // lot refusé en entier : contact par contact, pour que celui qui coince n'arrête pas les autres
+                                lock (hold) hold[s.Key] = DateTime.UtcNow.AddMinutes(down ? 5 : 60);
+                                errs.Add(s.Name + " : " + fail.Message + (down ? "" : Tr.T(" (ce service attend 1 heure, ou la prochaine modification de ses réglages)"))); break;
+                            }
+                            i += part.Count;
                         }
                     }
                 }
-                catch (Exception ex) { err = ex.Message; }
+                catch (Exception ex) { errs.Add(ex.Message); }
                 finally { Interlocked.Decrement(ref SendAllForm.AutoWaiting); }
-                string e2 = err; int n = sent;
-                try { o.BeginInvoke(new Action(() => Done(e2, n, maxId, wk, sk))); } catch { busy = false; }
+                string e2 = errs.Count == 0 ? null : string.Join(" ; ", errs.ToArray());
+                try { o.BeginInvoke(new Action(() => Done(e2, late, sent, bad, badMsg, maxId, wk, sk))); } catch { busy = false; }
             });
             th.IsBackground = true; th.Name = "envoi-auto"; th.Start();
             if (wait) WaitQuit();
@@ -188,15 +222,21 @@ namespace HamRadioLink.Journal
             }
         }
 
-        static void Done(string err, int sent, long maxId, string wk, string sk)
+        // late : un service encore en attente après une erreur ; les contacts lui seront proposés plus tard, rien n'est perdu
+        static void Done(string err, bool late, int sent, int bad, string badMsg, long maxId, string wk, string sk)
         {
             busy = false;
             try
             {
-                string now = DateTime.Now.ToString("dd/MM/yyyy HH:mm");
-                if (err == null) { App.Cfg.Set(wk, maxId.ToString()); App.Cfg.Set(sk, ""); App.Cfg.Set("auto.last", now); App.Cfg.Set("auto.status", sent + Tr.T(" envoi(s) réussi(s) à ") + now); nextTry = DateTime.MinValue; }
-                else { App.Cfg.Set("auto.status", now + " : " + err + Tr.T(" (nouvel essai dans 5 minutes)")); nextTry = DateTime.UtcNow.AddMinutes(5); }
-                App.Cfg.Save(); if (owner != null && !owner.IsDisposed) owner.AfterAutoSend();
+                string now = DateTime.Now.ToString("dd/MM/yyyy HH:mm"), no = bad > 0 ? " ; " + bad + Tr.T(" refusé(s).") + " " + badMsg : "";
+                if (sent > 0) App.Cfg.Set("auto.last", now);
+                if (err == null && !late) { App.Cfg.Set(wk, maxId.ToString()); App.Cfg.Set(sk, ""); App.Cfg.Set("auto.last", now); App.Cfg.Set("auto.status", sent + Tr.T(" envoi(s) réussi(s) à ") + now + no); nextTry = DateTime.MinValue; Alerts.Clear("auto"); }
+                else
+                {
+                    nextTry = DateTime.UtcNow.AddMinutes(5);
+                    if (err != null) { string t = now + " : " + err + no + Tr.T(" (nouvel essai dans 5 minutes)"); App.Cfg.Set("auto.status", t); Alerts.Set("auto", Tr.T("Envoi automatique") + " : " + err); }
+                }
+                App.Cfg.Save(); if ((sent > 0 || bad > 0) && owner != null && !owner.IsDisposed) owner.AfterAutoSend();
             }
             catch { }
         }

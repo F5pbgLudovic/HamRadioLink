@@ -22,11 +22,14 @@ namespace HamRadioLink
         public static bool HasTable { get { return Key == "ft2000" || Tbl != null; } }
         public static string Dir;                                   // dossier des fichiers (par défaut celui des réglages)
         static string D { get { return Dir ?? Cfg.Dir ?? "."; } }
-        public static string FileVals { get { return Path.Combine(D, "menu-" + Key + ".ini"); } }
-        public static string FileDefs { get { return Path.Combine(D, "menu-" + Key + "-defs.ini"); } }
-        public static bool Applies(RadioDef d) { return Backup.HasMenu(d) || KwMenu.Has(d.Key) || KwElMenu.Has(d.Key) || YaMenu.Has(d.Key) || MenuY2.Has(d.Key); }
+        static string own;                                          // copie de poste : ses propres fichiers (ce peut être un second appareil du même modèle)
+        public static void For(RadioDef d) { Key = Radios.Fam(d.Key); own = d.BaseKey != null ? d.Key : null; }
+        public static string[] Files(string key) { string k = key.StartsWith("u-") ? key : Radios.Fam(key); return new string[] { Path.Combine(D, "menu-" + k + ".ini"), Path.Combine(D, "menu-" + k + "-defs.ini") }; }
+        public static string FileVals { get { return Files(own ?? Key)[0]; } }
+        public static string FileDefs { get { return Files(own ?? Key)[1]; } }
+        public static bool Applies(RadioDef d) { string k = Radios.Fam(d.Key); return Backup.HasMenu(d) || KwMenu.Has(k) || KwElMenu.Has(k) || YaMenu.Has(k) || MenuY2.Has(k); }
         static readonly HashSet<int> critical = new HashSet<int> { 28, 29, 30, 143, 144, 147 };   // liaison CAT, polarisation, puissance maximale, puissance du tuner
-        public static bool Critical(int n) { if (KwMenu.Has(Key)) return KwMenu.Critical(ManualName(n)); if (YaMenu.Has(Key)) return YaMenu.Critical(ManualName(n)); if (Key == "ft2000") return critical.Contains(n); return System.Text.RegularExpressions.Regex.IsMatch(ManualName(n), @"bCATb|RTS|BAUD|POWER|TUNER|BIAS|PTT|TX GND|TOT|TX TIME"); }
+        public static bool Critical(int n) { if (KwMenu.Has(Key)) return KwMenu.Critical(ManualName(n)); if (YaMenu.Has(Key)) return YaMenu.Critical(ManualName(n)); if (Key == "ft2000") return critical.Contains(n); return System.Text.RegularExpressions.Regex.IsMatch(ManualName(n), @"\bCAT\b(?! DATA IND)|RTS|BAUD|POWER|TUNER|BIAS|PTT|TX GND|TOT|TX TIME"); }
 
         // ---- valeurs lues (numéro -> texte tel que le poste le renvoie, signe et zéros compris)
         public static Dictionary<int, string> LoadVals()
@@ -113,7 +116,7 @@ namespace HamRadioLink
         static MenuDlg open;
         public static void Open(Rig rig, IWin32Window owner)
         {
-            if (open != null && !open.IsDisposed) { open.Activate(); return; } Key = Radios.Fam(rig.Def.Key);
+            if (open != null && !open.IsDisposed) { open.Activate(); return; } For(rig.Def);
             open = new MenuDlg(rig, owner); open.Show(owner);
         }
     }
@@ -130,7 +133,7 @@ namespace HamRadioLink
         public const int DefW = 1366, DefH = 700;   // taille d'origine : celle de la fenêtre de l'utilisateur ; réduite si l'écran est plus petit
         public MenuDlg(Rig r, IWin32Window owner = null)
         {
-            rig = r; RigMenu.Key = Radios.Fam(r.Def.Key); vals = RigMenu.LoadVals(); defs = RigMenu.LoadDefs();
+            rig = r; RigMenu.For(r.Def); vals = RigMenu.LoadVals(); defs = RigMenu.LoadDefs();
             Text = "Menu du " + CmdServer.ModelName(r.Def) + " — menus 001 à " + RigMenu.Count.ToString("000"); ClientSize = FitScreen(owner); StartPosition = FormStartPosition.CenterParent; BackColor = T.Bg; ForeColor = T.Text; Font = new Font("Segoe UI", 9.5f); MinimumSize = new Size(560, 360);
             Panel top = new Panel { Dock = DockStyle.Top, Height = 46, BackColor = T.Panel };
             btnDl = Mk("Actualiser les valeurs du poste", 8, 8, 230, delegate { Download(); }); btnStop = Mk("Arrêter", 246, 8, 80, delegate { stop = true; }); btnStop.Visible = false;
@@ -139,7 +142,7 @@ namespace HamRadioLink
             find = new TextBox { Left = 700, Top = 10, Width = 220, BackColor = T.Panel2, ForeColor = T.Text }; find.TextChanged += delegate { Filter(); };
             top.Controls.AddRange(new Control[] { btnDl, btnStop, btnExp, btnImp, lf, find });
             status = new Label { Dock = DockStyle.Bottom, Height = 46, ForeColor = T.Dim, Padding = new Padding(8, 4, 8, 0) };
-            grid = new DataGridView
+            grid = new Journal.SmoothGrid
             {
                 Dock = DockStyle.Fill, AllowUserToAddRows = false, AllowUserToDeleteRows = false, AllowUserToResizeRows = false, RowHeadersVisible = false, SelectionMode = DataGridViewSelectionMode.FullRowSelect, MultiSelect = false,
                 BackgroundColor = T.Panel, GridColor = T.Edge, BorderStyle = BorderStyle.None, EnableHeadersVisualStyles = false, ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing, ColumnHeadersHeight = 28, EditMode = DataGridViewEditMode.EditOnEnter

@@ -14,12 +14,18 @@ namespace HamRadioLink
         const string PortSfx = "-portable";
         static readonly string[] PortNo = { "tci", "ftdx5000-f9pk" };   // faces à part (TCI, F9PK) : pas de jumeau Portable
         // famille d'un poste : un poste « Portable » se comporte comme son poste de départ (menu, mémoires, VOX, égaliseur…)
-        public static string Fam(string key)
+        // une copie de poste (clé « u-… ») se comporte elle aussi comme le poste dont elle vient
+        public static string Fam(string key) { return Classic(Origin(key)); }
+        static string Classic(string key)
         {
             if (key == null) return key; int i = Array.IndexOf(PortLegacyKeys, key); if (i >= 0) return PortLegacyBases[i];
-            return key.EndsWith(PortSfx) ? key.Substring(0, key.Length - PortSfx.Length) : key;
+            return key.EndsWith(PortSfx, StringComparison.Ordinal) ? key.Substring(0, key.Length - PortSfx.Length) : key;
         }
-        public static bool IsPortable(string key) { return key != null && (Array.IndexOf(PortLegacyKeys, key) >= 0 || key.EndsWith(PortSfx)); }
+        static string Origin(string key) { if (key == null || !key.StartsWith("u-", StringComparison.Ordinal)) return key; string[] p = UserRadios.Find(key); return p != null ? p[1] : key; }
+        // un poste et sa face « Portable » sont le même appareil ; une copie peut être un second appareil du même modèle : elle ne prend jamais la liaison d'un autre
+        public static bool Twins(string a, string b) { return Classic(a) == Classic(b); }
+        static bool PortKeyed(string key) { return key != null && (Array.IndexOf(PortLegacyKeys, key) >= 0 || key.EndsWith(PortSfx, StringComparison.Ordinal)); }
+        public static bool IsPortable(string key) { return PortKeyed(Origin(key)); }
         internal static string PortKey(string baseKey) { int i = Array.IndexOf(PortLegacyBases, baseKey); return i >= 0 ? PortLegacyKeys[i] : baseKey + PortSfx; }
         static bool CanPortable(string bk) { return bk != null && !bk.StartsWith("u-") && !IsPortable(bk) && Array.IndexOf(PortNo, bk) < 0; }
 

@@ -19,15 +19,20 @@ namespace HamRadioLink
         }
         void VoicePage()
         {
-            page.Controls.Clear(); Head("Voix", "HamRadioLink dit à voix haute la fréquence, le mode, les réglages et les alertes, avec une voix française de Windows. Pour l'utiliser sans regarder l'écran. Ctrl + Maj + V : voix marche / arrêt.");
+            Wipe(); Head("Voix", "HamRadioLink dit à voix haute la fréquence, le mode, les réglages et les alertes, pour s'en servir sans regarder l'écran. Voix de Windows en 20 langues ou, en français, celle de F5PBG. Ctrl + Maj + V : marche / arrêt.");
             CheckBox on = new CheckBox(); on.Text = "Activer la voix"; on.Font = new Font("Segoe UI Semibold", 10f); on.SetBounds(6, 94, 200, 26); on.ForeColor = T.Text; on.Checked = Voice.On; page.Controls.Add(on);
             Button test = Mk("Écouter un essai", 210, 92, 150), hush = Mk("Faire taire", 368, 92, 110); hush.Click += delegate { Voice.Stop(); };
-            // ---- voix et sortie
-            List<Voice.Installed> vs = Voice.Voices(); Lbl("Voix", 6, 131, 90); ComboBox cv = new ComboBox(); cv.DropDownStyle = ComboBoxStyle.DropDownList; cv.AccessibleName = "Voix"; cv.SetBounds(100, 128, 230, 24); page.Controls.Add(cv);
-            foreach (Voice.Installed v in vs) cv.Items.Add(v.Name.Replace("Microsoft ", "")); int vi = vs.FindIndex(delegate(Voice.Installed v) { return v.Id == Voice.VoiceId; }); if (vs.Count == 0) { cv.Items.Add("aucune voix française"); cv.Enabled = false; } cv.SelectedIndex = Math.Max(0, vi);
-            cv.SelectedIndexChanged += delegate { if (cv.SelectedIndex >= 0 && cv.SelectedIndex < vs.Count) { Cfg.Set("voix.id", vs[cv.SelectedIndex].Id); Cfg.Save(); } };
-            Lbl("Vitesse", 346, 131, 56); VoiceBar("Vitesse de la voix", "voix.vitesse", -8, 8, Voice.Speed, 402, 128, 200);
-            LanCombo("Sortie", false, "voix.sortie", "voix.sortienom", "Sortie par défaut de Windows", 160, 100, 230).AccessibleName = "Sortie son de la voix"; Lbl("Volume", 346, 163, 56); VoiceBar("Volume de la voix", "voix.volume", 5, 100, Voice.Volume, 402, 160, 200);
+            // ---- langue, voix et sortie. La liste des voix suit la langue choisie.
+            List<Voice.Installed> vs = null; bool fill = false; Lbl("Langue et voix", 6, 131, 92); ComboBox lg = new ComboBox(), cv = new ComboBox(); lg.DropDownStyle = cv.DropDownStyle = ComboBoxStyle.DropDownList; lg.AccessibleName = "Langue de la voix"; cv.AccessibleName = "Voix"; lg.SetBounds(100, 128, 104, 24); cv.SetBounds(210, 128, 180, 24); cv.DropDownWidth = 240; page.Controls.Add(lg); page.Controls.Add(cv);
+            Action voices = delegate
+            {
+                fill = true; vs = Voice.Voices(); cv.Items.Clear(); foreach (Voice.Installed v in vs) cv.Items.Add(v.Name.Replace("Microsoft ", "")); int vi = vs.FindIndex(delegate(Voice.Installed v) { return v.Id == Voice.VoiceId; }); cv.Enabled = vs.Count > 0; if (vs.Count == 0) cv.Items.Add("aucune voix " + VoiceLang.Adj(VoiceLang.Code)); cv.SelectedIndex = Math.Max(0, vi); fill = false;
+            };
+            foreach (string c in VoiceLang.Codes) lg.Items.Add(VoiceLang.Name(c)); lg.SelectedIndex = Array.IndexOf(VoiceLang.Codes, VoiceLang.Code); voices();
+            lg.SelectedIndexChanged += delegate { Cfg.Set("voix.langue", VoiceLang.Codes[lg.SelectedIndex]); Cfg.Save(); voices(); VoiceCmd.LangChanged(); };
+            cv.SelectedIndexChanged += delegate { if (!fill && cv.SelectedIndex >= 0 && cv.SelectedIndex < vs.Count) { Cfg.Set(Voice.IdKey, vs[cv.SelectedIndex].Id); Cfg.Save(); } };
+            Lbl("Vitesse", 400, 131, 50); VoiceBar("Vitesse de la voix", "voix.vitesse", -8, 8, Voice.Speed, 450, 128, 158);
+            LanCombo("Sortie", false, "voix.sortie", "voix.sortienom", "Sortie par défaut de Windows", 160, 100, 290).AccessibleName = "Sortie son de la voix"; Lbl("Volume", 400, 163, 50); VoiceBar("Volume de la voix", "voix.volume", 5, 100, Voice.Volume, 450, 160, 158);
             VoiceCheck("J'écoute au casque : la voix parle aussi pendant l'émission et avec le VOX", "voix.casque", false, 6, 192, 590);
             Label why = Lbl("Sans casque, elle se tait tant que le poste émet ou que son VOX écoute le micro : elle partirait sur l'air.", 24, 216, 590); why.ForeColor = T.Dim;
             // ---- annonces
@@ -35,8 +40,8 @@ namespace HamRadioLink
             for (int i = 0; i < VoiceWatch.Kinds.GetLength(0); i++) VoiceCheck(VoiceWatch.Kinds[i, 1], "voix.dire." + VoiceWatch.Kinds[i, 0], true, 6 + i % 2 * 300, 272 + i / 2 * 26, 294);
             // ---- touches
             Label kh = Lbl("Touches (fenêtre principale active)", 6, 408, 400); kh.Font = new Font("Segoe UI Semibold", 11f); kh.ForeColor = T.Amber; string[] col = new string[2]; Label[] kl = { Lbl("", 6, 434, 290), Lbl("", 306, 434, 300) };
-            Action keys = delegate { col[0] = col[1] = ""; foreach (string l in VoiceWatch.KeyList().Split('\n')) { string[] p = l.Split('\t'); col[0] += p[0] + "\n"; col[1] += (p.Length > 1 ? p[1] : "") + "\n"; } for (int i = 0; i < 2; i++) { kl[i].Height = 100; kl[i].Text = col[i]; } }; keys();
-            Button pk = Mk("Mettre les touches proposées", 6, 536, 210); Lbl("À changer dans « Raccourcis », rubrique « Voix ».", 226, 542, 380).ForeColor = T.Dim;
+            Action keys = delegate { col[0] = "Tab, Maj+Tab : touche suivante, précédente\n"; col[1] = "+ ou − : changer la touche choisie\n"; foreach (string l in VoiceWatch.KeyList().Split('\n')) { string[] p = l.Split('\t'); col[0] += p[0] + "\n"; col[1] += (p.Length > 1 ? p[1] : "") + "\n"; } for (int i = 0; i < 2; i++) { kl[i].Height = 112; kl[i].Text = col[i]; } }; keys();
+            Button pk = Mk("Mettre les touches proposées", 6, 548, 210); Lbl("Touches F à changer dans « Raccourcis », rubrique « Voix ».", 226, 554, 380).ForeColor = T.Dim;
             pk.Click += delegate { int n = VoiceWatch.ProposeKeys(); keys(); if (n == 0) MessageBox.Show(this, "Rien à changer : chaque commande de la voix a déjà sa touche, ou la touche proposée sert à autre chose.", "Voix"); };
             // ---- état, rafraîchi pendant que la page est ouverte
             Label st = Lbl("", 486, 92, 140); st.Height = 34; st.ForeColor = T.Dim; ToolTip tt = new ToolTip(); Timer tm = new Timer(); tm.Interval = 400;

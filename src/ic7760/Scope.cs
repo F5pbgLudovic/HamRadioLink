@@ -566,7 +566,7 @@ namespace HamRadioLink.IC7760
             long step = fine ? 10 : 100; RxState s = Rig.Rx[RxIndex];
             long hz = (long)(Math.Round(f / step) * step);
             if (s.Mode == 3) hz -= (long)Pitch(); else if (s.Mode == 7) hz += (long)Pitch();
-            else if (s.Mode == 0) hz = hz;                      // LSB : la porteuse est à droite de la bande
+
             return hz;
         }
         void TuneAt(int x, bool fine)

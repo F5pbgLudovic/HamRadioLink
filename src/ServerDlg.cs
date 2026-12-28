@@ -190,7 +190,7 @@ namespace HamRadioLink
             nt.Click += delegate
             {
                 string h = tbNoHost.Text.Trim(), u = tbNoUser.Text.Trim(), p = tbNoPw.Text.Trim(); lbNoip.Text = "DDNS : essai…"; nt.Enabled = false; int sv = Math.Max(0, cbSvc.SelectedIndex);
-                System.Threading.ThreadPool.QueueUserWorkItem(delegate { string r; try { r = NoIp.Update(sv, h, u, p, "", true); } catch (Exception ex) { r = NoIp.Names[sv] + " : " + ex.Message; } try { BeginInvoke((MethodInvoker)delegate { lbNoip.Text = r; nt.Enabled = true; }); } catch { } });
+                System.Threading.ThreadPool.QueueUserWorkItem(delegate { string r, code; try { r = NoIp.Update(sv, h, u, p, "", true, out code); } catch (Exception ex) { r = NoIp.Names[sv] + " : " + ex.Message; } try { BeginInvoke((MethodInvoker)delegate { lbNoip.Text = r; nt.Enabled = true; }); } catch { } });
             };
             Label lni = new Label(); lni.Text = "Créez un nom gratuit chez le service choisi (No-IP, Dynu, FreeDNS, DuckDNS : jeton dans « Mot de passe », ChangeIP, DynDNS), puis redirigez sur votre box le port TLS (7822) vers ce PC. Dans le téléphone : adresse = ce nom, port TLS, case TLS. Ne pas rediriger le port en clair."; lni.SetBounds(34, 896, 572, 54); lni.ForeColor = T.Dim; lni.BackColor = Color.Transparent; Controls.Add(lni);
             cut[4] = Controls.Count;
@@ -248,6 +248,7 @@ namespace HamRadioLink
             Cfg.SetBool("tci.on", chTci.Checked); Cfg.SetInt("tci.port", tciPort); Cfg.SetBool("tci.net", chTciNet.Checked); Cfg.SetBool("tci.tune", chTciTune.Checked); Cfg.SetBool("tci.ptt", chTciPtt.Checked); Cfg.SetBool("tci.power", chTciPow.Checked); Cfg.SetBool("tci.volume", chTciVol.Checked); Cfg.SetBool("tci.rx", chTciRx.Checked); Cfg.SetBool("tci.tx", chTciTx.Checked);
             Cfg.SetBool("remote.tls", chTls.Checked); Cfg.SetInt("remote.tlsport", tport); Cfg.SetBool("remote.tlsonly", chTlsOnly.Checked); Cfg.Set("remote.user", tbRemUser.Text.Trim());
             Cfg.SetBool("remote.on", chRem.Checked); Cfg.SetInt("remote.port", rport); Cfg.Set("remote.pw", tbRemPw.Text.Trim());
+            if (tbNoHost.Text.Trim() != Cfg.Get("noip.host", "") || cbSvc.SelectedIndex != NoIp.Svc) Cfg.Remove("noip.ip");      // autre nom ou autre service : il ne connaît pas encore l'adresse de ce PC
             Cfg.SetInt("noip.svc", Math.Max(0, cbSvc.SelectedIndex)); Cfg.SetBool("noip.on", chNoip.Checked); Cfg.Set("noip.host", tbNoHost.Text.Trim()); Cfg.Set("noip.user", tbNoUser.Text.Trim()); Cfg.Set("noip.pw", tbNoPw.Text.Trim());
             Cfg.SetBool("srv.on", chOn.Checked); Cfg.SetBool("dde.on", chDde.Checked); Cfg.SetInt("srv.port", port); Cfg.SetBool("srv.net", chNet.Checked); Cfg.SetBool("srv.ext", chExt.Checked);
             Cfg.SetBool("srv2.on", ch2.Checked); Cfg.SetInt("srv2.port", port2); if (cb2.SelectedIndex >= 0 && cb2.SelectedIndex < keys.Count) Cfg.Set("srv2.radio", keys[cb2.SelectedIndex][0]); Cfg.Save(); DialogResult = DialogResult.OK; Close();

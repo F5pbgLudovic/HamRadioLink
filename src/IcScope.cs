@@ -23,7 +23,7 @@ namespace HamRadioLink
         public volatile bool Paused;   // HOLD : le balayage est figé
         public const int MaxRows = 400, Full = 160;
         static readonly HashSet<Rig> warned = new HashSet<Rig>();
-        public volatile int Ver; public int LastTick = int.MinValue / 2; int lastEnable = int.MinValue / 2, lastSynth;
+        public volatile int Ver; public int LastTick = Environment.TickCount - 10000; int lastEnable = Environment.TickCount - 10000, lastSynth;      // 10 s avant : une valeur fixe tombait mal quand Windows tourne depuis 12 à 37 jours (spectre jamais demandé)
         double pLo, pHi; readonly List<byte> acc = new List<byte>(); int next; bool skip;
 
         static int Bcd(string h) { int v; return int.TryParse(h, NumberStyles.None, CultureInfo.InvariantCulture, out v) ? v : -1; }

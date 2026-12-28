@@ -31,7 +31,7 @@ namespace HamRadioLink
     {
         public static volatile bool Keyed;        // PTT tenu par la télécommande
         public static volatile bool Injecting;    // un toucher du téléphone est en cours de rejeu
-        public static RemoteSrv Instance; bool hadClients;
+        public static RemoteSrv Instance; bool hadClients; public static bool Local;      // Local : essai automatique, en boucle locale seulement, sans découverte ni carte son
         public static bool Viewing { get { RemoteSrv s = Instance; if (s == null) return false; lock (s.clients) foreach (Client c in s.clients) if (c.Auth && !c.Dead && (c.Video || c.Wins)) return true; return false; } }      // un téléphone regarde l'image : les éléments doivent rester à jour même fenêtre réduite
         public class Entry { public string Label; public bool Checked, Enabled = true; public Action Run; }
 
@@ -46,6 +46,7 @@ namespace HamRadioLink
         {
             public TcpClient Tcp; public Stream Ns; public volatile bool Auth, Video = true, Audio, Dead, FreqPrompt; public byte[] Nonce; public string Name = "?", Who = "?";
             public readonly Queue<byte[]> Q = new Queue<byte[]>(); public byte[] Frame; public readonly Dictionary<string, byte[]> WF = new Dictionary<string, byte[]>(); public readonly Dictionary<string, int> Sig = new Dictionary<string, int>();
+            public NetworkStream Raw; public volatile bool Cut;      // Cut : émission coupée sur le PC alors que l'appui tient encore ; elle ne repart qu'à l'appui suivant
             public volatile bool Wins, Res, ResetSig; public volatile int MaxW = 1500, Qual, Level = 1, Slow, Fast, UpNeed = 10, Ok; public readonly object Lk = new object(); public DateTime LastPtt = DateTime.MinValue; public string InfoSent = "";
         }
 
@@ -59,16 +60,21 @@ namespace HamRadioLink
         public RemoteSrv(Control ui, int port, string password, string userName, int tlsPort, bool tlsOnly)
         {
             Ui = ui; pw = password; user = userName ?? "";
-            if (!(tlsPort > 0 && tlsOnly)) { ls = new TcpListener(IPAddress.Any, Math.Max(0, port)); NetUtil.StartNoInherit(ls); Port = ((IPEndPoint)ls.LocalEndpoint).Port; }
+            if (!(tlsPort > 0 && tlsOnly)) { ls = new TcpListener(Local ? IPAddress.Loopback : IPAddress.Any, Math.Max(0, port)); NetUtil.StartNoInherit(ls); Port = ((IPEndPoint)ls.LocalEndpoint).Port; }
             if (tlsPort > 0) { cert = LoadOrCreateCert(); lsTls = new TcpListener(IPAddress.Any, tlsPort); NetUtil.StartNoInherit(lsTls); TlsPort = ((IPEndPoint)lsTls.LocalEndpoint).Port; }
             foreach (ImageCodecInfo c in ImageCodecInfo.GetImageEncoders()) if (c.MimeType == "image/jpeg") jpgCodec = c;
             jpgParams = new EncoderParameters(1); jpgParams.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 68L);
             Instance = this;
             tWd.Interval = 250; tWd.Tick += delegate { try { Watch(); } catch (Exception ex) { CatLog.Event("télécommande", "surveillance : " + ex.Message); } }; tWd.Start();
-            tRender.Interval = 120; tRender.Tick += delegate { try { Render(); } catch (Exception ex) { CatLog.Event("télécommande", "image : " + ex.Message); } }; tRender.Start();
+            tRender.Interval = 120; tRender.Tick += delegate
+            {
+                int t0 = Environment.TickCount; try { Render(); } catch (Exception ex) { CatLog.Event("télécommande", "image : " + ex.Message); }
+                DrawMs = unchecked(Environment.TickCount - t0); int iv = Math.Max(120, Math.Min(600, DrawMs * 3 / 2)); if (Math.Abs(iv - tRender.Interval) > 30) tRender.Interval = iv;      // PC lent ou grande face : les images s'espacent, la fenêtre du PC garde la main
+            };
+            tRender.Start();
             if (ls != null) { Thread t = new Thread(delegate() { AcceptLoop(ls, false); }); t.IsBackground = true; t.Start(); }
             if (lsTls != null) { Thread t2 = new Thread(delegate() { AcceptLoop(lsTls, true); }); t2.IsBackground = true; t2.Start(); }
-            StartDisco();
+            if (!Local) StartDisco();
             CatLog.Event("télécommande", "serveur en écoute : " + (ls != null ? "port " + Port + " (en clair)" : "") + (lsTls != null ? " port " + TlsPort + " (TLS, empreinte " + Fingerprint + ")" : ""));
         }
 
@@ -148,10 +154,10 @@ namespace HamRadioLink
         {
             while (run)
             {
-                TcpClient t; try { t = l.AcceptTcpClient(); } catch { break; }
+                TcpClient t; try { t = l.AcceptTcpClient(); } catch { if (!run) break; Thread.Sleep(200); continue; }
                 string who = "?"; try { who = t.Client.RemoteEndPoint.ToString(); } catch { }
                 if (IpBlocked(IpOf(who))) { CatLog.Event("télécommande", "adresse bloquée (trop d'échecs) : " + who); try { t.Close(); } catch { } continue; }
-                int n; lock (clients) n = clients.Count; if (n >= 3) { try { t.Close(); } catch { } continue; }
+                int n = 0, all; lock (clients) { all = clients.Count; foreach (Client k in clients) if (k.Auth) n++; } if (n >= 3 || all >= 8) { try { t.Close(); } catch { } continue; }      // trois téléphones au plus ; une connexion qui ne s'identifie pas est fermée au bout de 15 s et ne prend la place de personne
                 TcpClient tc = t; bool useTls = tls;
                 Thread setup = new Thread(delegate() { Setup(tc, useTls, who); }); setup.IsBackground = true; setup.Start();
             }
@@ -162,14 +168,15 @@ namespace HamRadioLink
             Stream ns;
             try
             {
-                t.NoDelay = true; t.SendTimeout = 3000; NetworkStream raw = t.GetStream(); ns = raw;
+                NetUtil.Client(t, 3000); NetworkStream raw = t.GetStream(); ns = raw;
                 if (tls)
                 {
-                    raw.ReadTimeout = 8000; SslStream ss = new SslStream(raw, false); ss.AuthenticateAsServer(cert, false, SslProtocols.Tls12, false); raw.ReadTimeout = Timeout.Infinite; ns = ss;
+                    raw.ReadTimeout = 8000; SslStream ss = new SslStream(raw, false); ss.AuthenticateAsServer(cert, false, SslProtocols.Tls12, false); ns = ss;
                 }
+                raw.ReadTimeout = AuthMs;      // le temps de s'identifier ; sans limite ensuite
             }
             catch (Exception ex) { CatLog.Event("télécommande", "liaison refusée (" + who + ") : " + ex.Message); try { t.Close(); } catch { } return; }
-            Client c = new Client(); c.Tcp = t; c.Ns = ns; c.Who = who;
+            Client c = new Client(); c.Tcp = t; c.Ns = ns; c.Raw = t.GetStream(); c.Who = who;
             c.Nonce = new byte[16]; using (RNGCryptoServiceProvider r = new RNGCryptoServiceProvider()) r.GetBytes(c.Nonce);
             lock (clients) clients.Add(c);
             Thread w = new Thread(delegate() { WriterLoop(c); }); w.IsBackground = true; w.Start();
@@ -177,6 +184,7 @@ namespace HamRadioLink
             Enq(c, Msg('C', c.Nonce)); CatLog.Event("télécommande", "connexion de " + c.Who + (tls ? " (TLS)" : ""));
         }
 
+        public static int AuthMs = 15000;
         static byte[] Msg(char type, byte[] data)
         {
             int n = data == null ? 0 : data.Length; byte[] m = new byte[5 + n]; m[0] = (byte)type; m[1] = (byte)(n >> 24); m[2] = (byte)(n >> 16); m[3] = (byte)(n >> 8); m[4] = (byte)n;
@@ -245,7 +253,7 @@ namespace HamRadioLink
                             if (n > 32) c.Name = Encoding.UTF8.GetString(d, 32, n - 32);
                         }
                         if (!ok) { Fail(IpOf(c.Who)); Enq(c, Msg('X', "Identifiant ou mot de passe refusé")); CatLog.Event("télécommande", "mot de passe refusé pour " + c.Who); Thread.Sleep(1500); break; }
-                        Pass(IpOf(c.Who));
+                        Pass(IpOf(c.Who)); c.Raw.ReadTimeout = Timeout.Infinite;
                         c.Auth = true; CatLog.Event("télécommande", c.Name + " connecté (" + c.Who + ")"); Enq(c, Msg('O', "HamRadioLink " + MainForm.Version));
                         try { Ui.BeginInvoke(new Action(delegate { SendInfo(c); byte[] lm = lastMsg; if (lm != null) EnqFrame(c, lm); })); } catch { }
                         continue;
@@ -255,7 +263,7 @@ namespace HamRadioLink
                     {
                         case 'K': break;
                         case 'T': if (n >= 11) { int act = d[0]; float nx = BitConverter.ToSingle(d, 1), ny = BitConverter.ToSingle(d, 5); int delta = (short)(d[9] << 8 | d[10]); try { Ui.BeginInvoke(new Action(delegate { Touch(c, act, nx, ny, delta); })); } catch { } } break;
-                        case 'P': if (n >= 1) { bool on = d[0] != 0; if (on) c.LastPtt = DateTime.Now; try { Ui.BeginInvoke(new Action(delegate { Ptt(c, on); })); } catch { } } break;
+                        case 'P': if (n >= 1) { bool on = d[0] != 0; if (on) { DateTime pv = c.LastPtt; c.LastPtt = DateTime.Now; if ((c.LastPtt - pv).TotalMilliseconds > 1500) c.Cut = false; } try { Ui.BeginInvoke(new Action(delegate { Ptt(c, on); })); } catch { } } break;      // appui renouvelé trois fois par seconde ; plus de 1,5 s sans rien = nouvel appui
                         case 'M': if (Keyed && txMon != null && n >= 2) { short[] s = new short[n / 2]; Buffer.BlockCopy(d, 0, s, 0, s.Length * 2); txMon.Feed(s); } break;
                         case 'R': { string k = Encoding.UTF8.GetString(d); try { Ui.BeginInvoke(new Action(delegate { if (Switch != null) Switch(k); })); } catch { } } break;
                         case 'Q': if (n >= 4) { int idx = (d[0] << 24) | (d[1] << 16) | (d[2] << 8) | d[3]; try { Ui.BeginInvoke(new Action(delegate { PickBack(idx); })); } catch { } } break;
@@ -303,12 +311,36 @@ namespace HamRadioLink
             {
                 bool alive = false; DateTime now = DateTime.Now; lock (clients) foreach (Client c in clients) if (c.Auth && !c.Dead && (now - c.LastPtt).TotalMilliseconds < 1200) alive = true;
                 if (!alive) ReleasePtt("appui non renouvelé par le téléphone");
-                else if (keyRig != null && !keyRig.Tx && (now - keyedAt).TotalSeconds > 4 && !keyRig.PttByButton) ReleasePtt("le poste n'émet plus");
+                else if (keyRig != null && !keyRig.Tx && (now - keyedAt).TotalSeconds > 4 && !keyRig.PttByButton) { lock (clients) foreach (Client c in clients) if ((now - c.LastPtt).TotalMilliseconds < 1500) c.Cut = true; ReleasePtt("le poste n'émet plus"); }
             }
+            Orphans();
             bool anyCl = false; lock (clients) foreach (Client c in clients) if (c.Auth && !c.Dead) { anyCl = true; break; }
             if (tRender.Enabled != anyCl) tRender.Enabled = anyCl;      // aucun téléphone connecté : ni image ni texte d'état construits
             if (!anyCl) { if (hadClients) { hadClients = false; lastInfo = null; EnsureRx(null); } return; }
             hadClients = true; string info = InfoText(); if (info != lastInfo) { lastInfo = info; byte[] m = Msg('I', info); lock (clients) foreach (Client c in clients) if (c.Auth) Enq(c, m); EnsureRx(null); }
+        }
+
+        // Un téléphone a disparu (réseau coupé, application fermée) : ce qu'il tenait est lâché. Une émission lancée en touchant la face (PTT ou MOX) s'arrête ; un élément resté appuyé
+        // (flèche de la molette qui défile, curseur) est relâché en dehors de lui-même, donc sans déclencher sa commande.
+        Rig faceRig; Client faceBy, capBy, capWinBy; Point capPt; Control capPane;
+        public static void FaceKeyed(Rig r) { RemoteSrv s = Instance; if (Injecting && s != null && s.curClient != null && r != null) { s.faceRig = r; s.faceBy = s.curClient; } }
+        void Orphans()
+        {
+            if (faceRig != null)
+            {
+                Rig fr = faceRig; if (!fr.Tx && !fr.PttByButton) { faceRig = null; faceBy = null; }
+                else if (faceBy == null || faceBy.Dead) { faceRig = null; faceBy = null; fr.StopTx("le téléphone qui l'avait lancée a disparu"); if (fr.Def != null) AlertLog.Add(fr.Def.Name, "Émission coupée : le téléphone qui l'avait lancée s'est déconnecté."); }
+            }
+            if ((cap != null || freqHold != null) && capBy != null && capBy.Dead)
+            {
+                Control k = cap; cap = null; freqHold = null; capBy = null;
+                if (k != null && !k.IsDisposed && k.IsHandleCreated) { Injecting = true; try { SendMessage(k.Handle, WM_LBUTTONUP, IntPtr.Zero, Pack(-5000, -5000)); } finally { Injecting = false; } CatLog.Event("télécommande", "téléphone perdu pendant un appui : élément relâché"); }
+            }
+            if (capWin != IntPtr.Zero && capWinBy != null && capWinBy.Dead)
+            {
+                IntPtr h = capWin; capWin = IntPtr.Zero; capWinBy = null; bool list = listDrag; listDrag = false;
+                if (!list) { Injecting = true; try { SendMessage(h, WM_LBUTTONUP, IntPtr.Zero, Pack(-5000, -5000)); } finally { Injecting = false; } }
+            }
         }
 
         // ---------------------------------------------------------------- image
@@ -316,7 +348,7 @@ namespace HamRadioLink
         static byte[] Jpeg(Bitmap src, int maxW, int q)
         {
             Bitmap use = src, small = null;
-            if (maxW > 0 && src.Width > maxW) { int w = maxW, h = Math.Max(1, (int)Math.Round(src.Height * (double)maxW / src.Width)); small = new Bitmap(w, h, PixelFormat.Format24bppRgb); using (Graphics g = Graphics.FromImage(small)) { g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic; g.DrawImage(src, 0, 0, w, h); } use = small; }
+            if (maxW > 0 && src.Width > maxW) { int w = maxW, h = Math.Max(1, (int)Math.Round(src.Height * (double)maxW / src.Width)); small = new Bitmap(w, h, PixelFormat.Format32bppRgb); using (Graphics g = Graphics.FromImage(small)) { g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic; g.DrawImage(src, 0, 0, w, h); } use = small; }
             try
             {
                 using (EncoderParameters ep = new EncoderParameters(1))
@@ -362,27 +394,38 @@ namespace HamRadioLink
             if (wins.Count > 0) RenderWins(wins);
         }
 
-        void RenderFace(List<Client> vids)
+        // Control.DrawToBitmap peint les éléments dans l'ordre inverse de l'empilement (les cadres recouvrent les boutons) : on les dessine un par un, du fond vers le dessus,
+        // chacun directement à sa place dans l'image (une image intermédiaire par élément prenait trois fois plus de temps, pendant lequel la fenêtre du PC ne répond pas)
+        internal static void PaintFace(Control pane, Bitmap bmp)
         {
-            Control pane = GetPane != null ? GetPane() : null; if (pane == null || pane.IsDisposed || !pane.IsHandleCreated || pane.Width < 100 || pane.Height < 50) return;
-            using (Bitmap bmp = new Bitmap(pane.Width, pane.Height, PixelFormat.Format24bppRgb))
+            using (Graphics g = Graphics.FromImage(bmp))
             {
-                using (Graphics g = Graphics.FromImage(bmp)) g.Clear(T.Bg);
-                // Control.DrawToBitmap peint les éléments dans l'ordre inverse de l'empilement (les cadres recouvrent les boutons) :
-                // on les dessine un par un, du fond vers le dessus
-                using (Graphics g = Graphics.FromImage(bmp))
+                g.Clear(T.Bg); IntPtr dc = g.GetHdc();
+                try
                 {
                     for (int i = pane.Controls.Count - 1; i >= 0; i--)
                     {
                         Control c = pane.Controls[i]; if (!c.Visible || c.Width < 1 || c.Height < 1) continue;
-                        using (Bitmap tmp = new Bitmap(c.Width, c.Height, PixelFormat.Format24bppRgb))
-                        {
-                            using (Graphics tg = Graphics.FromImage(tmp)) tg.DrawImage(bmp, new Rectangle(0, 0, c.Width, c.Height), new Rectangle(c.Left, c.Top, c.Width, c.Height), GraphicsUnit.Pixel);
-                            c.DrawToBitmap(tmp, new Rectangle(0, 0, c.Width, c.Height)); g.DrawImage(tmp, c.Left, c.Top);
-                        }
+                        int st = SaveDC(dc);
+                        try { SetViewportOrgEx(dc, c.Left, c.Top, IntPtr.Zero); IntersectClipRect(dc, 0, 0, c.Width, c.Height); SendMessage(c.Handle, WM_PRINT, dc, new IntPtr(PRF_NONCLIENT | PRF_CLIENT | PRF_ERASEBKGND | PRF_CHILDREN)); }
+                        finally { RestoreDC(dc, st); }
                     }
                 }
-                InlineDraw(pane, bmp);
+                finally { g.ReleaseHdc(dc); }
+            }
+        }
+        const int WM_PRINT = 0x317, PRF_NONCLIENT = 2, PRF_CLIENT = 4, PRF_ERASEBKGND = 8, PRF_CHILDREN = 16;
+        [DllImport("gdi32.dll")] static extern int SaveDC(IntPtr dc);
+        [DllImport("gdi32.dll")] static extern bool RestoreDC(IntPtr dc, int n);
+        [DllImport("gdi32.dll")] static extern bool SetViewportOrgEx(IntPtr dc, int x, int y, IntPtr old);
+        [DllImport("gdi32.dll")] static extern int IntersectClipRect(IntPtr dc, int l, int t, int r, int b);
+
+        void RenderFace(List<Client> vids)
+        {
+            Control pane = GetPane != null ? GetPane() : null; if (pane == null || pane.IsDisposed || !pane.IsHandleCreated || pane.Width < 100 || pane.Height < 50) return;
+            using (Bitmap bmp = new Bitmap(pane.Width, pane.Height, PixelFormat.Format32bppRgb))      // 32 bits : dessin et mise à l'échelle plus rapides qu'en 24, même image
+            {
+                System.Diagnostics.Stopwatch dw = System.Diagnostics.Stopwatch.StartNew(); PaintFace(pane, bmp); InlineDraw(pane, bmp); PaintMs = (int)dw.ElapsedMilliseconds;
                 Rectangle cr = FaceCrop(pane);
                 if (cr.Width == pane.Width && cr.Height == pane.Height) Distribute(bmp, "", vids);
                 else using (Bitmap cb = bmp.Clone(cr, bmp.PixelFormat)) Distribute(cb, "", vids);
@@ -415,7 +458,8 @@ namespace HamRadioLink
             return true;
         }
         // 2.05 : poste en vue smartphone = seul l'écran étroit (rectangle englobant des éléments) part vers le téléphone, qui l'affiche dans la longueur
-        Rectangle FaceCrop(Control pane)
+        internal int DrawMs, PaintMs;      // durée de la dernière image (dessin et envoi), et du dessin seul, en ms
+        internal Rectangle FaceCrop(Control pane)
         {
             Rectangle full = new Rectangle(0, 0, pane.Width, pane.Height);
             Rectangle u = Rectangle.Empty; foreach (Control c in pane.Controls) { if (!c.Visible || c.Width < 1 || c.Height < 1) continue; u = u.IsEmpty ? c.Bounds : Rectangle.Union(u, c.Bounds); }
@@ -603,7 +647,7 @@ namespace HamRadioLink
                 switch (act)
                 {
                     case 0:
-                        capWin = h; { Control lc = Control.FromHandle(h); listDrag = ListStep(lc) > 0; }
+                        capWin = h; capWinBy = c; { Control lc = Control.FromHandle(h); listDrag = ListStep(lc) > 0; }
                         if (listDrag) { listMoved = false; listY = pt.Y; listAcc = 0; listLp = lp; listSp = sp; }
                         else WPost(h, WM_LBUTTONDOWN, MK_LBUTTON, lp, sp);
                         break;
@@ -686,7 +730,7 @@ namespace HamRadioLink
                 switch (act)
                 {
                     case 0:
-                        cap = Hit(pane, pt, c); freqHold = null;
+                        cap = Hit(pane, pt, c); capBy = c; freqHold = null;
                         if (cap != null && c.FreqPrompt && IsFreq(cap)) { freqHold = cap; freqPt = pt; freqForwarded = false; cap = null; }      // afficheur de fréquence : on attend de savoir si c'est un appui bref
                         else if (cap != null) Post(cap, WM_LBUTTONDOWN, MK_LBUTTON, pt, pane);
                         break;
@@ -703,7 +747,7 @@ namespace HamRadioLink
                         {
                             Control h = Hit(pane, pt, c); if (h == null) break;
                             HDial dl = h as HDial; Point lp = h.PointToClient(pane.PointToScreen(pt));
-                            if (dl != null && dl.OnArrow(lp)) { cap = h; Post(cap, WM_LBUTTONDOWN, MK_LBUTTON, pt, pane); }
+                            if (dl != null && dl.OnArrow(lp)) { cap = h; capBy = c; Post(cap, WM_LBUTTONDOWN, MK_LBUTTON, pt, pane); }
                             else { Post(h, WM_RBUTTONDOWN, MK_RBUTTON, pt, pane); Post(h, WM_RBUTTONUP, 0, pt, pane); }
                         }
                         break;
@@ -751,21 +795,21 @@ namespace HamRadioLink
         void Ptt(Client c, bool on)
         {
             Rig rig = GetRig != null ? GetRig() : null; if (rig == null || rig.Def == null) return;
-            if (!on) { ReleasePtt("relâché"); return; }
-            if (Keyed) return;
+            if (!on) { c.Cut = false; ReleasePtt("relâché"); return; }
+            if (Keyed || c.Dead || c.Cut) return;
             Ctl p = rig.Def.Find("ptt"); if (p == null || !rig.Connected) { Enq(c, Msg('E', "Poste non connecté ou sans commande PTT")); return; }
             bool vox = Cfg.GetBool("remote.vox", false);
-            string card = MicRoute.CardFor(rig.Def.Key);
+            string card = Local ? "essai" : MicRoute.CardFor(rig.Def.Key);
             if (card.Length == 0) { Enq(c, Msg('E', "Carte son d'émission du poste non choisie : clic droit sur PTT dans HamRadioLink > Carte son d'émission de ce poste")); return; }
-            if (txMon == null || txCard != card) { StopTx(); txCard = card; txMon = new RigMonitor(null, card, true, true, "Télécommande : micro du téléphone"); txMon.Problem += delegate(string m) { if (m != null) { CatLog.Event("télécommande", "carte son d'émission : " + m); Broadcast('E', "Carte son d'émission indisponible : " + m); } }; }
+            if (!Local && (txMon == null || txCard != card)) { StopTx(); txCard = card; txMon = new RigMonitor(null, card, true, true, "Télécommande : micro du téléphone"); txMon.Problem += delegate(string m) { if (m != null) { CatLog.Event("télécommande", "carte son d'émission : " + m); Broadcast('E', "Carte son d'émission indisponible : " + m); } }; }
             if (rig.Tx) return;
-            keyRig = rig; keyCtl = p; keyedAt = DateTime.Now; Keyed = true; txMon.Muted = false;
+            keyRig = rig; keyCtl = p; keyedAt = DateTime.Now; Keyed = true; if (txMon != null) txMon.Muted = false;
             rig.Set(p, p.OnSend); rig.PttButtonStart(); CatLog.Event(rig.Def.Key, "télécommande : émission (PTT du téléphone)"); Broadcast('T', "1");
         }
         void ReleasePtt(string why)
         {
             if (!Keyed) return; Keyed = false; Rig r = keyRig; Ctl p = keyCtl; keyRig = null; keyCtl = null; if (txMon != null) txMon.Muted = true;
-            try { if (r != null && p != null) { r.Set(p, p.OffSend); r.PttButtonStop(); CatLog.Event(r.Def.Key, "télécommande : réception (" + why + ")"); } } catch (Exception ex) { CatLog.Event("télécommande", "relâchement : " + ex.Message); }
+            try { if (r != null && p != null) { r.StopTx(null); CatLog.Event(r.Def.Key, "télécommande : réception (" + why + ")"); } } catch (Exception ex) { CatLog.Event("télécommande", "relâchement : " + ex.Message); }
             try { Broadcast('T', "0"); } catch { }
         }
         void StopTx() { RigMonitor m = txMon; txMon = null; txCard = ""; if (m != null) { try { m.Stop(); } catch { } } }

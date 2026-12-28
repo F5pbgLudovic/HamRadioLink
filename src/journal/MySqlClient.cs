@@ -19,8 +19,12 @@ namespace HamRadioLink.Journal
 
     public class MySqlException : Exception
     {
-        public int Code;
+        public int Code;      // numéro d'erreur du serveur ; 0 = pas de réponse, liaison perdue
+        public bool InDoubt;      // liaison perdue pendant une écriture : elle a peut-être été faite
         public MySqlException(int code, string msg) : base(msg) { Code = code; }
+        // Le serveur a répondu et refuse la valeur elle-même (date impossible, texte trop long…) : inutile de réessayer telle quelle
+        static readonly int[] Data = { 1048, 1054, 1062, 1064, 1110, 1136, 1264, 1265, 1292, 1364, 1366, 1367, 1406, 1411, 1525 };
+        public static bool IsData(Exception ex) { MySqlException m = ex as MySqlException; return m != null && Array.IndexOf(Data, m.Code) >= 0; }
     }
 
     public class MySqlClient : IDisposable
@@ -32,29 +36,45 @@ namespace HamRadioLink.Journal
         public string Host = "127.0.0.1", User = "root", Password = "", Database = "";
         public int Port = 3306;
         public string ServerVersion = "";
-        public bool Connected { get { return tcp != null && tcp.Connected; } }
+        // Connexion de l'interface : une base arrêtée ou un réseau coupé ne doivent pas figer l'écran ni la commande du poste.
+        // Attentes courtes, puis lectures refusées aussitôt pendant 15 s (sauf Retry : l'opérateur vient de demander quelque chose).
+        public bool Quick;
+        DateTime last = DateTime.MinValue, deadUntil = DateTime.MinValue; string deadMsg = "";
+        int ReadMs { get { return Quick ? 30000 : 120000; } }
+        public void Retry() { deadUntil = DateTime.MinValue; }
 
         public MySqlClient(string host, int port, string user, string password, string database)
         {
             Host = host; Port = port; User = user; Password = password; Database = database ?? "";
         }
 
-        public void Open()
+        public void Open() { Open(false); }
+        void Open(bool brief)      // brief : réouverture pendant l'affichage, attentes courtes
         {
             lock (gate)
             {
                 CloseSocket();
-                tcp = new TcpClient();
-                tcp.NoDelay = true;
-                IAsyncResult ar = tcp.BeginConnect(Host, Port, null, null);
-                if (!ar.AsyncWaitHandle.WaitOne(6000)) { CloseSocket(); throw new MySqlException(0, "Pas de réponse de " + Host + ":" + Port); }
-                tcp.EndConnect(ar);
-                tcp.ReceiveTimeout = 120000;
-                tcp.SendTimeout = 30000;
-                ns = tcp.GetStream();
-                Handshake();
+                try
+                {
+                    tcp = new TcpClient();
+                    tcp.NoDelay = true;
+                    IAsyncResult ar = tcp.BeginConnect(Host, Port, null, null);
+                    if (!ar.AsyncWaitHandle.WaitOne(brief ? 3000 : 6000)) throw new MySqlException(0, NoAnswer());
+                    tcp.EndConnect(ar);
+                    tcp.ReceiveTimeout = brief ? 5000 : 20000;
+                    tcp.SendTimeout = Quick ? 5000 : 30000;
+                    ns = tcp.GetStream();
+                    Handshake();
+                    tcp.ReceiveTimeout = ReadMs; last = DateTime.UtcNow; deadUntil = DateTime.MinValue;
+                }
+                catch (Exception ex)
+                {
+                    CloseSocket(); deadMsg = ex is IOException ? NoAnswer() : ex.Message; if (Quick) deadUntil = DateTime.UtcNow.AddSeconds(15);
+                    if (ex is IOException) throw new MySqlException(0, deadMsg); throw;
+                }
             }
         }
+        string NoAnswer() { return Tr.T("Pas de réponse de ") + Host + ":" + Port; }
 
         public void Dispose() { lock (gate) { try { if (ns != null) { seq = 0; WritePacket(new byte[] { 1 }); } } catch { } CloseSocket(); } }
 
@@ -85,7 +105,7 @@ namespace HamRadioLink.Journal
             while (got < n)
             {
                 int r = ns.Read(b, got, n - got);
-                if (r <= 0) throw new IOException("Connexion MariaDB fermée");
+                if (r <= 0) throw new IOException(Tr.T("Connexion MariaDB fermée"));
                 got += r;
             }
             return b;
@@ -155,14 +175,17 @@ namespace HamRadioLink.Journal
             {
                 int e = Array.IndexOf(r, (byte)0, 1);
                 string plugin = Encoding.ASCII.GetString(r, 1, e - 1);
-                if (plugin != "mysql_native_password") throw new MySqlException(0, "Méthode d'authentification non prise en charge : " + plugin);
+                if (plugin == "caching_sha2_password" || plugin == "sha256_password") throw new MySqlException(1251, Tr.T("Ce serveur MySQL demande une méthode de connexion que HamRadioLink ne connaît pas (") + plugin + Tr.T("). Créez-y un utilisateur avec l'ancienne méthode :") + "\r\nCREATE USER 'hamradio'@'%' IDENTIFIED WITH mysql_native_password BY '…';\r\nGRANT ALL ON " + Ident(Database.Length > 0 ? Database : "hamradiolink") + ".* TO 'hamradio'@'%';\r\n" + Tr.T("(MariaDB n'a pas cette limite.)"));
+                // un compte « root » de MariaDB sous Windows accepte aussi la session Windows : quand le mot de passe est faux, le serveur propose cette autre méthode au lieu de dire « accès refusé »
+                if (plugin != "mysql_native_password") throw new MySqlException(1251, Tr.T("Connexion refusée : nom d'utilisateur ou mot de passe incorrect, ou compte réglé sur une méthode de connexion que HamRadioLink ne connaît pas") + " (" + plugin + ").");
                 byte[] ns2 = new byte[20]; Buffer.BlockCopy(r, e + 1, ns2, 0, 20);
                 WritePacket(Scramble(Password, ns2));
                 r = ReadPacket();
             }
             if (r[0] == 0xFF) throw ParseError(r);
-            // SQL tolérant comme l'autre logiciel (ODBC) : pas de mode strict qui refuserait les valeurs de l'autre logiciel
-            Exec("SET NAMES utf8mb4");
+            // SQL tolérant comme l'autre logiciel (ODBC) : pas de mode strict, qui refuserait un contact pour un caractère inconnu de la table ou un texte trop long
+            QueryInner("SET NAMES utf8mb4");
+            QueryInner("SET SESSION sql_mode='NO_ENGINE_SUBSTITUTION'");
         }
 
         static void WriteU32(Stream s, uint v) { s.WriteByte((byte)v); s.WriteByte((byte)(v >> 8)); s.WriteByte((byte)(v >> 16)); s.WriteByte((byte)(v >> 24)); }
@@ -194,15 +217,37 @@ namespace HamRadioLink.Journal
         }
 
         // ---------- requêtes ----------
+        // Une connexion restée inactive a pu être coupée (veille du PC, réseau, serveur redémarré) : on le vérifie AVANT d'envoyer la requête, et on la rouvre au besoin.
+        // Une écriture dont la réponse se perd n'est jamais renvoyée : elle a peut-être été faite, le contact serait enregistré deux fois.
         public MySqlResult Query(string sql)
         {
             lock (gate)
             {
-                try { return QueryInner(sql); }
-                catch (IOException) { Open(); return QueryInner(sql); }
-                catch (SocketException) { Open(); return QueryInner(sql); }
-                catch (NullReferenceException) { Open(); return QueryInner(sql); }
+                bool read = IsRead(sql);
+                if (Quick && read && ns == null && DateTime.UtcNow < deadUntil) throw new MySqlException(0, deadMsg);
+                if (ns == null || HungUp() || ((DateTime.UtcNow - last).TotalMilliseconds > 3000 && !Ping())) Open(Quick);
+                for (int n = 0; ; n++)
+                {
+                    DateTime t0 = DateTime.UtcNow;
+                    try { MySqlResult r = QueryInner(sql); last = DateTime.UtcNow; return r; }
+                    catch (MySqlException) { last = DateTime.UtcNow; throw; }      // le serveur a répondu « non » : la liaison est bonne
+                    catch (Exception ex)
+                    {
+                        CloseSocket(); if (!(ex is IOException || ex is SocketException)) throw;
+                        if (read && n == 0 && (DateTime.UtcNow - t0).TotalSeconds < 5) { Open(Quick); continue; }      // lecture coupée net : elle peut être refaite sans risque
+                        deadMsg = NoAnswer(); if (Quick && (DateTime.UtcNow - t0).TotalSeconds >= 5) deadUntil = DateTime.UtcNow.AddSeconds(15);      // coupée net : la demande suivante rouvre la liaison
+                        throw new MySqlException(0, read ? deadMsg : Tr.T("Liaison avec la base perdue pendant l'écriture : vérifiez que la modification est bien faite avant de recommencer.")) { InDoubt = !read };
+                    }
+                }
             }
+        }
+        static bool IsRead(string sql) { string s = sql.TrimStart(); foreach (string k in new[] { "SELECT", "SHOW", "SET ", "DESCRIBE", "EXPLAIN" }) if (s.StartsWith(k, StringComparison.OrdinalIgnoreCase)) return true; return false; }
+        // Entre deux demandes, le serveur n'a rien à dire : s'il a parlé ou raccroché, il a fermé la connexion (arrêt, inactivité trop longue)
+        bool HungUp() { try { return tcp.Client.Poll(0, SelectMode.SelectRead); } catch { return true; } }
+        bool Ping()
+        {
+            try { tcp.ReceiveTimeout = 2000; seq = 0; WritePacket(new byte[] { 0x0E }); bool ok = ReadPacket()[0] == 0; tcp.ReceiveTimeout = ReadMs; last = DateTime.UtcNow; return ok; }
+            catch { CloseSocket(); return false; }
         }
 
         public long Exec(string sql) { return Query(sql).Affected; }
@@ -215,7 +260,7 @@ namespace HamRadioLink.Journal
 
         MySqlResult QueryInner(string sql)
         {
-            if (ns == null) throw new IOException("Non connecté");
+            if (ns == null) throw new IOException(Tr.T("Non connecté"));
             seq = 0;
             byte[] q = Encoding.UTF8.GetBytes(sql);
             byte[] pk = new byte[q.Length + 1]; pk[0] = 3; Buffer.BlockCopy(q, 0, pk, 1, q.Length);

@@ -98,7 +98,7 @@ namespace HamRadioLink
             if (IsSsb(ml) && (om != ml || (band != null && ob != null && ob != band))) AutoSoon();
         }
         // bande de la fréquence du VFO actif (null si inconnue)
-        string CurBand() { long hz; Ctl f = ActiveFreq; string fr = f != null ? Get(f.Id) : null; return fr != null && long.TryParse(fr, out hz) ? Radios.BandCode(hz) : null; }
+        string CurBand() { long hz; Ctl f = ActiveFreq; string fr = f != null ? Get(f.Id) : null; return fr != null && long.TryParse(fr, out hz) ? Radios.BandId(hz) : null; }
         void AutoReset() { autoMode = null; autoBand = null; }
         // lance une application unique, un peu plus tard ; les événements rapprochés (mode puis bande) n'en font qu'une
         void AutoSoon()

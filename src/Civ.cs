@@ -77,8 +77,9 @@ namespace HamRadioLink
     }
 
     // Liaison CI-V au-dessus d'un port COM / TCP : texte HEX; <-> trames binaires
-    public class CivLink : ILink
+    public class CivLink : ILink, IWrap
     {
+        public ILink Inner { get { return inner; } }
         readonly ILink inner; readonly int addr; readonly StringBuilder rx = new StringBuilder(); readonly object lk = new object();
         public event Action<string> Data; public Action<string> ScopeFeed;   // ScopeFeed : trames 27 00 (spectre) détournées vers l'affichage, sans passer par le moteur de commandes
         public string Name { get { return inner.Name + " · CI-V " + addr.ToString("X2") + "h"; } }
@@ -147,7 +148,24 @@ namespace HamRadioLink
     public class CivSim
     {
         class E { public string Key, Data, Name; public int Len = -1, Max = -1; public bool Bcd; }
-        readonly Dictionary<string, E> ents = new Dictionary<string, E>(); readonly HashSet<string> withSub = new HashSet<string>();
+        // catalogue du manuel, lu une seule fois par modèle et partagé (jamais modifié ensuite) : la construction des faces en crée plusieurs centaines
+        class Cat { public readonly Dictionary<string, E> Ents = new Dictionary<string, E>(); public readonly HashSet<string> WithSub = new HashSet<string>(); }
+        static readonly Dictionary<string, Cat> cats = new Dictionary<string, Cat>(); readonly Dictionary<string, E> ents; readonly HashSet<string> withSub;
+        static Cat Read(string key)
+        {
+            Cat q; lock (cats) if (cats.TryGetValue(key ?? "", out q)) return q; q = new Cat();
+            foreach (string line in Civ.CatText(key).Split('\n'))
+            {
+                string[] p = line.TrimEnd('\r').Split('|'); if (p.Length < 4 || p[0].Length != 2) continue;
+                E e = new E(); string sub = p[1].Replace(" ", "").ToUpperInvariant(); e.Key = p[0].ToUpperInvariant() + sub; e.Data = p[2]; e.Name = p[3];
+                if (sub.Length > 0) q.WithSub.Add(p[0].ToUpperInvariant());
+                Match m = Regex.Match(p[2], @"BCD (\d+) bytes?", RegexOptions.IgnoreCase); if (m.Success) { e.Len = int.Parse(m.Groups[1].Value); e.Bcd = true; }
+                else { m = Regex.Match(p[2], @"^(\d+) byte", RegexOptions.IgnoreCase); if (m.Success) e.Len = int.Parse(m.Groups[1].Value); else if (p[2].Trim() == "none" || p[2].Trim() == "(none)") e.Len = 0; }
+                if (Regex.IsMatch(p[2], @"0000\s*(~|to)\s*0255")) e.Max = 255;
+                if (!q.Ents.ContainsKey(e.Key)) q.Ents[e.Key] = e;
+            }
+            lock (cats) cats[key ?? ""] = q; return q;
+        }
         readonly List<string> Bad, Seen; readonly Dictionary<string, string> S; readonly RadioDef Def; public int Count;
         readonly Dictionary<string, string> st = new Dictionary<string, string>(); readonly Random rnd = new Random(5);
         string fa, fb; int sel; string md = "01", filt = "01", data = "00"; readonly int digits;
@@ -162,18 +180,7 @@ namespace HamRadioLink
 
         public CivSim(RadioDef def, List<string> bad, List<string> seen, Dictionary<string, string> s)
         {
-            Def = def; Bad = bad; Seen = seen; S = s; digits = def.FreqDigits;
-            string txt = Civ.CatText(def.CivCat);
-            foreach (string line in txt.Split('\n'))
-            {
-                string[] p = line.TrimEnd('\r').Split('|'); if (p.Length < 4 || p[0].Length != 2) continue;
-                E e = new E(); string sub = p[1].Replace(" ", "").ToUpperInvariant(); e.Key = p[0].ToUpperInvariant() + sub; e.Data = p[2]; e.Name = p[3];
-                if (sub.Length > 0) withSub.Add(p[0].ToUpperInvariant());
-                Match m = Regex.Match(p[2], @"BCD (\d+) bytes?", RegexOptions.IgnoreCase); if (m.Success) { e.Len = int.Parse(m.Groups[1].Value); e.Bcd = true; }
-                else { m = Regex.Match(p[2], @"^(\d+) byte", RegexOptions.IgnoreCase); if (m.Success) e.Len = int.Parse(m.Groups[1].Value); else if (p[2].Trim() == "none" || p[2].Trim() == "(none)") e.Len = 0; }
-                if (Regex.IsMatch(p[2], @"0000\s*(~|to)\s*0255")) e.Max = 255;
-                if (!ents.ContainsKey(e.Key)) ents[e.Key] = e;
-            }
+            Def = def; Bad = bad; Seen = seen; S = s; digits = def.FreqDigits; Cat q = Read(def.CivCat); ents = q.Ents; withSub = q.WithSub;
             fa = Z(14074000); fb = Z(7074000); Mirror();
         }
         string Z(long hz) { return hz.ToString().PadLeft(digits, '0'); }

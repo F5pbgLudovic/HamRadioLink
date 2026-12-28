@@ -8,19 +8,20 @@ namespace HamRadioLink
 {
     // Clavier à l'écran pour saisir une fréquence (clic dans la fenêtre d'un VFO, hors des chiffres, ou double clic).
     // Sa taille se règle avec les boutons A− / A+ (60 à 300 %, mémorisée). Le clavier de l'ordinateur marche aussi : chiffres, point, Retour, Entrée, Échap.
-    // Un nombre inférieur à 100 est lu en MHz (14.074), sinon en kHz (14074).
+    // Un nombre inférieur à 100 est lu en MHz (14.074), sinon en kHz (14074) ; avec un point, il est aussi lu en MHz si le poste va jusque-là (145.500 sur un poste VHF).
     public class FreqPad : Form
     {
-        string text = ""; Label lbVal, lbInfo; int pct; readonly string title; readonly double startKHz;
+        string text = ""; Label lbVal, lbInfo; int pct; readonly string title; readonly double startKHz, maxKHz;
         public double ResultKHz;
-        public static double? Ask(IWin32Window owner, string title, double currentKHz)
+        internal static Func<double, double, double?> Fake;      // essais : réponse donnée sans ouvrir la fenêtre (fréquence actuelle, maximum du poste)
+        public static double? Ask(IWin32Window owner, string title, double currentKHz, double maxKHz)
         {
-            using (FreqPad f = new FreqPad(title, currentKHz)) { return f.ShowDialog(owner) == DialogResult.OK ? (double?)f.ResultKHz : null; }
+            if (Fake != null) return Fake(currentKHz, maxKHz); using (FreqPad f = new FreqPad(title, currentKHz, maxKHz)) { return f.ShowDialog(owner) == DialogResult.OK ? (double?)f.ResultKHz : null; }
         }
-        public static void Shot(string path) { using (FreqPad f = new FreqPad("VFO-A", 14074.0)) { f.text = "14.25"; f.Show2(); f.StartPosition = FormStartPosition.Manual; f.Location = new Point(50, 50); f.Show(); Application.DoEvents(); using (Bitmap b = new Bitmap(f.Width, f.Height)) { f.DrawToBitmap(b, new Rectangle(0, 0, b.Width, b.Height)); b.Save(path); } } }
-        FreqPad(string ttl, double kHz)
+        public static void Shot(string path) { using (FreqPad f = new FreqPad("VFO-A", 14074.0, 60000.0)) { f.text = "14.25"; f.Show2(); f.StartPosition = FormStartPosition.Manual; f.Location = new Point(50, 50); f.Show(); Application.DoEvents(); using (Bitmap b = new Bitmap(f.Width, f.Height)) { f.DrawToBitmap(b, new Rectangle(0, 0, b.Width, b.Height)); b.Save(path); } } }
+        FreqPad(string ttl, double kHz, double maxKHz)
         {
-            title = ttl; startKHz = kHz; pct = Math.Max(60, Math.Min(300, Cfg.GetInt("keypad.pct", 100)));
+            title = ttl; startKHz = kHz; this.maxKHz = maxKHz; pct = Math.Max(60, Math.Min(300, Cfg.GetInt("keypad.pct", 100)));
             FormBorderStyle = FormBorderStyle.FixedToolWindow; StartPosition = FormStartPosition.Manual; ShowInTaskbar = false; KeyPreview = true; BackColor = T.Panel; ForeColor = T.Text; TopMost = true;
             KeyPress += delegate(object s, KeyPressEventArgs e)
             {
@@ -59,11 +60,12 @@ namespace HamRadioLink
         void Resize(int d) { pct = Math.Max(60, Math.Min(300, pct + d)); Cfg.SetInt("keypad.pct", pct); Cfg.Save(); Point oc = Location; Build(); Location = oc; Rectangle wa = Screen.FromPoint(Location).WorkingArea; Location = new Point(Math.Max(wa.Left, Math.Min(Left, wa.Right - Width)), Math.Max(wa.Top, Math.Min(Top, wa.Bottom - Height))); }
         void Add(string k) { if (k == "." && (text.Contains(".") || text.Length == 0)) { if (text.Length == 0) text = "0"; else return; } if (text.Length >= 12) return; text += k; Show2(); }
         void Back() { if (text.Length > 0) text = text.Substring(0, text.Length - 1); Show2(); }
-        bool Parse(out double kHz) { kHz = 0; double d; if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out d) || d <= 0) return false; kHz = d < 100 ? d * 1000 : d; return true; }
+        bool Parse(out double kHz) { return Read(text, maxKHz, out kHz); }
+        public static bool Read(string text, double maxKHz, out double kHz) { kHz = 0; double d; if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out d) || d <= 0) return false; kHz = d < 100 || (text.IndexOf('.') >= 0 && d * 1000 <= maxKHz) ? d * 1000 : d; return true; }
         void Show2()
         {
             lbVal.Text = text.Length > 0 ? text : (startKHz / 1000.0).ToString("0.######", CultureInfo.InvariantCulture); lbVal.ForeColor = text.Length > 0 ? Color.FromArgb(255, 226, 150) : T.Dim;
-            double k; lbInfo.Text = Parse(out k) ? "= " + k.ToString("#,##0.###", CultureInfo.GetCultureInfo("fr-FR")) + " kHz" : "MHz avec un point (14.074) ou kHz (14074)";
+            double k; lbInfo.Text = Parse(out k) ? "= " + k.ToString("#,##0.###", CultureInfo.GetCultureInfo("fr-FR")) + " kHz" : "14.074 = MHz   ·   14074 = kHz";
         }
         void Ok() { double k; if (!Parse(out k)) return; ResultKHz = k; DialogResult = DialogResult.OK; Close(); }
     }

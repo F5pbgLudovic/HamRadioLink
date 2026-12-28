@@ -13,56 +13,37 @@ namespace HamRadioLink
     public static class Cfg
     {
         static readonly Dictionary<string, string> d = new Dictionary<string, string>();
-        static string path;
-        public static string Dir;
-        public static void Load()
+        static string path; static readonly Saver file = new Saver(delegate { return path; }, delegate { return All(""); });
+        public static string Dir, Trouble;      // Trouble : ce qu'il faut dire à l'opérateur une fois la fenêtre ouverte (réglages repris de la copie de secours…)
+        // other : dossier de données donné au lancement (--data) ; la première fois, il reçoit les réglages habituels
+        public static void Load(string other)
         {
-            Dir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "data");
-            try { Directory.CreateDirectory(Dir); string t = Path.Combine(Dir, "w.tmp"); File.WriteAllText(t, "x"); File.Delete(t); }
-            catch
-            {
+            string home = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "data"); Dir = home; if (!string.IsNullOrEmpty(other)) { try { Dir = Path.GetFullPath(other); } catch { other = null; } } else other = null;
+            if (!SafeFile.CanWrite(Dir) && other == null)
+            {   // dossier du programme protégé en écriture : %APPDATA% ; la première fois, avec ce qui était déjà réglé à côté du programme
                 Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "HamRadioLink");
-                try { Directory.CreateDirectory(Dir); } catch { }
+                try { Directory.CreateDirectory(Dir); if (Directory.GetFiles(Dir, "*.ini").Length == 0 && Directory.Exists(home)) foreach (string f in Directory.GetFiles(home, "*.ini")) File.Copy(f, Path.Combine(Dir, Path.GetFileName(f))); } catch { }
             }
-            path = Path.Combine(Dir, "settings.ini");
-            try
-            {
-                if (File.Exists(path))
-                    foreach (string line in File.ReadAllLines(path, Encoding.UTF8)) { int i = line.IndexOf('='); if (i > 0) d[line.Substring(0, i).Trim()] = line.Substring(i + 1); }
-            }
-            catch { }
+            path = Path.Combine(Dir, "settings.ini"); bool lost; string from = other != null && !File.Exists(path) ? Path.Combine(home, "settings.ini") : path;
+            string[] l = SafeFile.Read(from, '=', out Trouble, out lost); file.Off = lost; file.Moved();
+            lock (d) { d.Clear(); foreach (string line in l) { int i = line.IndexOf('='); if (i > 0) d[line.Substring(0, i).Trim()] = line.Substring(i + 1); } }
         }
         public static void Remove(string k) { lock (d) d.Remove(k); }   // 2.04
         public static List<KeyValuePair<string, string>> WithPrefix(string pre) { List<KeyValuePair<string, string>> l = new List<KeyValuePair<string, string>>(); lock (d) foreach (KeyValuePair<string, string> kv in d) if (kv.Key.StartsWith(pre, StringComparison.Ordinal)) l.Add(kv); return l; }
         public static int CountPrefix(string pre) { int n = 0; lock (d) foreach (KeyValuePair<string, string> kv in d) if (kv.Key.StartsWith(pre, StringComparison.Ordinal) && kv.Value == "1") n++; return n; }
         public static int RemovePrefix(string pre) { List<string> k = new List<string>(); lock (d) { foreach (string x in d.Keys) if (x.StartsWith(pre, StringComparison.Ordinal)) k.Add(x); foreach (string x in k) d.Remove(x); } return k.Count; }
-        // écriture regroupée : une rafale de Save() (réglage en glissant, plusieurs options à la suite) donne UNE écriture 0,4 s après la dernière ; Flush() force l'écriture (fermeture, sauvegarde des données, lecture du fichier)
-        static int dirty; static System.Threading.Timer saveTm; static readonly object saveLk = new object(); static bool exitHook;
-        public static void Save()
-        {
-            Interlocked.Exchange(ref dirty, 1);
-            lock (saveLk)
-            {
-                if (!exitHook) { exitHook = true; AppDomain.CurrentDomain.ProcessExit += delegate { Flush(); }; }
-                if (saveTm == null) saveTm = new System.Threading.Timer(delegate { Flush(); }, null, 400, System.Threading.Timeout.Infinite); else saveTm.Change(400, System.Threading.Timeout.Infinite);
-            }
-        }
-        public static void Flush() { if (Interlocked.Exchange(ref dirty, 0) == 0) return; SaveNow(); }
-        static void SaveNow()
-        {
-            try
-            {
-                StringBuilder sb = new StringBuilder(); lock (d) { List<string> k = new List<string>(d.Keys); k.Sort(); foreach (string s in k) sb.AppendLine(s + "=" + d[s]); }
-                lock (path) File.WriteAllText(path, sb.ToString(), Encoding.UTF8);
-            }
-            catch { }
-        }
-        public static string Dump() { StringBuilder sb = new StringBuilder(); lock (d) { List<string> k = new List<string>(d.Keys); k.Sort(); foreach (string s in k) if (!s.StartsWith("pending.")) sb.AppendLine(s + "=" + d[s]); } return sb.ToString(); }
+        public static void Save() { file.Save(); }
+        public static void Flush() { file.Flush(); IC7760.Cfg.Flush(); }      // tout de suite, ceux de l'IC-7760 compris
+        static string All(string but) { StringBuilder sb = new StringBuilder(); lock (d) { List<string> k = new List<string>(d.Keys); k.Sort(); foreach (string s in k) if (but.Length == 0 || !s.StartsWith(but)) sb.AppendLine(s + "=" + d[s]); } return sb.ToString(); }
+        public static string Dump() { return All("pending."); }
+        // état du poste en ce moment (volume coupé, volume ou puissance à lui rendre) : jamais importé ni copié sur un autre poste
+        public static bool IsLive(string k) { return k.StartsWith("afmute.") || k.StartsWith("tune.pwrsave.") || (k.StartsWith("rx.") && k.EndsWith(".afsave")); }
         public static int Import(string text)
         {
             Dictionary<string, string> n = new Dictionary<string, string>();
             foreach (string line in text.Replace("\r\n", "\n").Split('\n')) { int i = line.IndexOf('='); if (i > 0 && line[0] != '#') n[line.Substring(0, i).Trim()] = line.Substring(i + 1); }
-            if (n.Count == 0) return 0; lock (d) { d.Clear(); foreach (KeyValuePair<string, string> kv in n) d[kv.Key] = kv.Value; } Save(); return n.Count;
+            if (n.Count == 0) return 0; foreach (string k in new List<string>(n.Keys)) if (IsLive(k)) n.Remove(k);
+            lock (d) { foreach (KeyValuePair<string, string> kv in d) if (IsLive(kv.Key)) n[kv.Key] = kv.Value; d.Clear(); foreach (KeyValuePair<string, string> kv in n) d[kv.Key] = kv.Value; } Save(); return n.Count;
         }
         public static string Get(string k, string def) { string v; lock (d) return d.TryGetValue(k, out v) ? v : def; }
         public static void Set(string k, string v) { lock (d) d[k] = v; }
@@ -200,7 +181,7 @@ namespace HamRadioLink
     // Une radio : liste de ses éléments et paramètres de liaison
     public class RadioDef
     {
-        public string BaseKey; public bool Portrait; public string Fk { get { return Radios.Fam(Key); } }   // Fk : poste de départ d un poste Portable
+        public string BaseKey, BaseName; public bool Portrait; string fk, fkOf; public string Fk { get { string k = Key; if (fkOf != k) { fk = Radios.Fam(k); fkOf = k; } return fk; } } public string Model { get { return BaseName ?? Name; } }   // Fk : poste de départ d un poste Portable ou d une copie ; Model : nom du modèle (une copie a le nom choisi par la personne)
         public string Key, Name, Catalog, CivCat, IdCmd = "ID;", IdAnswer = "", IdAlt = "", CatExtra = ""; public int Civ = -1; public bool Bin, Stop2, Tci; public LM Leg; public int DefBaud = 38400, FreqDigits = 9; public long MaxFreq = 75000000;
         public string Init = "AI0;";                   // envoyé à la connexion
         public List<Ctl> C = new List<Ctl>(); public List<string> Notes = new List<string>();
@@ -243,19 +224,18 @@ namespace HamRadioLink
             try
             {
                 string[] l = CustomLines();
-                if (l.Length == 0) { if (File.Exists(F("custom"))) File.Delete(F("custom")); } else File.WriteAllLines(F("custom"), l, Encoding.UTF8);
+                if (l.Length == 0) { if (File.Exists(F("custom"))) File.Delete(F("custom")); } else SafeFile.Write(F("custom"), string.Join("\r\n", l) + "\r\n", Encoding.UTF8, false);
             }
             catch { }
         }
         // ---- personnalisation (seules les différences avec les valeurs par défaut sont enregistrées)
         public void LoadUser()
         {
-            try { SetCustomLines(File.Exists(F("custom")) ? File.ReadAllLines(F("custom"), Encoding.UTF8) : new string[0]); } catch { }
+            try { SetCustomLines(Own("custom")); } catch { }
             foreach (Ctl c in C) { c.ResetCat(); c.ResetPos(); c.Removed = c.DRemoved; }
             try
             {
-                if (File.Exists(F("cat")))
-                    foreach (string line in File.ReadAllLines(F("cat"), Encoding.UTF8))
+                    foreach (string line in Own("cat"))
                     {
                         string[] p = line.Split('\t'); if (p.Length < 3) continue; Ctl c = Find(p[0]); if (c == null) continue; string v = Unesc(p[2]);
                         switch (p[1])
@@ -265,8 +245,7 @@ namespace HamRadioLink
                             case "Removed": c.Removed = v == "1"; break; case "FontPct": int.TryParse(v, out c.FontPct); c.FontPct = Math.Max(40, Math.Min(300, c.FontPct)); break; case "Fns": c.Fns = v; break; case "ColOn": c.ColOn = v; break; case "ColOff": c.ColOff = v; break; case "Min": int.TryParse(v, out c.Min); break; case "Max": int.TryParse(v, out c.Max); break;
                         }
                     }
-                if (File.Exists(F("layout")))
-                    foreach (string line in File.ReadAllLines(F("layout"), Encoding.UTF8))
+                    foreach (string line in Own("layout"))
                     {
                         string[] p = line.Split('\t'); if (p.Length < 5) continue; Ctl c = Find(p[0]); if (c == null) continue;
                         int x, y, w, h; if (int.TryParse(p[1], out x) && int.TryParse(p[2], out y) && int.TryParse(p[3], out w) && int.TryParse(p[4], out h)) { c.X = x; c.Y = y; c.W = Math.Max(20, w); c.H = Math.Max(14, h); int zz; if (p.Length > 5 && int.TryParse(p[5], out zz)) c.Z = zz; int rr; if (p.Length > 6 && int.TryParse(p[6], out rr)) c.Rot = ((rr % 4) + 4) % 4; }
@@ -289,7 +268,7 @@ namespace HamRadioLink
                     if (!c.Custom && c.FontPct != c.DFontPct) sb.AppendLine(c.Id + "\tFontPct\t" + c.FontPct); if (!c.Custom && !string.IsNullOrEmpty(c.Fns)) sb.AppendLine(c.Id + "\tFns\t" + c.Fns); if (!c.Custom && c.ColOn != c.DColOn) sb.AppendLine(c.Id + "\tColOn\t" + c.ColOn); if (!c.Custom && !string.IsNullOrEmpty(c.ColOff)) sb.AppendLine(c.Id + "\tColOff\t" + c.ColOff);
                     if (c.Label != c.DLabel) sb.AppendLine(c.Id + "\tLabel\t" + Esc(c.Label)); if (c.DFmt != null && c.Fmt != c.DFmt) sb.AppendLine(c.Id + "\tFmt\t" + Esc(c.Fmt));
                 }
-                if (sb.Length == 0) { if (File.Exists(F("cat"))) File.Delete(F("cat")); } else File.WriteAllText(F("cat"), sb.ToString(), Encoding.UTF8);
+                if (sb.Length == 0) { if (File.Exists(F("cat"))) File.Delete(F("cat")); } else SafeFile.Write(F("cat"), sb.ToString(), Encoding.UTF8, false);
             }
             catch { }
         }
@@ -299,10 +278,11 @@ namespace HamRadioLink
             {
                 StringBuilder sb = new StringBuilder();
                 foreach (Ctl c in C) if (c.X != c.DX || c.Y != c.DY || c.W != c.DW || c.H != c.DH || c.Z != 0 || c.Rot != 0) sb.AppendLine(c.Id + "\t" + c.X + "\t" + c.Y + "\t" + c.W + "\t" + c.H + "\t" + c.Z + "\t" + c.Rot);
-                if (sb.Length == 0) { if (File.Exists(F("layout"))) File.Delete(F("layout")); } else File.WriteAllText(F("layout"), sb.ToString(), Encoding.UTF8);
+                if (sb.Length == 0) { if (File.Exists(F("layout"))) File.Delete(F("layout")); } else SafeFile.Write(F("layout"), sb.ToString(), Encoding.UTF8, false);
             }
             catch { }
         }
+        string[] Own(string kind) { return (File.Exists(F(kind)) ? SafeFile.Lines(F(kind)) : null) ?? new string[0]; }      // lignes du fichier personnel de ce poste
         static string Esc(string s) { return (s ?? "").Replace("\\", "\\\\").Replace("\t", "\\t").Replace("\r", "").Replace("\n", "\\n"); }
         static string Unesc(string s) { return s.Replace("\\n", "\n").Replace("\\t", "\t").Replace("\\\\", "\\"); }
     }

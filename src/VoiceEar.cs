@@ -21,7 +21,7 @@ namespace HamRadioLink
         const int Answers = 0, Orders = 1;
         static readonly string Fake = Environment.GetEnvironmentVariable("HRL_OREILLE");      // essais : ce fichier WAV tient lieu de micro, aucun micro n'est ouvert
 
-        public static void Run(string pipe) { Thread t = new Thread((ThreadStart)delegate { Work(pipe); }); t.SetApartmentState(ApartmentState.MTA); t.IsBackground = true; t.Start(); t.Join(); }
+        public static void Run(string pipe, string code) { Thread t = new Thread((ThreadStart)delegate { Work(pipe, code); }); t.SetApartmentState(ApartmentState.MTA); t.IsBackground = true; t.Start(); t.Join(); }
 
         // ------------------------------------------------------------ dialogue
         static NamedPipeClientStream si, so; static readonly Queue<string> inbox = new Queue<string>(); static readonly AutoResetEvent wake = new AutoResetEvent(false); static volatile bool quit;
@@ -35,11 +35,11 @@ namespace HamRadioLink
         static string Next(int ms) { int t0 = Environment.TickCount; while (!quit) { lock (inbox) if (inbox.Count > 0) return inbox.Dequeue(); int left = ms < 0 ? -1 : ms - unchecked(Environment.TickCount - t0); if (ms >= 0 && left <= 0) return null; wake.WaitOne(left); } return null; }
 
         static VoiceEngine eng;
-        static void Work(string pipe)
+        static void Work(string pipe, string code)
         {
             try { si = new NamedPipeClientStream(".", pipe + "-o", PipeDirection.In); so = new NamedPipeClientStream(".", pipe + "-r", PipeDirection.Out); si.Connect(5000); so.Connect(5000); } catch { return; }
             try { Process.GetCurrentProcess().PriorityClass = ProcessPriorityClass.BelowNormal; } catch { }
-            Thread rd = new Thread(Reader); rd.IsBackground = true; rd.Start(); string lang, why, tok = VoiceEngine.Find(out lang, out why); if (tok == null) { Tell("absent", why); so.WaitForPipeDrain(); return; }
+            Thread rd = new Thread(Reader); rd.IsBackground = true; rd.Start(); string lang, why, tok = VoiceEngine.Find(code, out lang, out why); if (tok == null) { Tell("absent", why); so.WaitForPipeDrain(); return; }
             try { eng = new VoiceEngine(tok); } catch (Exception ex) { Tell("absent", ex.Message); so.WaitForPipeDrain(); return; } Tell("pret", lang); bool warm = false;
             while (!quit)
             {

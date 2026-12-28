@@ -40,6 +40,9 @@ namespace HamRadioLink.IC7760
     public class Btn : Control
     {
         public bool Checked; public bool Led = true; public Color Accent = T.Amber; public bool Flat;
+        public string NavLabel; public Action<int> NavStep; public bool NavSends, NavOpens;      // navigation vocale (Nav.cs) : libellé fixe, pas en avant ou en arrière d'une touche à plusieurs états, touche qui fait émettre, touche qui ouvre une fenêtre
+        public Action NavDo;      // touche dont le clic gauche est traité au relâchement de la souris
+        internal void PerformNav() { if (NavDo != null) { if (!IsLocked) NavDo(); return; } lastBtn = MouseButtons.Left; OnClick(EventArgs.Empty); }      // le même chemin qu'un clic gauche
         bool hot, down; Font f { get { return T.Fn("Segoe UI Semibold", 8.5f); } }
         public Btn() { SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true); Size = new Size(58, 28); Cursor = Cursors.Hand; }
         public void Set(bool on, string text) { if (on != Checked || (text != null && text != Text)) { Checked = on; if (text != null) Text = text; Invalidate(); } }
@@ -94,6 +97,7 @@ namespace HamRadioLink.IC7760
         public Knob() { SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true); Size = new Size(62, 74); Cursor = Cursors.SizeNS; }
         public void SetValue(int v) { if (Dragging) return; if (v < Min) v = Min; if (v > Max) v = Max; if (v != Value) { Value = v; Invalidate(); } }
         void User(int v) { if (v < Min) v = Min; if (v > Max) v = Max; if (v > Limit) v = Limit; if (v == Value) return; Value = v; Invalidate(); if (UserChanged != null) UserChanged(v); }
+        internal void Notch(int dir) { if (!Locked) User(Value + dir * Math.Max(1, (int)Math.Round((Max - Min) * WheelPct / 100.0))); }      // un cran de molette (navigation vocale au clavier)
         bool locked; readonly List<Btn> linked = new List<Btn>(); public int Limit = int.MaxValue; public Action<Point> RightMenu;
         public bool Locked { get { return locked; } set { if (locked != value) { locked = value; foreach (Btn b in linked) { b.Slaved = value; b.Invalidate(); } Invalidate(); if (Locks.Changed != null) Locks.Changed(this); } } }
         public void Link(Btn b) { linked.Add(b); b.Slaved = locked; }

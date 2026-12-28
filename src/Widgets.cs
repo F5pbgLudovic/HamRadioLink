@@ -49,7 +49,8 @@ namespace HamRadioLink
         bool DropOnRight { get { return Def.K == Kind.Choice && Rig != null && Rig.Def != null && ((Rig.Def.Fk == "ft991a-df5dp" && (Def.Id == "ctcss" || Def.Id == "ctone" || Def.Id == "dcsc")) || (Radios.Fam(Rig.Def.Key) == "ftx1" && Def.Id == "md1")); } }   // FTX-1 : MODE SUB, clic droit = liste déroulante des modes
         protected bool StepLike { get { return Def.K == Kind.Choice && (Def.Id == "step" || Def.Id == "scopem"); } }   // bouton PAS : clic gauche = valeur suivante, clic droit = précédente, Ctrl + clic droit = verrou
         protected bool LeftDrop { get { return Def.K == Kind.Choice && Def.Id == "md1" && Rig != null && Rig.Def != null && Rig.Def.Fk == "ftdx10"; } }   // mode du second VFO : clic gauche = liste déroulante
-        bool Lockable { get { return Def.K == Kind.Toggle || Def.K == Kind.Action || Def.K == Kind.Knob || Def.K == Kind.Choice || Def.K == Kind.Chain || Def.K == Kind.Dsp || Def.K == Kind.Freq || Def.K == Kind.Dial; } }
+        internal bool CtrlLocks { get { return StepLike || DropOnRight; } }      // clic droit = liste ou valeur précédente ; Ctrl + clic droit = verrou
+        internal bool Lockable { get { return Def.K == Kind.Toggle || Def.K == Kind.Action || Def.K == Kind.Knob || Def.K == Kind.Choice || Def.K == Kind.Chain || Def.K == Kind.Dsp || Def.K == Kind.Freq || Def.K == Kind.Dial; } }
         // essais automatiques : simulent un clic ou une molette sur l'élément (Ctrl simulé par CtrlOverride)
         public static bool CtrlOverride, NoSave;
         // Ctrl enfoncé (pendant les essais automatiques, seul CtrlOverride compte : le clavier réel de l'utilisateur ne doit pas fausser un essai)
@@ -247,9 +248,14 @@ namespace HamRadioLink
             if (e.Button == MouseButtons.Left) { edge = EdgeAt(e.Location); mode = edge != 0 ? 3 : 1; p0 = Control.MousePosition; r0 = new Rectangle(Def.X, Def.Y, Def.W, Def.H); Capture = true; fdOn = mode == 1 && Def.K == Kind.Frame && FrameStart != null && (Control.ModifierKeys & Keys.Alt) == 0; if (fdOn) FrameStart(this); if (Def.K == Kind.Frame) SendToBack(); else BringToFront(); }
                 return;
             }
-            if (locked && Lockable) return;
+            if (locked && Lockable) return; if (e.Button == MouseButtons.Left) held = true;
             Down(e); base.OnMouseDown(e);
         }
+        bool held;      // bouton gauche appuyé sur cet élément et pas encore relâché
+        // relâché hors de l'élément : un défilement ou un réglage en cours s'arrête, aucune commande n'est déclenchée
+        void LetGo() { held = false; Up(new MouseEventArgs(MouseButtons.None, 0, -5000, -5000, 0)); }
+        // souris prise par une autre fenêtre pendant l'appui (Alt + Tab, fenêtre qui s'ouvre) : le relâchement n'arrivera jamais ici
+        protected sealed override void OnMouseCaptureChanged(EventArgs e) { base.OnMouseCaptureChanged(e); if (!held || Edit || Capture) return; float o = UseScale(); try { LetGo(); } finally { T.Scale = o; } }
         protected sealed override void OnMouseMove(MouseEventArgs e) { float o = UseScale(); try { MoveInner(Unrot(e)); } finally { T.Scale = o; } }
         void MoveInner(MouseEventArgs e)
         {
@@ -299,21 +305,23 @@ namespace HamRadioLink
                 else if (e.Button == MouseButtons.Right && RequestEdit != null) RequestEdit(this);
                 return;
             }
+            if (e.Button == MouseButtons.Right && held && (Control.MouseButtons & MouseButtons.Left) != 0) { LetGo(); return; }      // clic droit pendant que le bouton gauche est tenu : ni verrou ni menu, l'élément est seulement relâché (la fréquence défilait sans fin)
+            bool was = held; if (e.Button == MouseButtons.Left) held = false;
             HBtn bb = this as HBtn; if (bb != null && bb.BeaconBtn && e.Button == MouseButtons.Right && !NoSave && !CtrlHeld) { bb.BeaconAsk(); return; }
             HBtn mb = this as HBtn; if (mb != null && mb.MemBtn && e.Button == MouseButtons.Right && !NoSave && !CtrlHeld) { mb.MemNoteAsk(); return; }   // touches mémoire KY / VOIX : clic droit = description courte (10 caractères) en petit sous le nom ; Ctrl + clic droit = verrou
             if (Def.Id == "af" && e.Button == MouseButtons.Right && Rig != null && Rig.Def != null && !NoSave && !CtrlHeld) { AfMenu(e.Location); return; }     
             if ((Def.Id == "meq" || (Def.Id == "proc" && Rig != null && Rig.Def != null && Rig.Def.Fk == "ft2000")) && e.Button == MouseButtons.Right && Rig != null && Rig.Def != null && MicEqForm.Supports(Rig.Def.Key) && !NoSave && !CtrlHeld) { MicEqForm.Open(Rig, FindForm()); return; }   // clic droit sur MIC EQ : fenêtre de l'égaliseur paramétrique (Ctrl + clic droit : verrou)
             if ((Def.Id == "nb" || Def.Id == "dnr") && e.Button == MouseButtons.Right && Rig != null && Rig.Def != null && Rig.Def.Fk == "ftdx10" && !NoSave && !CtrlHeld) { RxFxForm.Open(Rig, FindForm(), Def.Id); return; }   // clic droit sur NB / DNR : fenêtre de réglage détaillé (Ctrl + clic droit : verrou)
-            if ((Def.Id == "os" || Def.Id == "ctcss") && e.Button == MouseButtons.Right && Rig != null && Rig.Def != null && Rig.Def.Key == "ftdx5000-f9pk" && !NoSave && !CtrlHeld) { if (Def.Id == "os") RptMenu(e.Location); else CtcssMenu(e.Location); return; }   // clic droit : valeur du décalage / tonalités CTCSS normalisées
-            if (Def.Id == "dim" && e.Button == MouseButtons.Right && Rig != null && Rig.Def != null && Rig.Def.Key == "ftdx5000-f9pk" && !NoSave && !CtrlHeld) { DimMenu(e.Location); return; }   // clic droit sur DIM : valeur de luminosité 0 à 15 (menus 008 à 011)
-            if ((Def.Id == "classa" || Def.Id == "split") && e.Button == MouseButtons.Right && Rig != null && Rig.Def != null && Rig.Def.Key == "ftdx5000-f9pk" && !NoSave && !CtrlHeld) { F9ValueMenu(e.Location, Def.Id == "classa"); return; }   // clic droit : niveau BIAS de la classe A (menu 169) / écart du Quick Split (menu 037)
+            if ((Def.Id == "os" || Def.Id == "ctcss") && e.Button == MouseButtons.Right && Rig != null && Rig.Def != null && Rig.Def.Fk == "ftdx5000-f9pk" && !NoSave && !CtrlHeld) { if (Def.Id == "os") RptMenu(e.Location); else CtcssMenu(e.Location); return; }   // clic droit : valeur du décalage / tonalités CTCSS normalisées
+            if (Def.Id == "dim" && e.Button == MouseButtons.Right && Rig != null && Rig.Def != null && Rig.Def.Fk == "ftdx5000-f9pk" && !NoSave && !CtrlHeld) { DimMenu(e.Location); return; }   // clic droit sur DIM : valeur de luminosité 0 à 15 (menus 008 à 011)
+            if ((Def.Id == "classa" || Def.Id == "split") && e.Button == MouseButtons.Right && Rig != null && Rig.Def != null && Rig.Def.Fk == "ftdx5000-f9pk" && !NoSave && !CtrlHeld) { F9ValueMenu(e.Location, Def.Id == "classa"); return; }   // clic droit : niveau BIAS de la classe A (menu 169) / écart du Quick Split (menu 037)
             if (Def.Id == "tcall" && e.Button == MouseButtons.Right && Rig != null && Rig.Def != null && !NoSave && !CtrlHeld) { TCallMenu(e.Location); return; }   // clic droit sur T-CALL : PTT ou VOX, durée, niveau
             if ((Def.Id == "ptt" || Def.Id == "mox") && Def.K == Kind.Toggle && e.Button == MouseButtons.Right && Rig != null && Rig.Def != null && !NoSave && !CtrlHeld) { PttMenu(e.Location); return; }
             if (Def.Id == "notch" && Def.K == Kind.Toggle && e.Button == MouseButtons.Right && Rig != null && Rig.Def != null && Rig.Def.Fk == "ftdx10" && !NoSave && !CtrlHeld) { (this as HBtn).NotchAsync(true); return; }   // clic droit sur NOTCH : largeur du notch large / étroit (Ctrl + clic droit : verrou)
             if (Def.Id == "vox" && Def.K == Kind.Toggle && e.Button == MouseButtons.Right && Rig != null && Rig.Def != null && VoxEx(Rig.Def.Key) != null && !NoSave && !CtrlHeld) { VoxMenu(e.Location); return; }   // clic droit sur VOX : VOX micro / VOX data (Ctrl + clic droit : verrou)      // clic droit sur PTT : délai de sécurité (Ctrl + clic droit : verrou)
             HRow hr = this as HRow; if (hr != null && e.Button == MouseButtons.Right && Rig != null) { hr.ToggleCell(e.Location); return; }      // rangée : le clic droit ne verrouille que la case touchée
             if (Lockable && e.Button == MouseButtons.Right && !(Def.K == Kind.Choice && !(this is HRow) && (StepLike ? !CtrlHeld : (DropOnRight ? !CtrlHeld : CtrlHeld))) && Rig != null) { Locked = !locked; Cfg.SetBool(LockKey, locked); if (!NoSave) Cfg.Save(); return; }
-            if (locked && Lockable && !(DropOnRight && e.Button == MouseButtons.Right && !CtrlHeld)) return;
+            if (locked && Lockable && !(DropOnRight && e.Button == MouseButtons.Right && !CtrlHeld)) { if (was) LetGo(); return; }
             Up(e); base.OnMouseUp(e);
         }
         protected sealed override void OnMouseWheel(MouseEventArgs e) { float o = UseScale(); try { if (!Edit && !(locked && Lockable)) Wheel(Unrot(e)); base.OnMouseWheel(e); } finally { T.Scale = o; } }
@@ -384,7 +392,7 @@ namespace HamRadioLink
             string r = Prompt.Ask("Description de « " + Def.Label + " » (10 caractères au plus, vide = aucune) :", "Description de la touche", cur, FindForm()); if (r == null) return;
             r = r.Trim(); if (r.Length > 10) r = r.Substring(0, 10); Cfg.Set(key, r); Cfg.Save(); Invalidate();
         }
-        bool hot, down; long flash;
+        bool hot, down; int flash = Environment.TickCount - 10000;
         // FT-2000 / FTdx10 : la touche VOX montre en dessous la source audio du VOX (MICRO ou DATA), relue sur le poste toutes les 5 s
         bool VoxBtn { get { return Def.Id == "vox" && Def.K == Kind.Toggle && Rig != null && Rig.Def != null && VoxEx(Rig.Def.Key) != null; } }
         DateTime voxRead = DateTime.MinValue; volatile bool voxBusy;
@@ -411,7 +419,7 @@ namespace HamRadioLink
             h = h * 31 + Hs(Lbl()); h = h * 31 + Hs(St(Def.Id)); h = h * 31 + Hs(St(Def.Ref)); h = h * 31 + (Rig.IsOn(Def) ? 1 : 0);
             h = h * 31 + (TuneMic.ActiveFor(Rig) ? 1 : 0) + (TCall.ActiveFor(Rig) ? 2 : 0) + (ScopeBtn.Is(Def.Id) && ScopeBtn.On(Rig, Def.Id) ? 4 : 0);
             h = h * 31 + Hs(Rig.VoxSrc) + F20Eq(); if (MemBtn) h = h * 31 + Hs(MemNote); if (BeaconBtn) h = h * 31 + Hs(St("beacon")) + Cfg.GetInt("beacon." + Rig.Def.Key, 10);
-            if (Rig.Def.Key == "ftdx5000-f9pk" && (Def.Id == "ctcss" || Def.Id == "os")) h = h * 31 + Hs(St("cn")) + Hs(St("rpt081")) + Hs(St("rpt082")) + Hs(St("fa"));
+            if (Rig.Def.Fk == "ftdx5000-f9pk" && (Def.Id == "ctcss" || Def.Id == "os")) h = h * 31 + Hs(St("cn")) + Hs(St("rpt081")) + Hs(St("rpt082")) + Hs(St("fa"));
             return h;
         }
         void SyncPaint() { int s = Sig(), t = Environment.TickCount; if (s != sigLast || unchecked(t - sigAt) > 1500) { sigLast = s; sigAt = t; Invalidate(); } }
@@ -468,7 +476,7 @@ namespace HamRadioLink
             }
             return false;
         }
-        bool F9Hold { get { return Def.Id == "txw" && Rig != null && Rig.Def != null && Rig.Def.Key == "ftdx5000-f9pk"; } }
+        bool F9Hold { get { return Def.Id == "txw" && Rig != null && Rig.Def != null && Rig.Def.Fk == "ftdx5000-f9pk"; } }
         protected override void Down(MouseEventArgs e) { if (e.Button == MouseButtons.Left) { down = true; downAt = Environment.TickCount; if (F9Hold && Ready) Rig.Set(Def, Def.OnSend); Invalidate(); } }   // TXW : actif tant que le bouton est maintenu (manuel)
         protected override void Up(MouseEventArgs e)
         {
@@ -496,7 +504,7 @@ namespace HamRadioLink
                 Rig.Set(Def, it[n].Code); return;
             }
             if (!was || !inside || e.Button != MouseButtons.Left) return;
-            if (Rig.Def != null && Rig.Def.Key == "ftdx5000-f9pk" && F9Long(Environment.TickCount - downAt)) { Invalidate(); return; }
+            if (Rig.Def != null && Rig.Def.Fk == "ftdx5000-f9pk" && F9Long(Environment.TickCount - downAt)) { Invalidate(); return; }
             if (Def.Id == "p5357") { Rig.Go5357(); Invalidate(); return; }   // poste Portable sans bande 5 MHz : 5,357 MHz en USB
             if (Def.Id == "tunemic") { TuneMic.Toggle(Rig); Invalidate(); return; }
             if (Def.Id == "tcall") { TCall.Toggle(Rig); Invalidate(); return; }   // FTX-1 : T-CALL, salve de 1750 Hz par la carte son
@@ -509,7 +517,7 @@ namespace HamRadioLink
             if (Def.K == Kind.Toggle && Def.Id == "proc" && Rig.Def != null && Rig.Def.Fk == "ft2000" && Rig.Def.Find("meq") != null) { Rig.Ft2000ProcCycle(); Invalidate(); return; }   // FT-2000 : PROC fait le cycle de la touche du poste (voir Rig.Ft2000ProcCycle)
             if (Def.K == Kind.Toggle) { bool turnOn = !Rig.IsOn(Def);
                 if (turnOn && Def.Id == "classa" && Rig.Def != null && Rig.Def.Fk.StartsWith("ftdx5000") && MessageBox.Show(FindForm(), "ATTENTION : la classe A est dangereuse pour l'émetteur (manuel d'utilisation du FTdx5000, « Low-Distortion CLASS-A Operation »)." + Environment.NewLine + Environment.NewLine + "• Un courant de polarisation de 10 A circule en permanence, même sans modulation : l'étage final chauffe fortement." + Environment.NewLine + "• Par forte chaleur, la température du poste peut monter (elle doit rester sous 80 °C) ; réduire alors le niveau BIAS (menu 169 TGEN BIAS, 1 à 100)." + Environment.NewLine + "• La puissance de sortie est limitée à 75 W (200 W en classe AB)." + Environment.NewLine + Environment.NewLine + "Activer la classe A ?", "CLASS-A", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
-                Rig.Set(Def, turnOn ? Def.OnSend : Def.OffSend); if (Def.Id == "ptt" || Def.Id == "mox") { if (turnOn) Rig.PttButtonStart(); else Rig.PttButtonStop(); } }
+                Rig.Set(Def, turnOn ? Def.OnSend : Def.OffSend); if (Def.Id == "ptt" || Def.Id == "mox") { if (turnOn) { Rig.PttButtonStart(); RemoteSrv.FaceKeyed(Rig); } else Rig.PttButtonStop(); } }
             else if (Def.K == Kind.Action)
             {
                 if (Def.Id == "poff" && MessageBox.Show(FindForm(), "Éteindre le poste ?", "Poste", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
@@ -525,7 +533,7 @@ namespace HamRadioLink
         protected override void Draw(Graphics g)
         {
             g.Clear(Parent != null ? Parent.BackColor : T.Panel);
-            bool lk = Locked && !HW.Edit; bool on = Ready && Def.K == Kind.Toggle && Rig.IsOn(Def); bool flashing = Def.K == Kind.Action && Environment.TickCount - flash < 180;
+            bool lk = Locked && !HW.Edit; bool on = Ready && Def.K == Kind.Toggle && Rig.IsOn(Def); bool flashing = Def.K == Kind.Action && unchecked(Environment.TickCount - flash) < 180;
             bool tmx = Def.Id == "tunemic"; if (tmx) on = TuneMic.ActiveFor(Rig); if (Def.Id == "tcall") on = TCall.ActiveFor(Rig); if (ScopeBtn.Is(Def.Id)) on = ScopeBtn.On(Rig, Def.Id);
             Color acc = Accent(T.Amber);
             RectangleF r = Def.TailOf != null ? new RectangleF(0.5f, 0.5f, Width - 1, Height - 1) : new RectangleF(0.5f, 0.5f, Width - 2, Height - 2);   // touche rangee dans une grille (FTX-1 : FT8/FT4, MODE SUB) : meme trace que les cases de la grille, a leur pixel pres
@@ -563,7 +571,7 @@ namespace HamRadioLink
                 if (Def.K == Kind.Choice)
                 {
                     Item[] it = Def.ItemList; int c = Ready ? Cur(it) : -1; string val = c >= 0 ? it[c].Label : "—";
-                    if (Ready && c >= 0 && it[c].Code != "0" && Rig.Def != null && Rig.Def.Key == "ftdx5000-f9pk")
+                    if (Ready && c >= 0 && it[c].Code != "0" && Rig.Def != null && Rig.Def.Fk == "ftdx5000-f9pk")
                     {   // DÉCALAGE FM (si décalage, pas simplex) : + valeur en kHz (menu 081 / 082 selon la bande) ; CTCSS (si pas à l'arrêt) : + tonalité en Hz
                         if (Def.Id == "ctcss") { int ci; string cs = Rig.Get("cn"); if (cs != null && int.TryParse(cs, out ci) && ci >= 0 && ci < HW.CtcssTones.Length) val += "  " + HW.CtcssTones[ci] + " Hz"; }
                         else if (Def.Id == "os") { long fh = 0; string fs = Rig.Get("fa"); bool b50 = fs != null && long.TryParse(fs.Trim(), out fh) && fh >= 40000000L; string rs = Rig.Get(b50 ? "rpt082" : "rpt081"); int rk; if (rs != null && int.TryParse(rs, out rk)) val += "  " + rk + " kHz"; }
@@ -589,7 +597,7 @@ namespace HamRadioLink
                     using (Brush b = new SolidBrush(on ? T.Text : Color.FromArgb(196, 208, 222))) g.DrawString(Lbl(), T.Fn("Segoe UI Semibold", 9f), b, new RectangleF(tx, 1 * k, Width - tx - 2, Height * 0.62f), sf);
                     using (Brush b = new SolidBrush(T.Dim)) g.DrawString(Rig.VoxSrc == "1" ? "DATA" : "MICRO", T.Fn("Segoe UI", 7f), b, new RectangleF(tx, Height * 0.56f, Width - tx - 2, Height * 0.4f), sf);
                 }
-                else if (Def.Id == "rosmeas" && Rig != null && Rig.Def != null && Rig.Def.Key == "ftdx5000-f9pk")
+                else if (Def.Id == "rosmeas" && Rig != null && Rig.Def != null && Rig.Def.Fk == "ftdx5000-f9pk")
                 {   // FTdx5000 F9PK : « ROS » en haut, « mesures » en petit dessous
                     using (Brush b = new SolidBrush(Color.FromArgb(196, 208, 222))) g.DrawString("ROS", T.Fn("Segoe UI Semibold", 10.5f), b, new RectangleF(0, 1 * k, Width, Height * 0.62f), sf);
                     using (Brush b = new SolidBrush(T.Dim)) g.DrawString("mesures", T.Fn("Segoe UI", 7f), b, new RectangleF(0, Height * 0.56f, Width, Height * 0.4f), sf);
@@ -697,7 +705,7 @@ namespace HamRadioLink
         {
             if (!Ready) return null;
             string rid = Def.Share.Length > 0 ? Def.Share : Def.Id;      // case éclatée : lit l'état de la rangée d'origine
-            if (rid == "band") { string fa = Rig.Get("fa"); long f; return fa != null && long.TryParse(fa, out f) ? Radios.BandCode(f) : null; }
+            if (rid == "band") { string fa = Rig.Get("fa"); long f; Item[] bl = Def.ItemList; int bi = fa != null && long.TryParse(fa, out f) ? Radios.BandAt(bl, f) : -1; return bi < 0 ? null : bl[bi].Code; }
             string cm = St(rid); if (rid == "md0" && Rig.Def != null && Rig.Def.Fk == "g90" && Rig.G90Data) { if (cm == "01") return "D1"; if (cm == "00") return "D0"; }   // G90 : USB / LSB en mode données
             return cm;
         }
@@ -743,6 +751,9 @@ namespace HamRadioLink
             if (Def.Id == "clartxk") { if (!txOn) Rig.Set(tx, tx.OnSend); if (rxOn) Rig.Set(rx, rx.OffSend); } else { if (!rxOn) Rig.Set(rx, rx.OnSend); if (txOn) Rig.Set(tx, tx.OffSend); }
         }
         void User(int v) { v = Clamp(v); if (v == val) return; AfMute.Forget(Rig, Def.Id); val = v; Invalidate(); if (Ready) { if (Ftdx10Clar) Rig.ClarMove(Def.Id == "clartxk", v); else Rig.Set(Def, v.ToString()); } }
+        internal int Now { get { return val; } }
+        internal static int NotchOf(Ctl c, int max) { int st = Math.Max(1, c.Step); return Math.Max(1, (int)Math.Round((max - c.Min) * WheelPct / 100.0 / st)) * st; }      // un cran de molette : un nombre entier de pas du poste, pour qu'un cran en arrière ramène à la valeur de départ
+        internal void Notch(int dir) { User(val + dir * (Fine ? Math.Max(1, Def.Step) : NotchOf(Def, Mx))); }      // navigation vocale au clavier
         protected override void Down(MouseEventArgs e) { Focus(); if (e.Button == MouseButtons.Left) { dragging = true; dragY = e.Y; dragV = val; Capture = true; } }
         bool Fine { get { return (Def.Id == "clar" || Def.Id == "clartxk" || Def.Id == "clarf") && Def.Fmt == "hz" && Def.Step >= 1; } }   // CLAR : un cran de souris (3 pixels, 1 cran de molette) = un pas de 10 Hz
         protected override void Moving(MouseEventArgs e)
@@ -753,7 +764,7 @@ namespace HamRadioLink
         protected override void Up(MouseEventArgs e) { bool click = dragging && e.Button == MouseButtons.Left && val == dragV && Math.Abs(e.Y - dragY) < 3 * T.Scale; dragging = false; Capture = false; if (click && Ready && AfMute.IsVolume(Def.Id)) AfMute.Toggle(Rig, Def.Id); }
         protected override void DblClick(MouseEventArgs e) { if (Def.Mid != int.MinValue) User(Def.Mid); else if (Def.Min < 0 && Def.Max > 0) User(0); }
         int lastWh, fastWh;   // molette rapide sur CLAR : le pas passe à 100 Hz, il revient à 10 Hz dès que la molette ralentit
-        protected override void Wheel(MouseEventArgs e) { if (Fine) { int now = Environment.TickCount; fastWh = now - lastWh < 150 ? fastWh + 1 : 0; lastWh = now; int st = fastWh >= 2 ? Math.Max(100, Def.Step) : Math.Max(1, Def.Step); User(val + (e.Delta > 0 ? 1 : -1) * st); return; } int s = Math.Max(Math.Max(1, Def.Step), (int)Math.Round((Mx - Def.Min) * WheelPct / 100.0)); if ((Control.ModifierKeys & Keys.Shift) != 0) s = Math.Max(Math.Max(1, Def.Step), s / 4); User(val + (e.Delta > 0 ? s : -s)); }
+        protected override void Wheel(MouseEventArgs e) { if (Fine) { int now = Environment.TickCount; fastWh = now - lastWh < 150 ? fastWh + 1 : 0; lastWh = now; int st = fastWh >= 2 ? Math.Max(100, Def.Step) : Math.Max(1, Def.Step); User(val + (e.Delta > 0 ? 1 : -1) * st); return; } int s = NotchOf(Def, Mx); if ((Control.ModifierKeys & Keys.Shift) != 0) s = Math.Max(Math.Max(1, Def.Step), s / 4); User(val + (e.Delta > 0 ? s : -s)); }
         protected override void Draw(Graphics g)
         {
             g.Clear(Parent != null ? Parent.BackColor : T.Panel); float k = T.Scale;
@@ -964,12 +975,13 @@ namespace HamRadioLink
         protected override void Leaving() { hover = -1; Invalidate(); }
         protected override void Down(MouseEventArgs e)
         {
-            if (!Ready) return; if (Rig.Def.Fk == "g90" && e.Button == MouseButtons.Left && (Fid == "fa" || Fid == "fb")) { int bi2 = Fid == "fa" ? 0 : 1; if (bi2 != (Rig.G90B ? 1 : 0)) { Rig.Raw(bi2 == 0 ? "0700;" : "0701;"); Rig.G90B = bi2 == 1; Rig.G90SwapTick = Environment.TickCount; Invalidate(); return; } }   // G90 : un clic dans la case du VFO l'active
+            if (e.Clicks <= 1) before = 0; if (!Ready) return; if (Rig.Def.Fk == "g90" && e.Button == MouseButtons.Left && (Fid == "fa" || Fid == "fb")) { int bi2 = Fid == "fa" ? 0 : 1; if (bi2 != (Rig.G90B ? 1 : 0)) { Rig.Raw(bi2 == 0 ? "0700;" : "0701;"); Rig.G90B = bi2 == 1; Rig.G90SwapTick = Environment.TickCount; Invalidate(); return; } }   // G90 : un clic dans la case du VFO l'active
             Ctl vs = Rig.Def.Find("vs"); if (vs != null && Rig.VsNow() != (Fid == "fa" ? "0" : "1")) { Rig.Set(vs, Fid == "fa" ? "0" : "1"); if (e.Button == MouseButtons.Left) return; }   // un clic qui change de VFO ne fait que changer de VFO (sinon le chiffre cliqué était aussi incrémenté : saut de fréquence)
-            int h = Hit(e.Location); if (h >= 0 && e.Button == MouseButtons.Left) Bump(h, e.Y < cell[h].Top + cell[h].Height / 2 ? 1 : -1); else if (h >= 0 && e.Button == MouseButtons.Right) Keypad();      // clavier à l'écran : clic droit ou double clic SUR les chiffres seulement (un clic à côté ne fait plus rien)
+            int h = Hit(e.Location); if (h >= 0 && e.Button == MouseButtons.Left) { if (e.Clicks > 1) return; before = freq; Bump(h, e.Y < cell[h].Top + cell[h].Height / 2 ? 1 : -1); } else if (h >= 0 && e.Button == MouseButtons.Right) Keypad();      // clavier à l'écran : clic droit ou double clic SUR les chiffres seulement (un clic à côté ne fait plus rien)
         }
         protected override void Wheel(MouseEventArgs e) { int h = Hit(e.Location); if (h < 0) h = 4; Bump(h, e.Delta > 0 ? 1 : -1); }
         internal void TestClick() { Down(new MouseEventArgs(MouseButtons.Left, 1, cell[0].X + 2, cell[0].Y + 2, 0)); }
+        internal void TestDouble() { Calc(); MouseEventArgs a = new MouseEventArgs(MouseButtons.Left, 1, cell[2].X + 2, cell[2].Y + 2, 0), b = new MouseEventArgs(MouseButtons.Left, 2, a.X, a.Y, 0); Down(a); Down(b); DblClick(b); }      // essais : double-clic sur le chiffre des centaines de kHz ou des MHz
         internal string Side { get { return Fid; } }      // VFO montré par cette case : « fa » ou « fb »
         internal long Shown { get { return freq; } } internal void TestWheel(int power, int dir) { Calc(); Rectangle c = cell[N - 1 - power]; Wheel(new MouseEventArgs(MouseButtons.None, 0, c.X + 2, c.Y + 2, dir * 120)); }      // essais : fréquence montrée ; molette sur le chiffre 10^power
         void Bump(int i, int dir) { if (!Ready) return; long nf = freq + dir * PlaceAt(i); Setf(nf); }
@@ -978,10 +990,11 @@ namespace HamRadioLink
             long max = Rig.Def != null ? Rig.Def.MaxFreq : 60000000; if (nf < 30000) nf = 30000; if (nf > max) nf = max;
             if (nf != freq) { freq = nf; Invalidate(); Rig.Set(Rig.Def.Find(Rig.Vfo(Fid)) ?? Def, nf.ToString()); }      // Fid : VFO montré par la case (un poste Portable n'en a qu'une, qui montre le VFO B quand il est actif)
         }
-        protected override void DblClick(MouseEventArgs e) { if (Hit(e.Location) >= 0) Keypad(); }
+        long before;      // fréquence d'avant le premier clic : un double-clic ouvre la saisie au clavier, il ne doit rien régler
+        protected override void DblClick(MouseEventArgs e) { if (Hit(e.Location) < 0) return; if (Ready && before > 0 && e.Button == MouseButtons.Left) Setf(before); before = 0; Keypad(); }
         void Keypad()
         {
-            if (!Ready) return; double? k = FreqPad.Ask(FindForm(), Def.Label, freq / 1000.0); if (!k.HasValue) return;
+            if (!Ready) return; double? k = FreqPad.Ask(FindForm(), Def.Label, freq / 1000.0, (Rig.Def != null ? Rig.Def.MaxFreq : 60000000) / 1000.0); if (!k.HasValue) return;
             Setf((long)Math.Round(k.Value * 1000));
         }
     }
@@ -993,7 +1006,7 @@ namespace HamRadioLink
         // flèches dans les coins du bas : appui = un pas, maintenu = défile dans le même sens (gauche = descend, droite = monte)
         float CornerSize() { return 0.16f * Math.Min(Width, Height); }
         int ArrowAt(Point p) { float c = CornerSize(); if (p.Y < Height - c) return 0; if (p.X < c) return -1; if (p.X > Width - c) return 1; return 0; }
-        public bool OnArrow(Point p) { return ArrowAt(p) != 0; }
+        public bool OnArrow(Point p) { return ArrowAt(p) != 0; } internal int Arrow { get { return arrow; } }
         void ArrowStop() { if (rep != null) rep.Stop(); arrow = 0; Invalidate(); }
         void ArrowGo(int dir)
         {
@@ -1149,6 +1162,9 @@ namespace HamRadioLink
 
     public class DarkCombo : ComboBox
     {
+        internal bool ByKey;      // liste conduite au clavier (Tab, flèches…) : elle garde alors le clavier après le choix
+        protected override void OnKeyDown(KeyEventArgs e) { ByKey = true; base.OnKeyDown(e); }
+        protected override void OnMouseDown(MouseEventArgs e) { ByKey = false; base.OnMouseDown(e); }
         public DarkCombo()
         {
             DrawMode = DrawMode.OwnerDrawFixed; DropDownStyle = ComboBoxStyle.DropDownList; FlatStyle = FlatStyle.Flat;
@@ -1173,7 +1189,7 @@ namespace HamRadioLink
         public static void Forget(Rig r, string id) { if (Is(r, id)) { Cfg.Set(Key(r, id), ""); Cfg.Save(); } }
         public static void Toggle(Rig r, string id)
         {
-            if (r == null || r.Def == null || !IsVolume(id)) return; string key = Key(r, id), st = Cfg.Get(key, ""); Ctl c = r.Def.Find(id); if (c == null || c.K != Kind.Knob) return;
+            if (r == null || r.Def == null || !r.Live || r.Loading || !IsVolume(id)) return; string key = Key(r, id), st = Cfg.Get(key, ""); Ctl c = r.Def.Find(id); if (c == null || c.K != Kind.Knob) return;
             if (st.Length > 0) { Cfg.Set(key, ""); Cfg.Save(); r.Set(c, st); CatLog.Event(r.Def.Key, "volume " + id + " rétabli (" + st + ")"); return; }
             string v = r.Get(id); if (v == null) return;
             Cfg.Set(key, v); Cfg.Save(); r.Set(c, c.Min.ToString()); CatLog.Event(r.Def.Key, "volume " + id + " coupé (" + v + ")");

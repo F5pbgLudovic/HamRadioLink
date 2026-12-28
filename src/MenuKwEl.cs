@@ -15,7 +15,7 @@ namespace HamRadioLink
     // (à déterminer en réglant l'entrée sur le poste puis en lisant MP;). K4 : la définition (nom, format) vient du poste lui-même (MEDFiiii;), les numéros 0001 à 0120 sont interrogés.
     public static class KwElMenu
     {
-        public static bool Has(string key) { return key == "k3" || key == "kx3" || key == "kx2" || key == "k4"; }
+        public static bool Has(string key) { key = Radios.Fam(key); return key == "k3" || key == "kx3" || key == "kx2" || key == "k4"; }
         static Form open;
         public static void Open(Rig rig, IWin32Window owner)
         {
@@ -78,13 +78,13 @@ namespace HamRadioLink
 
         public KwElMenuForm(Rig r)
         {
-            rig = r; key = r.Def.Key; k3 = key != "k4"; Text = "Menu du poste " + r.Def.Name + (k3 ? " (MN / MP : entrées marquées ‡ du manuel)" : " (ME / MEDF)"); Size = new Size(900, 700); StartPosition = FormStartPosition.CenterParent;
+            rig = r; key = Radios.Fam(r.Def.Key); k3 = key != "k4"; Text = "Menu du poste " + r.Def.Name + (k3 ? " (MN / MP : entrées marquées ‡ du manuel)" : " (ME / MEDF)"); Size = new Size(900, 700); StartPosition = FormStartPosition.CenterParent;
             BackColor = Color.FromArgb(20, 24, 34); ForeColor = Color.Gainsboro;
             Panel top = new Panel(); top.Dock = DockStyle.Top; top.Height = 44;
             btnRead = Mk("Lire tout", 6); btnStop = Mk("Arrêter", 100); btnExp = Mk("Exporter TXT", 194); btnImp = Mk("Importer TXT", 300);
             Label l = new Label(); l.Text = "Valeur :"; l.Left = 420; l.Top = 14; l.AutoSize = true; tbVal = new TextBox(); tbVal.Left = 480; tbVal.Top = 10; tbVal.Width = 120; btnSet = Mk("Écrire", 610);
             top.Controls.AddRange(new Control[] { btnRead, btnStop, btnExp, btnImp, l, tbVal, btnSet });
-            grid = new DataGridView(); grid.Dock = DockStyle.Fill; grid.AllowUserToAddRows = false; grid.ReadOnly = true; grid.RowHeadersVisible = false; grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
+            grid = new Journal.SmoothGrid(); grid.Dock = DockStyle.Fill; grid.AllowUserToAddRows = false; grid.ReadOnly = true; grid.RowHeadersVisible = false; grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
             grid.BackgroundColor = Color.FromArgb(24, 28, 40); grid.DefaultCellStyle.BackColor = Color.FromArgb(24, 28, 40); grid.DefaultCellStyle.ForeColor = Color.Gainsboro; grid.EnableHeadersVisualStyles = false; grid.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(40, 46, 64); grid.ColumnHeadersDefaultCellStyle.ForeColor = Color.White;
             grid.Columns.Add("n", "N°"); grid.Columns.Add("nom", k3 ? "Entrée" : "Définition (MEDF)"); grid.Columns.Add("val", k3 ? "Valeur MP (0-255)" : "Valeur ME"); grid.Columns[0].Width = 60; grid.Columns[1].Width = 520; grid.Columns[2].Width = 200;
             status = new Label(); status.Dock = DockStyle.Bottom; status.Height = 40; status.Padding = new Padding(6, 4, 6, 4);

@@ -107,7 +107,7 @@ namespace HamRadioLink
                 "split:104:40,txw:104:40,vs:104:40,zin:104:40,cs:104:40", "mchd:104:40,mchu:104:40,scanu:104:40,scand:104:40,scans:104:40",
                 "shift:88:96,width:88:96,notchf:88:96,contf:88:96,apff:88:96,clar:88:96", "notch:104:40,cont:104:40,apf:104:40,clr:104:40",
                 "af:72:96,rf:72:96,sql:72:96,mic:72:96,pwr:72:96,procl:72:96,monil:72:96,voxg:72:96,amc:72:96,avox:72:96", "att:96:76,ipo:96:76,agc:120:76,narrow:80:76",
-                "tunego:112:42", "moni:112:44,proc:112:44",
+                "tunego:112:42", "mox:112:44,moni:112:44,proc:112:44",
                 "FT-710 : face refaite d'après la vraie face avant (manuel d'utilisation p. 30 à 34 : ON/OFF-LOCK, TUNE, VOX/MOX, M>V, V/M, A/B, BAND, QMB, DNR, NB, NAR, RF GAIN/SQL, AF GAIN, FINE/FAST, STEP/MCH, DSP RESET) ; SCOPE de l'écran en haut de l'écran ; FUNC, DSP RESET et les touches de l'écran tactile sans commande CAT non représentés.",
                 delegate(RadioDef q)
                 {

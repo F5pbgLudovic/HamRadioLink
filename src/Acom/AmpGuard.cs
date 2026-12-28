@@ -17,9 +17,9 @@ namespace HamRadioLink
         public static int StepUnits(string fmt, int min, int max, int pmaxW) { return 1; }
 public static int Half(int cur, int min) { return Math.Max(min, cur / 2); }
 
-        class St { public int fid, fT, fLast, tries, dir; public int over, lastAct, orig = -1, cur = -1; public bool half, soft; public double peak; }
+        class St { public int fid, fT, fLast, tries, dir; public int over, lastAct, halfAt, orig = -1, cur = -1; public bool half, soft; public double peak; }
         static readonly Dictionary<Rig, St> st = new Dictionary<Rig, St>();
-        static System.Windows.Forms.Timer tm; static Func<List<Rig>> rigs;
+        static System.Windows.Forms.Timer tm; internal static Func<List<Rig>> rigs;
         static volatile int alarmUntil;           // instant (ms) de fin de l'alarme, 0 = arretee
         static Thread th;
 
@@ -58,7 +58,7 @@ public static int Half(int cur, int min) { return Math.Max(min, cur / 2); }
         static void TickRig(Rig r, int now)
         {
             AcomLink l = AcomHub.LinkOf(AcomCfg.Prof); AcomState s0 = l != null ? l.State : null;
-            St s; if (!st.TryGetValue(r, out s)) { s = new St(); st[r] = s; }
+            St s; if (!st.TryGetValue(r, out s)) { s = new St(); s.lastAct = s.fLast = unchecked(now - 10000); st[r] = s; }      // 10 s avant : compteur de Windows négatif après 25 jours sans redémarrage
             Follow(r, l, s, now);
             if (!AcomCfg.GuardOn || !AcomCfg.Enabled || !r.Live || !r.Tx || l == null || s0 == null || !l.Connected) { End(r, s); return; }
             bool ft = PmaxGuard.Ft8On(r); int pm = ft ? AcomCfg.PMaxFt8 : AcomCfg.PMax; double w = s0.ForwardPowerW;
@@ -67,13 +67,14 @@ public static int Half(int cur, int min) { return Math.Max(min, cur / 2); }
             if (s.over < 3) s.over++; if (s.over < 2) return;      // deux mesures de suite : une pointe isolee ne declenche rien
             Ctl pc = RosGuard.PowerCtl(r); int cv; if (pc == null || !int.TryParse(r.Get(pc.Id) ?? "", out cv)) return;
             s.peak = Math.Max(s.peak, w);
-            if (lv == 2 && !s.half)
+            bool again = s.half && unchecked(now - s.halfAt) >= 1000 && cv > pc.Min;      // une seconde après la première baisse, la puissance dépasse encore : on continue à baisser
+            if (lv == 2 && (!s.half || again))
             {
-                s.half = true; if (s.orig < 0) s.orig = cv; int nv = Half(cv, pc.Min); s.cur = nv; try { r.Set(pc, nv.ToString()); } catch { }
+                s.half = true; s.halfAt = now; if (s.orig < 0) s.orig = cv; int nv = Half(cv, pc.Min); s.cur = nv; try { r.Set(pc, nv.ToString()); } catch { }
                 string m = "AMPLI (" + r.Def.Name + ") : puissance " + w.ToString("0") + " W (max " + pm + " W" + (ft ? ", FT8/FT4" : "") + ") : émetteur ramené de " + cv + " à " + nv + " (moitié)" + (AcomCfg.GuardAlarm ? ", alarme sonore" : "") + ".";
                 CatLog.Event("ampli", m); AlertLog.Add(r.Def.Name, m); RosGuard.Notice = m; if (AcomCfg.GuardAlarm && !RosGuard.Silent) Alarm(AcomCfg.AlarmSec, AcomCfg.Tone1, AcomCfg.Tone2);
             }
-            else if (lv == 1 && !s.half && unchecked(now - s.lastAct) >= 600 && cv > pc.Min)
+            else if (lv == 1 && (!s.half || again) && unchecked(now - s.lastAct) >= 600 && cv > pc.Min)
             {
                 if (s.orig < 0) s.orig = cv; int stp = StepUnits(pc.Fmt, pc.Min, pc.Max, MeterCal.PMax(r.Def.Key)), nv1 = Math.Max(pc.Min, cv - stp); s.cur = nv1; s.lastAct = now; try { r.Set(pc, nv1.ToString()); } catch { }
                 if (!s.soft) { s.soft = true; string m = "AMPLI (" + r.Def.Name + ") : puissance " + w.ToString("0") + " W au-dessus du max " + pm + " W" + (ft ? " (FT8/FT4)" : "") + " : RF power de l'émetteur baissé progressivement (1 unité par pas, 1 W si le poste règle en watts)."; CatLog.Event("ampli", m); AlertLog.Add(r.Def.Name, m); }

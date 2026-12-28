@@ -57,13 +57,21 @@ namespace HamRadioLink
             int d = Math.Max(1, (int)Math.Ceiling(cur * (1.0 - pmax / Math.Max(watts, 1.0)))); return Math.Max(min, cur - d);
         }
 
-        class St { public int over, lastAct, ftT, aOrig = -1, aCur = -1, cap = -1; public bool active, ftDone, plain; public int orig = -1, cur = -1; public double peak; }
+        class St { public int over, lastAct, ftT, aOrig = -1, aCur = -1, cap = -1, last = -1, mine = -1; public bool active, ftDone, plain; public int orig = -1, cur = -1; public double peak; }
         static readonly Dictionary<Rig, St> st = new Dictionary<Rig, St>();
-        static System.Windows.Forms.Timer tm; static Func<List<Rig>> rigs;
+        static System.Windows.Forms.Timer tm; internal static Func<List<Rig>> rigs;
         static volatile bool beeping; static Thread th;
         public static void Start(Func<List<Rig>> g)
         {
             rigs = g; if (tm != null) return; tm = new System.Windows.Forms.Timer(); Beat.Add(delegate { Tick(Environment.TickCount); });
+        }
+        // RF Power a changé et ce n'est pas nous : baissé par l'opérateur, l'alerte ROS, le TUNE ou la sécurité de l'ampli = jamais remonté au-dessus de cette nouvelle valeur ; remonté = le plafond suit
+        static void Follow(Rig r, St s)
+        {
+            Ctl c = RosGuard.PowerCtl(r); int v; if (c == null || !int.TryParse(r.Get(c.Id) ?? "", out v)) return; int tol = Math.Max(1, (c.Max - c.Min) / 50);
+            if (v > s.cap) s.cap = v;
+            if (v > s.last) { if (s.mine >= 0 && v > s.mine + tol) s.mine = -1; s.last = v; }
+            else if (v < s.last - tol) { if (s.mine < 0 || v < s.mine - tol) { s.cap = v; s.mine = -1; } s.last = v; }
         }
         public static void Tick(int now)
         {
@@ -71,9 +79,9 @@ namespace HamRadioLink
             foreach (Rig r in rigs())
             {
                 if (r == null || r.Def == null) continue; string key = r.Def.Key; bool ft = r.Live && Ft8Opt(key) && Ft8On(r); bool lim = Limit(key) || ft, al = lim && Alert(key);   // l alerte ne retentit que si une sécurité est active
-                SetFt8Now(key, Ft8Key(r)); St s; if (!st.TryGetValue(r, out s)) { s = new St(); st[r] = s; }
-                if (ft) { if (s.ftT == 0) { s.ftT = now == 0 ? 1 : now; s.ftDone = false; s.aOrig = s.aCur = -1; s.cap = -1; }
-                    { Ctl cp = RosGuard.PowerCtl(r); int cvv; if (cp != null && int.TryParse(r.Get(cp.Id) ?? "", out cvv) && cvv > s.cap) s.cap = cvv; } } else if (!s.plain) { if (s.ftT != 0) { EndAdj(r, s); s.ftT = 0; } }
+                SetFt8Now(key, Ft8Key(r)); St s; if (!st.TryGetValue(r, out s)) { s = new St(); s.lastAct = unchecked(now - 10000); st[r] = s; }      // 10 s avant : compteur de Windows négatif après 25 jours sans redémarrage
+                if (ft) { if (s.ftT == 0) { s.ftT = now == 0 ? 1 : now; s.ftDone = false; s.aOrig = s.aCur = -1; s.cap = s.last = s.mine = -1; } } else if (!s.plain) { if (s.ftT != 0) { EndAdj(r, s); s.ftT = 0; } }
+                if (ft || s.plain) Follow(r, s);
                 if (!r.Live || !r.Tx || (!lim && !al)) { End(r, s); continue; }
                 double w = Watts(r); int pm = PmFor(key, Ft8Key(r));
                 if (w < 0) continue;
@@ -88,19 +96,19 @@ namespace HamRadioLink
                         if (pc != null && int.TryParse(r.Get(pc.Id) ?? "", out cv))
                         {
                             if (s.orig < 0) s.orig = cv; int nv = NextPower(cv, pc.Min, w, pm);
-                            if (nv < cv) { s.cur = nv; s.lastAct = now; if (ft || Limit(key)) { s.ftT = now == 0 ? 1 : now; s.ftDone = false; if (!ft) { s.plain = true; s.cap = Math.Max(s.cap, cv); } } try { r.Set(pc, nv.ToString()); } catch { } }
+                            if (nv < cv) { s.cur = nv; s.lastAct = now; if (ft || Limit(key)) { s.ftT = now == 0 ? 1 : now; s.ftDone = false; if (!ft) { if (!s.plain) s.last = cv; s.plain = true; s.cap = Math.Max(s.cap, cv); } } s.mine = nv; try { r.Set(pc, nv.ToString()); } catch { } }
                         }
                     }
                 }
                 else if (s.active && s.over == 0) End(r, s);
-                if ((ft || s.plain) && !s.ftDone && unchecked(now - s.ftT) >= AdjustMs) { s.ftDone = true; EndAdj(r, s); if (s.plain) { s.plain = false; s.ftT = 0; s.cap = -1; } }
-                if ((ft || s.plain) && !s.ftDone && s.over == 0 && !s.active && s.cap > 0 && w > 0 && w < pm * 0.95 && unchecked(now - s.lastAct) >= 350)
+                if ((ft || s.plain) && !s.ftDone && unchecked(now - s.ftT) >= AdjustMs) { s.ftDone = true; EndAdj(r, s); if (s.plain) { s.plain = false; s.ftT = 0; s.cap = s.last = s.mine = -1; } }
+                if ((ft || s.plain) && !s.ftDone && !RosGuard.Alarming && !TuneMic.ActiveFor(r) && s.over == 0 && !s.active && s.cap > 0 && w > 0 && w < pm * 0.95 && unchecked(now - s.lastAct) >= 350)
                 {
                     Ctl pc = RosGuard.PowerCtl(r); int cv;
                     if (pc != null && int.TryParse(r.Get(pc.Id) ?? "", out cv))
                     {
                         int nv = RaiseTo(cv, Math.Min(pc.Max, s.cap), w, pm);
-                        if (nv > cv && cv < s.cap) { if (s.aOrig < 0) s.aOrig = cv; s.aCur = nv; s.lastAct = now; try { r.Set(pc, nv.ToString()); } catch { } }
+                        if (nv > cv && cv < s.cap) { if (s.aOrig < 0) s.aOrig = cv; s.aCur = s.mine = nv; s.lastAct = now; try { r.Set(pc, nv.ToString()); } catch { } }
                     }
                 }
             }

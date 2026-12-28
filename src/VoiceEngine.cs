@@ -8,7 +8,7 @@ using Microsoft.Win32;
 
 namespace HamRadioLink
 {
-    // Ordres parlés (2.39) : reconnaissance vocale française de Windows 10 et 11 (installée avec la langue), chargée dans le programme d'écoute (VoiceEar).
+    // Ordres parlés (2.39) : reconnaissance vocale de Windows 10 et 11 (installée avec la langue ; français et, depuis la 2.40, cinq autres langues), chargée dans le programme d'écoute (VoiceEar).
     // Elle reçoit du son en mémoire et n'ouvre elle-même aucun micro. Tout se passe sur ce PC : rien ne part sur Internet.
     public class VoiceEngine
     {
@@ -17,11 +17,11 @@ namespace HamRadioLink
 
         // ------------------------------------------------------------ moteur installé
         const string Tokens = @"SOFTWARE\Microsoft\Speech_OneCore\Recognizers\Tokens";
-        public const string None = "aucune reconnaissance vocale française dans Windows : Paramètres Windows > Heure et langue > Langue > Français > Options > Reconnaissance vocale > Télécharger";
-        // clé du moteur français et sa langue (« fr-FR », « fr-CA »…) ; null = aucun, why dit pourquoi
-        public static string Find(out string lang, out string why)
+        public static string None(string code) { return "aucune reconnaissance vocale " + VoiceLang.Adj(code) + " dans Windows : Paramètres Windows > Heure et langue > Langue > " + VoiceOrders.Cap(VoiceLang.Noun(code)) + (code == "pt" ? " (Brésil)" : "") + " > Options > Reconnaissance vocale > Télécharger"; }
+        // clé du moteur d'une langue (« fr », « en »…) et son nom complet (« fr-FR », « fr-CA »…) ; null = aucun, why dit pourquoi
+        public static string Find(string code, out string lang, out string why)
         {
-            lang = null; why = None; if (IntPtr.Size != 8) { why = "la reconnaissance vocale demande un Windows 64 bits"; return null; } string best = null; int mine = CultureInfo.CurrentUICulture.LCID;
+            lang = null; why = None(code); int main = VoiceLang.Id(code); if (IntPtr.Size != 8) { why = "la reconnaissance vocale demande un Windows 64 bits"; return null; } string best = null; int mine = CultureInfo.CurrentUICulture.LCID;
             try
             {
                 using (RegistryKey h = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64)) using (RegistryKey k = h.OpenSubKey(Tokens))
@@ -29,7 +29,7 @@ namespace HamRadioLink
                     if (k == null) return null;
                     foreach (string n in k.GetSubKeyNames()) using (RegistryKey a = k.OpenSubKey(n + @"\Attributes"))
                     {
-                        int id; string l = a != null ? a.GetValue("Language") as string : null; if (l == null || !int.TryParse(l.Split(';')[0], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out id) || (id & 0x3FF) != 0x0C) continue;      // 0x0C : français
+                        int id; string l = a != null ? a.GetValue("Language") as string : null; if (l == null || !int.TryParse(l.Split(';')[0], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out id) || (id & 0x3FF) != main) continue;
                         if (best == null || id == mine) { best = @"HKEY_LOCAL_MACHINE\" + Tokens + @"\" + n; lang = CultureInfo.GetCultureInfo(id).Name; }
                     }
                 }

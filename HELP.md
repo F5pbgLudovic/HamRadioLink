@@ -31,12 +31,15 @@ No radio? Choose **Poste virtuel (simulateur)** (virtual radio) then connect. It
 - **Keyboard**: ← → step, ↑ ↓ 1 kHz, **Esc** stops transmit.
 - **CAT monitor**: all traffic, plus a box to send a command by hand (`;` is added).
 
-## 3 bis. Voice and spoken commands (2.39)
-To use the radio without looking at the screen. Both functions are **off by default** and independent of each other. **Announcements and commands are in French.**
+## 3 bis. Voice and spoken commands (2.44)
+To use the radio without looking at the screen. Both functions are **off by default** and independent of each other. They work **without the Internet**: the voices and the speech recognition are on your PC. The Internet is only needed to add a voice or a language that Windows lacks. The menus and the face of the radio stay in French; the voice and the commands do not have to.
 
 ### HamRadioLink speaks
 **⚙ Settings → *Voix***: tick *Activer la voix* (turn the voice on). **Ctrl + Shift + V** switches it on or off at any time.
-- **Announcements**: the frequency when the dial stops, band, mode, VFO and split, power, the other settings you change, transmit and receive, alerts (SWR, power, link lost). One tick box each.
+- **Language** (*Langue et voix*): 20 to choose from (French, English, German, Spanish, Italian, Dutch, Portuguese, Polish, Czech, Slovak, Slovenian, Croatian, Hungarian, Romanian, Bulgarian, Greek, Swedish, Danish, Norwegian, Finnish).
+- **Voice**: the list shows the Windows voices for that language and, in French, **F5PBG**, a real recorded voice that comes with the program. When it lacks a word, the Windows voice says the whole sentence. If Windows has no French voice, F5PBG is the one that speaks.
+- **Announcements**: the frequency when the dial stops, band, mode, VFO and split, power, the other settings you change, transmit and receive, alerts (SWR, power, link lost), and "HamRadioLink" with Alt + Tab. One tick box each.
+- **Alt + Tab**: hold Alt down and press Tab as many times as needed. "HamRadioLink" is said as soon as its window is selected in the list: release the keys, you are there.
 - **Keys**, when the main window is active (change them in ⚙ Settings → *Raccourcis*, "Voix" group):
 
 | Key | HamRadioLink says | Key | HamRadioLink says |
@@ -49,31 +52,52 @@ To use the radio without looking at the screen. Both functions are **off by defa
 | F10 | the volume | Shift + F11 | the last sentence again |
 
 - **Headphones or loudspeaker**: on a loudspeaker the voice stays silent while transmitting and while VOX listens to the microphone, because it would go on the air. Tick *J'écoute au casque* (I use headphones) to hear it all the time. It never plays through a radio's transmit sound card.
-- **No voice in the list?** Add a French voice in Windows: Settings → Time & language → Speech.
-- **Your own voice**: create a folder `data\voix\<name>` with one WAV file (16-bit, mono) per French word, named without accents (`megahertz.wav`, `deux_cent.wav`). From 40 words on, it appears in the list under the folder's name. A sentence with a missing word is spoken by the Windows voice; the command log names the missing word.
+- **"Aucune voix …" (no voice) in the list?** Add a voice for that language in Windows: Settings → Time & language → Speech.
+- **Your own voice** (in French only): create a folder `data\voix\<name>` with one WAV file (16-bit, mono) per French word, named without accents (`megahertz.wav`, `deux_cent.wav`). From 40 words on, it appears in the list under the folder's name. Leave a short silence before and after each word: HamRadioLink cuts it and links the words. A sentence with a missing word is spoken by the Windows voice; the command log names the missing word.
+
+### Setting the radio with Tab, + and −
+When the voice is on, the whole radio can be set from the keyboard, by ear, in the main window:
+
+| Key | Effect |
+|---|---|
+| **Tab** | moves to the next visible control and says its name and state; a yellow frame shows it on the screen |
+| **the key just above Tab** (backquote on a US keyboard, ² on a French one) or **Shift + Tab** | goes back to the previous one |
+| **+** | raises the value, switches on, or moves to the next choice (band, mode…) |
+| **−** | lowers the value, switches off, or moves to the previous choice |
+
+- **No need to wait for the end of the sentence**: each press acts at once, the voice stops and reads only the last value. Hold + or − down to go faster.
+- **Two presses to transmit, switch the radio off or clear a memory**: the first says what is about to happen, the second, within the next few seconds, does it. − always returns to receive, at once.
+- The value is **read back from the radio** after the last press; if the radio did not follow, the voice says so. A locked control is announced as locked and does not change.
+- After the last control, Tab returns to the first one; values, however, stop at their minimum and maximum. On the first press with no radio connected, Tab stops on "connection": + connects, − disconnects.
+- In a text box, these keys are typed as usual. If you gave one of these keys a function in *Raccourcis* (shortcuts), your shortcut comes first.
+- With the voice off (Ctrl + Shift + V), all these keys keep their usual role.
+- **Faster than Tab**: the spoken command "go to…" (below) leads straight to a control.
 
 ### HamRadioLink obeys
-**⚙ Settings → *Ordres parlés***: tick *Activer les ordres parlés* (turn spoken commands on), pick the microphone and wait for "Prêt" (ready).
-1. Click the main window: the key only works while that window is active.
-2. **Hold the RIGHT Ctrl key** and wait for the beep. The left one does nothing; another key can be chosen in *Touche à tenir* (key to hold).
-3. Speak, then release. HamRadioLink sets the radio, **reads it back and says what the radio really took**; the answer is also written at the top of the window.
+**⚙ Settings → *Ordres parlés***: tick *Activer les ordres parlés* (turn spoken commands on), pick the microphone and the language (*Langue*), and wait for "Prêt" (ready). Commands can be given in **English, French, German, Spanish, Italian or Brazilian Portuguese**; at first it is the language of the voice, but the two may differ.
+1. **Hold the RIGHT Ctrl key** and wait for the beep, **even if another window is in front** or HamRadioLink is minimized. The left one does nothing; another key can be chosen in *Touche à tenir* (key to hold).
+2. Speak, then release. HamRadioLink sets the radio, **reads it back and says what the radio really took**; the answer is also written at the top of the window.
 
 | To… | Say for example |
 |---|---|
-| hear a value | « fréquence », « puissance » (power), « signal », « R O S » (SWR), « état complet » (full status) |
-| change frequency | « 14 230 », « 7 zéro 74 » (7.074), « 21 virgule 285 » (21.285), « monte de 5 kilohertz » (up 5 kHz) |
-| change band, mode, VFO | « bande des 40 mètres », « mode U S B », « V F O B » |
-| set the radio | « puissance 50 watts », « baisse le volume » (volume down), « A G C lent » (slow), « coupe le compresseur » (compressor off) |
-| undo, get help | « annule » (undo), « répète » (repeat), « silence », « aide » (help) |
+| hear a value | "frequency", "power", "signal", "S W R", "full status" |
+| change frequency | "fourteen two thirty" (14.230), "seven oh seventy four" (7.074), "twenty one point two eight five" (21.285), "up five kilohertz" |
+| change band, mode, VFO | "forty meters", "U S B mode", "V F O B" |
+| set the radio | "power fifty watts", "turn the volume down", "A G C slow", "turn off the compressor" |
+| go to a control or a window | "go to volume", "jump to logbook", "go to settings" |
+| undo, get help | "undo", "repeat", "silence", "help" |
 
-The page lists every phrase for the radio on screen; the *Tenir et parler* button tries the recognition without sending anything to the radio.
-- **"Dites oui"** (say yes): a power increase, a large volume increase, an antenna change or a command that was not heard clearly waits for your « oui » (same key, within 20 seconds).
+The page lists every phrase for the radio on screen, in the language you picked; the *Tenir et parler* button tries the recognition without sending anything to the radio.
+- **"Go to…"** selects the control you name, as Tab would: its name and state are said, then + and − set it. A window (logbook, settings, CAT monitor…) opens at once. Nothing is sent to the radio. If another program is in front, HamRadioLink comes in front of it. To select a control, the voice must be on.
+- **In front of another window**, hold the key alone: a short press does nothing, and a combination (Ctrl + C, Ctrl + click) stays with the other program. Only right Ctrl and F13 to F24 (pedal, programmable keyboard) work everywhere; any other key only works in the main window. Untick *Même quand une autre fenêtre est devant* (even when another window is in front) to keep right Ctrl to that window too.
+- **"Say yes"**: a power increase, a large volume increase, an antenna change or a command that was not heard clearly waits for your "yes" (same key, within 20 seconds). The word is always the one of the command language: « oui » in French, "ja" in German.
 - **Never by voice**: transmitting, antenna tuning, VOX and the amplifier. The locks set on the face are respected.
 - **Commands are refused while transmitting**: speak during receive (in FT8, every other period). They are also refused while VOX listens to the microphone.
-- **You need** Windows 10 or 11 (64-bit) with French speech recognition: Windows Settings → Time & language → Language → French → Options → Speech recognition.
-- **Nothing leaves the PC**: the sound is neither recorded nor sent over the Internet, and the microphone is open only while the key is held.
+- **You need** Windows 10 or 11 (64-bit) with speech recognition for the language you picked: Windows Settings → Time & language → Language → (your language) → Options → Speech recognition.
+- **Nothing leaves the PC**: the sound is neither recorded nor sent over the Internet, and the microphone is open only while the key is held. What you type in other programs is neither read nor kept.
 - **A second "HamRadioLink.exe"** in Task Manager is normal: it is the listening part, kept separate so that it does not slow down radio control.
-- **Nothing happens?** Check the key (right Ctrl), the active window and "Prêt" on the page. Everything heard and answered is written in the command log, "ordres" lines.
+- **Nothing happens?** Check the key (right Ctrl) and "Prêt" on the page. The key has no effect in front of a program run as administrator, and may have none in a virtual machine, which keeps the keyboard to itself: click the HamRadioLink window first. Everything heard and answered is written in the command log, "ordres" lines.
+- **A translation to correct?** Every text the voice says is in [src/VoiceLang.txt](src/VoiceLang.txt), one line per sentence and one column per language. Open an issue on GitHub with the line and your correction.
 
 ## 4. "Vue config" (layout editor)
 **Vue** menu → *vue config*. Drag to move, bottom-right corner to resize. **Valider** saves, **Retour arrière** undoes (unlimited), **Réinit** restores everything (asks first). Leaving with unsaved changes asks Yes / No / Cancel.
@@ -128,10 +152,13 @@ Pick **Poste commandé en TCI** in the *Poste* list: one entry for every SDR pro
 - **Closing the remote window**: if the log is open it stays open (radios disconnected, no link with the radio); clicking HamRadioLink again brings the remote back (only one copy of the program at a time).
 - **QSOs from WSJT-X arrive automatically**: every logged contact is added to the current log (duplicates ignored). HamRadioLink listens on UDP **2333** (WSJT-X "N1MM Logger+" broadcast: Settings > Reporting, tick the box and set port 2333), **2237** (WSJT-X UDP Server, same page), **7825** (raw ADIF), plus 2 free ports. Only one program can listen on a given port. Settings: **Settings ⚙ > Réglages des ports** (or the log's "Ports…" button), 0 = unused.
 - **Online uploads** (Tools): QRZ.com (the log's API key, QRZ subscription), Club Log (your callsign and a personal **token** "cl_…" created on clublog.org > Settings > API; no password or software key any more), eQSL, LoTW (TQSL installed and the "Station Location" name) are set in **Tools > Online services**. **Send to all online logs** uploads the selection (or whatever is not yet marked "sent") in a progress window that does not block the log. Columns "eQSL sent", "LOTW sent", "Club Log sent", "QRZ.com sent". Right-click on contacts: Export the selection (ADIF) or **for LoTW** (.tq8 file signed by TQSL, to upload by hand on the LoTW site), Send the selection to…, Mark sent / not sent. If QRZ.com refuses the upload, an ADI file is created and the QRZ.com import page opens.
+- **Frequency of a contact**: write it in MHz (`14.230`), kHz (`14230`) or Hz (`14230000`). **F2** sets the current date and time.
+- **Database stopped**: the logbook says so and tries again. Contacts received meanwhile from another program are kept, then recorded when the database returns; a contact refused by the database is set aside and reported in the alerts.
+- **Language** (Configuration > Language): French and English are complete; in the other languages, a text not translated yet is shown in English.
 - Data: folder `data\journal`; settings `jn.*` in `settings.ini`.
 
 ## 5. Your settings
-Everything is in the `data` folder next to the exe: `<radio>.layout.ini`, `<radio>.cat.ini`, `<radio>.custom.ini`, `settings.ini`. Delete a file to reset that part. Copy the folder to move to another PC.
+Everything is in the `data` folder next to the exe: `<radio>.layout.ini`, `<radio>.cat.ini`, `<radio>.custom.ini`, `settings.ini` (`settings.ini.bak` is its spare copy, used automatically if the file is damaged). Delete a file to reset that part. Copy the folder to move to another PC.
 
 ## 6. Updating
 Replace `HamRadioLink.exe` (keep `data`). `build.ps1` renames the previous exe to `HamRadioLink-<version>.exe`.
@@ -140,7 +167,8 @@ Replace `HamRadioLink.exe` (keep `data`). `build.ps1` renames the previous exe t
 - **No answer**: port, baud, cable, RTS; Icom: CI-V address and speed.
 - **"?;" in the monitor**: the radio refuses the command (a read refused 3 times is dropped). Fix it by right-click.
 - **A button does nothing**: expected for models not checked against a manual; compare the command with your radio's CAT / CI-V manual.
-- **Report**: [GitHub issue](https://github.com/F5pbgLudovic/HamRadioLink/issues) with model, link and a monitor excerpt.
+- **Virtual COM port refused, "code 52"**: since its April 2026 update, Windows 11 may refuse the old signature of the com0com driver. Your settings are not the cause, and running HamRadioLink as administrator changes nothing. The simplest way is to do without it: in *Partage* (sharing), tick the **TCP server**, which needs no driver, if your other program can connect to an address and a port. The *Serveur* button (command server) also suits many programs. Otherwise, HamRadioLink's window gives Microsoft's procedure; HamRadioLink never removes a Windows protection by itself.
+- **Reporting a problem**: ⚙ Settings → *Log de dépannage* (troubleshooting log) → **Exporter**, right after the failure, then attach the file to your message or to a [GitHub issue](https://github.com/F5pbgLudovic/HamRadioLink/issues), saying what you were doing. It holds the Windows version and its protections, the state of the COM ports and of the com0com driver with the Windows error code in plain words, the settings, the events of the last 24 hours and the errors met since startup. Passwords, upload keys and the name of the Windows account are masked.
 
 ## 8. Command line
 `--radio=<key>` (e.g. `ftdx10`, `ic7610`, `ts890`) · `--virtual` · `--data=<folder>` · `--selftest=report.txt` · `--dump=file.txt` · `--shot=image.png,ms,actions`.
@@ -248,7 +276,7 @@ When "mute the radio speaker" is on, the **AF volume knob sets the volume of the
 
 **Add window**: the **azimuth** is shown right of the distance (contact's locator, else its country centre). The end time follows the PC clock while "now" is ticked (default for a new QSO); a reopened QSO has it unticked, ticking it again restarts the clock. The **Rotor** button only appears if a rotor is really present and points it at the correspondent.
 
-**Rotor menu** (right of Themes): model choice (Yaesu, WiMo… over 40; GS-232, DCU / Hy-Gain, SPID, Easycomm, network server protocols), port or address, go to an azimuth, long path, STOP, automatic follow of the QSO. The red **Calibration** button opens a separate window (confirmation with "Cancel": risk of upsetting the antenna alignment): type the real value directly, or adjust guided by + / −. Nothing is blocking. Hy-Gain, SPID and Easycomm are untested on hardware.
+**Rotor menu** (right of Themes): model choice (Yaesu, WiMo… over 40; GS-232, DCU / Hy-Gain, SPID, Easycomm, network server protocols), port or address, go to an azimuth, long path, STOP, automatic follow of the QSO. The red **Calibration** button opens a separate window (confirmation with "Cancel": risk of upsetting the antenna alignment): type the real value directly, or adjust guided by + / −. Nothing is blocking. **Speed of a SPID controller**: usually 600 baud, 1200 for the old azimuth-only model; recent ones are set in their own menu, enter the same value here. Hy-Gain, SPID and Easycomm are untested on hardware.
 
 **Update**: only the previous version is kept (`HamRadioLink-x.y.exe`); older ones are deleted at startup.
 
@@ -303,6 +331,12 @@ Deletion is permanent: make an ADIF backup first (Configuration > Backup).
 - **2.36 (auto USB/LSB settings, FT-2000 face, quit with progress and Cancel button)**: (1) **Settings (gear) > "Paramètres auto USB/LSB"**, listed in alphabetical order. Each function is followed by a tick box: **COMP / MIC EQ** (compressor and mic equaliser together; FT-2000: PR1; FTdx5000: PROC only because PROC and MIC EQ share the PR command), **DNR**, **CONT**, **DNF** and **Transmit bandwidth** (list: 400-2600, 300-2700, 200-2800, 100-2900, 50-3000; the FTdx10 calls the widest one 50-3050). Ticked functions are switched on **once**, as soon as the radio goes to USB or LSB, changes band (also by a frequency typed in the program) or when you **click USB or LSB again**, even if the radio is already there. It is **not** a permanent watcher: no timer, the check is done at the moment of the event (one grouped send, read back and re-sent if the radio did not take it, like the FT8/FT4 key). Nothing in CW or digital modes, nothing while the FT8/FT4 key is on. The boxes are per radio, and only the functions the connected radio has are listed (the TX BPF is rewritten only if it differs from the radio's). Engine: RigAuto.cs. (2) **Classic FT-2000 face**: NOTCH and CONTOUR are swapped (knob and key), and DNR sits under WIDTH, the same shape as DNF on its left. (3) **Quitting during the online log transfer**: the "Transfert du log en cours" box now shows the service and the progress (contacts sent / total, bar) and a **Cancel** button: the transfer stops cleanly after the current batch (pause between batches cut short), contacts already sent stay marked as sent and the rest will go later (next start or next upload). Without cancelling, after 90 s the stop is requested automatically (30 s wait at most). A transfer already running when you quit is waited for too. Tried: virtual FT-2000 (18 checks: USB, click again, band change, same band, CW, LSB, boxes unticked), quit box with a fake upload (progress, Cancel, stop before the end), ptt and srv self-tests unchanged; NOT tried on a real radio or with a real online service. Built-in tests: `HRL_ONLY=autossb` and `HRL_ONLY=autosend`.
 - **2.37 (command server: no more phantom "TX = 1")**: (1) when the radio chosen for the IP command server, the DDE server or the TCI server has no link while its **twin** (classic face <-> Portable face, every radio that has both) is connected, the twin answers: switching faces no longer lets the client software read the last values of a disconnected radio (frequency, mode, transmit). (2) A disconnected radio always answers "TX = 0" (before, the last value read stayed served, e.g. 1 if the link was left in mid-transmission); the transmit state is also cleared on disconnect. Automatic test added (radio disconnected while transmitting).
 - **2.38 (logbook: callsigns suggested while typing, comment carried over)**: (1) **Add** window: from **3 characters** (e.g. F5P), the Logbook tab shows the callsigns of the log that start that way, one line per callsign with its last contact, most recent first (100 at most); the list narrows with each letter; a click takes the callsign, its previous contacts and its details. Shown in about 0.06 s on a test log of 260,000 contacts; if the database is too slow (two searches in a row over 0.1 s), suggestions stop until the next start. (2) A **contact received live** (FT8…) without a comment takes the **last comment written** for that callsign, going back in time while it is empty; a comment already present is kept, and importing an ADIF file changes nothing. This comment is also sent to the online logs, unless "Ne pas transmettre les commentaires" (do not send comments) is ticked. (3) Faster Add window: the list redraws without flicker.
+- **2.45 (the transmit stop survives a broken link)**: if the radio no longer answers when you release PTT (CAT cable unplugged, for example), the stop command is kept and sent as soon as the radio answers again.
+- **2.44 (the F5PBG voice comes with the program)**: a real voice, recorded by the author, to choose in ⚙ Settings → *Voix* (language "Français", voice "F5PBG"). It is inside the program: nothing to install. In French only.
+- **2.43 ("go to…" by voice; Alt + Tab; key above Tab)**: (1) **the spoken command "go to…" leads straight to a control or a window** (section 3 bis). (2) "HamRadioLink" is said during Alt + Tab, as soon as its window is selected, and no longer when another program closes. (3) The key just above Tab goes back to the previous control, like Shift + Tab.
+- **2.42 (speak to the radio from any window)**: (1) **the right Ctrl key listens even when another window is in front** (section 3 bis). (2) The voice says "HamRadioLink" when you reach its window with Alt + Tab. (3) The frequency is always said with the megahertz.
+- **2.41 (Tab, + and − with the voice; general check)**: (1) **with the voice on, Tab moves from one control to the next, + and − set it**, and each value is said (section 3 bis). (2) A fuller **troubleshooting log**, with Windows error codes in plain words (section 7). (3) Startup about 2.5 times faster, and faster logbook list and Add window. (4) Transmit: the stop always reaches the radio (disconnection, link lost, client program or phone gone, change of radio). (5) Settings survive a power cut. (6) Logbook entirely in English, database stopped without freezing or losing a contact, safer online uploads. (7) Button of the current band corrected on several radios. Details: [CHANGELOG.md](CHANGELOG.md).
+- **2.40 (voice in 20 languages, spoken commands in 6)**: pick the language in ⚙ Settings → *Voix* and *Ordres parlés*; commands in English, French, German, Spanish, Italian and Brazilian Portuguese. Voice recorded word by word: the words now run together, with no silence between them. How to use it: section 3 bis.
 - **2.39 (voice, spoken commands, VFO in use)**: (1) **HamRadioLink speaks**: announcements and twelve keys (F5 to F12…), with a French Windows voice or your own. (2) **HamRadioLink obeys your voice**: hold the right Ctrl key and say "14 230" or "puissance 40 watts"; it sets the radio, reads it back and says what the radio took. Windows speech recognition, in French only, on the PC. Both are off by default; how to use them: section 3 bis. (3) **VFO B in use**: for every radio, the out-of-band light, the ACOM amplifier band tracking and the SWR measurement follow the VFO in use; on the Xiegu G90, so do the arrows, shortcuts, spots and phone keypad. (4) FTdx3000, FTdx5000 and FTdx9000: the 600 / 300 Hz roofing filter is shown correctly. (5) Portable faces: the frequency digits no longer touch the mode indication. (6) Virtual COM port on Windows 11: HamRadioLink explains why the com0com driver is blocked and offers the TCP server. (7) The status message at the top of the window can be read in full, and truncated or hidden texts in the Settings are fixed. Voice and spoken commands tried on a real FT-2000; everything else on the virtual radio only.
 - **2.28 (IC-7760: audio over LAN, ON/OFF keys, calibration; keys harmonised; MariaDB wizard)**: Icom LAN link: the radio's audio plays on the PC and the PC microphone goes to the radio while transmitting (Settings > Réglages complémentaires IC7760: automatic LAN / USB detection, receive and transmit boxes, mic level). ON and OFF keys (OFF asks for confirmation). Settings > S-meter: no more false "Connectez d'abord le poste"; the IC-7760 Po, SWR, ALC meters follow the calibration; TX at the top right of the needle meter. On every face, keys of almost equal size get the same size. MariaDB wizard: 3 download tries then fallback to the official archive. LAN audio, LAN ON/OFF, calibration and MariaDB: not tried on a real radio or in real conditions.
 - **2.15 (journal recovery, backup without mysqldump, SWR calibration)**: when the logbook is empty (no database set) and an older data folder exists elsewhere (program started from another folder after an update), a message says so and offers to recover it: settings merged (the old ones win; copy `settings-avant-recuperation.ini`), journal and MariaDB folders copied, any different existing file kept as `.avant`, the old folder is not modified; restart afterwards. "Back up now" works without `mysqldump` (embedded MariaDB without the tool): HamRadioLink writes the .sql file itself, restorable with "Restore"; the "mysqldump tool" field is optional. "SWR calibration" window: red warning — stay in TRANSMIT until you click "OK : relever" (the value is only validated while transmitting).

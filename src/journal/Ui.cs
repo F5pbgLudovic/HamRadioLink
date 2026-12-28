@@ -153,8 +153,26 @@ namespace HamRadioLink.Journal
         public static Label Lbl(Control p, string text, int x, int y, int w = 0)
         {
             Label l = new Label { Text = text, Left = x, Top = y + 3, AutoSize = w == 0, Font = Normal };
-            if (w > 0) l.Width = w;
+            if (w > 0) l.Width = w; l.HandleCreated += Squeeze;
             p.Controls.Add(l); return l;
+        }
+        // Un texte plus long dans une autre langue se resserre : il ne passe pas sur le champ placé à sa droite et ne perd pas sa dernière ligne.
+        static readonly Dictionary<string, Font> tight = new Dictionary<string, Font>();
+        static void Squeeze(object s, EventArgs e)
+        {
+            Label l = (Label)s; l.HandleCreated -= Squeeze; if (l.Parent == null || l.Text.Length == 0) return; int room = l.Width, high = l.Height;
+            if (l.AutoSize)
+            {
+                int limit = int.MaxValue; foreach (Control o in l.Parent.Controls) if (o != l && o.Left > l.Left + 20 && o.Left < l.Right && o.Top < l.Bottom - 3 && o.Bottom > l.Top + 3) limit = Math.Min(limit, o.Left);
+                if (limit == int.MaxValue) return; room = limit - l.Left - 1; high++;
+            }
+            TextFormatFlags how = l.AutoSize ? TextFormatFlags.Default : TextFormatFlags.WordBreak; Font f = l.Font; Size n = TextRenderer.MeasureText(l.Text, f, new Size(room, 2000), how);
+            for (float z = l.Font.Size - 0.5f; z >= 6.5f && (n.Width > room + (l.AutoSize ? 0 : 6) || n.Height > high + 3); z -= 0.5f)
+            {
+                string k = f.FontFamily.Name + "|" + z + "|" + (int)f.Style; if (!tight.TryGetValue(k, out f)) tight[k] = f = new Font(l.Font.FontFamily, z, l.Font.Style); n = TextRenderer.MeasureText(l.Text, f, new Size(room, 2000), how);
+            }
+            if (l.AutoSize) { l.AutoSize = false; l.AutoEllipsis = true; l.Size = new Size(room, high - 1); l.TextAlign = ContentAlignment.MiddleLeft; }
+            if (f != l.Font) l.Font = f;
         }
 
         public static TextBox Txt(Control p, int x, int y, int w, int h = 0)
@@ -215,6 +233,7 @@ namespace HamRadioLink.Journal
             if (m >= 28.0 && m <= 29.7) return "10m"; if (m >= 50 && m <= 54) return "6m"; if (m >= 70 && m <= 71) return "4m";
             if (m >= 144 && m <= 148) return "2m"; if (m >= 220 && m <= 225) return "1.25m"; if (m >= 420 && m <= 450) return "70cm";
             if (m >= 902 && m <= 928) return "33cm"; if (m >= 1240 && m <= 1300) return "23cm"; if (m >= 2300 && m <= 2450) return "13cm";
+            if (m >= 3300 && m <= 3500) return "9cm"; if (m >= 5650 && m <= 5925) return "6cm"; if (m >= 10000 && m <= 10500) return "3cm";
             return "";
         }
 

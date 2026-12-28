@@ -245,7 +245,7 @@ namespace HamRadioLink
         {
             g.Clear(Parent != null ? Parent.BackColor : T.Panel); float k = T.Scale;
             F9U.Txt(g, rot ? "ROTOR  ◄ 3.5  7.0 ►  vitesse 14 −  18 +" : entry ? "ENT  " + buf : "BAND", 7.5f, entry || rot ? F9U.Orange : T.Dim, new RectangleF(2 * k, 0, Width - 4 * k, 14 * k), StringAlignment.Near, entry);
-            string cur = Ready ? F9U.Label(Rig, "band") : "";
+            Ctl bd = Ready ? F9U.C(Rig, "band") : null; int bi = bd == null ? -1 : Radios.BandAt(bd.ItemList, Rig.GetL(F9U.B(Rig) ? "fb" : "fa")); string cur = bi < 0 ? "" : bd.ItemList[bi].Label;      // le poste ne donne pas sa bande : elle vient de la fréquence, pas de la dernière touche
             for (int i = 0; i < 12; i++) { RectangleF c = Cell(i); bool on = (i == 11 && (entry || rot)) || (!entry && i < 11 && bnd[i].Length > 0 && cur == bnd[i]); F9U.Key(g, c, lab[i], on, i == 11 ? F9U.Orange : F9U.Cy, FS(9f), k); if (dig[i].Length > 0) F9U.Txt(g, dig[i], 6f, F9U.Red, new RectangleF(c.Right - 12 * k, c.Bottom - 12 * k, 11 * k, 11 * k), StringAlignment.Far, false); }
         }
     }
@@ -315,7 +315,7 @@ namespace HamRadioLink
         }
         protected override void Moving(MouseEventArgs e) { if (!dragging) return; Ctl c = Kc; if (c == null) return; double sens = (Control.ModifierKeys & Keys.Shift) != 0 ? 0.25 : 1.0; int v = Clamp(c, dragV + (int)((dragY - e.Y) * sens * (Mx(c) - c.Min) / (150.0 * T.Scale))); if (v != F9U.N(Rig, c.Id)) Rig.Set(c, v.ToString()); Invalidate(); }
         protected override void Up(MouseEventArgs e) { dragging = false; Capture = false; }
-        protected override void Wheel(MouseEventArgs e) { Ctl c = Kc; if (!Ready || c == null) return; int s = Math.Max(Math.Max(1, c.Step), (int)Math.Round((Mx(c) - c.Min) * WheelPct / 100.0)); if ((Control.ModifierKeys & Keys.Shift) != 0) s = Math.Max(Math.Max(1, c.Step), s / 4); Put(e.Delta > 0 ? s : -s); }
+        protected override void Wheel(MouseEventArgs e) { Ctl c = Kc; if (!Ready || c == null) return; int s = HKnob.NotchOf(c, Mx(c)); if ((Control.ModifierKeys & Keys.Shift) != 0) s = Math.Max(Math.Max(1, c.Step), s / 4); Put(e.Delta > 0 ? s : -s); }
         protected override void Draw(Graphics g)
         {
             g.Clear(Parent != null ? Parent.BackColor : T.Panel); float k = T.Scale; if (!Ready) return; bool b = S == "b";

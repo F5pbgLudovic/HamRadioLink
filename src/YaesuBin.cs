@@ -108,8 +108,9 @@ namespace HamRadioLink
     }
 
     // Liaison : texte du moteur ↔ trames de 5 octets
-    public class Y5Link : ILink
+    public class Y5Link : ILink, IWrap
     {
+        public ILink Inner { get { return inner; } }
         class Pend { public char K; public int Len; public long T; public string Arg; }
         string lastFa = "FA000000000;", lastMd = "MD01;", lastTx = "TX0;";      // FT-650 unidirectionnel : FL; ML; TL; répondent avec la dernière valeur envoyée, sans rien lire sur le fil
         readonly ILink inner; readonly StringBuilder rx = new StringBuilder(); readonly Queue<Pend> q = new Queue<Pend>(); readonly object lk = new object();
@@ -134,7 +135,13 @@ namespace HamRadioLink
                 }
                 char rd; int len; string fr = Y5.Encode(tk, out rd, out len); if (fr == null) continue;
                 if (tk.Length == 11 && tk.StartsWith("FA")) lastFa = tk + ";"; else if (tk.Length == 4 && tk.StartsWith("MD")) lastMd = tk + ";"; else if (tk == "TX1" || tk == "TX0") lastTx = tk + ";";
-                if (rd != ' ') lock (lk) { Pend p = new Pend(); p.K = rd; p.Len = len; p.T = clock.ElapsedMilliseconds; p.Arg = tk; q.Enqueue(p); }
+                if (rd != ' ')
+                    lock (lk)
+                    {   // les réponses n'ont pas de nom : une question ne part qu'une fois la précédente répondue (250 ms au plus) ; sans réponse, l'attente est oubliée au lieu de décaler toutes les lectures suivantes
+                        long t0 = clock.ElapsedMilliseconds; while (q.Count > 0) { int left = (int)(250 - (clock.ElapsedMilliseconds - t0)); if (left <= 0) break; System.Threading.Monitor.Wait(lk, left); }
+                        if (q.Count > 0) { q.Clear(); rx.Length = 0; }
+                        Pend p = new Pend(); p.K = rd; p.Len = len; p.T = clock.ElapsedMilliseconds; p.Arg = tk; q.Enqueue(p);
+                    }
                 inner.Send(fr);
             }
         }
@@ -145,7 +152,7 @@ namespace HamRadioLink
             {
                 Stale(); rx.Append(s);
                 while (q.Count > 0 && rx.Length >= q.Peek().Len) { Pend p = q.Dequeue(); string b = rx.ToString(0, p.Len); rx.Remove(0, p.Len); o.Append(Y5.Decode(p.K, b, p.Arg)); }
-                if (q.Count == 0) rx.Length = 0;      // rien n'est attendu : octets parasites
+                if (q.Count == 0) { rx.Length = 0; System.Threading.Monitor.PulseAll(lk); }      // rien n'est attendu : octets parasites
             }
             if (o.Length > 0 && Data != null) Data(o.ToString());
         }
@@ -174,18 +181,18 @@ namespace HamRadioLink
                     case 0x03: { string fa = Ask("FA"), md = Ask("MD"); if (fa.Length >= 12 && md.Length >= 5) o.Append(Y5.Hex((long.Parse(Val(fa)) / 10).ToString().PadLeft(8, '0'))).Append((char)Convert.ToInt32(md.Substring(2, 2), 16)); } break;
                     case 0x07: Ask("MD" + p.Substring(0, 2)); break;
                     case 0x08: Ask("TX1"); break; case 0x88: Ask("TX0"); break;
-                    case 0x80: if (Sim.Def.Key != "ft847") Ask("LK0"); else Ask("X" + p + "80"); break;
+                    case 0x80: if (Sim.Def.Fk != "ft847") Ask("LK0"); else Ask("X" + p + "80"); break;
                     case 0x02: Ask("SP1"); break; case 0x82: Ask("SP0"); break;
                     case 0x05: Ask("CL1"); break; case 0x85: Ask("CL0"); break;
                     case 0x81: Ask("VS"); break;
-                    case 0xE7: { bool w5 = Sim.Def.Key == "ft847"; int n = w5 ? Y5Inv847(int.Parse(Val(Ask("S5")))) : Y5Inv(int.Parse(Val(Ask("SM")))); bool busy = Val(Ask("BY")) == "1"; int ex = w5 ? 0 : (Val(Ask("CU")) == "1" ? 0x40 : 0) | (Val(Ask("DO")) == "1" ? 0x20 : 0); o.Append((char)(n | (busy ? 0x80 : 0) | ex)); } break;
+                    case 0xE7: { bool w5 = Sim.Def.Fk == "ft847"; int n = w5 ? Y5Inv847(int.Parse(Val(Ask("S5")))) : Y5Inv(int.Parse(Val(Ask("SM")))); bool busy = Val(Ask("BY")) == "1"; int ex = w5 ? 0 : (Val(Ask("CU")) == "1" ? 0x40 : 0) | (Val(Ask("DO")) == "1" ? 0x20 : 0); o.Append((char)(n | (busy ? 0x80 : 0) | ex)); } break;
                     case 0x11: case 0x21: Ask("F" + (cmd == 0x11 ? "1" : "2") + (long.Parse(p, CultureInfo.InvariantCulture) * 10).ToString(CultureInfo.InvariantCulture).PadLeft(9, '0')); break;
                     case 0x17: case 0x27: Ask("M" + (cmd == 0x17 ? "1" : "2") + p.Substring(0, 2)); break;
                     case 0x13: case 0x23: { string d = cmd == 0x13 ? "1" : "2"; string fa = Ask("F" + d), md = Ask("M" + d); if (fa.Length >= 12 && md.Length >= 5) o.Append(Y5.Hex((long.Parse(fa.Substring(2, fa.Length - 3)) / 10).ToString().PadLeft(8, '0'))).Append((char)Convert.ToInt32(md.Substring(2, 2), 16)); } break;
-                    case 0x00: if (p == "00000000" && Sim.Def.Key != "ft847") { Ask("LK1"); } else Ask("X" + p + "00"); break;
+                    case 0x00: if (p == "00000000" && Sim.Def.Fk != "ft847") { Ask("LK1"); } else Ask("X" + p + "00"); break;
                     case 0x0F: Ask("PN"); break;
                     case 0xF7:
-                        if (Sim.Def.Key == "ft847") { bool tx5 = Val(Ask("TX")) == "1"; int po5 = int.Parse(Val(Ask("P5"))); o.Append((char)((tx5 ? 0 : 0x80) | (po5 & 0x1F))); }
+                        if (Sim.Def.Fk == "ft847") { bool tx5 = Val(Ask("TX")) == "1"; int po5 = int.Parse(Val(Ask("P5"))); o.Append((char)((tx5 ? 0 : 0x80) | (po5 & 0x1F))); }
                         else { bool tx = Val(Ask("TX")) == "1"; int po = int.Parse(Val(Ask("PO"))); bool sw = Val(Ask("SW")) == "1"; o.Append((char)((tx ? 0 : 0x80) | (sw ? 0x40 : 0) | (po & 0x0F))); }
                         break;
                     case 0x0A: Ask("CT" + p.Substring(0, 2)); break;
@@ -196,7 +203,7 @@ namespace HamRadioLink
                     case 0xBB:
                         {
                             string ad = p.Substring(0, 4); int bv = 0;
-                            if (Sim.Def.Key == "ft857" || Sim.Def.Key == "ft897")
+                            if (Sim.Def.Fk == "ft857" || Sim.Def.Fk == "ft897")
                             {
                                 // FT-857/897 : l'adresse demandée doit être paire, la réponse donne les octets adresse et adresse + 1
                                 int av = Convert.ToInt32(ad, 16), b0 = 0, b1 = 0; bool any = false; if ((av & 1) != 0) Sim.Bad.Add("EEPROM FT-857/897 : adresse impaire demandée " + ad);
@@ -229,11 +236,11 @@ namespace HamRadioLink
     public class Y5Sim
     {
         readonly RadioDef Def; readonly List<string> Bad, Seen; readonly Dictionary<string, string> S; public int Count;
-        bool Demo() { return Def.Key == "rocket" && Program.DemoSim; }      // démonstration du Rocket : S-mètre et puissance qui bougent
+        bool Demo() { return Def.Fk == "rocket" && Program.DemoSim; }      // démonstration du Rocket : S-mètre et puissance qui bougent
         public Y5Sim(RadioDef def, List<string> bad, List<string> seen, Dictionary<string, string> s)
         {
             Def = def; Bad = bad; Seen = seen; S = s;
-            S["fa"] = "14074000"; S["md"] = "01"; S["tx"] = "0"; S["lk"] = "0"; S["sp"] = "0"; S["cl"] = "0"; S["vs"] = "0"; S["sm"] = def.Key == "ft847" ? "19" : "9"; S["po"] = "0"; S["sw"] = "0"; S["by"] = "1";
+            S["fa"] = "14074000"; S["md"] = "01"; S["tx"] = "0"; S["lk"] = "0"; S["sp"] = "0"; S["cl"] = "0"; S["vs"] = "0"; S["sm"] = def.Fk == "ft847" ? "19" : "9"; S["po"] = "0"; S["sw"] = "0"; S["by"] = "1";
             S["vf"] = "0"; S["cr"] = "0"; S["cx"] = "0"; S["tu"] = "0"; S["sa"] = "0"; S["ct"] = "8A"; S["rp"] = "89"; S["cf"] = "0"; S["pf"] = "0"; S["al"] = "40";
             S["f1"] = "145800000"; S["f2"] = "435200000"; S["m1"] = "01"; S["m2"] = "01"; S["cu"] = "0"; S["do"] = "0"; S["fb"] = "7100000"; S["sr"] = "20"; S["vc"] = "130"; S["ic"] = "30"; S["mi"] = "40";
         }
@@ -266,7 +273,7 @@ namespace HamRadioLink
             }
             if ((m = Regex.Match(c, @"^MD([0-9A-F]{2})$")).Success)
             {
-                string okm = Def.Key == "ft847" ? "00|01|02|03|04|08|82|83|84|88" : Def.Key == "ft650" ? "00|01|02|04|08|40|41|42|80|81|82|84|88|C0|C1|C2" : Def.Key == "rocket" ? "00|01|02" : Def.Bin ? "00|01|02|03|04|08|88|0A|0C" : (Def.Leg != null ? LegModeIds(Def.Leg) : "00|01|02|03|04|06|08|0A|0C");
+                string okm = Def.Fk == "ft847" ? "00|01|02|03|04|08|82|83|84|88" : Def.Fk == "ft650" ? "00|01|02|04|08|40|41|42|80|81|82|84|88|C0|C1|C2" : Def.Fk == "rocket" ? "00|01|02" : Def.Bin ? "00|01|02|03|04|08|88|0A|0C" : (Def.Leg != null ? LegModeIds(Def.Leg) : "00|01|02|03|04|06|08|0A|0C");
                 if (!Regex.IsMatch(m.Groups[1].Value, "^(" + okm + ")$")) return Fail(c);
                 S["md"] = m.Groups[1].Value; return "";
             }
@@ -281,20 +288,20 @@ namespace HamRadioLink
             if ((m = Regex.Match(c, @"^E([BC])([0-9A-F]{4})([0-7])$")).Success)
             {
                 // EEPROM en lecture seule : adresses des FT-817/818 (VFO 0055 bit 0, split 007A bit 7, lecture EB) et FT-857/897 (VFO 0068 bit 0, split 008D bit 7, lecture alignée EC)
-                bool f817 = Def.Key == "ft817" || Def.Key == "ft818" || Def.Key == "rocket", f857 = Def.Key == "ft857" || Def.Key == "ft897"; if (!f817 && !f857) return Fail(c);
+                bool f817 = Def.Fk == "ft817" || Def.Fk == "ft818" || Def.Fk == "rocket", f857 = Def.Fk == "ft857" || Def.Fk == "ft897"; if (!f817 && !f857) return Fail(c);
                 if (m.Groups[1].Value == "C" ? !f857 : (f857 && m.Groups[2].Value == "008D")) return Fail(c);      // 857/897 : adresse impaire seulement par EC
                 string ad = m.Groups[2].Value, va = f817 ? "0055" : "0068", sa = f817 ? "007A" : "008D"; int bit = m.Groups[3].Value[0] - '0'; if (ad != va && ad != sa) return Fail(c);
                 string val = ad == va && bit == 0 ? S["vs"] : (ad == sa && bit == 7 ? S["sp"] : "0"); return "EB" + ad + bit + ":" + val + ";";
             }
             if ((m = Regex.Match(c, @"^F([12])(\d{9})$")).Success)
             {
-                if (Def.Key != "ft847") return Fail(c);
+                if (Def.Fk != "ft847") return Fail(c);
                 long hz = long.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture); if (hz < 100000 || hz > Def.MaxFreq || hz % 10 != 0) return Fail(c);
                 S["f" + m.Groups[1].Value] = hz.ToString(CultureInfo.InvariantCulture); return "";
             }
             if ((m = Regex.Match(c, @"^M([12])([0-9A-F]{2})$")).Success)
             {
-                if (Def.Key != "ft847" || !Regex.IsMatch(m.Groups[2].Value, "^(00|01|02|03|04|08|82|83|84|88)$")) return Fail(c);
+                if (Def.Fk != "ft847" || !Regex.IsMatch(m.Groups[2].Value, "^(00|01|02|03|04|08|82|83|84|88)$")) return Fail(c);
                 S["m" + m.Groups[1].Value] = m.Groups[2].Value; return "";
             }
             if ((m = Regex.Match(c, @"^(FX|FY|FO)(\d{9})$")).Success)
@@ -318,8 +325,8 @@ namespace HamRadioLink
             switch (c)
             {
                 case "PN": S["pf"] = "0"; return "";
-                case "F1": case "F2": if (Def.Key != "ft847") return Fail(c); return c + S[c.ToLowerInvariant()].PadLeft(9, '0') + ";";
-                case "M1": case "M2": if (Def.Key != "ft847") return Fail(c); return c + S[c.ToLowerInvariant()] + ";";
+                case "F1": case "F2": if (Def.Fk != "ft847") return Fail(c); return c + S[c.ToLowerInvariant()].PadLeft(9, '0') + ";";
+                case "M1": case "M2": if (Def.Fk != "ft847") return Fail(c); return c + S[c.ToLowerInvariant()] + ";";
                 case "CU": case "DO": if (Def.Leg != null) return Fail(c); return c + S[c.ToLowerInvariant()] + ";";
                 case "FB": if (Def.Leg == null || !Def.Leg.VfoB) return Fail(c); return "FB" + S["fb"].PadLeft(9, '0') + ";";
                 case "SR": case "VC": case "IC": case "MI": if (Def.Leg == null || Def.Leg.MeterKind == 0) return Fail(c); return c + S[c.ToLowerInvariant()] + ";";

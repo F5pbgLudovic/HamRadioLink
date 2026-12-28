@@ -81,7 +81,7 @@ namespace HamRadioLink
         void NameCombo(ref int y)
         {
             entries = AddDialog.Entries(def);
-            Label l = L("Nom affiché — ou choisissez une commande dans la liste (face avant et menus du poste) : les champs ci-dessous se remplissent", 12, y, 636, 18); l.ForeColor = T.Dim; y += 19;
+            Label l = L("Nom affiché — ou une commande choisie dans la liste : les champs ci-dessous se remplissent", 12, y, 636, 18); l.ForeColor = T.Dim; y += 19;
             cbName = new ComboBox(); cbName.DropDownStyle = ComboBoxStyle.DropDown; cbName.FlatStyle = FlatStyle.Flat; cbName.BackColor = T.Bg; cbName.ForeColor = T.Text; cbName.SetBounds(12, y, 636, 24); cbName.MaxDropDownItems = 20; cbName.DropDownWidth = 636;
             cbName.Items.AddRange(entries.ToArray()); cbName.Text = c.Label; cbName.AutoCompleteMode = AutoCompleteMode.SuggestAppend; cbName.AutoCompleteSource = AutoCompleteSource.ListItems;
             cbName.SelectionChangeCommitted += delegate { AddDialog.Entry e = cbName.SelectedItem as AddDialog.Entry; if (e != null) Pick(e); };

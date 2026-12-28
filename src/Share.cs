@@ -57,7 +57,7 @@ namespace HamRadioLink
         }
     }
 
-    public class ShareLink : ILink
+    public class ShareLink : ILink, IWrap
     {
         class Conn { public NetworkStream Ns; public StringBuilder B = new StringBuilder(); }
         class Req { public int Who; public long T; public int Len; }
@@ -134,10 +134,11 @@ namespace HamRadioLink
         }
         public void Close()
         {
-            run = false; outEv.Set(); inner.Data -= OnRaw; inner.Close();
-            try { if (sp != null) { sp.Close(); sp.Dispose(); } } catch { } sp = null; if (o.Com != null && o.Com.Length > 0) lock (Held) Held.Remove(o.Com);
+            run = false; outEv.Set(); inner.Data -= OnRaw;
             try { if (ls != null) { lock (HeldTcp) HeldTcp.Remove(TcpActual); ls.Stop(); } } catch { } ls = null;
-            lock (conns) { foreach (Conn c in conns) try { c.Ns.Close(); } catch { } conns.Clear(); }
+            lock (conns) { foreach (Conn c in conns) try { c.Ns.Close(); } catch { } conns.Clear(); }      // avant la liaison du poste : un logiciel qui ne lit plus ne retient pas sa fermeture
+            inner.Close();
+            try { if (sp != null) { sp.Close(); sp.Dispose(); } } catch { } sp = null; if (o.Com != null && o.Com.Length > 0) lock (Held) Held.Remove(o.Com);
         }
 
         void Accept()
@@ -145,12 +146,22 @@ namespace HamRadioLink
             TcpListener l = ls;
             while (run && l != null)
             {
-                TcpClient c; try { c = l.AcceptTcpClient(); } catch { break; }
-                c.NoDelay = true; Conn cn = new Conn(); cn.Ns = c.GetStream(); lock (conns) conns.Add(cn);
+                TcpClient c; try { c = l.AcceptTcpClient(); } catch { if (!run) break; Thread.Sleep(200); continue; }
+                Conn cn = new Conn(); try { NetUtil.Client(c, 300); cn.Ns = c.GetStream(); } catch { try { c.Close(); } catch { } continue; }
+                lock (conns) conns.Add(cn);
                 Thread t = new Thread(delegate()
                 {
-                    byte[] buf = new byte[512];
-                    while (run) { try { int n = cn.Ns.Read(buf, 0, buf.Length); if (n <= 0) break; FromExt(cn.B, Civ.L1.GetString(buf, 0, n)); } catch { break; } }
+                    byte[] buf = new byte[512]; bool first = true;
+                    while (run)
+                    {
+                        try
+                        {
+                            int n = cn.Ns.Read(buf, 0, buf.Length); if (n <= 0) break; string got = Civ.L1.GetString(buf, 0, n);
+                            if (first) { first = false; if (NetUtil.LooksHttp(got)) { CatLog.Event("partage", "connexion refusée : c'est un navigateur, pas un logiciel de radio"); break; } }
+                            FromExt(cn.B, got);
+                        }
+                        catch { break; }
+                    }
                     lock (conns) conns.Remove(cn); try { cn.Ns.Close(); } catch { }
                 });
                 t.IsBackground = true; t.Start();
@@ -196,15 +207,26 @@ namespace HamRadioLink
         }
 
         // ------------------------------------------------------------ vers le poste
+        // trames de 5 octets : les réponses n'ont pas de nom, elles ne se reconnaissent qu'à leur ordre. Une question ne part donc qu'une fois la précédente répondue (250 ms au plus) ;
+        // sans réponse, l'attente est oubliée, sinon toutes les lectures suivantes seraient décalées
+        void WaitReply(string u)
+        {
+            if (o.Fr != Framing.Fixed5 || u.Length < 5 || ReplyLen(u[4]) == 0) return;
+            lock (lk)
+            {
+                long t0 = clock.ElapsedMilliseconds; while (q.Count > 0) { int left = (int)(250 - (clock.ElapsedMilliseconds - t0)); if (left <= 0) break; Monitor.Wait(lk, left); }
+                if (q.Count > 0) { q.Clear(); rxIn.Length = 0; }
+            }
+        }
         public void Send(string s)
         {
             if (reopening) return;
-            lock (inner) { foreach (string u in Extract(o.Fr, new StringBuilder(), s)) Note(1, u); inner.Send(s); }
+            lock (inner) { foreach (string u in Extract(o.Fr, new StringBuilder(), s)) { WaitReply(u); Note(1, u); } inner.Send(s); }
         }
         void FromExt(StringBuilder buf, string s)
         {
             List<string> l; lock (buf) l = Extract(o.Fr, buf, s);
-            foreach (string u in l) { if (reopening) break; lock (inner) { Note(2, u); inner.Send(u); } }
+            foreach (string u in l) { if (reopening) break; lock (inner) { WaitReply(u); Note(2, u); inner.Send(u); } }
         }
 
         // ------------------------------------------------------------ du poste : à qui revient la réponse ?
@@ -217,7 +239,7 @@ namespace HamRadioLink
                 if (o.Fr == Framing.Fixed5)
                 {
                     while (q.Count > 0 && rxIn.Length >= q.Peek().Len) { Req r = q.Dequeue(); string b = rxIn.ToString(0, r.Len); rxIn.Remove(0, r.Len); outl.Add(new string[] { r.Who == 2 ? "E" : "L", b }); }
-                    if (q.Count == 0) rxIn.Length = 0;
+                    if (q.Count == 0) { rxIn.Length = 0; Monitor.PulseAll(lk); }
                 }
                 else
                 {

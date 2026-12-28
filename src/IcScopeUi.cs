@@ -323,7 +323,7 @@ namespace HamRadioLink
                 ToolStripMenuItem none = new ToolStripMenuItem("Aucune (spectre arrêté)") { Checked = cur.Length == 0 }; none.Click += delegate { IqSpectrum.SetCard(key, "", ""); d.Clear(); host.Invalidate(); }; cs.DropDownItems.Add(none);
                 foreach (AudioEndpoints.Endpoint e in IqSpectrum.Cards()) { AudioEndpoints.Endpoint ee = e; ToolStripMenuItem it = new ToolStripMenuItem(e.FullName) { Checked = cur == e.Id }; it.Click += delegate { IqSpectrum.SetCard(key, ee.Id, ee.FullName); d.Clear(); host.Invalidate(); }; cs.DropDownItems.Add(it); }
                 m.Items.Add(cs);
-                if (key == "x6200")
+                if (Radios.Fam(key) == "x6200")
                 {
                     ToolStripMenuItem spx = new ToolStripMenuItem("Largeur du spectre (X6200)");
                     foreach (int hz in new int[] { 48000, 96000, 192000, 384000 }) { int h0 = hz; ToolStripMenuItem it = new ToolStripMenuItem(h0 / 1000 + " kHz (±" + h0 / 2000 + " kHz)") { Checked = IqSpectrum.SpanHz(key) == h0 }; it.Click += delegate { IqSpectrum.SetSpan(key, h0); d.Clear(); host.Invalidate(); }; spx.DropDownItems.Add(it); }
@@ -368,8 +368,13 @@ namespace HamRadioLink
         }
         static void SetRef(Rig r, ScopeUi ui, int tenth)
         {
-            tenth = Math.Max(-200, Math.Min(200, tenth)); ui.RefTenth = tenth; int a = Math.Abs(tenth);
-            r.Raw("271900" + (a / 100).ToString("00") + (a % 100).ToString("00") + (tenth < 0 ? "01" : "00") + ";");   // 27 19 : scope, dizaines/unités de dB, dixièmes, signe (00 +, 01 −)
+            tenth = Math.Max(-200, Math.Min(200, tenth)); ui.RefTenth = tenth;
+            r.Raw(RefCmd(tenth));
+        }
+        // 27 19 : scope, dizaines et unités de dB, dixièmes et centièmes, signe (00 +, 01 −) ; -12,5 dB = 00 12 50 01
+        public static string RefCmd(int tenth)
+        {
+            int a = Math.Abs(tenth); return "271900" + (a / 10).ToString("00") + (a % 10 * 10).ToString("00") + (tenth < 0 ? "01" : "00") + ";";
         }
         void SaveImage(Rig r)
         {
@@ -416,6 +421,12 @@ namespace HamRadioLink
                 case "wf_zout": Zoom(r, ui, d, -1); break;
             }
             ui.Save(); d.Ver++;
+        }
+        // navigation vocale : un cran dans un sens ou dans l'autre, sans boucler
+        public static void Step(Rig r, string id, int d)
+        {
+            ScopeUi ui = ScopeUi.For(r.Def.Key); int i = id == "wf_avg" ? Array.IndexOf(AvgV, ui.Avg) + d : id == "wf_speed" ? Array.FindIndex(SpdV, delegate(double x) { return Math.Abs(x - ui.Speed) < 0.01; }) + d : ui.Pal + d; if (i < 0 || i >= (id == "wf_avg" ? AvgV.Length : id == "wf_speed" ? SpdV.Length : HamRadioLink.IC7760.Palettes.Names.Length)) return;
+            if (id == "wf_avg") ui.Avg = AvgV[i]; else if (id == "wf_speed") ui.Speed = SpdV[i]; else ui.Pal = i; ui.Save(); ScopeData.For(r.Def.Key).Ver++;
         }
         static void Zoom(Rig r, ScopeUi ui, ScopeData d, int dir)
         {

@@ -26,7 +26,8 @@ namespace HamRadioLink
         long freqA, freqB; string mode = "usb"; bool tx, split; int smeterDbm = -127; int lastSent = -999;
         readonly Dictionary<string, string> store = new Dictionary<string, string>();
         Thread poll; int audioRate = 48000, drivePct = -1, volDb = -999;
-        RigMonitor rxMon, txMon; string rxCard = ""; Client txFrom; Thread chrono; readonly Rs rxRs = new Rs(), txRs = new Rs();
+        RigMonitor rxMon, txMon; string rxCard = ""; Client txFrom; readonly Rs rxRs = new Rs(), txRs = new Rs();
+        volatile int chronoId, txSince, txHeard; public static int MuteMs = 10000;      // émission avec le son du logiciel : coupée quand plus aucun son n'arrive depuis 10 s
         // rééchantillonneur linéaire (état conservé d'un bloc au suivant)
         class Rs
         {
@@ -120,7 +121,7 @@ namespace HamRadioLink
                         }
                         Ctl pw = r.Def.Find("pwr"); if (pw != null && pw.K == Kind.Knob && pw.Max > pw.Min) { int pc = (int)Math.Max(0, Math.Min(100, (r.GetL("pwr") - pw.Min) * 100 / (pw.Max - pw.Min))); if (pc != drivePct) { drivePct = pc; msgs.Add("drive:0," + pc + ";"); msgs.Add("tune_drive:0," + pc + ";"); } }
                         Ctl af = r.Def.Find("af"); if (af != null && af.K == Kind.Knob && af.Max > af.Min) { int db = (int)Math.Round(-60 + 60.0 * Math.Max(0, Math.Min(af.Max - af.Min, r.GetL("af") - af.Min)) / (af.Max - af.Min)); if (db != volDb) { volDb = db; msgs.Add("volume:" + db + ";"); } }
-                        if (!t && txFrom != null) ReleaseTx();      // émission coupée ailleurs : le son du client s'arrête
+                        if (!t && txFrom != null && unchecked(Environment.TickCount - txSince) > 2000) ReleaseTx();      // émission coupée ailleurs : le son du client s'arrête (pas dans les 2 premières secondes : l'état lu peut dater d'avant l'ordre)
                         Broadcast(msgs);
                         if (Math.Abs(smeterDbm - lastSent) >= 2) { lastSent = smeterDbm; List<Client> all; lock (gate) all = new List<Client>(clients); foreach (Client c in all) if (c.Sensors) c.SendText("rx_sensors:0," + smeterDbm + ";"); }
                     }
@@ -196,9 +197,11 @@ namespace HamRadioLink
                 case "trx":
                     if (a.Length >= 2)
                     {
-                        bool on = ParseBool(a[1]); Ctl p = Usable(r) ? r.Def.Find("ptt") : null;
-                        if (!AllowPtt || p == null) { c.SendText("trx:0," + B(tx) + ";"); return; }
-                        bool fromTci = on && a.Length >= 3 && a[2].ToLowerInvariant() == "tci" && AllowTxAudio; c.Owner = on; if (fromTci && !StartTxAudio(c, r)) fromTci = false; if (!on) ReleaseTx(); r.Set(p, on ? p.OnSend : p.OffSend); lock (gate) tx = on; Broadcast("trx:0," + B(on) + ";"); return;
+                        bool on = ParseBool(a[1]); Rig kr = c.Keyed; if (!on && kr != null) r = kr;      // l'arrêt va au poste qui émet, même si un autre poste a été choisi entre-temps
+                        Ctl p = (on ? Usable(r) : r != null && r.Def != null) ? r.Def.Find("ptt") : null;      // l'arrêt est toujours accepté : il part dès que le poste est joignable
+                        if (p == null || (!AllowPtt && (on || kr == null))) { c.SendText("trx:0," + B(tx) + ";"); return; }
+                        bool fromTci = on && a.Length >= 3 && a[2].ToLowerInvariant() == "tci" && AllowTxAudio; if (on) c.Keyed = r; else lock (gate) foreach (Client x in clients) x.Keyed = null;
+                        if (fromTci) StartTxAudio(c, r); if (!on) ReleaseTx(); if (on) r.Set(p, p.OnSend); else r.StopTx(null); lock (gate) tx = on; Broadcast("trx:0," + B(on) + ";"); return;
                     }
                     c.SendText("trx:" + (a.Length > 0 ? a[0] : "0") + "," + B(tx) + ";"); return;
                 case "tune":
@@ -259,7 +262,7 @@ namespace HamRadioLink
         void Generic(Client c, string cmd, string[] a)
         {
             int idx = IndexArgs(cmd);
-            if (a.Length > idx) { string key = idx == 0 ? cmd : cmd + ":" + string.Join(",", a, 0, idx); string val = string.Join(",", a); lock (gate) store[key] = val; Broadcast(cmd + ":" + val + ";"); return; }
+            if (a.Length > idx) { string key = idx == 0 ? cmd : cmd + ":" + string.Join(",", a, 0, idx); string val = string.Join(",", a); lock (gate) if (store.Count < 1000 || store.ContainsKey(key)) store[key] = val; Broadcast(cmd + ":" + val + ";"); return; }
             string k = a.Length == 0 ? cmd : cmd + ":" + string.Join(",", a); string s; bool known; lock (gate) known = store.TryGetValue(k, out s); if (known) c.SendText(cmd + ":" + s + ";");
         }
         void Report(string msg) { if (msg == null) return; CatLog.Event("TCI", msg); try { Rig r = R; AlertLog.Add(r != null && r.Def != null ? r.Def.Key : "TCI", msg); } catch { } }
@@ -284,24 +287,26 @@ namespace HamRadioLink
         {
             string card = MicRoute.CardFor(r.Def.Key);
             if (card.Length == 0) { Report("Serveur TCI : émission avec le son du client demandée, mais aucune carte son d'émission n'est choisie (clic droit sur PTT > Carte son d'émission de ce poste)"); return false; }
-            lock (gate) { if (txMon != null && txCard != card) { try { txMon.Stop(); } catch { } txMon = null; } if (txMon == null) { RigMonitor m = new RigMonitor(null, card, true, true, "Serveur TCI : son d'émission"); m.Problem += delegate(string msg) { if (msg != null) Report("Serveur TCI : carte son d'émission indisponible (" + msg + ")"); }; txMon = m; txCard = card; } txMon.Muted = false; txFrom = c; }
+            lock (gate) { if (txMon != null && txCard != card) { try { txMon.Stop(); } catch { } txMon = null; } if (txMon == null) { RigMonitor m = new RigMonitor(null, card, true, true, "Serveur TCI : son d'émission"); m.Problem += delegate(string msg) { if (msg != null) Report("Serveur TCI : carte son d'émission indisponible (" + msg + ")"); }; txMon = m; txCard = card; } txMon.Muted = false; txFrom = c; txSince = txHeard = Environment.TickCount; }
+            int id = ++chronoId;      // un seul cadenceur : un second ordre d'émission remplace le premier
             Thread t = new Thread(delegate()
             {
                 Stopwatch sw = Stopwatch.StartNew(); long sent = 0;
                 while (running)
                 {
-                    int rate; lock (gate) { if (txFrom != c) break; rate = audioRate; } int n = c.Samples;
+                    int rate; lock (gate) { if (txFrom != c || id != chronoId) break; rate = audioRate; } int n = c.Samples;
+                    if (unchecked(Environment.TickCount - txHeard) > MuteMs) { Rig kr = c.Keyed; c.Keyed = null; ReleaseTx(); if (kr != null) kr.StopTx("le logiciel TCI n'envoie plus de son"); Report("Émission coupée : le logiciel relié en TCI n'envoie plus de son depuis " + MuteMs / 1000 + " s"); break; }
                     while (sent < (long)(sw.Elapsed.TotalSeconds * rate) + 2L * n) { c.SendBinary(Packet(0, rate, 3, n * 2, 3, 2, new byte[n * 2 * 4])); sent += n; }
                     Thread.Sleep(10);
                 }
             });
-            t.IsBackground = true; t.Name = "TCI émission"; lock (gate) chrono = t; t.Start(); CatLog.Event("TCI", "émission avec le son du client"); return true;
+            t.IsBackground = true; t.Name = "TCI émission"; t.Start(); CatLog.Event("TCI", "émission avec le son du client"); return true;
         }
         string txCard = "";
-        void ReleaseTx() { RigMonitor m; lock (gate) { m = txMon; txFrom = null; txMon = null; txCard = ""; chrono = null; } if (m != null) { try { m.Muted = true; m.Stop(); } catch { } } }
+        void ReleaseTx() { RigMonitor m; lock (gate) { m = txMon; txFrom = null; txMon = null; txCard = ""; } if (m != null) { try { m.Muted = true; m.Stop(); } catch { } } }
         void OnTxAudio(Client c, int rate, float[] mono, int n)
         {
-            RigMonitor m; lock (gate) { if (txFrom != c || !tx) return; m = txMon; } if (m == null) return;
+            RigMonitor m; lock (gate) { if (txFrom != c) return; txHeard = Environment.TickCount; if (!tx) return; m = txMon; } if (m == null) return;
             List<float> o = new List<float>(); lock (txRs) txRs.Run(mono, n, rate, 16000, o); if (o.Count == 0) return; short[] pcm = new short[o.Count]; for (int i = 0; i < pcm.Length; i++) pcm[i] = (short)Math.Round(Math.Max(-1f, Math.Min(1f, o[i])) * 32767); m.Feed(pcm);
         }
         // flux binaires : 16 entiers de 32 bits (récepteur, fréquence, format 0 int16 / 1 int24 / 2 int32 / 3 float32, codec, crc, longueur, type 1 son reçu / 2 son émis / 3 cadence, voies), puis les échantillons
@@ -330,8 +335,8 @@ namespace HamRadioLink
         class Client
         {
             readonly TciHost srv; readonly TcpClient tcp; NetworkStream ns; readonly object sendLock = new object(); volatile bool closed; readonly string who;
-            public volatile bool Sensors, Owner, Audio; public volatile int Format = 3, Channels = 2, Samples = 2048; readonly List<float> rxPend = new List<float>();      // Owner : ce client a mis l'émission (relâchée à son départ)
-            public Client(TciHost srv, TcpClient tcp) { this.srv = srv; this.tcp = tcp; tcp.NoDelay = true; try { who = tcp.Client.RemoteEndPoint.ToString(); } catch { who = "?"; } }
+            public volatile bool Sensors, Audio; public volatile Rig Keyed; public volatile int Format = 3, Channels = 2, Samples = 2048; readonly List<float> rxPend = new List<float>();      // Keyed : poste mis en émission par ce client (relâché à son départ)
+            public Client(TciHost srv, TcpClient tcp) { this.srv = srv; this.tcp = tcp; try { NetUtil.Client(tcp, 2000); who = tcp.Client.RemoteEndPoint.ToString(); } catch { who = "?"; } }
             public void Run()
             {
                 try
@@ -347,7 +352,7 @@ namespace HamRadioLink
                         if (len > 4 * 1024 * 1024) break;
                         byte[] mask = masked ? ReadExact(4) : null; byte[] data = ReadExact((int)len); if (mask != null) for (int i = 0; i < data.Length; i++) data[i] ^= mask[i & 3];
                         if (op == 8) { SendFrame(0x88, new byte[0]); break; } if (op == 9) { SendFrame(0x8A, data); continue; } if (op == 10) continue;
-                        if (op != 0) { msg.Clear(); msgOp = op; } msg.AddRange(data); if (!fin) continue;
+                        if (op != 0) { msg.Clear(); msgOp = op; } msg.AddRange(data); if (msg.Count > 8 * 1024 * 1024) break; if (!fin) continue;
                         byte[] whole = msg.ToArray(); msg.Clear();
                         if (msgOp == 2) OnBinary(whole);
                         if (msgOp == 1) foreach (string part in Encoding.UTF8.GetString(whole).Split(';')) if (part.Trim().Length > 0) { try { srv.Handle(this, part); } catch (Exception ex) { CatLog.Event("TCI", part + " : " + ex.Message); } }
@@ -364,10 +369,14 @@ namespace HamRadioLink
                     int b = ns.ReadByte(); if (b < 0) return false; req.Add((byte)b); int n = req.Count;
                     if (n >= 4 && req[n - 4] == 13 && req[n - 3] == 10 && req[n - 2] == 13 && req[n - 1] == 10) break;
                 }
-                string key = null;
+                string key = null, origin = null, host = null;
                 foreach (string line in Encoding.ASCII.GetString(req.ToArray()).Split(new[] { "\r\n" }, StringSplitOptions.None))
-                { int i = line.IndexOf(':'); if (i > 0 && line.Substring(0, i).Trim().Equals("Sec-WebSocket-Key", StringComparison.OrdinalIgnoreCase)) key = line.Substring(i + 1).Trim(); }
-                if (key == null) return false; string accept; using (SHA1 sha = SHA1.Create()) accept = Convert.ToBase64String(sha.ComputeHash(Encoding.ASCII.GetBytes(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")));
+                {
+                    int i = line.IndexOf(':'); if (i <= 0) continue; string nm = line.Substring(0, i).Trim().ToLowerInvariant(), val = line.Substring(i + 1).Trim();
+                    if (nm == "sec-websocket-key") key = val; else if (nm == "origin") origin = val; else if (nm == "host") host = val;
+                }
+                if (key == null) return false; if (NetUtil.Foreign(origin, host)) { srv.Report("Serveur TCI : page web refusée (" + origin + ") : elle voulait commander le poste depuis le navigateur"); return false; }
+                string accept; using (SHA1 sha = SHA1.Create()) accept = Convert.ToBase64String(sha.ComputeHash(Encoding.ASCII.GetBytes(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")));
                 byte[] resp = Encoding.ASCII.GetBytes("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + accept + "\r\n\r\n");
                 lock (sendLock) ns.Write(resp, 0, resp.Length); return true;
             }
@@ -410,7 +419,8 @@ namespace HamRadioLink
                 bool removed; lock (srv.gate) removed = srv.clients.Remove(this); if (!removed) return;
                 CatLog.Event("TCI", "client " + who + " déconnecté");
                 if (Audio) { Audio = false; ThreadPool.QueueUserWorkItem(delegate { srv.UpdateRx(); }); }
-                if (Owner) { srv.ReleaseTx(); try { Rig r = srv.R; Ctl p = r != null && r.Def != null ? r.Def.Find("ptt") : null; if (p != null && r.Tx) r.Set(p, p.OffSend); } catch { } }      // client parti en émission : retour en réception
+                Rig kr = Keyed; Keyed = null;
+                if (kr != null) { srv.ReleaseTx(); try { if (kr.Link != null && kr.Tx) { kr.StopTx("le logiciel TCI qui l'avait lancée est parti"); if (srv.running) srv.Report("Émission coupée : le logiciel relié en TCI qui l'avait lancée s'est déconnecté"); } } catch { } }      // client parti en émission : retour en réception
                 srv.RaiseClients();
             }
         }

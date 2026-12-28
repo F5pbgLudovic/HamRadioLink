@@ -27,7 +27,7 @@ namespace HamRadioLink
             Ctl fr = null; int cx = m0.X + m0.W / 2, cy = m0.Y + m0.H / 2;
             foreach (Ctl f in d.C) if (f.K == Kind.Frame && !f.Hidden && cx >= f.X && cx <= f.X + f.W && cy >= f.Y && cy <= f.Y + f.H && (fr == null || f.W * f.H < fr.W * fr.H)) fr = f;
             check(fr != null, "FTX-1 modes : cadre de la zone trouve");
-            int bad = 0, nb = 0; string first = ""; List<string> all2 = new List<string>();
+            int bad = 0, nb = 0; string first = ""; List<string> all2 = new List<string>(); int nc = (m0.ItemList.Length + 2) / 2;   // colonnes de cases : les modes et FT8/FT4 sur deux rangees ; MODE SUB vient ensuite
             for (int order = 0; order < 2; order++)
                 for (float s = 0.6f; s <= 2.01f; s += 0.1f)
                 {
@@ -48,20 +48,21 @@ namespace HamRadioLink
                         if (!frame.Contains(zone)) why = "la zone sort du cadre " + zone + " / " + frame;
                         int ym1 = w0.Top + w0.Height / 4, ym2 = w0.Top + w0.Height * 3 / 4;
                         List<int[]> r1 = Runs(bm, true, ym1, w0.Left, w0.Right), r2 = Runs(bm, true, ym2, w0.Left, w0.Right);
-                        if (why == "" && (r1.Count != 9 || r2.Count != 9)) why = "nombre de touches mesurees : " + r1.Count + " et " + r2.Count + " (9 attendues par rangee)";
+                        bool full = (m0.ItemList.Length + 1) % 2 == 0;   // nombre impair de modes : FT8/FT4 finit la seconde rangee ; sinon sa derniere case reste vide
+                        if (why == "" && (r1.Count != nc + 1 || r2.Count != nc + (full ? 1 : 0))) why = "nombre de touches mesurees : " + r1.Count + " et " + r2.Count + " (" + (nc + 1) + " attendues par rangee)";
                         if (why == "")
                         {
                             int cw = r1[0][1] - r1[0][0] + 1, gx = r1[1][0] - r1[0][1] - 1;
-                            for (int i = 0; i < 8 && why == ""; i++)
+                            for (int i = 0; i < nc && why == ""; i++)
                                 foreach (List<int[]> rr in new List<int[]>[] { r1, r2 })
                                 {
                                     if (rr[i][1] - rr[i][0] + 1 != cw) { why = "largeur " + (rr[i][1] - rr[i][0] + 1) + " px au lieu de " + cw + " (colonne " + i + ", rangee " + (rr == r1 ? 1 : 2) + ")"; break; }
                                     if (rr[i][0] != r1[0][0] + i * (cw + gx)) { why = "ecart horizontal inegal (colonne " + i + ")"; break; }
                                 }
-                            int sw = r1[8][1] - r1[8][0] + 1, sw2 = r2[8][1] - r2[8][0] + 1;
-                            if (why == "" && (sw != 2 * cw + gx || sw2 != sw || r1[8][0] - r1[7][1] - 1 != gx)) why = "MODE SUB : largeur " + sw + " px au lieu de " + (2 * cw + gx) + " ou ecart different";
+                            int sw = r1[nc][1] - r1[nc][0] + 1, sw2 = r2[nc][1] - r2[nc][0] + 1;
+                            if (why == "" && (sw != 2 * cw + gx || sw2 != sw || r1[nc][0] - r1[nc - 1][1] - 1 != gx)) why = "MODE SUB : largeur " + sw + " px au lieu de " + (2 * cw + gx) + " ou ecart different";
                             // hauteurs : colonne 0 (modes), colonne 7 (DATA-L / FT8-FT4), colonne MODE SUB
-                            int xa = (r1[0][0] + r1[0][1]) / 2, xb = (r1[7][0] + r1[7][1]) / 2, xc = (r1[8][0] + r1[8][1]) / 2;
+                            int xa = (r1[0][0] + r1[0][1]) / 2, xb = (r1[nc - 1][0] + r1[nc - 1][1]) / 2, xc = (r1[nc][0] + r1[nc][1]) / 2;
                             List<int[]> va = Runs(bm, false, xa, w0.Top, w0.Bottom), vb = Runs(bm, false, xb, w0.Top, w0.Bottom), vc = Runs(bm, false, xc, w0.Top, w0.Bottom);
                             if (why == "" && (va.Count != 2 || vb.Count != 2 || vc.Count != 1)) why = "mesure verticale : " + va.Count + ", " + vb.Count + ", " + vc.Count + " plages";
                             if (why == "")

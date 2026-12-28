@@ -20,7 +20,9 @@ namespace HamRadioLink
         // Mode « volume sur le PC » : haut-parleur du poste coupé + écoute active -> le bouton AF règle le volume de l'écoute sur le PC (le poste reste à 0).
         public static bool Active(Rig rig) { if (rig == null || rig.Def == null) return false; string k = rig.Def.Key; return On(k) && (Mute(k) || PcOnly(k)) && CardId(k).Length > 0 && rig.Def.Find("af") != null; }
         // poste sans réglage de volume par CAT (Rocket) : le bouton AF règle toujours le volume de l'écoute sur le PC, rien n'est envoyé au poste
-        public static bool PcOnly(string key) { return key == "rocket"; }
+        public static bool PcOnly(string key) { return Radios.Fam(key) == "rocket"; }
+        // volume du poste mémorisé pendant que son haut-parleur est coupé ; tant qu'il ne l'est pas (juste après la connexion), le volume lu sur le poste est encore le vrai
+        public static bool Held(string key) { return Cfg.Get(K(key, "afsave"), "").Length > 0; }
         static DateTime dirtyAt = DateTime.MinValue; static bool dirty;
         static float GainOf(string key, Ctl af)
         {
@@ -122,6 +124,7 @@ namespace HamRadioLink
                 string key = rig.Def.Key; Ctl af = rig.Def.Find("af"); if (af == null) return;
                 if (PcOnly(key)) { if (Cfg.Get(K(key, "vol"), "").Length == 0) Cfg.Set(K(key, "vol"), af.Max.ToString()); string pv = Cfg.Get(K(key, "vol"), ""); if (rig.Get("af") != pv) rig.ShowLocal("af", pv); return; }      // Rocket : volume = écoute sur le PC seulement
                 if (LanPc(rig)) { string lv = Cfg.Get("iclan.vol", ""); if (lv.Length == 0) { lv = af.Max.ToString(); Cfg.Set("iclan.vol", lv); } IcomLanAudio.SetVolume(LanGain(af, lv)); if (rig.Get("af") != lv) rig.ShowLocal("af", lv); return; }
+                if (rig.Loading) return;      // rien ne part vers le poste avant la fin de sa lecture : le volume d'origine n'est ni relevé ni effacé
                 bool want = Active(rig); string sk = K(key, "afsave"), saved = Cfg.Get(sk, ""), v = rig.Get("af");
                 if (want)
                 {
@@ -139,19 +142,21 @@ namespace HamRadioLink
             catch { }
         }
 
-        // arrêt du programme : le volume du poste est rétabli, les écoutes sont arrêtées
-        public static void Shutdown(IEnumerable<Rig> rigs)
+        // la liaison de ce poste va être fermée : son volume d'origine lui est rendu avant (l'ordre a le temps de partir)
+        public static void Leave(Rig r)
         {
             try
             {
-                foreach (Rig r in rigs)
-                {
-                    if (r == null || r.Def == null || !r.Connected) continue;
-                    string sk = K(r.Def.Key, "afsave"), saved = Cfg.Get(sk, ""); Ctl af = r.Def.Find("af");
-                    if (saved.Length > 0 && af != null) { r.SetRadio(af, saved); Cfg.Set(sk, ""); Cfg.Save(); System.Threading.Thread.Sleep(120); }
-                }
+                if (r == null || r.Def == null || !r.Connected || r.Loading) return;
+                string sk = K(r.Def.Key, "afsave"), saved = Cfg.Get(sk, ""); Ctl af = r.Def.Find("af");
+                if (saved.Length > 0 && af != null) { r.SetRadio(af, saved); r.ShowLocal("af", saved); Cfg.Set(sk, ""); Cfg.Save(); }
             }
             catch { }
+        }
+        // arrêt du programme : le volume du poste est rétabli, les écoutes sont arrêtées
+        public static void Shutdown(IEnumerable<Rig> rigs)
+        {
+            foreach (Rig r in rigs) Leave(r);
             lock (mons) { foreach (RigMonitor m in mons.Values) { try { m.Stop(); } catch { } } mons.Clear(); }
         }
     }

@@ -34,14 +34,14 @@ namespace HamRadioLink.Journal
                 do
                 {
                     r = ws.ReceiveAsync(new ArraySegment<byte>(buf), CancellationToken.None).Result;
-                    if (r.MessageType == WebSocketMessageType.Close) throw new Exception("Edge a fermé la connexion.");
+                    if (r.MessageType == WebSocketMessageType.Close) throw new Exception(Tr.T("Edge a fermé la connexion."));
                     ms.Write(buf, 0, r.Count);
                 } while (!r.EndOfMessage);
                 Dictionary<string, object> d = ser.DeserializeObject(Encoding.UTF8.GetString(ms.ToArray())) as Dictionary<string, object>;
                 if (d == null || !d.ContainsKey("id") || Convert.ToInt32(d["id"]) != my) continue;
                 if (d.ContainsKey("error")) throw new Exception("CDP : " + ser.Serialize(d["error"]));
                 Dictionary<string, object> res = d["result"] as Dictionary<string, object>;
-                if (res.ContainsKey("exceptionDetails")) throw new Exception("Erreur JavaScript dans la page : " + ser.Serialize(res["exceptionDetails"]));
+                if (res.ContainsKey("exceptionDetails")) throw new Exception(Tr.T("Erreur JavaScript dans la page : ") + ser.Serialize(res["exceptionDetails"]));
                 Dictionary<string, object> rr = res["result"] as Dictionary<string, object>; object v; return rr.TryGetValue("value", out v) && v != null ? v.ToString() : "";
             }
         }
@@ -178,8 +178,8 @@ namespace HamRadioLink.Journal
             if (!(bool)d["page"]) return null;
             foreach (object r in (System.Collections.IEnumerable)d["rows"])
             {
-                string[] a = ((System.Collections.IEnumerable)r).Cast<object>().Select(x => Convert.ToString(x)).ToArray(); total++;
-                if (a[2].Length == 10 && string.CompareOrdinal(a[2], cutoff) < 0) res.Add(new Req { id = a[0], call = a[1], date = a[2] });
+                string[] a = ((System.Collections.IEnumerable)r).Cast<object>().Select(x => Convert.ToString(x)).ToArray(); total++;      // une date écrite autrement que aaaa-mm-jj ne se compare pas : la demande est laissée
+                if (System.Text.RegularExpressions.Regex.IsMatch(a[2], @"^\d{4}-\d{2}-\d{2}$") && string.CompareOrdinal(a[2], cutoff) < 0) res.Add(new Req { id = a[0], call = a[1], date = a[2] });
             }
             return res;
         }

@@ -49,9 +49,9 @@ namespace HamRadioLink
                     }
     }
 
-    public class MainForm : Form
+    public partial class MainForm : Form
     {
-        public const string Version = "2.39";
+        public const string Version = "2.45";
         const int DesignW = 1860, DesignH = 938; const double Ratio = DesignW / (double)DesignH;
         readonly List<RadioDef> radios = Radios.All(); RadioDef cur; Rig rig = new Rig();      // cur / rig / widgets = poste ACTIF (plusieurs postes peuvent être connectés en même temps)
         readonly Panel stage = new Panel(); readonly ToolTip tip = new ToolTip(), tipLink = new ToolTip();
@@ -60,7 +60,7 @@ namespace HamRadioLink
         readonly Dictionary<Rig, SerialLink> serials = new Dictionary<Rig, SerialLink>();   // liaison COM ouverte de chaque poste (pour changer RTS / DTR en direct)
         DarkCombo cbRadio, cbView, cbIface, cbPort, cbBaud, cbStop; TextBox tbHost, tbPort, tbCiv; Label lbCiv; CheckBox chkRts, chkDtr;
         Btn btnAlert, btnOpt, btnExp, btnConnect, btnMon, btnHelp, btnDefLayout, btnOk, btnUndo, btnRedo, btnReset, btnAdd, btnAlign, btnSMeter, btnRot, btnEditHelp; List<string> undo = new List<string>(); string lastSnap = "", baseSnap = ""; Label lbRos, lbStatus, lbClock, lbHint, lbLink, lbRadio, lbView;
-        MonitorForm monitor; int lastVer = -1, lastFull; bool loading = true;
+        MonitorForm monitor; int lastVer = -1, lastFull = Environment.TickCount - 10000; bool loading = true;
         IC7760.MainForm ic;
         // un poste ouvert = une session : son moteur (Rig), sa face avant (panneau) et ses éléments
         class Sess { public RadioDef Def; public Rig Rig = new Rig(); public List<HW> W = new List<HW>(); public Panel Pane = new Panel(); public Label Note; public float Scale = 1f; public int LastVer = -1; public bool PendingDone, Fresh = true, Shares; public string Port; }
@@ -92,7 +92,7 @@ namespace HamRadioLink
             stage.BackColor = T.Bg; stage.Bounds = new Rectangle(0, 0, DesignW, DesignH); Controls.Add(stage);
             BuildHeader();
             string key = Cfg.Get("radio", radios[0].Key); cur = radios[0]; foreach (RadioDef r in radios) if (r.Key == key) cur = r;
-            HandleCreated += delegate { DarkBar(); }; Shown += delegate { DarkBar(); }; Activated += delegate { DarkBar(); };
+            HandleCreated += delegate { DarkBar(); }; Shown += delegate { DarkBar(); ((INavFace)this).NavFocus(); if (Cfg.Trouble != null) BeginInvoke((Action)delegate { string t = Cfg.Trouble; Cfg.Trouble = null; if (t != null) MessageBox.Show(this, t, "Réglages", MessageBoxButtons.OK, MessageBoxIcon.Warning); }); }; Activated += delegate { DarkBar(); };
             BtLink.ActiveRig = delegate { return rig; }; BtLink.AllRigs = delegate { List<Rig> rl = new List<Rig>(); foreach (Sess z in sess) rl.Add(z.Rig); return rl; };
             MicRoute.TxActive = delegate { Rig q = rig; if (q == null || q.Def == null) return false; return !RemoteSrv.Keyed && (q.Tx || q.PttByButton || (ic != null && cur != null && cur.Key == "ic7760" && ic.Transmitting)); };   // micro vers le poste : le son ne sort sur la carte que PTT enfoncé (jamais pour déclencher le VOX du poste)
             act = NewSess(cur); Activate(act);
@@ -116,7 +116,7 @@ namespace HamRadioLink
             Label l = new Label(); l.Text = t; l.ForeColor = col; l.BackColor = Color.Transparent; l.AutoSize = false; l.TextAlign = ContentAlignment.MiddleLeft; l.Font = new Font("Segoe UI", pt, bold ? FontStyle.Bold : FontStyle.Regular);
             return Add(l, x, y, w, h, pt);
         }
-        DarkCombo Cmb(int x, int y, int w, params string[] items) { DarkCombo c = new DarkCombo(); foreach (string s in items) c.Items.Add(s); return Add(c, x, y, w, 26, 9f); }
+        DarkCombo Cmb(int x, int y, int w, params string[] items) { DarkCombo c = new DarkCombo(); foreach (string s in items) c.Items.Add(s); c.DropDownClosed += delegate { if (!c.ByKey && IsHandleCreated) BeginInvoke((Action)delegate { if (Focused(this) == c) ((INavFace)this).NavFocus(); }); }; return Add(c, x, y, w, 26, 9f); }      // choix fait à la souris : les flèches règlent de nouveau la fréquence, elles ne changent plus de poste
         Btn Bt(string t, int x, int y, int w, int h, Action a) { Btn b = new Btn(); b.Text = t; b.Click += delegate { if (b.LastButton != MouseButtons.Right) a(); }; return Add(b, x, y, w, h, 9f); }
         TextBox Tb(int x, int y, int w) { TextBox t = new TextBox(); t.BackColor = T.Panel2; t.ForeColor = T.Text; t.BorderStyle = BorderStyle.FixedSingle; return Add(t, x, y, w, 24, 9f); }
         CheckBox Chk(string t, int x, int y, int w) { CheckBox c = new DarkCheck(); c.Text = t; c.ForeColor = T.Text; c.BackColor = Color.Transparent; return Add(c, x, y, w, 24, 9f); }
@@ -250,7 +250,7 @@ namespace HamRadioLink
         bool SessConn(Sess s) { return s.Rig.Link != null || (s.Def.Key == "ic7760" && s == act && ic != null && ic.IsConnected); }   // l'IC-7760 classique se connecte par sa propre fenêtre (ic)
         void Handover(Sess old, Sess ns)
         {
-            if (autoRun || old == null || old == ns || !(SessConn(old) || old == wantConn) || SessConn(ns) || Radios.Fam(old.Def.Key) != Radios.Fam(ns.Def.Key)) return;
+            if (autoRun || old == null || old == ns || !(SessConn(old) || old == wantConn) || SessConn(ns) || !Radios.Twins(old.Def.Key, ns.Def.Key)) return;
             string a = "link." + old.Def.Key + ".", b = "link." + ns.Def.Key + ".";
             foreach (string sfx in new string[] { "iface", "port", "host", "tcpport", "rts", "dtr" }) { string v = Cfg.Get(a + sfx, null); if (v != null) Cfg.Set(b + sfx, v); }
             foreach (string p in new string[] { "baud.", "stop.", "civ." }) { string v = Cfg.Get(p + old.Def.Key, null); if (v != null) Cfg.Set(p + ns.Def.Key, v); }
@@ -353,7 +353,7 @@ namespace HamRadioLink
             autoRun = false;
             if (!list.Contains(keep.Def))
             {   // le poste mémorisé n'est pas en connexion automatique : on affiche le poste connecté (de préférence son jumeau classique / Portable)
-                Sess alt = null; foreach (Sess z in sess) if (z.Rig.Link != null && list.Contains(z.Def)) { if (alt == null || Radios.Fam(z.Def.Key) == Radios.Fam(keep.Def.Key)) alt = z; }
+                Sess alt = null; foreach (Sess z in sess) if (z.Rig.Link != null && list.Contains(z.Def)) { if (alt == null || Radios.Twins(z.Def.Key, keep.Def.Key)) alt = z; }
                 if (alt != null && keep.Rig.Link == null) keep = alt;
             }
             Activate(keep);
@@ -383,7 +383,7 @@ namespace HamRadioLink
             if (ic == null)
             {
                 IC7760.Cfg.Load();
-                ic = new IC7760.MainForm(); ic.AfMenuHook = delegate(ContextMenuStrip mm) { if (act != null) RxAudio.AddItems(mm, act.Rig); }; ic.EditEnded += delegate { loading = true; cbView.SelectedIndex = 0; loading = false; IcView(false); }; ic.EditChanged += IcButtons; ic.TopLevel = false; ic.FormBorderStyle = FormBorderStyle.None; stage.Controls.Add(ic); ic.Show();
+                ic = new IC7760.MainForm(); ic.Taken = ((INavFace)this).NavTaken; ic.AfMenuHook = delegate(ContextMenuStrip mm) { if (act != null) RxAudio.AddItems(mm, act.Rig); }; ic.EditEnded += delegate { loading = true; cbView.SelectedIndex = 0; loading = false; IcView(false); }; ic.EditChanged += IcButtons; ic.TopLevel = false; ic.FormBorderStyle = FormBorderStyle.None; stage.Controls.Add(ic); ic.Show();
             }
             UpdateIface(); ApplyAppLock(); Text = "HamRadioLink " + Version + " @F5PBG 2026 - " + cur.Name; Relayout();
         }
@@ -959,13 +959,15 @@ namespace HamRadioLink
             HW.Edit = edit; btnOk.Visible = btnUndo.Visible = btnRedo.Visible = btnReset.Visible = btnAlign.Visible = btnEditHelp.Visible = edit; btnAdd.Visible = btnSMeter.Visible = btnRot.Visible = false;
             UpdateIface(); UpdateSessUi(); UpdateTips(); if (edit) IcButtons();
         }
-        bool Settle()
+        bool Settle() { return Settle(true); }
+        // ask = faux : Windows s'arrête, personne ne peut répondre ; les modifications sont alors enregistrées
+        bool Settle(bool ask)
         {
             if (ic != null && ic.Editing && !ic.EndEdit()) return false;
             if (placing != null) PlaceEnd(false); if (alStage != 0) AlignEnd(); if (gMode != 0) GroupCancel();
             if (HW.Edit && autoPre != null && lastSnap == autoPost) { string pre0 = autoPre; autoPre = autoPost = null; Restore(pre0); lastSnap = baseSnap = Snap(); return true; }      // seul l'éclatement automatique des rangées a eu lieu : on le défait sans rien demander
             if (!HW.Edit || lastSnap == baseSnap) return true;
-            DialogResult r = MessageBox.Show(this, "Des modifications de la vue ne sont pas enregistrées.\n\nOui = enregistrer    Non = abandonner les modifications    Annuler = rester en vue config", "Vue config", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+            DialogResult r = !ask ? DialogResult.Yes : MessageBox.Show(this, "Des modifications de la vue ne sont pas enregistrées.\n\nOui = enregistrer    Non = abandonner les modifications    Annuler = rester en vue config", "Vue config", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
             if (r == DialogResult.Cancel) return false;
             if (r == DialogResult.Yes) ValidateView(); else { Restore(baseSnap); undo.Clear(); redo.Clear(); lastSnap = baseSnap; ViewButtons(); }
             return true;
@@ -1123,8 +1125,14 @@ namespace HamRadioLink
             using (ExportDlg d = new ExportDlg(cur, rig))
             {
                 d.ShowDialog(this);
-                if (d.Imported) { importing = true; Application.Restart(); }
+                if (d.Imported) Relaunch(true);
             }
+        }
+        // Réglages importés : le programme se ferme sans rien enregistrer de la session en cours, puis repart avec eux. files = les fichiers de réglages ont été remplacés sur le disque.
+        public static void Relaunch(bool files)
+        {
+            if (files) IC7760.Cfg.Hold();
+            foreach (Form f in Application.OpenForms) { MainForm m = f as MainForm; if (m == null) continue; m.importing = m.quitting = Program.Again = true; if (m.ic != null) m.ic.Importing = true; m.BeginInvoke((Action)m.Close); return; }
         }
         void ShowMonitor() { if (ic != null && cur != null && cur.Key == "ic7760") { ic.ShowMon(); return; } if (monitor == null || monitor.IsDisposed) { monitor = new MonitorForm(rig); monitor.Location = new Point(Left + 60, Top + 140); } monitor.Show(); monitor.BringToFront(); }
         AlertsForm alertsFrm;
@@ -1167,7 +1175,7 @@ namespace HamRadioLink
             {
                 if (x.Def.Key == "ic7760") { if (ic != null) { if (x.Rig.Ic != ic.CatRig) x.Rig.Ic = ic.CatRig; if (full) x.Rig.IcSync(ic.CatRig); } else if (x.Rig.Ic != null) { x.Rig.Ic = null; x.Rig.Connected = false; } }      // miroir de la liaison de l'IC-7760 dans le moteur commun
                 if (x != act && x.Rig.Link == null && !ServerBound(x.Def.Key) && !(x.Def.Key == "ic7760" && ic != null && ic.IsConnected)) { DropSess(x); continue; }      // poste en arrière-plan déconnecté : fermé
-                if (!x.Rig.Connected) x.PendingDone = false; else if (!x.PendingDone) { x.PendingDone = true; try { Backup.ApplyPending(x.Def, x.Rig); } catch { } }
+                if (!x.Rig.Connected) x.PendingDone = false; else if (!x.PendingDone && !x.Rig.Loading) { x.PendingDone = true; try { Backup.ApplyPending(x.Def, x.Rig); } catch { } }      // après la lecture du poste : avant, aucun ordre ne part
                 int v = x.Rig.Version; if (!idle && x.Pane.Visible && (v != x.LastVer || full)) { x.LastVer = v; foreach (HW w in x.W) w.Sync(); }
                 if (x.Rig.Tx) anyTx = true; RxAudio.TxState(x.Def.Key, x.Rig.Tx);
                 if (x.Rig.PttCheck()) { notice = "Émission coupée automatiquement après " + HW.TimeoutLabel(x.Rig.PttLimit) + " (délai de sécurité, clic droit sur PTT pour le régler) — " + CmdServer.ModelName(x.Def); noticeUntil = Environment.TickCount + 15000; VoiceWatch.Tell("Émission coupée automatiquement après " + HW.TimeoutLabel(x.Rig.PttLimit)); }
@@ -1193,7 +1201,19 @@ namespace HamRadioLink
 
         bool IsLocked(string id) { foreach (HW w in widgets) if (w.Def.Id == id) return w.Locked; return false; }
         // ---- raccourcis clavier réglés par l'opérateur : les touches du poste passent par un vrai clic sur l'élément (verrous et confirmations respectés)
-        Keys pttHoldKey = Keys.None;
+        Keys pttHoldKey = Keys.None; Rig pttHoldRig;      // PTT maintenu au clavier : la touche, et le poste qu'elle a mis en émission (l'opérateur peut changer de poste sans la relâcher)
+        // coupe l'émission de tous les postes ouverts, tonalités et messages en mémoire compris ; faux = aucun n'émettait
+        bool StopAllTx(string why)
+        {
+            bool any = false;
+            foreach (Sess s in sess.ToArray())
+            {
+                Rig r = s.Rig; bool tone = TuneMic.ActiveFor(r) || TCall.ActiveFor(r); if (tone) { any = true; TuneMic.Leave(r); TCall.Leave(r); } if (r.Link == null || !(r.Tx || r.PttByButton || r.MoxOn)) continue; any = true;
+                try { foreach (string id in new string[] { "cwstop", "pb0" }) { Ctl c = r.Def.Find(id); if (c != null && !c.DRemoved && c.K == Kind.Action && r.Tx) r.Set(c, null); } r.StopTx(why); } catch (Exception ex) { CatLog.Event(s.Def.Key, "arrêt de l'émission : " + ex.Message); }
+            }
+            if (ic != null && ic.Transmitting) { any = true; ic.CatRig.StopCw(); ic.CatRig.SetPtt(false); CatLog.Event("ic7760", "émission coupée : " + why); }
+            return any;
+        }
         void ClickEl(string id, MouseButtons b) { foreach (HW w in widgets) if (w.Def.Id == id && w.Visible) { w.SimClick(b); return; } }
         void StepFreq(long delta) { Ctl f = rig.ActiveFreq; if (f == null || IsLocked(rig.FreqCase(f.Id))) return; long cf = rig.GetL(f.Id); if (cf > 0) rig.Set(f, (cf + delta).ToString()); }
         void RunShortcut(string id, Keys key)
@@ -1202,8 +1222,8 @@ namespace HamRadioLink
             switch (id)
             {
                 case "ptt-toggle": ClickEl("ptt", MouseButtons.Left); return;
-                case "ptt-hold": if (pttHoldKey == Keys.None && p != null && !rig.Tx) { pttHoldKey = key & Keys.KeyCode; ClickEl("ptt", MouseButtons.Left); } return;
-                case "ptt-off": if (p != null && rig.Tx) { rig.Set(p, p.OffSend); rig.PttButtonStop(); } return;
+                case "ptt-hold": if (pttHoldKey == Keys.None && p != null && !rig.Tx) { pttHoldKey = key & Keys.KeyCode; pttHoldRig = rig; ClickEl("ptt", MouseButtons.Left); } return;
+                case "ptt-off": StopAllTx("raccourci"); return;
                 case "f-up": case "f-down": { long step = 100, sx; string sv = rig.Get("step"); if (sv != null && long.TryParse(sv, out sx)) step = sx; StepFreq(id == "f-up" ? step : -step); return; }
                 case "f-up1k": StepFreq(1000); return;
                 case "f-down1k": StepFreq(-1000); return;
@@ -1226,14 +1246,16 @@ namespace HamRadioLink
             }
         }
         protected override void OnKeyUp(KeyEventArgs e) { base.OnKeyUp(e); if (pttHoldKey != Keys.None && (e.KeyCode == pttHoldKey || (e.KeyCode == Keys.ControlKey || e.KeyCode == Keys.ShiftKey || e.KeyCode == Keys.Menu))) ReleasePttHold(); }
-        protected override void OnDeactivate(EventArgs e) { base.OnDeactivate(e); VoiceCmd.Cancel("la fenêtre de HamRadioLink n'est plus active"); if (pttHoldKey != Keys.None) ReleasePttHold(); }
-        void ReleasePttHold() { pttHoldKey = Keys.None; try { if (rig != null && rig.Tx) ClickEl("ptt", MouseButtons.Left); } catch { } }
+        protected override void OnDeactivate(EventArgs e) { base.OnDeactivate(e); VoiceCmd.Left(); if (pttHoldKey != Keys.None) ReleasePttHold(); }
+        void ReleasePttHold() { Rig r = pttHoldRig; pttHoldKey = Keys.None; pttHoldRig = null; if (r != null && (r.Tx || r.PttByButton)) r.StopTx(null); }
         protected override bool ProcessCmdKey(ref Message msg, Keys key)
         {
+            Control on = Focused(this); if (key == Keys.Escape) StopAllTx("touche Échap");      // avant tout le reste : aussi programme verrouillé, ou quand une liste ou une zone de saisie a le clavier
             if (VoiceCmd.Key(key, (msg.LParam.ToInt64() & 0x1000000L) != 0, (msg.LParam.ToInt64() & 0x40000000L) != 0)) return true;      // ordres parlés : touche tenue pendant que l'opérateur parle
             if (VoiceWatch.Key(key, (msg.LParam.ToInt64() & 0x40000000L) != 0)) return true;      // voix : elle ne fait que lire, ses touches répondent aussi programme verrouillé
+            if (VoiceNav.Key(this, key, (msg.LParam.ToInt64() & 0x40000000L) != 0)) return true;      // voix : Tab, + et − (VoiceNav)
             if (AppLocked) return true;      // programme verrouillé : aucune touche du clavier n'agit
-            if (!HW.Edit && cur != null && !(ActiveControl is TextBox) && !(ActiveControl is KeyBox) && !(ActiveControl is ComboBox && ((ComboBox)ActiveControl).DroppedDown)) { string scId = Shortcuts.Find(key, cur); if (scId != null) { if ((msg.LParam.ToInt64() & 0x40000000L) == 0 || scId.StartsWith("f-")) RunShortcut(scId, key); return true; } }   // raccourcis réglés par l'opérateur (Paramètres > Raccourcis)
+            if (!HW.Edit && cur != null && !(on is TextBox) && !(on is KeyBox) && !(on is ComboBox && ((ComboBox)on).DroppedDown)) { string scId = Shortcuts.Find(key, cur); if (scId != null) { if ((msg.LParam.ToInt64() & 0x40000000L) == 0 || scId.StartsWith("f-")) RunShortcut(scId, key); return true; } }   // raccourcis réglés par l'opérateur (Paramètres > Raccourcis)
             if (HW.Edit && placing == null && alStage == 0 && gMode != 1 && gMode != 3 && gMode != 5 && (key & Keys.Control) == 0 && (key & Keys.Alt) == 0 && !(ActiveControl is TextBox) && !(ActiveControl is ComboBox && ((ComboBox)ActiveControl).DroppedDown))
             {
                 int st = (key & Keys.Shift) != 0 ? 10 : 1;      // flèches : déplace la sélection d'une unité (Maj = 10), au pixel près
@@ -1260,7 +1282,7 @@ namespace HamRadioLink
                 }
             }
             if (HW.Edit && key == Keys.Delete && placing == null && HW.Selected != null && !(ActiveControl is TextBox) && !(ActiveControl is ComboBox && ((ComboBox)ActiveControl).DroppedDown)) { DeleteSelected(); return true; }
-            if (ActiveControl is TextBox || ActiveControl is ComboBox || HW.Edit) return base.ProcessCmdKey(ref msg, key);
+            if (on is TextBox || on is ComboBox || HW.Edit) return base.ProcessCmdKey(ref msg, key);
             Ctl f = rig.ActiveFreq; if (f == null) return base.ProcessCmdKey(ref msg, key); long cf = rig.GetL(f.Id);
             long step = 100; string sv = rig.Get("step"); long sx; if (sv != null && long.TryParse(sv, out sx)) step = sx;
             bool fl = IsLocked(rig.FreqCase(f.Id));      // VFO verrouillé : les flèches ne changent plus la fréquence (Échap reste actif)
@@ -1271,7 +1293,7 @@ namespace HamRadioLink
                 case Keys.Right: if (cf > 0) rig.Set(f, (cf + step).ToString()); return true;
                 case Keys.Down: if (cf > 0) rig.Set(f, (cf - 1000).ToString()); return true;
                 case Keys.Up: if (cf > 0) rig.Set(f, (cf + 1000).ToString()); return true;
-                case Keys.Escape: { Ctl p = cur.Find("ptt"); if (p != null && rig.Tx) rig.Set(p, p.OffSend); return true; }
+                case Keys.Escape: return true;
             }
             return base.ProcessCmdKey(ref msg, key);
         }
@@ -1345,7 +1367,7 @@ namespace HamRadioLink
                 if (edge == 3 || edge == 4 || edge == 5) r.Top = r.Bottom - (ch + nch); else r.Bottom = r.Top + ch + nch;
                 System.Runtime.InteropServices.Marshal.StructureToPtr(r, m.LParam, false); m.Result = (IntPtr)1; return;
             }
-            base.WndProc(ref m);
+            base.WndProc(ref m); if (m.Msg == 0x001C) VoiceWatch.Window(this, m);      // la voix dit « HamRadioLink » quand on arrive sur la fenêtre par Alt + Tab
         }
 
         // ============================================================ réglages mémorisés
@@ -1371,7 +1393,7 @@ namespace HamRadioLink
             LoadLink();
             int w = Cfg.GetInt("w", 0); if (w < MinW) w = (int)Math.Round(DesignW * T.Dpi / 96f * 0.9);
             Size nc = new Size(Width - ClientSize.Width, Height - ClientSize.Height); MinimumSize = new Size(nc.Width + MinW, nc.Height + (int)Math.Round(MinW / Ratio));
-            if (WindowState == FormWindowState.Normal) { ClientSize = FitClient(w); CenterToScreen(); }   // fenêtre déjà agrandie (plein écran) : on ne la remet pas à la taille d'origine, sinon la zone utile ne suit plus la fenêtre
+            if (WindowState == FormWindowState.Normal && StartPosition != FormStartPosition.Manual) { ClientSize = FitClient(w); CenterToScreen(); }   // Manual : place et taille de la dernière fermeture, déjà mises ; fenêtre déjà agrandie (plein écran) : on ne la remet pas à la taille d'origine, sinon la zone utile ne suit plus la fenêtre
             UpdateCiv(); Relayout(); StartServer(); AutoConnect(); StartupProgs.RunAtStart();
         }
         // verrou général : tout le programme est bloqué sauf la touche Lock (rouge quand verrouillé)
@@ -1536,51 +1558,53 @@ namespace HamRadioLink
         bool quitting; bool skipViewWarn;
         public bool CanQuitForUpdate() { try { return Settle(); } catch { return true; } }
         public void QuitForUpdate() { quitting = true; Close(); }
-        public void UpdateNow() { Updater.Disabled = false; string err; Updater.Info i = Updater.Check(out err); if (i == null) { MessageBox.Show(this, err, "Mise à jour"); return; } if (!Updater.IsNewer(i)) { MessageBox.Show(this, "Vous avez la dernière version (" + MainForm.Version + ").", "Mise à jour"); return; } Updater.Propose(this, i, false); }
-        // Rappelle la télécommande masquée (clic sur le journal, ou second lancement du programme).
-        readonly List<RadioDef> wasConnected = new List<RadioDef>();
-        // Télécommande fermée (journal resté ouvert) : les postes sont déconnectés ; ils se reconnectent quand la télécommande revient.
+        // Paramètres > Mise à jour > Vérifier : la réponse d'Internet est attendue hors du fil de l'affichage
+        bool looking;
+        public void UpdateNow()
+        {
+            if (looking) return; looking = true; Updater.Disabled = false; Action<bool> wait = delegate(bool w) { UseWaitCursor = w; if (optDlg != null && !optDlg.IsDisposed) optDlg.UseWaitCursor = w; }; wait(true);
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate
+            {
+                string err; Updater.Info i = Updater.Check(out err);
+                try { BeginInvoke((Action)delegate { looking = false; wait(false); if (i == null) MessageBox.Show(this, err, "Mise à jour"); else if (!Updater.IsNewer(i)) MessageBox.Show(this, "Vous avez la dernière version (" + MainForm.Version + ").", "Mise à jour"); else Updater.Propose(this, i, false); }); } catch { }
+            });
+        }
+        // Télécommande fermée, journal resté ouvert : tous les postes sont déconnectés, et le restent quand elle revient
         void DisconnectForHide()
         {
-            wasConnected.Clear(); Sess keep = act;
-            foreach (Sess s in new List<Sess>(sess)) { if (s.Rig.Link == null) continue; wasConnected.Add(s.Def); try { Activate(s); quiet = true; try { ToggleConnect(); } finally { quiet = false; } } catch { } }
-            try { if (keep != null) Activate(keep); } catch { }
+            wantConn = handoverTo = null; foreach (Sess s in sess.ToArray()) { try { if (s.Rig.Link != null) s.Rig.Disconnect(); } catch { } s.Port = null; s.Shares = false; }
+            try { if (ic != null && ic.IsConnected) ic.ConnectToggle(); } catch { } btnConnect.Checked = false; btnConnect.Text = "CONNECTER"; UpdateSessUi();
         }
-        void ReconnectAfterHide()
-        {
-            if (wasConnected.Count == 0) return; Sess keep = act; List<RadioDef> l = new List<RadioDef>(wasConnected); wasConnected.Clear();
-            foreach (RadioDef r in l) { Sess s = sess.Find(delegate(Sess x) { return x.Def == r; }); if (s == null) continue; try { Activate(s); if (rig.Link == null) { quiet = true; try { ToggleConnect(); } finally { quiet = false; } } } catch { } }
-            try { if (keep != null) Activate(keep); } catch { }
-        }
-        public void BringBack() { Journal.RigState.Enabled = true; Show(); wasConnected.Clear();   /* postes laissés déconnectés */ if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal; Activate(); }
-        void OnClosing(object s, FormClosingEventArgs e)
+        // Rappelle la télécommande masquée (clic sur le journal, ou second lancement du programme).
+        public void BringBack() { if (quitting) return; Journal.RigState.Enabled = true; Show(); if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal; Activate(); }
+        // place et taille de la fenêtre, pour la rouvrir au même endroit
+        void SavePlace()
         {
             try { Rectangle wb = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds; if (wb.Width >= 400 && wb.Height >= 300) { Cfg.SetInt("win.x", wb.X); Cfg.SetInt("win.y", wb.Y); Cfg.SetInt("win.w", wb.Width); Cfg.SetInt("win.h", wb.Height); } Cfg.SetBool("win.max", WindowState == FormWindowState.Maximized); try { Cfg.Set("win.screen", Screen.FromControl(this).DeviceName); } catch { } Cfg.Save(); } catch { }
-            if (!(!quitting && e.CloseReason == CloseReason.UserClosing && Journal.Hub.IsOpen)) { try { if (remote != null) { remote.Dispose(); remote = null; } } catch { } }
-            if (!(!quitting && e.CloseReason == CloseReason.UserClosing && Journal.Hub.IsOpen)) { try { List<Rig> rl0 = new List<Rig>(); foreach (Sess x in sess) rl0.Add(x.Rig); RxAudio.Shutdown(rl0); } catch { } }   // arrêt réel : volume du poste rétabli, écoutes arrêtées
-            if (!(!quitting && e.CloseReason == CloseReason.UserClosing && Journal.Hub.IsOpen)) { try { AcomHub.Shutdown(); } catch { } }
+        }
+        void OnClosing(object s, FormClosingEventArgs e)
+        {
+            if (!importing) SavePlace(); bool user = e.CloseReason == CloseReason.UserClosing;
             // Journal ouvert : fermer la télécommande la masque seulement ; le programme s'arrête à la fermeture du journal.
-            if (!quitting && e.CloseReason == CloseReason.UserClosing && Journal.Hub.IsOpen)
+            if (!quitting && user && Journal.Hub.IsOpen)
             {
-                e.Cancel = true; Journal.RigState.Enabled = false;
-                try { foreach (Sess x in sess) { Ctl p = x.Def.Find("ptt"); if (p != null && x.Rig.Link != null && x.Rig.Tx) x.Rig.Set(p, p.OffSend); } System.Threading.Thread.Sleep(80); } catch { }
-                DisconnectForHide(); Hide();
+                e.Cancel = true; Journal.RigState.Enabled = false; StopAllTx("fenêtre du poste fermée"); DisconnectForHide(); Hide();
                 Journal.Hub.ShowMain = BringBack;
                 Journal.Hub.LogClosed = delegate { if (!Visible && !quitting) { quitting = true; Close(); } };
                 return;
             }
-            quitting = true;
-            if (AppLocked && e.CloseReason == CloseReason.UserClosing && MessageBox.Show(this, "Le programme est verrouillé (touche Lock). Quitter quand même ?", "Verrouillé", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) { e.Cancel = true; return; }
-            try { if (!Settle()) { e.Cancel = true; return; } } catch { }
-            try { SaveLink(); } catch { } try { if (ic != null) ic.Shutdown(); } catch { } try { Journal.Hub.Shutdown(); } catch { }
+            // les questions d'abord, pendant que tout marche encore : « Annuler » ne change rien
+            bool stay = AppLocked && user && !importing && MessageBox.Show(this, "Le programme est verrouillé (touche Lock). Quitter quand même ?", "Verrouillé", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes;
+            if (!stay && !importing) { try { stay = !Settle(user); } catch { } }
+            if (stay) { e.Cancel = true; quitting = Program.Again = false; if (!Visible) BringBack(); return; }
+            quitting = true; StopAllTx("fermeture du programme"); timer.Stop();      // l'émission avant tout le reste : la suite peut durer (sauvegarde du journal)
+            try { if (remote != null) { remote.Dispose(); remote = null; } } catch { }
+            if (!importing) try { SaveLink(); if (HW.Edit) cur.SaveCat(); Cfg.SetInt("w", ClientSize.Width); Cfg.Set("radio", cur.Key); Cfg.Save(); } catch { }
+            try { RxAudio.Shutdown(sess.ConvertAll(delegate(Sess x) { return x.Rig; })); } catch { }   // volume du poste rétabli, écoutes arrêtées
+            try { if (ic != null) ic.Shutdown(); } catch { } foreach (Sess x in sess) try { x.Rig.Disconnect(); } catch { }
+            try { AcomHub.Shutdown(); } catch { } Cfg.Flush(); Hide(); try { Journal.Hub.Shutdown(e.CloseReason == CloseReason.WindowsShutDown); } catch { }
             try { foreach (Form of in new List<Form>(Application.OpenForms.Cast<Form>())) if (of != this && !of.IsDisposed && !(of.GetType().Namespace ?? "").EndsWith("Journal")) of.Close(); } catch { }   // fenêtres encore ouvertes (saisies, réglages… ; jamais le journal) : elles se ferment avec le programme, aucune ne le retient
-            try
-            {
-                foreach (Sess x in sess) { Ctl p = x.Def.Find("ptt"); if (p != null && x.Rig.Link != null && x.Rig.Tx) x.Rig.Set(p, p.OffSend); }
-                if (HW.Edit) cur.SaveCat();
-                if (!importing) { Cfg.SetInt("w", ClientSize.Width); Cfg.Set("radio", cur.Key); Cfg.Save(); } System.Threading.Thread.Sleep(80); foreach (Sess x in sess) x.Rig.Disconnect();
-            }
-            catch { }
+            Cfg.Flush();
         }
 
         // ============================================================ essais automatiques (captures d'écran)
@@ -1603,6 +1627,31 @@ namespace HamRadioLink
             t.Start();
         }
         Form shotEd; bool keepOpen;
+        // Essai (--shot=…,echap) : Échap coupe l'émission quand une liste a le clavier et quand le programme est verrouillé ; PTT tenu au clavier, relâché après un changement de poste. Résultat dans <données>\echap.txt
+        void EscapeTest()
+        {
+            string lg = System.IO.Path.Combine(Cfg.Dir ?? ".", "echap.txt"); Rig one = rig; Ctl p = cur.Find("ptt"); int step = 0; Action<string> say = delegate(string t) { System.IO.File.AppendAllText(lg, t + "\r\n"); };
+            Func<bool> tx = delegate { return ic != null ? ic.CatRig.Ptt : one.Tx; }; Action on = delegate { if (ic != null) ic.CatRig.SetPtt(true); else one.Set(p, p.OnSend); };
+            Action<Control> esc = delegate(Control c) { Message m = Message.Create(c.Handle, 0x100, (IntPtr)27, IntPtr.Zero); c.PreProcessMessage(ref m); };      // même chemin qu'une vraie touche
+            System.Windows.Forms.Timer q = new System.Windows.Forms.Timer(); q.Interval = 700;
+            q.Tick += delegate
+            {
+                if (step == 0 && ic == null && (!one.Connected || one.Loading)) return;      // le poste simulé n'a pas fini d'être lu
+                switch (step++)
+                {
+                    case 0: ActiveControl = cbRadio; on(); break;
+                    case 1: say("liste : émission " + tx()); esc(cbRadio); break;
+                    case 2: say("liste, après Échap : émission " + tx()); ((INavFace)this).NavFocus(); on(); break;
+                    case 3: say("face : émission " + tx()); esc(ic != null ? (Control)ic : this); break;
+                    case 4: say("face, après Échap : émission " + tx()); on(); break;
+                    case 5: ToggleAppLock(); say("verrouillé : émission " + tx()); esc(this); break;
+                    case 6: say("verrouillé, après Échap : émission " + tx()); ToggleAppLock(); if (ic != null) { q.Stop(); say("fin"); } else RunShortcut("ptt-hold", Keys.F8); break;
+                    case 7: say("PTT tenu : émission " + one.Tx); cbRadio.SelectedIndex = radios.FindIndex(delegate(RadioDef r) { return r.Key == (one.Def.Key == "ftdx10" ? "ft991a" : "ftdx10"); }); break;
+                    case 8: say("autre poste choisi (" + cur.Key + ") : émission " + one.Tx); OnKeyUp(new KeyEventArgs(Keys.F8)); break;
+                    case 9: say("touche relâchée : émission " + one.Tx); say("fin"); q.Stop(); break;
+                }
+            }; q.Start();
+        }
         // Essai réel en émission (--shot=…,rostx) : TUNE sur le poste connecté, alerte ROS à seuil bas, puissance réduite puis rétablie ; journal dans <données>\rostx.txt
         void RosTxTest()
         {
@@ -1767,6 +1816,27 @@ namespace HamRadioLink
                         break;
                     case "server": { ServerDlg sv = new ServerDlg(); sv.StartPosition = FormStartPosition.CenterScreen; sv.Show(this); } break;
                     case "applock": ToggleAppLock(); break;
+                    case "nav": VoiceNavTest.Walk(this); break;
+                    case "relance":      // essai : réglages importés, le programme se ferme sans rien écrire par-dessus, puis repart avec eux
+                        System.IO.File.AppendAllText(System.IO.Path.Combine(Cfg.Dir ?? ".", "relance.txt"), "w=" + Cfg.Get("w", "") + " radio=" + Cfg.Get("radio", "") + " relance=" + Cfg.Get("essai.relance", "") + "\r\n");
+                        if (Cfg.Get("essai.relance", "") == "") { Cfg.Import(Cfg.Dump() + "essai.relance=1\r\nw=1234\r\nradio=ftdx10\r\n"); Relaunch(true); } break;
+                    case "echap": EscapeTest(); break;
+                    case "masque":
+                        {   // essai : journal ouvert, la croix de la fenêtre du poste la masque et déconnecte tout ; retour, puis fermeture du journal = fin du programme. Résultat dans <données>\masque.txt
+                            string lg = System.IO.Path.Combine(Cfg.Dir ?? ".", "masque.txt"); int st = 0; Action<string> say = delegate(string t) { System.IO.File.AppendAllText(lg, t + " : fenêtre visible " + Visible + ", poste relié " + (ic != null ? ic.IsConnected : rig.Link != null) + ", émission " + (ic != null ? ic.Transmitting : rig.Tx) + ", bouton « " + btnConnect.Text + " », journal ouvert " + Journal.Hub.IsOpen + "\r\n"); };
+                            MessageBox.Fake = delegate(string t, string c, MessageBoxButtons b) { System.IO.File.AppendAllText(lg, "message : " + t.Replace("\r", " ").Replace("\n", " ") + "\r\n"); return DialogResult.No; }; ShowLog();
+                            System.Windows.Forms.Timer q = new System.Windows.Forms.Timer(); q.Interval = 1100; q.Tick += delegate
+                            {
+                                switch (st++)
+                                {
+                                    case 0: if (ic != null) ic.CatRig.SetPtt(true); else rig.Set(cur.Find("ptt"), cur.Find("ptt").OnSend); break;
+                                    case 1: say("avant"); Close(); say("croix"); break;
+                                    case 2: BringBack(); say("retour"); break;
+                                    case 3: Close(); say("croix encore"); q.Stop(); foreach (Form f in new List<Form>(Application.OpenForms.Cast<Form>())) if (f.GetType().Name == "LogbookForm") f.Close(); System.IO.File.AppendAllText(lg, "journal fermé\r\n"); break;
+                                }
+                            }; q.Start();
+                        }
+                        break;
                     case "txbtn": { Ctl p = cur.Find("ptt"); if (p != null) { Cfg.SetInt("ptt.timeout." + cur.Key, 300); rig.Set(p, p.OnSend); rig.PttButtonStart(); } } break;
                     case "two": { int ix = radios.FindIndex(delegate(RadioDef r) { return r.Key == "ft991a"; }); cbRadio.SelectedIndex = ix; IfaceSet(2); ToggleConnect(); } break;
                     case "lay7760": System.IO.File.WriteAllText("lay7760.txt", ic.TestLayout()); break;

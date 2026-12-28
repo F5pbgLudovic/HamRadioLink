@@ -12,7 +12,7 @@ namespace HamRadioLink.Journal
     {
         public static readonly string[] Codes = { "fr", "en", "de", "es", "it", "nl", "pt", "pl", "cs", "sk", "sl", "hr", "hu", "ro", "bg", "el", "sv", "da", "nb", "fi", "et", "lv", "lt" };
         public static readonly string[] Names = { "Français", "English", "Deutsch", "Español", "Italiano", "Nederlands", "Português", "Polski", "Čeština", "Slovenčina", "Slovenščina", "Hrvatski", "Magyar", "Română", "Български", "Ελληνικά", "Svenska", "Dansk", "Norsk", "Suomi", "Eesti", "Latviešu", "Lietuvių" };
-        static string code; static Dictionary<string, string> table;
+        static string code; static Dictionary<string, string> table, english;   // english : secours d'un texte pas encore traduit dans la langue choisie
         const char BS = (char)92;
 
         public static string Code
@@ -23,9 +23,11 @@ namespace HamRadioLink.Journal
         static string ReadSetting() { try { return HamRadioLink.Cfg.Get("jn.lang", "fr"); } catch { return "fr"; } }
         static void Load(string c)
         {
-            code = Array.IndexOf(Codes, c) >= 0 ? c : "fr"; table = null; if (code == "fr") return;
-            try { string gz; if (TrData.Gz.TryGetValue(code, out gz)) table = Parse(gz); } catch { table = null; }
+            string k = Array.IndexOf(Codes, c) >= 0 ? c : "fr"; Dictionary<string, string> t = null, e = null;
+            if (k != "fr") { t = Table(k); e = k == "en" ? t : Table("en"); }
+            table = t; english = e; code = k;   // la langue en dernier : un autre fil ne la voit qu'une fois ses textes prêts
         }
+        static Dictionary<string, string> Table(string k) { try { string gz; return TrData.Gz.TryGetValue(k, out gz) ? Parse(gz) : null; } catch { return null; } }
         static Dictionary<string, string> Parse(string b64)
         {
             Dictionary<string, string> d = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -53,9 +55,9 @@ namespace HamRadioLink.Journal
         // Traduit un texte français (les espaces de début et de fin sont conservés).
         public static string T(string fr)
         {
-            if (string.IsNullOrEmpty(fr)) return fr; string c = Code; if (c == "fr" || table == null) return fr;
+            if (string.IsNullOrEmpty(fr) || Code == "fr") return fr; Dictionary<string, string> d = table, e = english; if (d == null && e == null) return fr;
             int a = 0, z = fr.Length; while (a < z && char.IsWhiteSpace(fr[a])) a++; while (z > a && char.IsWhiteSpace(fr[z - 1])) z--; if (a == z) return fr;
-            string core = fr.Substring(a, z - a), t; if (!table.TryGetValue(core, out t) || t.Length == 0) return fr;
+            string core = fr.Substring(a, z - a), t = null; if ((d == null || !d.TryGetValue(core, out t) || t.Length == 0) && (e == null || !e.TryGetValue(core, out t) || t.Length == 0)) return fr;
             return fr.Substring(0, a) + t + fr.Substring(z);
         }
     }

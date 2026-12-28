@@ -8,17 +8,22 @@ using System.Windows.Forms;
 
 namespace HamRadioLink
 {
-    // Essai de la voix (HRL_ONLY=voix, ou une partie : voixt, voixf, voixp, voixm = VoiceWordsTest ; ordres parlés, VoiceCmdTest : voixo, voixc, voixe) : textes, tous les postes, annonces sur le poste virtuel, touches, file d'attente, fabrication du son. Aucun son audible : lecteur factice, puis lecture à volume nul.
+    // Essai de la voix (HRL_ONLY=voix, ou une partie : voixt, voixf, voixp, voixm = VoiceWordsTest ; ordres parlés, VoiceCmdTest : voixo, voixc, voixe, voixw1, voixw2, voixd) : textes, tous les postes, annonces sur le poste virtuel, touches, file d'attente, fabrication du son. Aucun son audible : lecteur factice, puis lecture à volume nul.
     public static class VoiceTest
     {
         static readonly List<string> heard = new List<string>();
         static string All() { lock (heard) return string.Join(" | ", heard.ToArray()); }
         static void Clear() { lock (heard) heard.Clear(); }
         static bool Heard(string s) { lock (heard) return heard.Exists(delegate(string x) { return x == s; }); }
+        // langues de la voix : dans chacune, tout ce qui est dit doit avoir sa traduction
+        static readonly string dump = Environment.GetEnvironmentVariable("HRL_PHRASES");      // fichier où noter tout ce que les essais font dire
+        public static void Dump(string text) { if (dump != null) lock (dump) File.AppendAllText(dump, text + "\r\n"); }
+        public static void Cover(string text) { Dump(text); foreach (string c in VoiceLang.Codes) { int n = VoiceLang.Unknown.Count; VoiceLang.To(c, text); if (VoiceLang.Unknown.Count > n && lost.Count < 60) lost.Add(c + " : " + text); } } static readonly List<string> lost = new List<string>();
+        public static void Covered(Action<bool, string> check, string what) { check(VoiceLang.Unknown.Count == 0, "langues, " + what + " : mots sans traduction : " + string.Join(", ", new List<string>(VoiceLang.Unknown).ToArray()) + "  dans  " + string.Join(" ; ", lost.ToArray())); VoiceLang.Unknown.Clear(); lost.Clear(); }
 
         public static void Run(Action<bool, string> check, Action<string> info, string part)
         {
-            bool every = part == "voix"; if (every || part == "voixt") { Texts(check); Radios254(check, info); } if (every || part == "voixf") { Queue(check); Sound(check, info); } if (every || part == "voixm") VoiceWordsTest.Run(check, info); if (every || part == "voixp") Live(check, info); if (every || part == "voixo" || part == "voixc" || part == "voixe") VoiceCmdTest.Run(check, info, part);      // voixt : textes ; voixf : file et son ; voixp : poste virtuel
+            Cfg.Set("voix.langue", "fr"); bool every = part == "voix"; if (every || part == "voixl") VoiceLangTest.Run(check, info); if (every || part == "voixt") { Texts(check); Radios254(check, info); } if (every || part == "voixf") { Queue(check); Sound(check, info); } if (every || part == "voixm") VoiceWordsTest.Run(check, info); if (every || part == "voixp") Live(check, info); if (every || part == "voixo" || part == "voixc" || part == "voixe" || part == "voixa" || part == "voixd" || part.StartsWith("voixw")) VoiceCmdTest.Run(check, info, part);      // voixt : textes ; voixf : file et son ; voixp : poste virtuel
             Voice.Sink = null; Voice.OnAir = false; Cfg.SetBool("voix.on", false);
         }
 
@@ -27,7 +32,6 @@ namespace HamRadioLink
             string[,] f = { { "14230500", "14 mégahertz 230 virgule 5" }, { "7090000", "7 mégahertz zéro 90" }, { "14005000", "14 mégahertz zéro zéro 5" }, { "14000000", "14 mégahertz zéro zéro zéro" }, { "3500000", "3 mégahertz 500" }, { "14074250", "14 mégahertz zéro 74 virgule 25" },
                 { "14230050", "14 mégahertz 230 virgule zéro 5" }, { "14230005", "14 mégahertz 230 virgule zéro zéro 5" }, { "137500", "137 virgule 5 kilohertz" }, { "472000", "472 kilohertz" }, { "145500000", "145 mégahertz 500" }, { "0", "fréquence inconnue" } };
             for (int i = 0; i < f.GetLength(0); i++) check(VoiceText.Freq(long.Parse(f[i, 0])) == f[i, 1], "voix, fréquence " + f[i, 0] + " : « " + VoiceText.Freq(long.Parse(f[i, 0])) + " » au lieu de « " + f[i, 1] + " »");
-            check(VoiceText.FreqShort(14231000) == "231" && VoiceText.FreqShort(7090500) == "zéro 90 virgule 5", "voix, fréquence courte : " + VoiceText.FreqShort(14231000) + " / " + VoiceText.FreqShort(7090500));
             check(VoiceText.Band(14200000) == "20 mètres" && VoiceText.Band(433000000) == "70 centimètres" && VoiceText.Band(12000000) == "", "voix, bandes : " + VoiceText.Band(14200000) + " / " + VoiceText.Band(433000000) + " / " + VoiceText.Band(12000000));
             string[,] s = { { "USB", "U S B" }, { "CW-R", "C W R" }, { "FM-N", "F M étroite" }, { "RTTY", "R T T Y" }, { "AMP 2", "préampli 2" }, { "AMP2", "préampli 2" }, { "ANT1", "antenne 1" }, { "12 dB", "12 décibels" }, { "-5", "moins 5" }, { "300-2700", "300 à 2700" }, { "2.4k", "2 virgule 4 kilohertz" },
                 { "2400 Hz", "2400 hertz" }, { "OFF", "arrêt" }, { "SLOW", "lent" }, { "50 %", "50 pour cent" }, { "+10", "plus 10" }, { "C4FM", "C 4 F M" }, { "DATA1", "data 1" }, { "100 W", "100 watts" }, { "2.0 kHz", "2 kilohertz" }, { "067.0 Hz", "67 hertz" }, { "DCS 023", "D C S zéro 23" }, { "ARRÊT", "arrêt" }, { "SOUS-RX", "sous R X" }, { "DUP-", "duplex moins" }, { "CWN", "C W étroite" }, { "AGC", "A G C" }, { "BANDE", "bande" } };
@@ -54,7 +58,8 @@ namespace HamRadioLink
                 }
             }
             check(bad.Count == 0, "voix, textes imprononçables : " + bad.Count + " (" + string.Join(" ; ", bad.GetRange(0, Math.Min(12, bad.Count)).ToArray()) + ")"); info("  (info) voix : " + n + " postes, " + dump.Count + " textes différents");
-            string file = Environment.GetEnvironmentVariable("HRL_VOIXDUMP"); if (file != null) { StringBuilder o = new StringBuilder(); foreach (KeyValuePair<string, string> kv in dump) o.Append(kv.Key + "  =>  " + kv.Value + "\r\n"); File.WriteAllText(file, o.ToString(), Encoding.UTF8); }
+            foreach (string t in new HashSet<string>(dump.Values)) Cover(t); Covered(check, "254 postes");
+            string file = Environment.GetEnvironmentVariable("HRL_VOIXDUMP"); if (file != null) { StringBuilder o = new StringBuilder(); foreach (KeyValuePair<string, string> kv in dump) o.Append(kv.Key + "  =>  " + kv.Value + "\r\n"); File.WriteAllText(file, o.ToString(), Encoding.UTF8); foreach (string c in VoiceLang.Codes) { o.Length = 0; foreach (string t in new SortedSet<string>(dump.Values, StringComparer.Ordinal)) if (t.Length > 0) o.Append(t + "  =>  " + VoiceLang.To(c, t) + "\r\n"); File.WriteAllText(file + "." + c, o.ToString(), Encoding.UTF8); } }
         }
 
         // ------------------------------------------------------------ poste virtuel : mêmes appels que dans le programme (dix par seconde)
@@ -65,7 +70,7 @@ namespace HamRadioLink
 
         static void Live(Action<bool, string> check, Action<string> info)
         {
-            string err; bool gate = Rig.NoGate; Rig.NoGate = false; RadioDef d = Radios.ByKey("ft2000"); d.LoadUser(); rig = new Rig(); VoiceWatch.TestReset(delegate { return rig; }, delegate { return new List<Rig> { rig }; }); Voice.Sink = delegate(string t, int p) { lock (heard) heard.Add(t); };
+            string err; bool gate = Rig.NoGate; Rig.NoGate = false; RadioDef d = Radios.ByKey("ft2000"); d.LoadUser(); rig = new Rig(); VoiceWatch.TestReset(delegate { return rig; }, delegate { return new List<Rig> { rig }; }); Voice.Sink = delegate(string t, int p) { lock (heard) heard.Add(t); Cover(t); };
             // voix coupée : rien, et ses touches ne sont pas prises
             Cfg.SetBool("voix.on", false); Clear(); check(!VoiceWatch.Key(Keys.F5, false) && All() == "", "voix coupée : F5 n'est pas prise");
             check(VoiceWatch.Key(VoiceWatch.ToggleKey, false) && Voice.On && All().StartsWith("Voix activée. majuscule F 5, liste des touches.") && All().EndsWith("Aucun poste connecté."), "voix, Ctrl+Maj+V : mise en marche annoncée (" + All() + ")");
@@ -77,7 +82,7 @@ namespace HamRadioLink
             Ctl fa = d.Find("fa"), fb = d.Find("fb"), md = d.Find("md0"), pw = d.Find("pwr"), nb = d.Find("nb"), vox = d.Find("vox"), ptt = d.Find("ptt");
             // le cadran tourne : une seule phrase, à l'arrêt
             rig.Set(fa, "14200000"); Until(delegate { return rig.GetL("fa") == 14200000; }, 4000); Pump(1500); Clear();
-            for (int i = 1; i <= 12; i++) { rig.Set(fa, (14200000 + i * 500).ToString()); Pump(150); } string during = All(); Pump(1200); check(during == "" && All() == "206", "voix, cadran : rien pendant le mouvement (" + during + "), puis « " + All() + " » au lieu de « 206 »");
+            for (int i = 1; i <= 12; i++) { rig.Set(fa, (14200000 + i * 500).ToString()); Pump(150); } string during = All(); Pump(1200); check(during == "" && All() == "14 mégahertz 206", "voix, cadran : rien pendant le mouvement (" + during + "), puis « " + All() + " » au lieu de « 14 mégahertz 206 »");
             // changement de bande, puis de mode
             Pump(2600); Clear(); rig.Set(fa, "7090000"); Pump(1800); check(All() == "40 mètres, 7 mégahertz zéro 90", "voix, changement de bande : " + All());
             Pump(2600); Clear(); string lsb = Code("md0", "LSB"), usb = Code("md0", "USB"); rig.Set(md, usb); Pump(1500); Clear(); rig.Set(md, lsb); Pump(1500); check(All() == "L S B", "voix, mode : " + All());
@@ -92,7 +97,7 @@ namespace HamRadioLink
             Ctl vs = d.Find("vs"); if (vs != null && fb != null) { rig.Set(fb, "14100000"); Pump(1500); Clear(); rig.Set(vs, "1"); Pump(1500); check(All() == "V F O B, 14 mégahertz 100", "voix, VFO B : " + All()); rig.Set(vs, "0"); Pump(3000); }
             // émission : silence au haut-parleur, parole au casque ; lecture du ROS après coup
             Clear(); rig.Set(ptt, ptt.OnSend); Until(delegate { return rig.Tx; }, 3000); Pump(300); check(rig.Tx && Voice.OnAir && Voice.Muted, "voix : l'émission la rend muette"); VoiceWatch.Read("v-freq"); Pump(900); check(All() == "", "voix, haut-parleur en émission : rien (" + All() + ")");
-            Voice.Say("Attention. Essai.", Voice.Alert, null); check(Heard("Attention. Essai."), "voix : une alerte est retenue même en émission"); rig.Set(ptt, ptt.OffSend); Until(delegate { return !rig.Tx; }, 3000); Clear(); Pump(1200); check(All() == "réception", "voix, fin d'émission : " + All());
+            Voice.Say("Attention. Émission coupée automatiquement après 3 minutes.", Voice.Alert, null); check(Heard("Attention. Émission coupée automatiquement après 3 minutes."), "voix : une alerte est retenue même en émission"); rig.Set(ptt, ptt.OffSend); Until(delegate { return !rig.Tx; }, 3000); Clear(); Pump(1200); check(All() == "réception", "voix, fin d'émission : " + All());
             Clear(); VoiceWatch.Read("v-ros"); check(Regex.IsMatch(All(), "^R O S .+ à la dernière émission\\.$"), "voix, ROS après l'émission : " + All());
             Pump(2600); Clear(); check(VoiceWatch.Key(Keys.Shift | Keys.F7, false) && Voice.Headset && All().StartsWith("Écoute au casque"), "voix, Maj+F7 : " + All()); Clear(); rig.Set(ptt, ptt.OnSend); Pump(900); check(All() == "émission", "voix, casque en émission : " + All()); VoiceWatch.Read("v-freq"); check(Heard("V F O A, 7 mégahertz zéro 95."), "voix, casque : lecture en émission (" + All() + ")");
             rig.Set(ptt, ptt.OffSend); Pump(1300); VoiceWatch.Key(Keys.Shift | Keys.F7, false); check(!Voice.Headset, "voix, Maj+F7 : retour au haut-parleur");
@@ -109,7 +114,7 @@ namespace HamRadioLink
             check(Shortcuts.UsedBy(d, VoiceWatch.ToggleKey, "log") != null, "voix : Ctrl+Maj+V refusée aux autres commandes");
             // déconnexion voulue, puis voix coupée
             Pump(500); Clear(); rig.Disconnect(); Pump(400); check(All() == "F T 2000 déconnecté.", "voix, déconnexion : " + All()); Clear(); VoiceWatch.Key(VoiceWatch.ToggleKey, false); check(!Voice.On && All() == "Voix coupée.", "voix, Ctrl+Maj+V : arrêt annoncé (" + All() + ")"); Clear(); Voice.Say("rien", Voice.Info, null); check(All() == "", "voix coupée : plus aucune annonce");
-            Voice.Sink = null; Rig.NoGate = gate;
+            Voice.Sink = null; Rig.NoGate = gate; Covered(check, "annonces du poste virtuel");
         }
         static void AlertProbe(string radio, string text) { VoiceWatch.TestAlarm(radio, text); }
 
@@ -130,6 +135,10 @@ namespace HamRadioLink
                 Voice.OnAir = true; Voice.Say("info", Voice.Info, null); Voice.Say("alerte 1", Voice.Alert, "a"); Voice.Say("alerte 2", Voice.Alert, "a"); Thread.Sleep(500); lock (ends) check(ends.Count == 0, "voix, file : rien ne sort pendant l'émission"); Voice.OnAir = false; s = done(); check(s == "alerte 2", "voix, file : la dernière alerte est dite après l'émission (" + s + ")");
                 Voice.Say("alerte", Voice.Alert, null); starts("alerte"); Voice.OnAir = true; until(delegate { lock (ends) return ends.Count > 0; }); Thread.Sleep(150); lock (ends) check(ends.Count == 1, "voix, file : l'alerte coupée attend la fin de l'émission"); Voice.OnAir = false; s = done(); check(s == "alerte (coupée) | alerte", "voix, file : une alerte coupée par l'émission est redite en entier (" + s + ")");
                 Voice.Say("longue", Voice.Info, null); Voice.Say("autre", Voice.Info, null); starts("longue"); Voice.Stop(); s = done(); check(s == "longue (coupée)", "voix, file : silence immédiat à la demande (" + s + ")");
+                // arrivée sur la fenêtre : « HamRadioLink » coupe une annonce, attend la fin d'une réponse ou d'une alerte, et « Répéter » redira toujours la phrase d'avant (le lecteur factice note Voice.Last, d'où le même nom deux fois)
+                Voice.Say("longue", Voice.Info, null); Voice.Say("autre", Voice.Info, null); starts("longue"); VoiceWatch.Arrived(); s = done(); check(s == "longue (coupée) | longue", "voix, file : l'arrivée sur la fenêtre remplace les annonces (" + s + ")");
+                foreach (int p in new int[] { Voice.Ask, Voice.Alert }) { VoiceWatch.Told(false); Voice.Say("phrase", p, null); starts("phrase"); VoiceWatch.Arrived(); s = done(); check(s == "phrase | phrase" && Voice.Last == "phrase", "voix, file : l'arrivée sur la fenêtre attend la fin d'une réponse ou d'une alerte (" + s + ")"); }
+                VoiceWatch.Arrived(); s = done(); check(s == "", "voix, file : l'arrivée sur la fenêtre dite deux fois en deux secondes (" + s + ")");
             }
             finally { Voice.PlayWith = real; }
         }

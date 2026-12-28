@@ -95,7 +95,7 @@ namespace HamRadioLink.Journal
         public static void Import(IWin32Window owner)
         {
             using (OpenFileDialog d = new OpenFileDialog { Title = Tr.T("Importer un thème"), Filter = Tr.T("Thème HamRadioLink") + " (*.hrltheme)|*.hrltheme|*.*|*.*" })
-                if (d.ShowDialog(owner) == DialogResult.OK) { try { Theme.ImportFile(d.FileName); } catch (Exception ex) { MessageBox.Show(owner, ex.Message, "Thèmes"); } }
+                if (d.ShowDialog(owner) == DialogResult.OK) { try { Theme.ImportFile(d.FileName); } catch (Exception ex) { MessageBox.Show(owner, ex.Message, Tr.T("Thèmes")); } }
         }
     }
 
@@ -111,27 +111,27 @@ namespace HamRadioLink.Journal
             int y = 78;
             for (int i = 0; i < 16; i++)
             {
-                int k = i; Label l = Ui.Lbl(this, ThemeDef.FieldNames[i], 12, y + 4, 280); l.Cursor = Cursors.Hand; l.Click += delegate { Pick(k); };
+                int k = i; Label l = Ui.Lbl(this, Tr.T(ThemeDef.FieldNames[i]), 12, y + 4, 280); l.Cursor = Cursors.Hand; l.Click += delegate { Pick(k); };
                 sw[i] = new Swatch { Location = new Point(300, y), Size = new Size(80, 26) }; sw[i].Click += delegate { Pick(k); }; Controls.Add(sw[i]);
                 hx[i] = Ui.Lbl(this, "", 392, y + 4, 90); y += 28;
             }
-            Ui.Btn(this, Tr.T("Rétablir les couleurs d'origine de ce thème"), 12, 524, 300, 28, (s, e) => { if (MessageBox.Show(this, Tr.T("Rétablir toutes les couleurs d'origine du thème « ") + Theme.Cur.Name + " » ?", "Thèmes", MessageBoxButtons.YesNo) == DialogResult.Yes) { Theme.ResetTheme(Theme.Index); Fill(); } });
+            Ui.Btn(this, Tr.T("Rétablir les couleurs d'origine de ce thème"), 12, 524, 300, 28, (s, e) => { if (MessageBox.Show(this, Tr.T("Rétablir toutes les couleurs d'origine du thème « ") + Theme.Cur.Name + " » ?", Tr.T("Thèmes"), MessageBoxButtons.YesNo) == DialogResult.Yes) { Theme.ResetTheme(Theme.Index); Fill(); } });
             Ui.Btn(this, Tr.T("Fermer"), 458, 524, 90, 28, (s, e) => Close());
             ClientSize = new Size(560, 600);
             Ui.Btn(this, Tr.T("Créer un nouveau thème..."), 12, 560, 200, 28, (s, e) =>
             {
                 string n = Ui.Prompt(this, Tr.T("Nom du nouveau thème (il reprend les couleurs actuelles ; le thème de départ retrouve ses couleurs d'origine) :"), Theme.Cur.Name + " - perso");
                 if (n == null || n.Trim().Length == 0) return;
-                try { Theme.CreateFromCurrent(n); Fill(); } catch (Exception ex) { MessageBox.Show(this, ex.Message, "Thèmes"); }
+                try { Theme.CreateFromCurrent(n); Fill(); } catch (Exception ex) { MessageBox.Show(this, ex.Message, Tr.T("Thèmes")); }
             });
             Ui.Btn(this, Tr.T("Exporter ce thème..."), 220, 560, 170, 28, (s, e) =>
             {
                 using (SaveFileDialog d = new SaveFileDialog { Title = Tr.T("Exporter ce thème"), Filter = Tr.T("Thème HamRadioLink") + " (*.hrltheme)|*.hrltheme", DefaultExt = "hrltheme", FileName = Theme.Cur.Name.Replace(':', ' ').Replace('/', ' ').Replace('\\', ' ') })
-                    if (d.ShowDialog(this) == DialogResult.OK) { try { Theme.Export(d.FileName); } catch (Exception ex) { MessageBox.Show(this, ex.Message, "Thèmes"); } }
+                    if (d.ShowDialog(this) == DialogResult.OK) { try { Theme.Export(d.FileName); } catch (Exception ex) { MessageBox.Show(this, ex.Message, Tr.T("Thèmes")); } }
             });
             Button del = Ui.Btn(this, Tr.T("Supprimer ce thème"), 398, 560, 150, 28, (s, e) =>
             {
-                if (Theme.Cur.Custom && MessageBox.Show(this, Tr.T("Supprimer le thème « ") + Theme.Cur.Name + " » ?", "Thèmes", MessageBoxButtons.YesNo) == DialogResult.Yes) { Theme.DeleteCurrent(); Fill(); }
+                if (Theme.Cur.Custom && MessageBox.Show(this, Tr.T("Supprimer le thème « ") + Theme.Cur.Name + " » ?", Tr.T("Thèmes"), MessageBoxButtons.YesNo) == DialogResult.Yes) { Theme.DeleteCurrent(); Fill(); }
             }); delBtn = del;
             Theme.Changed += Fill; Disposed += delegate { Theme.Changed -= Fill; }; Fill();
         }
@@ -140,7 +140,7 @@ namespace HamRadioLink.Journal
         bool Dlg() { return scope.SelectedIndex == 1 && Theme.Cur.Dlg != null; }
         void Fill()
         {
-            title.Text = Theme.Cur.Name + " : cliquez sur une couleur pour la changer";
+            title.Text = Theme.Cur.Name + Tr.T(" : cliquez sur une couleur pour la changer");
             if (delBtn != null) delBtn.Enabled = Theme.Cur.Custom;
             scope.Enabled = Theme.Cur.Dlg != null; if (Theme.Cur.Dlg == null && scope.SelectedIndex != 0) scope.SelectedIndex = 0;
             ThemeDef d = Def();
@@ -148,7 +148,7 @@ namespace HamRadioLink.Journal
         }
         void Pick(int k)
         {
-            ThemeDef d = Def(); using (ColorPicker p = new ColorPicker(ThemeDef.FieldNames[k], Theme.C(d[k])))
+            ThemeDef d = Def(); using (ColorPicker p = new ColorPicker(Tr.T(ThemeDef.FieldNames[k]), Theme.C(d[k])))
                 if (p.ShowDialog(this) == DialogResult.OK) { Theme.SetColor(Theme.Index, Dlg(), k, (p.Result.R << 16) | (p.Result.G << 8) | p.Result.B); }
         }
     }

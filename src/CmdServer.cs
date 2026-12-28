@@ -30,26 +30,80 @@ namespace HamRadioLink
         public CmdServer(Func<Rig> getRig, int port, bool net)
         {
             this.getRig = getRig; ls = new TcpListener(net ? IPAddress.Any : IPAddress.Loopback, Math.Max(0, port)); NetUtil.StartNoInherit(ls); Port = ((IPEndPoint)ls.LocalEndpoint).Port;
-            Thread t = new Thread(Accept); t.IsBackground = true; t.Priority = ThreadPriority.AboveNormal; t.Start();
+            Thread t = new Thread(Accept); t.IsBackground = true; t.Priority = ThreadPriority.AboveNormal; t.Start(); watch = new System.Threading.Timer(Check, null, 500, 500);
         }
-        public void Dispose() { run = false; try { ls.Stop(); } catch { } lock (cl) { foreach (TcpClient c in cl) try { c.Close(); } catch { } cl.Clear(); } }
+        public void Dispose()
+        {
+            run = false; try { if (ls != null) ls.Stop(); } catch { } try { if (watch != null) watch.Dispose(); } catch { }
+            Keyed k; lock (kl) { k = keyed; keyed = null; } if (k != null) { bool on = false; try { on = k.Tx(); } catch { } if (on) Cut(k, "le serveur de commande a été arrêté"); }
+            lock (cl) { foreach (TcpClient c in cl) try { c.Close(); } catch { } cl.Clear(); }
+        }
+
+        // ---- émission lancée par un logiciel relié au serveur : s'il disparaît (fermé, planté, réseau coupé) ou se fige pendant l'émission, le poste repasse en réception
+        class Keyed { public Func<bool> Tx; public Action Off; public string Radio, Ip; public TcpClient C; public int At, Last, LostAt; public bool Lost; }
+        Keyed keyed; readonly object kl = new object(); readonly System.Threading.Timer watch;
+        public static int LostMs = 5000, SilentMs = 180000;      // déconnecté : 5 s (un logiciel qui ouvre une connexion par ordre a le temps de revenir) ; relié mais muet : 3 min (un logiciel de trafic interroge le poste sans arrêt, même pendant une très longue émission)
+        static readonly Regex txOrder = new Regex(@"^(?:\[\d+\]\s*)?set\s+button-select\s+\{?(?:TX|MOX|PTT)\}?\s+([01])$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        static bool IsTxOff(string cmd) { Match m = txOrder.Match(cmd); return m.Success && m.Groups[1].Value == "0"; }
+        // après chaque ordre d'un client ; born = instant de sa connexion
+        void Follow(TcpClient c, string ip, int born, string msg, string reply)
+        {
+            int now = Environment.TickCount; Match m = txOrder.Match(msg); Keyed old = null;
+            lock (kl)
+            {
+                if (keyed != null && keyed.Lost && keyed.Ip == ip && unchecked(born - keyed.LostAt) >= 0) { keyed.C = c; keyed.Lost = false; }      // le logiciel est revenu : même adresse, connexion plus récente que la coupure
+                if (keyed != null && keyed.C == c) keyed.Last = now;
+                if (!m.Success || reply != "OK") return;
+                if (m.Groups[1].Value == "0") { old = keyed; keyed = null; }
+                else
+                {
+                    IC7760.Rig ir = IcRig != null ? IcRig() : null; Rig r = ir == null ? rig : null; Keyed k = new Keyed(); k.C = c; k.Ip = ip; k.At = k.Last = now;
+                    if (ir != null) { k.Radio = "IC-7760"; k.Tx = delegate { return ir.Link != null && ir.Ptt; }; k.Off = delegate { ir.SetPtt(false); }; }
+                    else { if (r == null || r.Def == null) return; k.Radio = r.Def.Name; k.Tx = delegate { return r.Link != null && r.Tx; }; k.Off = delegate { r.StopTx(null); }; }
+                    keyed = k;
+                }
+            }
+            if (old != null && old.Tx()) old.Off();      // le poste du serveur a changé pendant l'émission : l'arrêt va aussi à celui qui émettait
+        }
+        void Gone(TcpClient c) { lock (kl) if (keyed != null && keyed.C == c) { keyed.Lost = true; keyed.LostAt = Environment.TickCount; } }
+        void Check(object o)
+        {
+            try
+            {
+                Keyed k; string why; int now = Environment.TickCount;
+                lock (kl)
+                {
+                    k = keyed; if (k == null) return;
+                    if (!k.Tx()) { if (unchecked(now - k.At) > 3000) keyed = null; return; }      // émission terminée autrement (touche, poste, autre logiciel)
+                    if (k.Lost && unchecked(now - k.LostAt) >= LostMs) why = "le logiciel qui l'avait lancée s'est déconnecté";
+                    else if (!k.Lost && unchecked(now - k.Last) >= SilentMs) why = "le logiciel qui l'avait lancée ne dit plus rien depuis " + SilentMs / 1000 + " s";
+                    else return; keyed = null;
+                }
+                Cut(k, why);
+            }
+            catch { }
+        }
+        void Cut(Keyed k, string why) { try { k.Off(); } catch { } string m = "Émission coupée : " + why + "."; CatLog.Event("serveur " + Port, m); try { AlertLog.Add(k.Radio, m); } catch { } }
 
         void Accept()
         {
             while (run)
             {
-                TcpClient c; try { c = ls.AcceptTcpClient(); } catch { break; }
-                c.NoDelay = true; lock (cl) cl.Add(c); Thread t = new Thread(delegate() { Serve(c); }); t.IsBackground = true; t.Priority = ThreadPriority.AboveNormal; t.Start();
+                TcpClient c; try { c = ls.AcceptTcpClient(); } catch { if (!run) break; Thread.Sleep(200); continue; }
+                try { NetUtil.Client(c, 2000); } catch { try { c.Close(); } catch { } continue; }
+                lock (cl) cl.Add(c); Thread t = new Thread(delegate() { Serve(c); }); t.IsBackground = true; t.Priority = ThreadPriority.AboveNormal; t.Start();
             }
         }
+        void BadAdd(string s) { lock (Bad) if (Bad.Count < 200) Bad.Add(s); }
 
         void Serve(TcpClient c)
         {
-            Interlocked.Increment(ref Clients); int nCmd = 0; string who = "?"; try { who = c.Client.RemoteEndPoint.ToString(); } catch { } CatLog.Event("serveur " + Port, "client connecté " + who);
+            Interlocked.Increment(ref Clients); int nCmd = 0, born = Environment.TickCount; string who = "?"; try { who = c.Client.RemoteEndPoint.ToString(); } catch { } CatLog.Event("serveur " + Port, "client connecté " + who);
+            string ip = who.LastIndexOf(':') > 0 ? who.Substring(0, who.LastIndexOf(':')) : who; bool web = false;
             try
             {
                 NetworkStream ns = c.GetStream(); byte[] rb = new byte[4096]; List<byte> buf = new List<byte>();
-                while (run)
+                while (run && !web)
                 {
                     int n = ns.Read(rb, 0, rb.Length); if (n <= 0) break; for (int i = 0; i < n; i++) buf.Add(rb[i]);
                     while (true)
@@ -66,7 +120,9 @@ namespace HamRadioLink
                             int e = buf.FindIndex(delegate(byte b) { return b == 13 || b == 10; }); if (e < 0) { if (buf.Count > 4000) buf.Clear(); break; }
                             msg = Encoding.UTF8.GetString(buf.GetRange(0, e).ToArray()); buf.RemoveRange(0, e + 1); if (msg.Trim().Length == 0) continue;
                         }
-                        nCmd++; string reply; try { reply = Handle(msg.Trim()); } catch (Exception ex) { reply = "ERROR"; Bad.Add(msg + " : " + ex.Message); }
+                        if (nCmd == 0 && !v5 && NetUtil.LooksHttp(msg)) { web = true; CatLog.Event("serveur " + Port, "connexion refusée : c'est un navigateur, pas un logiciel de radio"); break; }
+                        nCmd++; string reply; try { reply = Handle(msg.Trim()); } catch (Exception ex) { reply = "ERROR"; BadAdd(msg + " : " + ex.Message); }
+                        Follow(c, ip, born, msg.Trim(), reply);
                         byte[] outb;
                         if (v5)
                         {
@@ -79,7 +135,7 @@ namespace HamRadioLink
                 }
             }
             catch { }
-            finally { CatLog.Event("serveur " + Port, "client déconnecté " + who + " (" + nCmd + " commande(s))"); Interlocked.Decrement(ref Clients); lock (cl) cl.Remove(c); try { c.Close(); } catch { } }
+            finally { Gone(c); CatLog.Event("serveur " + Port, "client déconnecté " + who + " (" + nCmd + " commande(s))"); Interlocked.Decrement(ref Clients); lock (cl) cl.Remove(c); try { c.Close(); } catch { } }
         }
 
         // ------------------------------------------------------------ traduction des commandes vers le poste choisi
@@ -127,8 +183,8 @@ namespace HamRadioLink
             if (IcRig != null) { IC7760.Rig ir = IcRig(); if (ir != null) { Commands++; return IC7760.CmdBridge.Handle(ir, cmd, Port); } }
             Commands++; if (rig == null || D == null) return "ERROR"; Match m = Regex.Match(cmd, @"^\[\d+\]\s*(.*)$"); if (m.Success) cmd = m.Groups[1].Value.Trim();
             string lc = cmd.ToLowerInvariant();
-            // poste non joignable : toute commande de changement (fréquence, mode, PTT…) est refusée, l'affichage garde la dernière valeur réelle
-            if (lc.StartsWith("set ") && (!rig.Connected || rig.Reiniting)) { CatLog.Event("serveur " + Port, "refusé, poste non connecté : " + cmd); Bad.Add(cmd); return "ERROR"; }
+            // poste non joignable : toute commande de changement (fréquence, mode, PTT…) est refusée, l'affichage garde la dernière valeur réelle ; seul l'arrêt de l'émission est toujours accepté (il part dès que le poste est joignable)
+            if (lc.StartsWith("set ") && (!rig.Connected || rig.Reiniting) && !(Ptt != null && IsTxOff(cmd))) { CatLog.Event("serveur " + Port, "refusé, poste non connecté : " + cmd); BadAdd(cmd); return "ERROR"; }
             switch (lc)
             {
                 case "get context": return "1";
@@ -217,7 +273,7 @@ namespace HamRadioLink
             {
                 Ctl x = Ext(m.Groups[1].Value, Kind.Knob); if (x == null || rig.Loading) return "ERROR"; int v = int.Parse(m.Groups[2].Value); rig.Set(x, Math.Max(x.Min, Math.Min(x.Max, v)).ToString(CultureInfo.InvariantCulture)); return "OK";
             }
-            Bad.Add(cmd); return "ERROR";
+            BadAdd(cmd); return "ERROR";
         }
         // FT-2000 : « MD03; » / « MD07; » se comportent comme la touche CW du poste (déjà en CW ou CW-R, il bascule de l'un à l'autre quel que soit l'ordre ;
         // depuis un autre mode il prend la variante mémorisée). On relit donc le mode réel et on renvoie l'ordre une fois si le poste est de l'autre côté.

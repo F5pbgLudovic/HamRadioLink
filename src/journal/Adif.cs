@@ -18,22 +18,42 @@ namespace HamRadioLink.Journal
             switch (n) { case "CHECK": return "CHECK"; case "AGE": return "AGE"; default: return n; }
         }
 
-        static string Field(string name, string v) { return "<" + name + ":" + Encoding.UTF8.GetByteCount(v) + ">" + v; }
+        internal static string Field(string name, string v) { return "<" + name + ":" + Encoding.UTF8.GetByteCount(v) + ">" + v; }
 
-        public static string Export(IEnumerable<Qso> qsos)
+        public static string Export(IEnumerable<Qso> qsos) { int bad; return Head() + Records(qsos, out bad); }
+        public static string Head() { return Tr.T("HamRadioLink ADIF export\r\n") + Field("ADIF_VER", "3.1.4") + Field("PROGRAMID", "HamRadioLink") + "\r\n<EOH>\r\n\r\n"; }
+        // Les fiches seules : un gros journal est écrit paquet par paquet
+        public static string Records(IEnumerable<Qso> qsos, out int bad)
         {
-            StringBuilder sb = new StringBuilder();
-            sb.Append(Tr.T("HamRadioLink ADIF export\r\n")).Append(Field("ADIF_VER", "3.1.4")).Append(Field("PROGRAMID", "HamRadioLink")).Append("\r\n<EOH>\r\n\r\n");
-            Skipped = 0;
+            StringBuilder sb = new StringBuilder(); bad = 0;
             foreach (Qso q in qsos)
             {
                 int mark = sb.Length;
                 try { OneQso(sb, q); }
-                catch { sb.Length = mark; Skipped++; }   // 1.13 : un contact défectueux est ignoré, l'export continue
+                catch { sb.Length = mark; bad++; }   // 1.13 : un contact défectueux est ignoré, l'export continue
             }
             return sb.ToString();
         }
-        public static int Skipped;   // contacts ignorés lors du dernier export
+
+        // Texte d'un fichier ou d'un message ADIF : UTF-8 s'il en est vraiment, sinon Windows-1252 (beaucoup de logiciels), sans quoi les accents seraient perdus.
+        // Fichier mélangé (deux journaux mis bout à bout) : chaque ligne est lue pour elle-même.
+        public static string Decode(byte[] b)
+        {
+            if (b.Length >= 3 && b[0] == 0xEF && b[1] == 0xBB && b[2] == 0xBF) return Encoding.UTF8.GetString(b, 3, b.Length - 3);
+            if (b.Length >= 2 && b[0] == 0xFF && b[1] == 0xFE) return Encoding.Unicode.GetString(b, 2, b.Length - 2);
+            if (b.Length >= 2 && b[0] == 0xFE && b[1] == 0xFF) return Encoding.BigEndianUnicode.GetString(b, 2, b.Length - 2);
+            Encoding strict = new UTF8Encoding(false, true), win = Encoding.GetEncoding(1252);
+            try { return strict.GetString(b); } catch (DecoderFallbackException) { }
+            StringBuilder sb = new StringBuilder(b.Length);
+            for (int i = 0; i < b.Length; )
+            {
+                int e = Array.IndexOf(b, (byte)10, i); e = e < 0 ? b.Length : e + 1;
+                try { sb.Append(strict.GetString(b, i, e - i)); } catch (DecoderFallbackException) { sb.Append(win.GetString(b, i, e - i)); }
+                i = e;
+            }
+            return sb.ToString();
+        }
+        public static string ReadFile(string path) { return Decode(File.ReadAllBytes(path)); }
 
         static void OneQso(StringBuilder sb, Qso q)
         {
@@ -78,16 +98,27 @@ namespace HamRadioLink.Journal
                 int len;
                 if (p.Length >= 2 && int.TryParse(p[1], out len))
                 {
-                    // la longueur ADIF est en octets pour les fichiers UTF-8 ; on ajuste si besoin
-                    int take = Math.Min(len, text.Length - gt - 1);
-                    string v = text.Substring(gt + 1, take);
-                    if (Encoding.UTF8.GetByteCount(v) > len) { while (take > 0 && Encoding.UTF8.GetByteCount(text.Substring(gt + 1, take)) > len) take--; v = text.Substring(gt + 1, take); }
-                    cur[name] = v; i = gt + 1 + take;
+                    int take = Take(text, gt + 1, Math.Max(0, len));
+                    cur[name] = text.Substring(gt + 1, take); i = gt + 1 + take;
                 }
                 else i = gt + 1;
             }
             return list;
         }
+
+        // Nombre de caractères de la valeur : la longueur ADIF est comptée en octets (UTF-8) par certains logiciels, en caractères par d'autres.
+        // C'est la suite du texte qui tranche : une valeur est suivie d'un « < » (ou de la fin).
+        static int Take(string s, int at, int len)
+        {
+            int chars = Math.Min(len, s.Length - at), n = 0, bytes = 0;
+            while (n < chars)
+            {
+                char c = s[at + n]; bool pair = char.IsHighSurrogate(c) && at + n + 1 < s.Length; int w = c < 0x80 ? 1 : c < 0x800 ? 2 : pair ? 4 : 3;
+                if (bytes + w > len) break; bytes += w; n += pair ? 2 : 1;
+            }
+            n = Math.Min(n, chars); return n == chars || Ends(s, at + n) || !Ends(s, at + chars) ? n : chars;
+        }
+        static bool Ends(string s, int i) { while (i < s.Length && char.IsWhiteSpace(s[i])) i++; return i >= s.Length || s[i] == '<'; }
 
         // Fréquence d'un ADIF en Hz. Norme : MHz (« 14.074 »), mais certains logiciels (OPSLOG...) écrivent des kHz, des Hz ou une virgule décimale :
         // on teste les trois échelles et on garde celle qui tombe dans la bande du contact (champ BAND) ; sans bande, une valeur de 1000 à 99999 est lue en kHz,
@@ -107,10 +138,14 @@ namespace HamRadioLink.Journal
         public static Qso ToQso(Dictionary<string, string> a, PeerLog log)
         {
             Qso q = new Qso();
-            string d = Get(a, "QSO_DATE"), t = Get(a, "TIME_ON");
-            if (d.Length == 8) q["COL_TIME_ON"] = FmtDt(d, t);
-            string d2 = Get(a, "QSO_DATE_OFF"), t2 = Get(a, "TIME_OFF");
-            if (d2.Length == 8) q["COL_TIME_OFF"] = FmtDt(d2, t2); else if (d.Length == 8) q["COL_TIME_OFF"] = FmtDt(d, t2.Length > 0 ? t2 : t);
+            string on = FmtDt(Get(a, "QSO_DATE"), Get(a, "TIME_ON")), t2 = Get(a, "TIME_OFF").Trim(), off = t2.Length > 0 ? FmtDt(Get(a, "QSO_DATE_OFF"), t2) : null;
+            if (on != null) q["COL_TIME_ON"] = on;
+            if (off == null && on != null)      // fin sans date : le même jour, ou le lendemain si le contact a passé minuit
+            {
+                off = t2.Length > 0 ? FmtDt(Get(a, "QSO_DATE"), t2) : on;
+                if (off != null && string.CompareOrdinal(off, on) < 0) off = DateTime.Parse(off, CultureInfo.InvariantCulture).AddDays(1).ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+            }
+            if (off != null) q["COL_TIME_OFF"] = off;
             string big = null;
             foreach (KeyValuePair<string, string> kv in a)
             {
@@ -126,7 +161,7 @@ namespace HamRadioLink.Journal
                 }
                 if (!log.Has(col)) continue;
                 ColInfo c = log.Col(col);
-                if (c.DateTime) { if (kv.Value.Length == 8) q[col] = FmtDt(kv.Value, "000000"); continue; }
+                if (c.DateTime) { string dt = FmtDt(kv.Value, ""); if (dt != null) q[col] = dt; continue; }
                 q[col] = kv.Value;
             }
             if (big != null) q["COL_COMMENT"] = (q.S("COL_COMMENT").Length > 0 ? q.S("COL_COMMENT") + " " : "") + big;
@@ -135,10 +170,12 @@ namespace HamRadioLink.Journal
 
         static string Get(Dictionary<string, string> a, string k) { string v; return a.TryGetValue(k, out v) ? v : ""; }
 
+        static string Digits(string s) { StringBuilder b = new StringBuilder(); foreach (char c in s ?? "") if (c >= '0' && c <= '9') b.Append(c); return b.ToString(); }      // « 2026-12-27 », « 14:05 » : écritures hors norme mais claires
+        // « 20261227 » et « 1405 » ou « 140530 » -> « 2026-12-27 14:05:30 » ; null si la date ou l'heure n'existe pas
         static string FmtDt(string d, string t)
         {
-            t = (t ?? "").PadRight(6, '0');
-            return d.Substring(0, 4) + "-" + d.Substring(4, 2) + "-" + d.Substring(6, 2) + " " + t.Substring(0, 2) + ":" + t.Substring(2, 2) + ":" + t.Substring(4, 2);
+            d = Digits(d); t = Digits(t); if (t.Length == 3) t = "0" + t; if (t.Length < 6) t = t.PadRight(6, '0'); DateTime x;
+            return d.Length == 8 && DateTime.TryParseExact(d + t.Substring(0, 6), "yyyyMMddHHmmss", CultureInfo.InvariantCulture, DateTimeStyles.None, out x) && x.Year > 1900 ? x.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) : null;
         }
     }
 }

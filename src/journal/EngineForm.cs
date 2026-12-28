@@ -19,7 +19,7 @@ namespace HamRadioLink.Journal
             bBackups = Ui.Btn(this, Tr.T("Backups folder"), 300, 90, 120, 28, (s, e) => { try { System.IO.Directory.CreateDirectory(Embedded.BackupDir); System.Diagnostics.Process.Start("explorer.exe", Embedded.BackupDir); } catch { } });
             log = new TextBox { Left = 14, Top = 128, Width = 590, Height = 280, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Font = Ui.Mono }; Controls.Add(log);
             if (!emb) { lblVer.Text = Tr.T("Ce journal utilise le MariaDB installé sur l'ordinateur (") + (Embedded.SystemServer() ?? Tr.T("serveur externe")) + Tr.T(").\r\nSa mise à jour se fait avec son propre installeur : HamRadioLink n'y touche pas."); bCheck.Enabled = false; bBackups.Enabled = false; }
-            else { string v = Embedded.InstalledVersion(); lblVer.Text = Tr.T("MariaDB intégré à HamRadioLink — version installée : ") + (v.Length > 0 ? v : "inconnue") + "\r\nMoteur : " + Embedded.EngineDir + "\r\nDonnées : " + Embedded.DataDir + Tr.T("  (jamais touchées par une mise à jour sans sauvegarde)"); }
+            else { string v = Embedded.InstalledVersion(); lblVer.Text = Tr.T("MariaDB intégré à HamRadioLink — version installée : ") + (v.Length > 0 ? v : Tr.T("inconnue")) + Tr.T("\r\nMoteur : ") + Embedded.EngineDir + Tr.T("\r\nDonnées : ") + Embedded.DataDir + Tr.T("  (jamais touchées par une mise à jour sans sauvegarde)"); }
         }
 
         void L(string s) { try { BeginInvoke(new Action(() => log.AppendText(s + "\r\n"))); } catch { } }
@@ -54,9 +54,9 @@ namespace HamRadioLink.Journal
                 {
                     try { if (App.Db != null) App.Db.Dispose(); } catch { }
                     Embedded.UpdateEngine(latest, L);
-                    App.ConnectDb(); L(Tr.T("Journal reconnecté.")); App.Cfg.Set("emb.update.available", ""); App.Cfg.Save();
+                    Invoke((Action)App.ConnectDb); L(Tr.T("Journal reconnecté.")); App.Cfg.Set("emb.update.available", ""); App.Cfg.Save();
                 }
-                catch (Exception ex) { L(Tr.T("ERREUR : ") + ex.Message); try { App.ConnectDb(); } catch { } }
+                catch (Exception ex) { L(Tr.T("ERREUR : ") + ex.Message); try { Invoke((Action)App.ConnectDb); } catch { } }
                 busy = false; try { BeginInvoke(new Action(() => { bCheck.Enabled = true; lblVer.Text = lblVer.Text.Split('\r')[0].Split('—')[0] + Tr.T("— version installée : ") + Embedded.InstalledVersion(); })); } catch { }
             }) { IsBackground = true }.Start();
         }

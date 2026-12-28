@@ -44,11 +44,11 @@ namespace HamRadioLink
         }
         public static string Kind(string key)
         {
-            if (MemYaesu.Supports(key)) return "yaesu"; if (MemIcom.Supports(key)) return "icom"; if (MemKenwood.Supports(key)) return "kenwood"; return null;
+            key = Radios.Fam(key); if (MemYaesu.Supports(key)) return "yaesu"; if (MemIcom.Supports(key)) return "icom"; if (MemKenwood.Supports(key)) return "kenwood"; return null;
         }
         public static MemBackend For(Rig rig, string key)
         {
-            string k = Kind(key); MemBackend b = null; if (k == "yaesu") b = new MemYaesu(rig, key); else if (k == "icom") b = new MemIcom(rig, key); else if (k == "kenwood") b = new MemKenwood(rig, key);
+            string k = Kind(key), f = Radios.Fam(key); MemBackend b = null; if (k == "yaesu") b = new MemYaesu(rig, f); else if (k == "icom") b = new MemIcom(rig, f); else if (k == "kenwood") b = new MemKenwood(rig, f);
             if (b != null) { b.Rig = rig; b.Key = key; } return b;
         }
     }

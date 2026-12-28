@@ -7,6 +7,7 @@ using System.IO;
 using System.IO.Ports;
 using System.Reflection;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
 using Microsoft.Win32;
@@ -141,12 +142,18 @@ namespace HamRadioLink
                 string h; using (SHA256 sha = SHA256.Create()) using (FileStream f = File.OpenRead(exe)) h = BitConverter.ToString(sha.ComputeHash(f)).Replace("-", "").ToLowerInvariant();
                 if (h != want) { err = "installateur com0com altéré (empreinte différente)"; try { File.Delete(exe); } catch { } return false; }
                 CatLog.Event("com0com", "installation de com0com demandée");
-                if (!RunAdmin(exe, "/S", dir, 300000, out err)) { CatLog.Event("com0com", "installation refusée : " + err); return false; }
+                if (!RunAdmin(exe, "/S", dir, 300000, out err)) return Failed("installation", err);
                 for (int i = 0; i < 40 && !Installed; i++) System.Threading.Thread.Sleep(500);
-                if (!Installed) { err = "l'installation n'a pas abouti (setupc.exe introuvable)"; return false; }
+                if (!Installed) { err = "l'installation n'a pas abouti (setupc.exe introuvable, code de fin " + lastCode + ")"; return Failed("installation", err); }
                 return true;
             }
-            catch (Exception ex) { err = ex.Message; return false; }
+            catch (Exception ex) { err = ex.Message; return Failed("installation", ErrLog.Say(ex)); }
+        }
+        // échec d'une opération sur com0com : le journal du jour garde l'état complet de Windows et du pilote à cet instant, repris dans le log de dépannage
+        public const string Where = "\n\nLes détails sont dans Paramètres (⚙) > Log de dépannage : enregistrez-le et joignez-le à votre message si vous demandez de l'aide.";
+        public static bool Failed(string what, string err)
+        {
+            CatLog.Event("com0com", what + " : ÉCHEC, " + err); try { foreach (string s in SysReport.Com0com().Split(new string[] { "\r\n" }, StringSplitOptions.RemoveEmptyEntries)) CatLog.Event("com0com", "   " + s.Trim()); } catch (Exception ex) { CatLog.Event("com0com", ErrLog.Say(ex)); } CatLog.FlushNow(); return false;
         }
         // crée la paire a ↔ b (noms COMn)
         public static bool CreatePair(string a, string b, out string err)
@@ -154,12 +161,7 @@ namespace HamRadioLink
             err = null; string sc = SetupC(); if (sc == null) { err = "com0com n'est pas installé"; return false; }
             if (!IsComName(a) || !IsComName(b) || a.Equals(b, StringComparison.OrdinalIgnoreCase)) { err = "noms de ports invalides"; return false; }
             CatLog.Event("com0com", "création demandée de la paire " + a + " <-> " + b);
-            // la sortie de setupc est écrite dans un fichier pour savoir pourquoi Windows refuse (pilote bloqué, intégrité de la mémoire, etc.)
-            string log = Path.Combine(Path.GetTempPath(), "HamRadioLink-com0com-sortie.txt"); try { File.Delete(log); } catch { }
-            string cmd = "/c \"cd /d \"" + Path.GetDirectoryName(sc) + "\" && \"" + sc + "\" --silent install PortName=" + a + ",EmuBR=yes PortName=" + b + ",EmuBR=yes > \"" + log + "\" 2>&1\"";
-            if (!RunAdmin("cmd.exe", cmd, Path.GetDirectoryName(sc), 60000, out err)) { CatLog.Event("com0com", "création refusée : " + err); return false; }
-            string outp = ""; try { if (File.Exists(log)) outp = File.ReadAllText(log).Trim(); } catch { }
-            if (outp.Length > 0) CatLog.Event("com0com", "sortie de setupc : " + outp.Replace("\r", " ").Replace("\n", " | "));
+            string outp; if (!RunSetup(sc, "install PortName=" + a + ",EmuBR=yes PortName=" + b + ",EmuBR=yes", out outp, out err)) return Failed("création de la paire " + a + " / " + b, err);
             for (int i = 0; i < 50; i++)
             {
                 if ((i == 5 || i == 15) && BlockedCode() != 0) break;   // pilote refusé par Windows : inutile d'attendre davantage
@@ -171,24 +173,32 @@ namespace HamRadioLink
                 try { foreach (Pair p in Pairs()) if (p.A.Equals(a, StringComparison.OrdinalIgnoreCase) || p.B.Equals(b, StringComparison.OrdinalIgnoreCase)) { string e2; RemovePair(p, out e2); } } catch { }
                 Match mm = Regex.Match(outp, @"port name (COM\d+) is already", RegexOptions.IgnoreCase); string nm = mm.Success ? mm.Groups[1].Value : "ce port";
                 err = "Windows garde le nom " + nm + " réservé dans sa base des ports COM (ancien appareil ou ancienne paire effacée) : choisissez d'autres numéros de ports (la liste propose maintenant des numéros libres), ou libérez-le : Gestionnaire de périphériques > Affichage > Afficher les périphériques cachés, dérouler « Ports (COM et LPT) », clic droit sur le port grisé " + nm + " > Désinstaller le périphérique.";
-                CatLog.Event("com0com", "nom de port réservé dans ComDB : " + nm); return false;
+                return Failed("création de la paire " + a + " / " + b, "nom de port réservé dans ComDB : " + nm);
             }
             string why = outp.Length > 0 ? " Réponse de com0com : " + (outp.Length > 300 ? outp.Substring(0, 300) : outp) : "";
             err = "la paire n'est pas apparue (autorisation refusée ou pilote non confirmé ?)." + why + " Vous pouvez aussi créer la paire avec « Setup Command Prompt » de com0com.";
-            return false;
+            return Failed("création de la paire " + a + " / " + b, "la paire n'est pas apparue, code de fin de setupc : " + lastCode);
+        }
+        // setupc lancé en administrateur ; sa réponse passe par un fichier : elle dit pourquoi Windows refuse (pilote bloqué, intégrité de la mémoire, etc.)
+        static bool RunSetup(string sc, string args, out string outp, out string err)
+        {
+            string dir = Path.GetDirectoryName(sc), log = Path.Combine(Path.GetTempPath(), "HamRadioLink-com0com-sortie.txt"); outp = ""; try { File.Delete(log); } catch { }
+            bool ok = RunAdmin("cmd.exe", "/c \"cd /d \"" + dir + "\" && \"" + sc + "\" --silent " + args + " > \"" + log + "\" 2>&1\"", dir, 60000, out err);
+            try { if (File.Exists(log)) using (FileStream f = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) using (StreamReader r = new StreamReader(f, Encoding.GetEncoding(System.Globalization.CultureInfo.CurrentCulture.TextInfo.OEMCodePage))) outp = r.ReadToEnd().Trim(); } catch { }      // écrit par une fenêtre de commandes : accents de sa page de code
+            CatLog.Event("com0com", "réponse de setupc : " + (outp.Length > 0 ? Regex.Replace(outp, @"\s*[\r\n]+\s*", " | ") : "(rien)")); return ok;
         }
         // supprime la paire n (CNCAn / CNCBn) : seulement une paire que la fenêtre a listée
         public static bool RemovePair(Pair p, out string err)
         {
             err = null; string sc = SetupC(); if (sc == null) { err = "com0com n'est pas installé"; return false; }
             CatLog.Event("com0com", "suppression demandée de la paire " + p.A + " <-> " + p.B + " (n° " + p.N + ")");
-            if (!RunAdmin("cmd.exe", "/c \"cd /d \"" + Path.GetDirectoryName(sc) + "\" && \"" + sc + "\" --silent remove " + p.N + "\"", Path.GetDirectoryName(sc), 60000, out err)) { CatLog.Event("com0com", "suppression refusée : " + err); return false; }
+            string outp; if (!RunSetup(sc, "remove " + p.N, out outp, out err)) return Failed("suppression de la paire n° " + p.N, err);
             for (int i = 0; i < 50; i++)
             {
                 bool still = false; foreach (Pair q in Pairs()) if (q.N == p.N) still = true;
                 if (!still) return true; System.Threading.Thread.Sleep(500);
             }
-            err = "la paire est toujours présente (autorisation refusée, ou port encore utilisé par un logiciel ?)"; return false;
+            err = "la paire est toujours présente (autorisation refusée, ou port encore utilisé par un logiciel ?)"; return Failed("suppression de la paire n° " + p.N, "la paire est toujours présente, code de fin de setupc : " + lastCode);
         }
         // Windows 11 (mise à jour d'avril 2026) bloque les anciens pilotes « à signature croisée », dont com0com 3.0.0.0 : le pilote reste arrêté (code 52) et la paire
         // n'apparaît pas. Renvoie le code d'erreur Windows (37, 38, 39 ou 52) quand aucun périphérique com0com ne marche, 0 sinon (lecture seule, sans droits d'administrateur).
@@ -207,36 +217,21 @@ namespace HamRadioLink
                         if (c == 37 || c == 38 || c == 39 || c == 52) { if (bad == 0) bad = c; ids += (ids.Length > 0 ? ", " : "") + o["DeviceID"]; }
                     }
             }
-            catch { }
-            if (bad != 0) CatLog.Event("com0com", "pilote refusé par Windows : code d'erreur " + bad + " (" + ids + ") ; " + WindowsState());
+            catch (Exception ex) { CatLog.Event("com0com", "état du pilote illisible : " + ErrLog.Say(ex)); }
+            if (bad != 0 && bad != told) { told = bad; System.Threading.ThreadPool.QueueUserWorkItem(delegate { Failed("pilote", "refusé par Windows, code d'erreur " + bad + " (" + ids + ")"); }); }      // l'état complet une seule fois et à part : la fenêtre Partage relit souvent ce code
             return bad;
         }
-        // version de Windows, Secure Boot et valeurs de la règle des pilotes : pour comprendre un blocage d'après le journal envoyé par un utilisateur (lecture seule)
-        public static string WindowsState()
-        {
-            string r = "";
-            try
-            {
-                using (RegistryKey hk = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, Environment.Is64BitOperatingSystem ? RegistryView.Registry64 : RegistryView.Default))
-                {
-                    using (RegistryKey k = hk.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion")) if (k != null) r = "Windows " + k.GetValue("DisplayVersion") + " (" + k.GetValue("CurrentBuild") + "." + k.GetValue("UBR") + ")";
-                    using (RegistryKey k = hk.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\SecureBoot\State")) if (k != null) r += ", Secure Boot " + (Convert.ToInt32(k.GetValue("UEFISecureBootEnabled", 0)) != 0 ? "actif" : "coupé");
-                    using (RegistryKey k = hk.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\CI\WhqlOnlyEvaluation")) if (k != null) foreach (string n in k.GetValueNames()) { object v = k.GetValue(n); if (v is int || v is long) r += ", " + n + " = " + v; }
-                }
-            }
-            catch { }
-            return r;
-        }
+        static int told, lastCode;      // refus déjà noté ; code de fin de la dernière commande lancée en administrateur
         static bool RunAdmin(string exe, string args, string workDir, int timeoutMs, out string err)
         {
-            err = null;
+            err = null; lastCode = 0; Stopwatch sw = Stopwatch.StartNew(); CatLog.Event("com0com", "commande lancée en administrateur : " + SysReport.NoName(exe + " " + args));
             try
             {
                 ProcessStartInfo psi = new ProcessStartInfo(exe, args); psi.Verb = "runas"; psi.UseShellExecute = true; psi.WorkingDirectory = workDir; psi.WindowStyle = ProcessWindowStyle.Hidden;
-                using (Process p = Process.Start(psi)) { if (p == null) { err = "démarrage impossible"; return false; } if (!p.WaitForExit(timeoutMs)) { err = "délai dépassé"; return false; } }
-                return true;
+                using (Process p = Process.Start(psi)) { if (p == null) { err = "démarrage impossible"; return false; } if (!p.WaitForExit(timeoutMs)) { err = "délai de " + timeoutMs / 1000 + " s dépassé"; return false; } try { lastCode = p.ExitCode; } catch { lastCode = -1; } }
+                CatLog.Event("com0com", "commande finie en " + (sw.ElapsedMilliseconds / 1000.0).ToString("0.0") + " s, code de fin " + lastCode + (lastCode == 0 ? "" : lastCode == -1 ? " (illisible)" : " (" + new Win32Exception(lastCode).Message + ")")); return true;
             }
-            catch (Win32Exception ex) { err = ex.NativeErrorCode == 1223 ? "autorisation administrateur refusée" : ex.Message; return false; }
+            catch (Win32Exception ex) { err = ex.NativeErrorCode == 1223 ? "autorisation administrateur refusée" : ex.Message + " (code " + ex.NativeErrorCode + ")"; return false; }
             catch (Exception ex) { err = ex.Message; return false; }
         }
     }

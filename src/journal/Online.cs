@@ -22,26 +22,45 @@ namespace HamRadioLink.Journal
     {
         static Online() { ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072 | SecurityProtocolType.Tls; }
 
-        public static string Http(string url, string postData = null, int timeout = 15000)
+        public delegate string FakeHttp(string method, string url, string body, out int code);
+        public static FakeHttp Fake;      // essais automatiques : réponses simulées, rien ne part sur Internet
+
+        // Une requête ; code = réponse HTTP. Pas de réponse du tout (réseau coupé, délai dépassé, nom introuvable) : NetDown, ce n'est pas un refus du contact.
+        internal static string Send(HttpWebRequest r, byte[] body, out int code)
         {
-            HttpWebRequest r = (HttpWebRequest)WebRequest.Create(url);
-            r.UserAgent = "HamRadioLink/" + App.Version; r.Timeout = timeout;
-            if (postData != null)
-            {
-                byte[] b = Encoding.UTF8.GetBytes(postData);
-                r.Method = "POST"; r.ContentType = "application/x-www-form-urlencoded"; r.ContentLength = b.Length;
-                using (Stream s = r.GetRequestStream()) s.Write(b, 0, b.Length);
-            }
+            if (Fake != null) return Fake(r.Method, r.RequestUri.ToString(), body == null ? "" : Encoding.UTF8.GetString(body), out code);
             try
             {
-                using (HttpWebResponse resp = (HttpWebResponse)r.GetResponse()) using (StreamReader sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8)) return sr.ReadToEnd();
+                if (body != null) { r.ContentLength = body.Length; using (Stream s = r.GetRequestStream()) s.Write(body, 0, body.Length); }
+                using (HttpWebResponse resp = (HttpWebResponse)r.GetResponse()) using (StreamReader sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8)) { code = (int)resp.StatusCode; return sr.ReadToEnd(); }
             }
             catch (WebException ex)
             {
-                if (ex.Response != null) using (StreamReader sr = new StreamReader(ex.Response.GetResponseStream(), Encoding.UTF8)) return sr.ReadToEnd();
-                throw;
+                HttpWebResponse er = ex.Response as HttpWebResponse; if (er == null) throw new NetDown(r.RequestUri.Host + " : " + ex.Message);
+                using (er) using (StreamReader sr = new StreamReader(er.GetResponseStream(), Encoding.UTF8)) { code = (int)er.StatusCode; return sr.ReadToEnd(); }
             }
+            catch (IOException ex) { throw new NetDown(r.RequestUri.Host + " : " + ex.Message); }
         }
+        // Service en panne ou débordé : on réessaiera plus tard
+        internal static void Check(string who, int code, string r) { if (code >= 500 || code == 408 || code == 429) throw new NetDown(who + " : " + code + " " + Short(r)); }
+
+        public static string Http(string url, string postData = null, int timeout = 15000)
+        {
+            HttpWebRequest r = (HttpWebRequest)WebRequest.Create(url);
+            r.UserAgent = "HamRadioLink/" + App.Version; r.Timeout = timeout; byte[] b = null;
+            if (postData != null) { b = Encoding.UTF8.GetBytes(postData); r.Method = "POST"; r.ContentType = "application/x-www-form-urlencoded"; }
+            int code; string t = Send(r, b, out code); Check(r.RequestUri.Host, code, t); return t;
+        }
+
+        // Réponse d'un service en une ligne courte, sans balises, sans clé ni mot de passe (certains services répètent la clé reçue)
+        static readonly string[] Secrets = { "qrzlog.key", "clublog.token", "hrdlog.code", "qrzcq.key", "hamqth.pass", "lookup.pass", "wrl.key", "eqsl.pass", "hamqso.port" };
+        public static string Short(string r)
+        {
+            string t = Regex.Replace(Regex.Replace(r ?? "", "(?is)<(script|style|title)\\b.*?</\\1>", " "), "<[^>]+>", " "); t = Regex.Replace(WebUtility.HtmlDecode(t), "\\s+", " ").Trim();
+            foreach (string k in Secrets) t = Hide(t, App.Cfg.Get(k, "")); foreach (CustomSvc c in CustomSvcs.All()) t = Hide(Hide(t, c.Pass), c.Key);
+            return t.Length > 200 ? t.Substring(0, 200) + "…" : t;
+        }
+        static string Hide(string t, string v) { v = (v ?? "").Trim(); return v.Length < 4 ? t : t.Replace(v, "•••").Replace(Uri.EscapeDataString(v), "•••"); }
 
         internal static string Enc(string s)
         {
@@ -57,7 +76,7 @@ namespace HamRadioLink.Journal
         public static LookupResult Lookup(string call)
         {
             string svc = App.Cfg.Get("lookup.service", "HamQTH");
-            if (svc == "QRZ.com") return LookupQrz(call);
+            if (svc == "QRZ.com" || svc == "QRZ") return LookupQrz(call);
             if (svc == "HamQTH") return LookupHamQth(call);
             return null;
         }
@@ -117,7 +136,13 @@ namespace HamRadioLink.Journal
             List<Qso> c = new List<Qso>(); foreach (Qso q in qsos) { Qso n = new Qso(); foreach (KeyValuePair<string, string> kv in q) if (kv.Key != "COL_COMMENT") n[kv.Key] = kv.Value; c.Add(n); }
             return Adif.Export(c);
         }
-        [ThreadStatic] static HashSet<int> refusedTs; public static HashSet<int> Refused { get { return refusedTs ?? (refusedTs = new HashSet<int>()); } }   // 2.23 : propre à chaque fil (envois simultanés)   // 1.13 : QSO refusés par le service lors du dernier envoi (marqués No)
+        // Résultat du dernier envoi, propre à chaque fil (envois simultanés) : contacts refusés par le service (marqués No) et contacts acceptés (utile quand l'envoi s'arrête au milieu d'un lot).
+        [ThreadStatic] static HashSet<int> refusedTs, acceptedTs;
+        public static HashSet<int> Refused { get { return refusedTs ?? (refusedTs = new HashSet<int>()); } }
+        public static HashSet<int> Accepted { get { return acceptedTs ?? (acceptedTs = new HashSet<int>()); } }
+        public static void Begin() { Refused.Clear(); Accepted.Clear(); }
+        static void No(string service, Qso q, string why) { Refused.Add(q.Id); Reject(service, q, why); }
+        static string Total(string who, int ok, int dup, string why) { int bad = Refused.Count; return who + ok + Tr.T(" envoyés, ") + dup + Tr.T(" déjà présents.") + (bad > 0 ? " " + bad + Tr.T(" refusé(s).") + (string.IsNullOrEmpty(why) ? "" : " (" + why + ")") : ""); }
         // Comptes rendus des indicatifs rejetés : quand l'erreur d'un service dit que l'indicatif du contact est refusé (invalide, inconnu, interdit…),
         // l'indicatif est ajouté à data\\rejets\\indicatifs-rejetes-<service>-<date>.txt (indicatifs séparés par des virgules, sans doublon),
         // pour informer le gestionnaire du service de log à distance.
@@ -146,22 +171,22 @@ namespace HamRadioLink.Journal
         }
         static string OneAdif(List<Qso> q) { return ExportOnline(q); }
 
+        // Chaque envoi : contact accepté ou déjà présent = Accepted ; contact refusé = Refused, et on continue avec les suivants ;
+        // compte ou clé refusés = exception (inutile d'insister) ; panne du réseau ou du service = NetDown (rien n'est marqué, l'envoi reprendra).
         public static string UploadQrz(List<Qso> qsos)
         {
             string key = App.Cfg.Get("qrzlog.key", ""); if (key.Length == 0) throw new Exception(Tr.T("QRZ Logbook : clé API à renseigner (Tools > Online services)."));
-            Refused.Clear(); int ok = 0, dup = 0; string msg = "";
+            Begin(); int ok = 0, dup = 0; string msg = "";
             foreach (Qso q in qsos)
             {
-                try
-                {
-                    string adif = OneAdif(new List<Qso> { q }); adif = adif.Substring(adif.IndexOf("<EOH>") + 5).Trim();
-                    string r = Http("https://logbook.qrz.com/api", Tr.T("KEY=") + Enc(key) + "&ACTION=INSERT&ADIF=" + Enc(adif));
-                    if (r.Contains("RESULT=OK")) ok++; else if (r.Contains("duplicate")) dup++; else { msg = r; Refused.Add(q.Id); Reject("QRZ.com", q, r); }
-                }
-                catch (Exception ex) { msg = ex.Message; Refused.Add(q.Id); Reject("QRZ.com", q, ex.Message); }   // 1.13
+                string r = Http("https://logbook.qrz.com/api", "KEY=" + Enc(key) + "&ACTION=INSERT&ADIF=" + Enc(AdifBody(q)), 30000);
+                if (r.Contains("RESULT=OK") || r.Contains("RESULT=REPLACE")) { ok++; Accepted.Add(q.Id); continue; }
+                if (r.IndexOf("duplicate", StringComparison.OrdinalIgnoreCase) >= 0) { dup++; Accepted.Add(q.Id); continue; }
+                Match m = Regex.Match(r, "REASON=([^&]*)"); string why = Short(m.Success ? WebUtility.UrlDecode(m.Groups[1].Value) : r); if (why.Length == 0) throw new NetDown(Tr.T("QRZ Logbook : ") + Tr.T("réponse vide"));
+                if (r.Contains("=AUTH") || Regex.IsMatch(why, "(?i)api ?key|subscription|not authori|access denied")) throw new Exception(Tr.T("QRZ Logbook : ") + why);
+                msg = why; No("QRZ.com", q, why);
             }
-            if (ok + dup == 0 && msg.Length > 0) throw new Exception(Tr.T("QRZ Logbook : ") + msg);
-            return Tr.T("QRZ Logbook : ") + ok + " envoyés, " + dup + Tr.T(" déjà présents.");
+            return Total(Tr.T("QRZ Logbook : "), ok, dup, msg);
         }
 
         public static string UploadClubLog(List<Qso> qsos)
@@ -170,102 +195,109 @@ namespace HamRadioLink.Journal
             string call = App.Cfg.Get("clublog.call", App.Cfg.Get("me.call", "")), tok = App.Cfg.Get("clublog.token", "").Trim();
             if (tok.Length == 0) throw new Exception(Tr.T("Club Log : jeton à renseigner (Outils > Online services ; à créer sur clublog.org > Settings > API)."));
             if (call.Length == 0) throw new Exception(Tr.T("Club Log : indicatif à renseigner (Outils > Online services)."));
-            int ok = 0, dup = 0;
+            Begin(); int ok = 0, dup = 0; string why = "";
             for (int i = 0; i < qsos.Count; i += 100)   // une requête par lot de 100 (maximum de l API)
             {
-                StringBuilder sb = new StringBuilder("{\"qsos\":[");
-                for (int j = i; j < Math.Min(i + 100, qsos.Count); j++)
-                {
-                    string adif = OneAdif(new List<Qso> { qsos[j] }); adif = adif.Substring(adif.IndexOf("<EOH>") + 5).Trim();
-                    if (j > i) sb.Append(',');
-                    sb.Append("{\"call\":\"" + JEsc(call) + "\",\"adif\":\"" + JEsc(adif) + "\"}");
-                }
+                List<Qso> lot = qsos.GetRange(i, Math.Min(100, qsos.Count - i)); StringBuilder sb = new StringBuilder("{\"qsos\":[");
+                for (int j = 0; j < lot.Count; j++) sb.Append(j > 0 ? "," : "").Append("{\"call\":\"" + JEsc(call) + "\",\"adif\":\"" + JEsc(AdifBody(lot[j])) + "\"}");
                 sb.Append("]}");
                 int code; string r = HttpBearer("https://clublog.org/api/v1/qso/batch", sb.ToString(), tok, out code);
                 if (code == 401) throw new Exception(Tr.T("Club Log : jeton refusé ou révoqué (arrêt). Créez un nouveau jeton sur clublog.org > Settings > API."));
                 if (code == 403) throw new Exception(Tr.T("Club Log : cet indicatif n'appartient pas au compte du jeton (arrêt)."));
-                if (code == 429) throw new Exception(Tr.T("Club Log : trop de requêtes, réessayez dans 5 minutes."));
-                if (code != 200) throw new Exception(Tr.T("Club Log : ") + code + " " + r.Trim());
-                foreach (Match m in Regex.Matches(r, "\"status\"\\s*:\\s*\"(\\w+)\""))
+                if (code == 429) throw new NetDown(Tr.T("Club Log : trop de requêtes, réessayez dans 5 minutes."));
+                Check("Club Log", code, r); if (code != 200) throw new Exception(Tr.T("Club Log : ") + code + " " + Short(r));
+                // un état par contact, dans l'ordre d'envoi
+                int br = r.IndexOf('['); string arr = br >= 0 ? r.Substring(br) : r; MatchCollection st = Regex.Matches(arr, "\"status\"\\s*:\\s*\"(\\w+)\""), obj = Regex.Matches(arr, @"\{[^{}]*\}"); int good = 0;
+                foreach (Match m in st) if (Regex.IsMatch(m.Groups[1].Value, "^(created|updated|duplicate)$", RegexOptions.IgnoreCase)) good++;
+                if (st.Count != lot.Count)
                 {
-                    string s = m.Groups[1].Value; if (s == "created" || s == "updated") ok++; else if (s == "duplicate") dup++;
+                    if (good == 0) throw new Exception(Tr.T("Club Log : aucun QSO accepté (") + Short(r) + ")");
+                    foreach (Qso q in lot) Accepted.Add(q.Id); ok += good; continue;   // réponse d'une forme inattendue : impossible de dire lequel est refusé
+                }
+                for (int j = 0; j < lot.Count; j++)
+                {
+                    string s = st[j].Groups[1].Value.ToLowerInvariant();
+                    if (s == "created" || s == "updated") { ok++; Accepted.Add(lot[j].Id); } else if (s == "duplicate") { dup++; Accepted.Add(lot[j].Id); }
+                    else
+                    {
+                        Match e = Regex.Match(obj.Count == lot.Count ? obj[j].Value : "", "\"(?:error|message|reason|detail)\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
+                        why = Short(e.Success ? e.Groups[1].Value.Replace("\\\"", "\"").Replace("\\/", "/") : s); No("Club Log", lot[j], why);
+                    }
                 }
             }
-            if (ok + dup == 0 && qsos.Count > 0) throw new Exception(Tr.T("Club Log : aucun QSO accepté (") + (qsos.Count) + Tr.T(" refusés par Club Log)."));   // doublons ou refus isolés : on continue
-            return Tr.T("Club Log : ") + ok + " envoyés, " + dup + Tr.T(" déjà présents.");
+            return Total(Tr.T("Club Log : "), ok, dup, why);
         }
 
-        internal static string JEsc(string s) { return s.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "\\r").Replace("\n", "\\n").Replace("\t", "\\t"); }
-
-        static string HttpBearer(string url, string json, string token, out int code)
+        internal static string JEsc(string s)
         {
-            HttpWebRequest r = (HttpWebRequest)WebRequest.Create(url);
-            r.UserAgent = "HamRadioLink/" + App.Version + " (F5PBG)"; r.Timeout = 60000; r.Method = "POST"; r.ContentType = "application/json"; if (token != null) r.Headers["Authorization"] = "Bearer " + token;
-            byte[] b = Encoding.UTF8.GetBytes(json); r.ContentLength = b.Length;
-            using (Stream s = r.GetRequestStream()) s.Write(b, 0, b.Length);
-            try
-            {
-                using (HttpWebResponse resp = (HttpWebResponse)r.GetResponse()) using (StreamReader sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8)) { code = (int)resp.StatusCode; return sr.ReadToEnd(); }
-            }
-            catch (WebException ex)
-            {
-                HttpWebResponse er = ex.Response as HttpWebResponse; if (er == null) throw;
-                code = (int)er.StatusCode; using (StreamReader sr = new StreamReader(er.GetResponseStream(), Encoding.UTF8)) return sr.ReadToEnd();
-            }
+            StringBuilder b = new StringBuilder(); foreach (char c in s ?? "") switch (c) { case '\\': b.Append("\\\\"); break; case '"': b.Append("\\\""); break; case '\r': b.Append("\\r"); break; case '\n': b.Append("\\n"); break; case '\t': b.Append("\\t"); break; default: if (c < ' ') b.Append("\\u" + ((int)c).ToString("x4")); else b.Append(c); break; }
+            return b.ToString();
         }
+
+        static string HttpBearer(string url, string json, string token, out int code) { return HttpReq("POST", url, json, "application/json", token, out code); }
 
         static string AdifBody(Qso q) { string adif = OneAdif(new List<Qso> { q }); return adif.Substring(adif.IndexOf("<EOH>") + 5).Trim(); }
 
-        // HRDLog.net : « code d'envoi » reçu par e-mail (pas le mot de passe). Format du service non publié : à confirmer par un essai réel.
+        // HRDLog.net : « code d'envoi » reçu par e-mail (pas le mot de passe). Réponse : <insert>1</insert> = ajouté, <insert>0</insert> = déjà présent, <error>…</error> = refusé.
         public static string UploadHrdlog(List<Qso> qsos)
         {
             string call = App.Cfg.Get("hrdlog.call", App.Cfg.Get("me.call", "")), code = App.Cfg.Get("hrdlog.code", "").Trim();
             if (code.Length == 0 || call.Length == 0) throw new Exception(Tr.T("HRDLog.net : indicatif et code d'envoi à renseigner (Outils > Online services)."));
-            int ok = 0, dup = 0;
-            Refused.Clear(); int bad = 0; string first = null;
+            Begin(); int ok = 0, dup = 0; string msg = "";
             foreach (Qso q in qsos)
             {
-                try
-                {
-                    string r = Http("https://robot.hrdlog.net/NewEntry.aspx", "Callsign=" + Enc(call) + "&Code=" + Enc(code) + "&App=" + Enc("HamRadioLink") + "&ADIFData=" + Enc(AdifBody(q)), 30000);
-                    if (r.IndexOf("dup", StringComparison.OrdinalIgnoreCase) >= 0) { dup++; continue; }   // doublon : on continue
-                    if (r.IndexOf("<error", StringComparison.OrdinalIgnoreCase) >= 0 || r.IndexOf("Error", StringComparison.OrdinalIgnoreCase) >= 0 && r.IndexOf("<insert", StringComparison.OrdinalIgnoreCase) < 0) throw new Exception(Tr.T("HRDLog.net : ") + Regex.Replace(r, "<[^>]+>", " ").Trim());
-                    ok++;
-                }
-                catch (Exception ex) { bad++; Refused.Add(q.Id); Reject("HRDLog.net", q, ex.Message); if (first == null) first = ex.Message; }   // 1.13 : un contact refusé n arrête pas l envoi, il sera marqué No
+                string r = Http("https://robot.hrdlog.net/NewEntry.aspx", "Callsign=" + Enc(call) + "&Code=" + Enc(code) + "&App=" + Enc("HamRadioLink") + "&ADIFData=" + Enc(AdifBody(q)), 30000), why = Short(r);
+                if (r.Trim().Length == 0) throw new NetDown("HRDLog.net : " + Tr.T("réponse vide"));
+                bool err = r.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0;
+                if (Regex.IsMatch(r, "(?i)<insert>\\s*[1-9]")) { ok++; Accepted.Add(q.Id); }
+                else if (Regex.IsMatch(r, "(?i)<insert>\\s*0") && !err || Regex.IsMatch(why, "(?i)\\bdup")) { dup++; Accepted.Add(q.Id); }
+                else if (!err) { ok++; Accepted.Add(q.Id); }
+                else if (Regex.IsMatch(why, "(?i)unknown user|invalid (token|code|user)|not authori")) throw new Exception(Tr.T("HRDLog.net : ") + why);
+                else { msg = why; No("HRDLog.net", q, why); }
             }
-            if (ok + dup == 0 && bad > 0) throw new Exception(first);
-            return Tr.T("HRDLog.net : ") + ok + " envoyés, " + dup + Tr.T(" déjà présents.") + (bad > 0 ? " " + bad + Tr.T(" refusé(s).") : "");
+            return Total(Tr.T("HRDLog.net : "), ok, dup, msg);
         }
 
         static DateTime lastQrzcq = DateTime.MinValue;
         // QRZCQ.com : API JSON (indicatif + clé API), « pas plus d'un envoi par minute » : on attend avant chaque requête si besoin.
         public static string UploadQrzcq(List<Qso> qsos)
         {
-            string call = App.Cfg.Get("qrzcq.call", App.Cfg.Get("me.call", "")), key = App.Cfg.Get("qrzcq.key", "").Trim();
+            string call = App.Cfg.Get("qrzcq.call", App.Cfg.Get("me.call", "")), key = App.Cfg.Get("qrzcq.key", "").Trim(); Begin();
             if (key.Length == 0 || call.Length == 0) throw new Exception(Tr.T("QRZCQ.com : indicatif et clé API à renseigner (Outils > Online services)."));
-            double wait = 61 - (DateTime.UtcNow - lastQrzcq).TotalSeconds; if (wait > 0) System.Threading.Thread.Sleep((int)(wait * 1000));
+            double wait = 61 - (DateTime.UtcNow - lastQrzcq).TotalSeconds; if (wait > 0 && Fake == null) System.Threading.Thread.Sleep((int)(wait * 1000));
             string adif = ExportOnline(qsos); adif = adif.Substring(adif.IndexOf("<EOH>") + 5).Trim();
-            int code; string r = HttpBearer("https://ssl.qrzcq.com/api/logupload", "{\"auth\":{\"call\":\"" + JEsc(call) + "\",\"key\":\"" + JEsc(key) + "\"},\"data\":{\"adif\":\"" + JEsc(adif) + "\"}}", null, out code);
-            lastQrzcq = DateTime.UtcNow;
-            if (code != 200 || !Regex.IsMatch(r, "\"status\"\\s*:\\s*\"OK\"", RegexOptions.IgnoreCase)) throw new Exception(Tr.T("QRZCQ.com : ") + code + " " + r.Trim());
-            return Tr.T("QRZCQ.com : ") + qsos.Count + " QSO transmis (en file d'attente chez QRZCQ).";
+            int code; string r; try { r = HttpBearer("https://ssl.qrzcq.com/api/logupload", "{\"auth\":{\"call\":\"" + JEsc(call) + "\",\"key\":\"" + JEsc(key) + "\"},\"data\":{\"adif\":\"" + JEsc(adif) + "\"}}", null, out code); } finally { lastQrzcq = DateTime.UtcNow; }
+            Check("QRZCQ.com", code, r);
+            if (code != 200 || !Regex.IsMatch(r, "\"status\"\\s*:\\s*\"OK\"", RegexOptions.IgnoreCase))
+            {
+                string why = Short(r); bool account = code == 401 || code == 403 || Regex.IsMatch(why, "(?i)\\bkey\\b|auth|user|account|login|permission|subscri");
+                if (qsos.Count > 1 || account) throw new Exception(Tr.T("QRZCQ.com : ") + code + " " + why);
+                No("QRZCQ.com", qsos[0], why); return Total(Tr.T("QRZCQ.com : "), 0, 0, why);
+            }
+            foreach (Qso q in qsos) Accepted.Add(q.Id); return Tr.T("QRZCQ.com : ") + qsos.Count + Tr.T(" QSO transmis (en file d'attente chez QRZCQ).");
         }
 
+        // Compte HamQTH : celui de l'envoi, sinon celui de la recherche d'indicatif, à condition que cette recherche se fasse bien sur HamQTH
+        public static bool HamqthAccount(out string u, out string p)
+        {
+            u = App.Cfg.Get("hamqth.user", "").Trim(); p = App.Cfg.Get("hamqth.pass", "");
+            if (u.Length == 0 && App.Cfg.Get("lookup.service", "HamQTH") == "HamQTH") { u = App.Cfg.Get("lookup.user", "").Trim(); p = App.Cfg.Get("lookup.pass", ""); }
+            return u.Length > 0 && p.Length > 0;
+        }
         // HamQTH : envoi en temps réel, un QSO par requête (le service déconseille l'envoi de milliers de QSO ainsi) ; identifiant et mot de passe de HamQTH.
         public static string UploadHamqth(List<Qso> qsos)
         {
-            string u = App.Cfg.Get("hamqth.user", App.Cfg.Get("lookup.user", "")), p = App.Cfg.Get("hamqth.pass", App.Cfg.Get("lookup.pass", ""));
-            if (u.Length == 0 || p.Length == 0) throw new Exception(Tr.T("HamQTH : identifiant et mot de passe à renseigner (Outils > Online services)."));
-            Refused.Clear(); int ok = 0, rej = 0;
+            string u, p; if (!HamqthAccount(out u, out p)) throw new Exception(Tr.T("HamQTH : identifiant et mot de passe à renseigner (Outils > Online services)."));
+            Begin(); int ok = 0; string msg = "";
             foreach (Qso q in qsos)
             {
-                string r = Http("https://www.hamqth.com/qso_realtime.php", "u=" + Enc(u) + "&p=" + Enc(p) + "&prg=HamRadioLink&cmd=insert&adif=" + Enc(AdifBody(q)), 30000);
-                if (r.IndexOf("QSO OK", StringComparison.OrdinalIgnoreCase) >= 0 || r.IndexOf("inserted", StringComparison.OrdinalIgnoreCase) >= 0 || r.IndexOf("updated", StringComparison.OrdinalIgnoreCase) >= 0) ok++;   // HamQTH répond « QSO inserted » (la doc annonçait « QSO OK »)
-                else if (r.IndexOf("Forbidden", StringComparison.OrdinalIgnoreCase) < 0 && r.IndexOf("Access denied", StringComparison.OrdinalIgnoreCase) < 0 && r.IndexOf("Internal error", StringComparison.OrdinalIgnoreCase) < 0 && r.IndexOf("password", StringComparison.OrdinalIgnoreCase) < 0 && r.IndexOf("user", StringComparison.OrdinalIgnoreCase) < 0 && r.Trim().Length > 0) { rej++; Refused.Add(q.Id); Reject("HamQTH", q, r); }   // tout refus de ce QSO (déjà présent, bande inconnue…) : on continue ; seules les erreurs d'accès arrêtent   // doublon, bande inconnue ou champ manquant : on continue
-                else throw new Exception(Tr.T("HamQTH : ") + Regex.Replace(r, "<[^>]+>", " ").Trim());
+                string r = Http("https://www.hamqth.com/qso_realtime.php", "u=" + Enc(u) + "&p=" + Enc(p) + "&prg=HamRadioLink&cmd=insert&adif=" + Enc(AdifBody(q)), 30000), why = Short(r);
+                if (Regex.IsMatch(r, "(?i)QSO OK|inserted|updated")) { ok++; Accepted.Add(q.Id); }   // HamQTH répond « QSO inserted » (la doc annonçait « QSO OK »)
+                else if (why.Length == 0 || r.IndexOf("Internal error", StringComparison.OrdinalIgnoreCase) >= 0) throw new NetDown(Tr.T("HamQTH : ") + (why.Length == 0 ? Tr.T("réponse vide") : why));
+                else if (Regex.IsMatch(r, "(?i)Forbidden|Access denied|password|user")) throw new Exception(Tr.T("HamQTH : ") + why);
+                else { msg = why; No("HamQTH", q, why); }   // doublon, bande inconnue ou champ manquant : on continue ; seules les erreurs d'accès arrêtent
             }
-            return Tr.T("HamQTH : ") + ok + " envoyés" + (rej > 0 ? ", " + rej + Tr.T(" refusés par HamQTH (doublons ou fiches incomplètes).") : ".");
+            int rej = Refused.Count; return Tr.T("HamQTH : ") + ok + Tr.T(" envoyés") + (rej > 0 ? ", " + rej + Tr.T(" refusés par HamQTH (doublons ou fiches incomplètes).") + " (" + msg + ")" : ".");
         }
 
         static string HttpReq(string method, string url, string body, string contentType, string bearer, out int code)
@@ -273,16 +305,7 @@ namespace HamRadioLink.Journal
             HttpWebRequest r = (HttpWebRequest)WebRequest.Create(url);
             r.UserAgent = "HamRadioLink/" + App.Version + " (F5PBG)"; r.Timeout = 60000; r.Method = method;
             if (bearer != null) r.Headers["Authorization"] = "Bearer " + bearer;
-            if (body != null) { r.ContentType = contentType; byte[] b = Encoding.UTF8.GetBytes(body); r.ContentLength = b.Length; using (Stream s = r.GetRequestStream()) s.Write(b, 0, b.Length); }
-            try
-            {
-                using (HttpWebResponse resp = (HttpWebResponse)r.GetResponse()) using (StreamReader sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8)) { code = (int)resp.StatusCode; return sr.ReadToEnd(); }
-            }
-            catch (WebException ex)
-            {
-                HttpWebResponse er = ex.Response as HttpWebResponse; if (er == null) throw;
-                code = (int)er.StatusCode; using (StreamReader sr = new StreamReader(er.GetResponseStream(), Encoding.UTF8)) return sr.ReadToEnd();
-            }
+            if (body != null) r.ContentType = contentType; return Send(r, body == null ? null : Encoding.UTF8.GetBytes(body), out code);
         }
 
         // World Radio League : liste des journaux du compte (id, nom) et identifiant du journal par défaut (null si aucun choisi).
@@ -291,9 +314,10 @@ namespace HamRadioLink.Journal
             defId = null; List<string[]> l = new List<string[]>(); int code;
             string me = HttpReq("GET", "https://api.worldradioleague.com/v1/me", null, null, key, out code);
             if (code == 401 || code == 403) throw new Exception(Tr.T("World Radio League : clé API refusée ou révoquée."));
+            Check("World Radio League", code, me);
             Match md = Regex.Match(me, "\"defaultLogbook\"\\s*:\\s*\\{[^{}]*?\"logbookId\"\\s*:\\s*\"([^\"]+)\""); if (md.Success) defId = md.Groups[1].Value;
             string r = HttpReq("GET", "https://api.worldradioleague.com/v1/logbooks?limit=100", null, null, key, out code);
-            if (code != 200) throw new Exception(Tr.T("World Radio League : ") + code + " " + Regex.Replace(r, "\\s+", " ").Trim());
+            Check("World Radio League", code, r); if (code != 200) throw new Exception(Tr.T("World Radio League : ") + code + " " + Short(r));
             foreach (Match m in Regex.Matches(r, "\"id\"\\s*:\\s*\"([0-9a-fA-F\\-]{36})\"[^{}]*?\"name\"\\s*:\\s*\"([^\"]*)\"")) l.Add(new string[] { m.Groups[1].Value, m.Groups[2].Value });
             return l;
         }
@@ -315,15 +339,11 @@ namespace HamRadioLink.Journal
         {
             string key = App.Cfg.Get("wrl.key", "").Trim();
             if (key.Length == 0) throw new Exception(Tr.T("World Radio League : clé API à renseigner (Outils > Online services)."));
-            string lb = WrlLogbook(key); bool nocom = App.Cfg.GetBool("online.nocomment", false); Refused.Clear(); int ok = 0, dup = 0, bad = 0; string lastErr = "";
+            Begin(); string lb = WrlLogbook(key); bool nocom = App.Cfg.GetBool("online.nocomment", false); int ok = 0, dup = 0, bad = 0; string lastErr = "";
             foreach (Qso q in qsos)
             {
-                Dictionary<string, string> f = new Dictionary<string, string>();
-                string a = Adif.Export(new List<Qso> { q }); int eoh = a.IndexOf("<EOH>", StringComparison.OrdinalIgnoreCase); if (eoh >= 0) a = a.Substring(eoh + 5);
-                foreach (Match m in Regex.Matches(a, @"<(\w+):(\d+)(?::\w+)?>", RegexOptions.Singleline))
-                {
-                    int n = int.Parse(m.Groups[2].Value), st = m.Index + m.Length; if (st + n <= a.Length) f[m.Groups[1].Value.ToUpperInvariant()] = a.Substring(st, n).Trim();
-                }
+                List<Dictionary<string, string>> recs = Adif.Parse(Adif.Export(new List<Qso> { q })); Dictionary<string, string> f = recs.Count > 0 ? recs[0] : new Dictionary<string, string>();
+                foreach (string k in new List<string>(f.Keys)) f[k] = f[k].Trim();
                 string d, t, fr, bd, md; f.TryGetValue("QSO_DATE", out d); f.TryGetValue("TIME_ON", out t); f.TryGetValue("FREQ", out fr); f.TryGetValue("BAND", out bd); f.TryGetValue("MODE", out md);
                 string sub; if (f.TryGetValue("SUBMODE", out sub) && sub.Length > 0) md = sub;
                 double mhz; string call; f.TryGetValue("CALL", out call);
@@ -349,8 +369,8 @@ namespace HamRadioLink.Journal
                 for (int tr = 0; ; tr++)
                 {
                     int code; string r = HttpReq("POST", "https://api.worldradioleague.com/v1/contacts", body, "application/json", key, out code);
-                    if (code == 200 || code == 201) { ok++; break; }
-                    if (code == 409 && r.Contains("DUPLICATE_CONTACT")) { dup++; break; }
+                    if (code == 200 || code == 201) { ok++; Accepted.Add(q.Id); break; }
+                    if (code == 409 && r.Contains("DUPLICATE_CONTACT")) { dup++; Accepted.Add(q.Id); break; }
                     if (code == 401 || code == 403) throw new Exception(Tr.T("World Radio League : clé API refusée ou révoquée (arrêt)."));
                     if (code == 429)
                     {
@@ -359,10 +379,11 @@ namespace HamRadioLink.Journal
                     }
                     if (code == 409 && tr < 3) { System.Threading.Thread.Sleep(5000); continue; }   // journal verrouillé un instant
                     if (code >= 500 && tr < 2) { System.Threading.Thread.Sleep(5000); continue; }
-                    if (code == 404 || code == 422 && r.Contains("LOGBOOK_REQUIRED")) throw new Exception(Tr.T("World Radio League : ") + code + " " + Regex.Replace(r, "\\s+", " ").Trim());
-                    bad++; Refused.Add(q.Id); lastErr = code + " " + Regex.Replace(r, "\\s+", " ").Trim(); Reject("World Radio League", q, lastErr); break;
+                    Check("World Radio League", code, r);
+                    if (code == 404 || code == 422 && r.Contains("LOGBOOK_REQUIRED")) throw new Exception(Tr.T("World Radio League : ") + code + " " + Short(r));
+                    bad++; lastErr = code + " " + Short(r); No("World Radio League", q, lastErr); break;
                 }
-                System.Threading.Thread.Sleep(1100);   // 60 écritures par minute au plus
+                if (Fake == null) System.Threading.Thread.Sleep(1100);   // 60 écritures par minute au plus
             }
             return Tr.T("World Radio League : ") + ok + Tr.T(" QSO transmis") + (dup > 0 ? ", " + dup + Tr.T(" déjà présents") : "") + (bad > 0 ? ", " + bad + Tr.T(" refusés (") + lastErr + ")" : "") + ".";
         }
@@ -405,37 +426,39 @@ namespace HamRadioLink.Journal
         {
             string host = App.Cfg.Get("hamqso.host", "").Trim(); if (host.Length == 0) host = "udp.hamqso.app"; int port;
             if (!int.TryParse(App.Cfg.Get("hamqso.port", "").Trim(), out port) || port < 1 || port > 65535) throw new Exception(Tr.T("HamQSO : port à renseigner (Outils > Online services ; il est affiché dans l'appli HamQSO)."));
-            Refused.Clear(); int ok = 0;
-            using (System.Net.Sockets.UdpClient u = new System.Net.Sockets.UdpClient())
+            Begin(); int ok = 0;
+            try
             {
-                u.Connect(host, port);
-                foreach (Qso q in qsos)
+                using (System.Net.Sockets.UdpClient u = new System.Net.Sockets.UdpClient())
                 {
-                    byte[] b = Encoding.UTF8.GetBytes(AdifBody(q)); u.Send(b, b.Length); ok++;
-                    System.Threading.Thread.Sleep(2100);   // 30 QSO par minute et par port au plus
+                    u.Connect(host, port);
+                    foreach (Qso q in qsos)
+                    {
+                        byte[] b = Encoding.UTF8.GetBytes(AdifBody(q)); u.Send(b, b.Length); ok++; Accepted.Add(q.Id);
+                        System.Threading.Thread.Sleep(2100);   // 30 QSO par minute et par port au plus
+                    }
                 }
             }
+            catch (System.Net.Sockets.SocketException ex) { throw new NetDown("HamQSO : " + ex.Message); }
             return Tr.T("HamQSO : ") + ok + Tr.T(" envoyés (UDP : pas de confirmation d'arrivée ; l'état est dans l'appli HamQSO).");
         }
 
         public static string UploadEqsl(List<Qso> qsos)
         {
             string u = App.Cfg.Get("eqsl.user", ""), p = App.Cfg.Get("eqsl.pass", ""); if (u.Length == 0) throw new Exception(Tr.T("eQSL : identifiant et mot de passe à renseigner."));
-            Refused.Clear(); int sent = 0, bad = 0; string last = "", first = null;
+            Begin(); int ok = 0, dup = 0; string msg = "";
             foreach (Qso q in qsos)   // une fiche par requête, au fur et à mesure
             {
-                try
-                {
-                    string adif = OneAdif(new List<Qso> { q }); int eoh = adif.IndexOf("<EOH>");
-                    string body = "<EQSL_USER:" + u.Length + ">" + u + "<EQSL_PSWD:" + p.Length + ">" + p + "<PROGRAMID:12>HamRadioLink<EOH>" + adif.Substring(eoh + 5);
-                    string r = Http("https://www.eqsl.cc/qslcard/ImportADIF.cfm", Tr.T("ADIFData=") + Enc(body), 60000);
-                    if (r.IndexOf("Result: ", StringComparison.OrdinalIgnoreCase) < 0 && r.IndexOf("Error", StringComparison.OrdinalIgnoreCase) >= 0) throw new Exception(Tr.T("eQSL (") + q.S("COL_CALL") + ") : " + Regex.Replace(r, "<[^>]+>", " ").Trim());
-                    Match m = Regex.Match(r, Tr.T("Result:[^<]*"), RegexOptions.IgnoreCase); last = m.Success ? m.Value : ""; sent++;
-                }
-                catch (Exception ex) { bad++; Refused.Add(q.Id); Reject("eQSL", q, ex.Message); if (first == null) first = ex.Message; }   // 1.13 : un contact refusé n arrête pas l envoi, il sera marqué No
+                string adif = OneAdif(new List<Qso> { q }); int eoh = adif.IndexOf("<EOH>");
+                string body = "<EQSL_USER:" + u.Length + ">" + u + "<EQSL_PSWD:" + p.Length + ">" + p + "<PROGRAMID:12>HamRadioLink<EOH>" + adif.Substring(eoh + 5);
+                string r = Http("https://www.eqsl.cc/qslcard/ImportADIF.cfm", "ADIFData=" + Enc(body), 60000), why = Short(r); if (why.Length == 0) throw new NetDown("eQSL : " + Tr.T("réponse vide"));
+                Match m = Regex.Match(r, "Result:\\s*(\\d+)\\s*out of", RegexOptions.IgnoreCase);
+                if (m.Success && ToInt(m.Groups[1].Value) > 0) { ok++; Accepted.Add(q.Id); }
+                else if (Regex.IsMatch(why, "(?i)duplicate")) { dup++; Accepted.Add(q.Id); }   // déjà sur eQSL
+                else if (Regex.IsMatch(why, "(?i)no match on|eqsl_?(user|pswd)|password")) throw new Exception(Tr.T("eQSL : ") + why);
+                else { Match e = Regex.Match(why, "(?i)(warning|error)\\b.*"); msg = e.Success ? e.Value : why; No("eQSL", q, msg); }
             }
-            if (sent == 0 && bad > 0) throw new Exception(first);
-            return Tr.T("eQSL : ") + sent + " envoyé(s)" + (last.Length > 0 ? " (" + last + ")" : "") + (bad > 0 ? ", " + bad + Tr.T(" refusé(s) (1er : ") + first + ")" : "") + ".";
+            return Total(Tr.T("eQSL : "), ok, dup, msg);
         }
 
         // Lance TQSL en lisant sa sortie AU FIL DE L'EAU (sinon, sur un gros fichier, le tuyau se remplit et TQSL reste bloqué) ; code = -1 si délai dépassé
@@ -452,24 +475,58 @@ namespace HamRadioLink.Journal
             lock (lk) return sb.ToString();
         }
 
+        // Contacts réellement signés dans un fichier .tq8 (du texte compressé : une fiche tCONTACT par contact, avec l'indicatif, la date et l'heure) ; null = contenu non reconnu
+        public static HashSet<int> SignedIn(string tq8, List<Qso> l)
+        {
+            try
+            {
+                string t; using (FileStream fs = File.OpenRead(tq8)) using (System.IO.Compression.GZipStream z = new System.IO.Compression.GZipStream(fs, System.IO.Compression.CompressionMode.Decompress)) using (StreamReader sr = new StreamReader(z, Encoding.UTF8)) t = sr.ReadToEnd();
+                Dictionary<string, List<int>> want = new Dictionary<string, List<int>>();
+                foreach (Qso q in l) { DateTime d; if (!DateTime.TryParse(q.S("COL_TIME_ON"), CultureInfo.InvariantCulture, DateTimeStyles.None, out d)) continue; string k = q.S("COL_CALL").Trim().ToUpperInvariant() + d.ToString("|yyyy-MM-dd HH:mm"); List<int> x; if (!want.TryGetValue(k, out x)) want[k] = x = new List<int>(); x.Add(q.Id); }
+                HashSet<int> got = new HashSet<int>();
+                foreach (Dictionary<string, string> r in Adif.Parse(t))
+                {
+                    string ty, c, d, h; if (!r.TryGetValue("REC_TYPE", out ty) || ty != "tCONTACT") continue; r.TryGetValue("CALL", out c); r.TryGetValue("QSO_DATE", out d); r.TryGetValue("QSO_TIME", out h); if (c == null || d == null || h == null || h.Length < 5) return null;
+                    List<int> x; if (!want.TryGetValue(c.Trim().ToUpperInvariant() + "|" + d.Trim() + " " + h.Substring(0, 5), out x)) return null; foreach (int i in x) got.Add(i);
+                }
+                return got.Count > 0 ? got : null;
+            }
+            catch { return null; }
+        }
+        // Contacts que TQSL laisse de côté (hors des dates du certificat ou de la « Station Location ») : signature sans envoi, lue dans le fichier produit, sinon retrouvés en coupant le lot en deux
+        static void Unsigned(string tqsl, string loc, List<Qso> l, HashSet<int> bad)
+        {
+            if (l.Count == 0) return; string f = Path.Combine(Path.GetTempPath(), "hrl-lotw-" + Guid.NewGuid().ToString("N") + ".adi"), o = Path.ChangeExtension(f, ".tq8"); int code; HashSet<int> got = null;
+            try { File.WriteAllText(f, ExportOnline(l), new UTF8Encoding(false)); RunTqsl(tqsl, "-d -q -a all -l \"" + loc + "\" -o \"" + o + "\" \"" + f + "\"", 180000, out code); if (code == 9) got = SignedIn(o, l); }
+            finally { try { File.Delete(f); } catch { } try { File.Delete(o); } catch { } }
+            if (code == 0) return; if (code == 8) { foreach (Qso q in l) bad.Add(q.Id); return; }
+            if (code != 9) throw new Exception("TQSL code " + code);
+            if (got != null) { foreach (Qso q in l) if (!got.Contains(q.Id)) bad.Add(q.Id); return; }
+            if (l.Count == 1) { bad.Add(l[0].Id); return; }
+            int h = l.Count / 2; Unsigned(tqsl, loc, l.GetRange(0, h), bad); Unsigned(tqsl, loc, l.GetRange(h, l.Count - h), bad);
+        }
+
         // LoTW : TQSL signe et envoie (tqsl.exe doit être installé et la « Station Location » créée)
         public static string UploadLotw(List<Qso> qsos)
         {
-            string tqsl = App.Cfg.Get("lotw.tqsl", Tr.T("C:\\Program Files (x86)\\TrustedQSL\\tqsl.exe")), loc = App.Cfg.Get("lotw.location", "");
+            string tqsl = App.Cfg.Get("lotw.tqsl", "C:\\Program Files (x86)\\TrustedQSL\\tqsl.exe"), loc = App.Cfg.Get("lotw.location", ""); Begin();
             if (!File.Exists(tqsl)) throw new Exception(Tr.T("TQSL introuvable : ") + tqsl + " (Tools > Online services).");
             if (loc.Length == 0) throw new Exception(Tr.T("LoTW : nom de la « Station Location » de TQSL à renseigner."));
-            string f = Path.Combine(Path.GetTempPath(), "hrl-lotw-" + Guid.NewGuid().ToString("N") + ".adi");
-            File.WriteAllText(f, ExportOnline(qsos), new UTF8Encoding(false));
-            try
-            {
-                int code; string o = RunTqsl(tqsl, Tr.T("-d -q -a all -u -l \"") + loc + "\" \"" + f + "\"", 600000, out code);
-                if (code == -1) throw new Exception(Tr.T("TQSL : délai dépassé (il attend peut-être le mot de passe de votre certificat)."));
-                if (code != 0 && code != 9) throw new Exception(Tr.T("TQSL code ") + code + " : " + o.Trim());
-            }
+            string f = Path.Combine(Path.GetTempPath(), "hrl-lotw-" + Guid.NewGuid().ToString("N") + ".adi"); int code; string o;
+            try { File.WriteAllText(f, ExportOnline(qsos), new UTF8Encoding(false)); o = RunTqsl(tqsl, "-d -q -a all -u -l \"" + loc + "\" \"" + f + "\"", 600000, out code); }
             finally { try { File.Delete(f); } catch { } }
-            return Tr.T("LoTW : ") + qsos.Count + " QSO signés et envoyés par TQSL.";
+            if (code == -1) throw new Exception(Tr.T("TQSL : délai dépassé (il attend peut-être le mot de passe de votre certificat)."));
+            if (code == 11) throw new NetDown(Tr.T("LoTW : ") + Tr.T("TQSL n'a pas pu joindre le serveur"));
+            if (code != 0 && code != 8 && code != 9) throw new Exception(Tr.T("TQSL code ") + code + " : " + Short(o));
+            HashSet<int> bad = new HashSet<int>();      // 8 = aucun contact signé, 9 = certains laissés de côté : ils ne sont pas sur LoTW, donc pas marqués « envoyés »
+            if (code == 8) foreach (Qso q in qsos) bad.Add(q.Id); else if (code == 9) try { Unsigned(tqsl, loc, qsos, bad); } catch (Exception ex) { bad.Clear(); HamRadioLink.CatLog.Event("envoi en ligne", "LoTW : contacts laissés de côté par TQSL non retrouvés : " + ex.Message); }
+            foreach (Qso q in qsos) if (bad.Contains(q.Id)) Refused.Add(q.Id); else Accepted.Add(q.Id);
+            return Tr.T("LoTW : ") + (qsos.Count - bad.Count) + Tr.T(" QSO signés et envoyés par TQSL") + (bad.Count > 0 ? ", " + bad.Count + Tr.T(" refusé(s) : date hors de la période de votre certificat ou de la « Station Location »") : "") + ".";
         }
     }
+
+    // Panne du réseau ou du service (pas de réponse, erreur 5xx, trop de demandes) : ce n'est pas un refus du contact, l'envoi reprendra plus tard.
+    public class NetDown : Exception { public NetDown(string m) : base(m) { } }
 
     // Réglages des services en ligne
     public class OnlineForm : Form
@@ -491,7 +548,7 @@ namespace HamRadioLink.Journal
         {
             if (t.Count > 0) { hasPend = true; pend.Clear(); foreach (KeyValuePair<string, TextBox> kv in t) pend[kv.Key] = kv.Value.Text; pendLook = cLook.Text; pendNoCom = kNoCom.Checked; }
             body.Controls.Clear(); t.Clear(); int y = 12;
-            Ui.Lbl(body, Tr.T("Recherche d'indicatif :"), 12, y); cLook = Ui.Combo(body, 160, y - 2, 120, new[] { "HamQTH", "QRZ.com", Tr.T("(aucune)") }); cLook.Text = pendLook ?? App.Cfg.Get("lookup.service", "HamQTH"); y += 30;
+            Ui.Lbl(body, Tr.T("Recherche d'indicatif :"), 12, y); cLook = Ui.Combo(body, 160, y - 2, 120, new[] { "HamQTH", "QRZ.com", Tr.T("(aucune)") }); cLook.Text = pendLook ?? (App.Cfg.Get("lookup.service", "HamQTH") == "QRZ" ? "QRZ.com" : App.Cfg.Get("lookup.service", "HamQTH")); y += 30;
             Row(Tr.T("Identifiant :"), "lookup.user", ref y, false); Row(Tr.T("Mot de passe :"), "lookup.pass", ref y, true); y += 6;
             Ui.Lbl(body, Tr.T("QRZ.com Logbook"), 12, y); y += 22; Row(Tr.T("Clé API :"), "qrzlog.key", ref y, true); y += 6;
             Ui.Lbl(body, Tr.T("Club Log"), 12, y); y += 22; Row(Tr.T("Indicatif :"), "clublog.call", ref y, false); Row(Tr.T("Jeton (cl_…) :"), "clublog.token", ref y, true);
@@ -566,7 +623,7 @@ namespace HamRadioLink.Journal
         {
             Ui.Lbl(body, label, 24, y); TextBox b = Ui.Txt(body, 160, y - 2, 360); b.Text = hasPend && pend.ContainsKey(key) ? pend[key] : App.Cfg.Get(key, key == "lotw.tqsl" ? Tr.T("C:\\Program Files (x86)\\TrustedQSL\\tqsl.exe") : ""); b.UseSystemPasswordChar = pw; t[key] = b; y += 28;
         }
-        void Save() { App.Cfg.Set("online.nocomment", kNoCom.Checked ? "1" : "0"); App.Cfg.Set("lookup.service", cLook.Text); foreach (KeyValuePair<string, TextBox> kv in t) App.Cfg.Set(kv.Key, kv.Value.Text.Trim()); App.Cfg.Save(); DialogResult = DialogResult.OK; Close(); }
+        void Save() { App.Cfg.Set("online.nocomment", kNoCom.Checked ? "1" : "0"); App.Cfg.Set("lookup.service", cLook.Text); foreach (KeyValuePair<string, TextBox> kv in t) App.Cfg.Set(kv.Key, kv.Value.Text.Trim()); App.Cfg.Save(); AutoSend.Changed(); DialogResult = DialogResult.OK; Close(); }
     }
 }
 

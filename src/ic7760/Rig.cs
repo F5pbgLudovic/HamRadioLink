@@ -47,10 +47,10 @@ namespace HamRadioLink.IC7760
         readonly Dictionary<string, long> holdoff = new Dictionary<string, long>();
         readonly List<byte[]> immediate = new List<byte[]>();
         readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew(); long tPo, tPtt;
-        Thread poll; volatile bool run;
+        volatile Thread poll; volatile bool run;
+        volatile bool offWanted; long offAt; int offTries;      // arrêt d'émission demandé, pas encore confirmé par le poste
         readonly List<byte>[] scopeAsm = { new List<byte>(), new List<byte>() };
         readonly ScopeFrame[] scopeHead = new ScopeFrame[2];
-        long coalFreqRx = -1;
         struct Pending { public string Key; public int Rx; public long T; }
 
         // Antenne d'émission/réception choisie (0 = ANT1 … 3 = ANT4) pour MAIN (0) et SUB (1) ; -1 = pas encore choisie depuis HamRadioLink.
@@ -75,6 +75,7 @@ namespace HamRadioLink.IC7760
         public bool Connect(ILink link, byte addr, out string err)
         {
             Disconnect();
+            lock (sync) { immediate.Clear(); coalesce.Clear(); pending.Clear(); holdoff.Clear(); } Ptt = false; offWanted = false;      // ce qui a été touché hors liaison ne part jamais à la connexion (une émission surtout)
             Addr = addr; Link = link; heardAddr = false; AddrAdopted = false;
             link.Frame += OnFrame;
             if (!link.Open(out err)) { link.Frame -= OnFrame; Link = null; Status = "Échec : " + err; return false; }
@@ -85,10 +86,16 @@ namespace HamRadioLink.IC7760
         }
         public void Disconnect()
         {
-            run = false;
-            ILink l = Link; Link = null;
-            if (l != null) { try { l.Frame -= OnFrame; l.Close(); } catch { } }
-            Connected = false; Status = "Déconnecté"; Version++;
+            ILink l = Link; Thread t = poll; bool own = t == null || t == Thread.CurrentThread, tx = l != null && (Ptt || offWanted);
+            if (l != null && !own && Connected) { int t0 = Environment.TickCount; while (unchecked(Environment.TickCount - t0) < 300) { lock (sync) if (immediate.Count == 0 && coalesce.Count == 0) break; Thread.Sleep(10); } }      // ordres déjà donnés : le temps de partir
+            run = false; poll = null; Link = null;
+            if (l != null)
+            {
+                if (!own) { try { t.Join(600); } catch { } }
+                if (tx) { HamRadioLink.CatLog.Event("ic7760", "émission arrêtée avant la fermeture de la liaison"); byte[] off = Civ.Build(Addr, Civ.Controller, new byte[] { 0x1C, 0x00, 0x00 }); for (int i = 0; i < 2; i++) { try { l.Send(off); } catch { } Thread.Sleep(40); } Thread.Sleep(120); }      // le poste n'est jamais quitté en émission
+                try { l.Frame -= OnFrame; l.Close(); } catch { }
+            }
+            Ptt = false; offWanted = false; Connected = false; Status = "Déconnecté"; Version++;
         }
 
         public event Action<byte> Heard; public int TraceScopeMax; public int ScopeRaw;
@@ -256,8 +263,19 @@ namespace HamRadioLink.IC7760
         public void SetDual(bool on) { Dual = on; Version++; Raw((byte)0x07, (byte)(on ? 0xC1 : 0xC0)); }
         public void Swap() { Raw((byte)0x07, (byte)0xB0); }
         public void Equalize() { Raw((byte)0x07, (byte)0xB1); }
-        public void SetPtt(bool on) { Ptt = on; Version++; Raw((byte)0x1C, (byte)0x00, (byte)(on ? 1 : 0)); }
-        public void Tune() { Raw((byte)0x1C, (byte)0x01, (byte)0x02); }
+        public void SetPtt(bool on)
+        {
+            if (on && Link == null) return; Ptt = on; if (on) offWanted = false; else { offAt = clock.ElapsedMilliseconds; offTries = 0; offWanted = Link != null; }
+            Version++; Raw((byte)0x1C, (byte)0x00, (byte)(on ? 1 : 0));
+        }
+        // tant que le poste répond « en émission » après un arrêt demandé, l'ordre est renvoyé toutes les 2 s (trame perdue)
+        void OffWatch(long now)
+        {
+            if (!offWanted || now - offAt < 2000) return; if (!Ptt) { if (now - offAt > 10000) offWanted = false; return; }
+            if (++offTries > 15) { offWanted = false; HamRadioLink.AlertLog.Add("IC-7760", "Le poste émet toujours malgré 15 ordres d'arrêt : arrêtez l'émission sur le poste."); return; }
+            offAt = now; HamRadioLink.CatLog.Event("ic7760", "le poste émet encore après l'ordre d'arrêt : ordre renvoyé (" + offTries + ")"); Raw((byte)0x1C, (byte)0x00, (byte)0);
+        }
+        public void Tune() { if (Link == null) return; Raw((byte)0x1C, (byte)0x01, (byte)0x02); }
         public void SetRit(bool on) { RitOn = on; Version++; Raw((byte)0x21, (byte)0x01, (byte)(on ? 1 : 0)); }
         public void SetXit(bool on) { XitOn = on; Version++; Raw((byte)0x21, (byte)0x02, (byte)(on ? 1 : 0)); }
         public void SetRitFreq(int hz)
@@ -317,9 +335,9 @@ namespace HamRadioLink.IC7760
             for (int r = 0; r < 2; r++) foreach (string k in RxKeys) slow.Add(r + "|" + k);
             foreach (string k in GlobalKeys) slow.Add("0|" + k);
             slow.Add("0|1A 03"); slow.Add("1|1A 03");
-            while (run)
+            while (run && poll == Thread.CurrentThread)
             {
-                long now = clock.ElapsedMilliseconds;
+                long now = clock.ElapsedMilliseconds; OffWatch(now);
                 // écritures et commandes immédiates
                 List<byte[]> imm = null; List<KeyValuePair<string, int>> co = null;
                 lock (sync)
@@ -406,10 +424,10 @@ namespace HamRadioLink.IC7760
 
         void Parse(byte[] p)
         {
-            int rx = -1; bool pref = false;
+            int rx = -1;
             int c = p[0];
             if (c == 0xFB || c == 0xFA) return;
-            if (c == 0x29 && p.Length >= 3) { rx = p[1] & 1; pref = true; byte[] q = new byte[p.Length - 2]; Array.Copy(p, 2, q, 0, q.Length); p = q; c = p[0]; }
+            if (c == 0x29 && p.Length >= 3) { rx = p[1] & 1; byte[] q = new byte[p.Length - 2]; Array.Copy(p, 2, q, 0, q.Length); p = q; c = p[0]; }
             int n = p.Length;
             switch (c)
             {
@@ -441,7 +459,7 @@ namespace HamRadioLink.IC7760
                     }
                     break;
                 case 0x1C:
-                    if (n >= 3 && p[1] == 0x00) { Ptt = p[2] == 1; Version++; return; }
+                    if (n >= 3 && p[1] == 0x00) { Ptt = p[2] == 1; if (!Ptt) offWanted = false; Version++; return; }
                     break;
                 case 0x27: ParseScope(p); return;
             }

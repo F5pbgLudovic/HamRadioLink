@@ -21,13 +21,13 @@ namespace HamRadioLink
         [DllImport("kernel32.dll")] static extern uint WaitForSingleObject(IntPtr h, uint ms);
 
         readonly NamedPipeServerStream so, si; readonly IntPtr proc; readonly Action<string[]> got; readonly Action lost; volatile bool closed; public readonly int Pid;
-        // got : une réponse, découpée en mots ; lost : le programme s'est arrêté tout seul. Tous deux appelés dans le fil de lecture.
-        public EarLink(string exe, Action<string[]> got, Action lost)
+        // code : langue des ordres (« fr », « en »…) ; got : une réponse, découpée en mots ; lost : le programme s'est arrêté tout seul. Tous deux appelés dans le fil de lecture.
+        public EarLink(string exe, string code, Action<string[]> got, Action lost)
         {
             this.got = got; this.lost = lost; string name = "HamRadioLink-ecoute-" + Guid.NewGuid().ToString("N"); PipeSecurity ps = new PipeSecurity(); ps.AddAccessRule(new PipeAccessRule(WindowsIdentity.GetCurrent().User, PipeAccessRights.FullControl, AccessControlType.Allow));
             so = new NamedPipeServerStream(name + "-o", PipeDirection.Out, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous, 0, 32768, ps); si = new NamedPipeServerStream(name + "-r", PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous, 32768, 0, ps);
             Startup s = new Startup(); s.Size = Marshal.SizeOf(typeof(Startup)); Info i;
-            if (!CreateProcessW(exe, new StringBuilder("\"" + exe + "\" " + VoiceEar.Arg + " " + name), IntPtr.Zero, IntPtr.Zero, false, 0x08000000 | 0x4000, IntPtr.Zero, Path.GetDirectoryName(exe), ref s, out i)) { int e = Marshal.GetLastWin32Error(); so.Dispose(); si.Dispose(); throw new IOException("lancement refusé par Windows (erreur " + e + ")"); }      // sans fenêtre, priorité basse
+            if (!CreateProcessW(exe, new StringBuilder("\"" + exe + "\" " + VoiceEar.Arg + " " + name + " " + code), IntPtr.Zero, IntPtr.Zero, false, 0x08000000 | 0x4000, IntPtr.Zero, Path.GetDirectoryName(exe), ref s, out i)) { int e = Marshal.GetLastWin32Error(); so.Dispose(); si.Dispose(); throw new IOException("lancement refusé par Windows (erreur " + e + ")"); }      // sans fenêtre, priorité basse
             CloseHandle(i.Thread); proc = i.Proc; Pid = i.Pid; Thread t = new Thread(Loop); t.IsBackground = true; t.Name = "Écoute"; t.Start();
         }
         void Loop()

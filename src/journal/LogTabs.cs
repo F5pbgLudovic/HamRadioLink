@@ -148,7 +148,7 @@ items.Clear(); box = null;   // la zone de recherche n'est plus affichée (elle 
             Ui.Lbl(this, fr ? "Serveur" : "Server", 34, 204); tHost = Ui.Txt(this, 100, 202, 130); tHost.Text = "127.0.0.1"; Ui.Lbl(this, Tr.T("Port"), 240, 204); tPort = Ui.Txt(this, 275, 202, 60); tPort.Text = "3306";
             Ui.Lbl(this, fr ? "Utilisateur" : "User", 34, 238); tUser = Ui.Txt(this, 100, 236, 130); tUser.Text = "root"; Ui.Lbl(this, fr ? Tr.T("Mot de passe") : "Password", 240, 238); tPass = Ui.Txt(this, 330, 236, 150); tPass.UseSystemPasswordChar = true;
             Ui.Lbl(this, fr ? Tr.T("Base (schema)") : "Database", 34, 272); tSchema = Ui.Txt(this, 130, 270, 200);
-            Ui.Lbl(this, fr ? Tr.T("Le nouveau journal apparaît comme un onglet en haut du Logbook. Une base de plus est créée sur le serveur actuel : le journal en cours n'est pas touché.") : Tr.T("The new log appears as a tab at the top of the Logbook. A new database is created on the current server; the current log is not touched."), 14, 312, 530);
+            Ui.Lbl(this, fr ? Tr.T("Le nouveau journal apparaît comme un onglet en haut du Logbook. Une base de plus est créée sur le serveur actuel : le journal en cours n'est pas touché.") : Tr.T("The new log appears as a tab at the top of the Logbook. A new database is created on the current server; the current log is not touched."), 14, 312, 530).Height = 34;
             Button ok = Ui.Btn(this, "OK", 370, 358, 80, 30, (s, e) => Validate2()); Ui.Btn(this, fr ? "Annuler" : "Cancel", 460, 358, 80, 30, (s, e) => { DialogResult = DialogResult.Cancel; Close(); }); AcceptButton = ok;
         }
 

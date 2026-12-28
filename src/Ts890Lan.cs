@@ -33,7 +33,7 @@ namespace HamRadioLink
         public bool Carry { get { return carry; } }
 
         TcpClient cl; NetworkStream ns; volatile bool run; int gen; readonly object wl = new object();
-        volatile int cnRes = -1, idRes = -1; int lastSend, lastTry = -100000, lastQ;
+        volatile int cnRes = -1, idRes = -1; int lastSend, lastTry = Environment.TickCount - 100000, lastQ;
         Thread sup;
 
         public Ts890Lan(string host, int port, string user, string pass, bool admin, bool carry)

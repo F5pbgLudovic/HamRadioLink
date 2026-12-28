@@ -73,7 +73,7 @@ namespace HamRadioLink.Journal
                 if (ol.Count > 0)
                 {
                     XmlElement o = (XmlElement)ol[0];
-                    if (o.GetAttribute("QRZUsername").Length > 0) { s["lookup.service"] = "QRZ"; s["lookup.user"] = o.GetAttribute("QRZUsername"); s["lookup.pass"] = o.GetAttribute("QRZPassword"); }
+                    if (o.GetAttribute("QRZUsername").Length > 0) { s["lookup.service"] = "QRZ.com"; s["lookup.user"] = o.GetAttribute("QRZUsername"); s["lookup.pass"] = o.GetAttribute("QRZPassword"); }
                     else if (o.GetAttribute("HamQthUsername").Length > 0) { s["lookup.service"] = "HamQTH"; s["lookup.user"] = o.GetAttribute("HamQthUsername"); s["lookup.pass"] = o.GetAttribute("HamQthPassword"); }
                 }
             }
@@ -157,13 +157,22 @@ namespace HamRadioLink.Journal
     public static class LogSetup
     {
         // Crée la base et la table du journal (structure identique à celle de l'autre logiciel) si elles n'existent pas. Ne modifie jamais une table existante.
-        public static void EnsureTable(MySqlClient db, string schema, Action<string> log)
+        // Vrai si la table vient d'être créée.
+        public static bool EnsureTable(MySqlClient db, string schema, Action<string> log)
         {
-            db.Exec("CREATE DATABASE IF NOT EXISTS " + MySqlClient.Ident(schema) + " CHARACTER SET utf8mb4");
+            try { db.Exec("CREATE DATABASE IF NOT EXISTS " + MySqlClient.Ident(schema) + " CHARACTER SET utf8mb4"); }
+            catch (MySqlException ex) { if (ex.Code != 1044 || db.Scalar("SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name=" + MySqlClient.Quote(schema)) != "1") throw; }      // compte limité à cette base, qui existe déjà
             string exists = db.Scalar("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=" + MySqlClient.Quote(schema) + " AND table_name=" + MySqlClient.Quote(PeerLog.Table));
-            if (exists == "1") { log(Tr.T("Table du journal déjà présente : conservée telle quelle.")); return; }
-            db.Exec(PeerSchema.CreateSql.Replace("{TABLE}", MySqlClient.Ident(schema) + "." + MySqlClient.Ident(PeerLog.Table)));
-            log(Tr.T("Table du journal créée (structure compatible, 122 colonnes)."));
+            if (exists == "1") { log(Tr.T("Table du journal déjà présente : conservée telle quelle.")); return false; }
+            string sql = PeerSchema.CreateSql.Replace("{TABLE}", MySqlClient.Ident(schema) + "." + MySqlClient.Ident(PeerLog.Table));
+            for (int n = 0; ; n++)      // MySQL et les MariaDB d'avant 2022 ne connaissent ni ce classement des lettres, ni parfois le nom « utf8mb3 »
+            {
+                try { db.Exec(sql); break; }
+                catch (MySqlException ex) { if ((ex.Code != 1273 && ex.Code != 1115) || n > 1) throw; sql = n == 0 ? sql.Replace("utf8mb4_uca1400_ai_ci", "utf8mb4_unicode_ci") : sql.Replace("utf8mb3", "utf8"); }
+            }
+            // les numéros de contact repartent de 1 : les marques « envoyé » d'une ancienne base du même nom ne valent plus (sauf si un journal d'un autre serveur porte ce nom)
+            if (!App.Logs.Exists(x => { string h, u, p; int pt; App.ServerOf(x, out h, out pt, out u, out p); return string.Equals(x.Schema, schema, StringComparison.OrdinalIgnoreCase) && !App.SameServer(h, pt, db.Host, db.Port); })) SentState.Forget(schema, 0);
+            log(Tr.T("Table du journal créée (structure compatible, 122 colonnes).")); return true;
         }
 
         // Copie tous les QSO du journal source vers le nouveau journal (la source n'est que lue).
@@ -180,16 +189,18 @@ namespace HamRadioLink.Journal
                 List<int> idx = new List<int>(); List<string> names = new List<string>();
                 for (int i = 0; i < r.Columns.Length; i++) if (dcols.Contains(r.Columns[i])) { idx.Add(i); names.Add(MySqlClient.Ident(r.Columns[i])); }
                 int pk = Array.IndexOf(r.Columns, "COL_PRIMARY_KEY");
-                StringBuilder sb = new StringBuilder("INSERT INTO " + dt + " (" + string.Join(",", names.ToArray()) + Tr.T(") VALUES "));
+                string head = "INSERT INTO " + dt + " (" + string.Join(",", names.ToArray()) + ") VALUES "; StringBuilder sb = new StringBuilder(head);
                 bool first = true;
                 foreach (string[] row in r.Rows)
                 {
+                    if (sb.Length > 4000000) { dst.Exec(sb.ToString()); sb = new StringBuilder(head); first = true; }      // notes très longues : le serveur limite la taille d'un envoi
                     if (!first) sb.Append(','); first = false; sb.Append('(');
                     for (int k = 0; k < idx.Count; k++) { if (k > 0) sb.Append(','); sb.Append(MySqlClient.Quote(row[idx[k]])); }
                     sb.Append(')'); last = Math.Max(last, long.Parse(row[pk]));
                 }
                 dst.Exec(sb.ToString()); done += r.Rows.Count; if (progress != null) progress(done, total);
             }
+            if (done < total) throw new Exception(Tr.T("copie incomplète : ") + done + " / " + total + " QSO");
             return done;
         }
     }

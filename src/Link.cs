@@ -21,6 +21,14 @@ namespace HamRadioLink
         event Action<string> Data;
     }
 
+    // Liaison posée sur une autre (partage, trames CI-V, trames binaires Yaesu) : la liaison du dessous
+    public interface IWrap { ILink Inner { get; } }
+    public static class Links
+    {
+        public static ILink Bottom(ILink l) { while (l is IWrap) l = ((IWrap)l).Inner; return l; }
+        public static ShareLink Share(ILink l) { while (l != null) { ShareLink s = l as ShareLink; if (s != null) return s; IWrap w = l as IWrap; l = w != null ? w.Inner : null; } return null; }
+    }
+
     // ------------------------------------------------------------------ port COM (CAT direct)
     public class SerialLink : ILink
     {
@@ -69,7 +77,11 @@ namespace HamRadioLink
                 Thread t = new Thread(delegate()
                 {
                     byte[] buf = new byte[512];
-                    while (run) { try { int n = ns.Read(buf, 0, buf.Length); if (n <= 0) break; if (Data != null) Data(Civ.L1.GetString(buf, 0, n)); } catch { break; } }
+                    while (run)
+                    {
+                        string got; try { int n = ns.Read(buf, 0, buf.Length); if (n <= 0) break; got = Civ.L1.GetString(buf, 0, n); } catch { break; }
+                        try { if (Data != null) Data(got); } catch (Exception ex) { CatLog.Event("liaison", Name + " : " + ex.Message); }      // une réponse illisible n'arrête pas la lecture
+                    }
                 });
                 t.IsBackground = true; t.Start(); return true;
             }

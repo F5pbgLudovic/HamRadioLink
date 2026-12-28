@@ -17,7 +17,7 @@ namespace HamRadioLink.IC7760
         readonly ScopeView[] views = new ScopeView[2];
         readonly List<Action> links = new List<Action>();
         readonly System.Windows.Forms.Timer uiTimer = new System.Windows.Forms.Timer();
-        int lastVersion = -1, lastFull;
+        int lastVersion = -1, lastFull = Environment.TickCount - 10000;
         MonitorForm monitor; SetForm setForm;
 
         // haut
@@ -31,7 +31,7 @@ namespace HamRadioLink.IC7760
         Btn bScMain, bScSub, bScDualV, bScDualH, bAuto, bHold, bPeaks, bPlan, bSpeed, bAvg, bSweep; Label lbRef; DarkCombo cbPal; Knob kLow, kHigh;
         int layoutMode = 0;
         // console
-        Btn[] bandBtn; int memCh = 1; Label lbMem; TextBox tbCw; Knob kWidth, kPow; Btn bPmax; readonly Btn[] pwBtn = new Btn[4];
+        Btn[] bandBtn; int memCh = 1; Label lbMem; TextBox tbCw; Knob kWidth, kPow; Btn bPmax; readonly Btn[] pwBtn = new Btn[4], wiBtn = new Btn[8]; static readonly long[] WidthSet = { 50, 250, 500, 1000, 1800, 2400, 3000, 3600 }, PowerSet = { 10, 50, 100, 200 };
         readonly List<KeyValuePair<string, long>> dummy = new List<KeyValuePair<string, long>>();
 
         static readonly string[] BandName = { "1.8", "3.5", "5", "7", "10", "14", "18", "21", "24", "28", "50", "WWV" };
@@ -153,7 +153,7 @@ namespace HamRadioLink.IC7760
         {
             if (!rig.Ptt) { pttOnAt = 0; return; }
             if (pttOnAt == 0) pttOnAt = (long)Environment.TickCount;
-            int lim = PttLimit; if (lim > 0 && (long)Environment.TickCount - pttOnAt >= lim * 1000L) { rig.SetPtt(false); pttOnAt = 0; HamRadioLink.CatLog.Event("ic7760", "émission coupée automatiquement (délai de sécurité " + HamRadioLink.HW.TimeoutLabel(lim) + ")"); }
+            int lim = PttLimit; if (lim > 0 && unchecked(Environment.TickCount - (int)pttOnAt) >= lim * 1000) { rig.SetPtt(false); pttOnAt = 0; HamRadioLink.CatLog.Event("ic7760", "émission coupée automatiquement (délai de sécurité " + HamRadioLink.HW.TimeoutLabel(lim) + ")"); }
         }
         AnalogMeter analog; TableLayoutPanel meterTable;
         void SetAnalog(bool on) { analog.Visible = on; meterTable.Visible = !on; Cfg.SetBool("analogmeter", on); }
@@ -186,7 +186,7 @@ namespace HamRadioLink.IC7760
             kRit.UserChanged += delegate(int v) { rig.SetRitFreq(v); }; f.Controls.Add(kRit); kRit.Link(rz);
             Sep(f);
             bTuner = FB(f, "TUNER", 62); bTuner.Click += delegate { rig.Write(0, "1C 01", rig.Get(0, "1C 01") == 0 ? 1 : 0); };
-            Btn tu = FB(f, "TUNE", 58); tu.Led = false; tu.Click += delegate { rig.Tune(); };
+            Btn tu = FB(f, "TUNE", 58); tu.Led = false; tu.NavSends = true; tu.Click += delegate { rig.Tune(); };
             Btn pon = FB(f, "ON", 34); pon.Led = false; pon.Accent = T.Green; pon.Click += delegate { rig.PowerOn(); };   // 18 01 : réveil du poste éteint (câble ou réseau)
             Btn pof = FB(f, "OFF", 36); pof.Led = false; pof.Accent = T.Red; pof.Click += delegate { if (MessageBox.Show(this, "Éteindre l'IC-7760 ?", "Alimentation", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes) rig.PowerOff(); };   // 18 00
             Sep(f);
@@ -231,7 +231,7 @@ namespace HamRadioLink.IC7760
             Btn rm = FB(f, "RÉF −", 54); rm.Led = false; rm.Click += delegate { rig.ScopeSetRef(Rx, rig.RefTenth[Rx] - 50); };
             lbRef = new Label(); lbRef.Size = new Size(64, 26); lbRef.TextAlign = ContentAlignment.MiddleCenter; lbRef.ForeColor = T.Text; lbRef.Margin = new Padding(0, 4, 0, 0); f.Controls.Add(lbRef);
             Btn rp = FB(f, "RÉF +", 54); rp.Led = false; rp.Click += delegate { rig.ScopeSetRef(Rx, rig.RefTenth[Rx] + 50); };
-            bSweep = FB(f, "BALAYAGE", 80); bSweep.Click += delegate { rig.ScopeSetSweep(Rx, (rig.Sweep[Rx] + 1) % 3); };
+            bSweep = FB(f, "BALAYAGE", 80); bSweep.NavLabel = "vitesse du bandscope"; bSweep.NavStep = delegate(int d) { int n = rig.Sweep[Rx] + d; if (n < 0 || n > 2) return; rig.ScopeSetSweep(Rx, n); bSweep.Text = "BAL. " + new string[] { "RAPIDE", "MOYEN", "LENT" }[n]; }; bSweep.Click += delegate { rig.ScopeSetSweep(Rx, (rig.Sweep[Rx] + 1) % 3); };
             bHold = FB(f, "HOLD", 56); bHold.Click += delegate { rig.ScopeSetHold(!rig.ScopeHold); };
             Sep(f);
             Label lp = new Label(); lp.Text = "Cascade"; lp.ForeColor = T.Dim; lp.AutoSize = true; lp.Margin = new Padding(2, 8, 0, 0); f.Controls.Add(lp);
@@ -240,11 +240,11 @@ namespace HamRadioLink.IC7760
             bAuto = FB(f, "AUTO", 56); bAuto.Click += delegate { bool v = !views[0].AutoLevel; foreach (ScopeView s in views) { s.AutoLevel = v; } };
             kLow = SmallKnob(f, "Bas", 0, 120, 30); kHigh = SmallKnob(f, "Haut", 40, 160, 130);
             kLow.UserChanged += delegate(int v) { foreach (ScopeView s in views) { s.AutoLevel = false; s.Low = v; } }; kLow.Link(bAuto); kHigh.Link(bAuto); kHigh.UserChanged += delegate(int v) { foreach (ScopeView s in views) { s.AutoLevel = false; s.High = v; } };
-            bSpeed = FB(f, "VITESSE 1×", 90); bSpeed.Led = false; bSpeed.LockOnRight = false; bSpeed.MouseUp += delegate(object so, MouseEventArgs me) { if (me.Button == MouseButtons.Left) StepSpeed(1); else if (me.Button == MouseButtons.Right) StepSpeed(-1); };
-            bAvg = FB(f, "MOY 2", 66); bAvg.Led = false; bAvg.LockOnRight = false; bAvg.MouseUp += delegate(object so, MouseEventArgs me) { if (me.Button == MouseButtons.Right) StepAvg(1); else if (me.Button == MouseButtons.Left) StepAvg(-1); };
-            bPeaks = FB(f, "PICS", 52); bPeaks.LockOnRight = false; bPeaks.MouseUp += delegate(object so, MouseEventArgs me) { if (me.Button == MouseButtons.Left) { bool v = !views[0].PeakHold; foreach (ScopeView s in views) s.PeakHold = v; } else if (me.Button == MouseButtons.Right) PeakMenu(bPeaks); };
+            bSpeed = FB(f, "VITESSE 1×", 90); bSpeed.Led = false; bSpeed.NavLabel = "vitesse de la cascade"; bSpeed.NavStep = delegate(int d) { if (speedI + d >= 0 && speedI + d < speeds.Length) StepSpeed(d); }; bSpeed.LockOnRight = false; bSpeed.MouseUp += delegate(object so, MouseEventArgs me) { if (me.Button == MouseButtons.Left) StepSpeed(1); else if (me.Button == MouseButtons.Right) StepSpeed(-1); };
+            bAvg = FB(f, "MOY 2", 66); bAvg.Led = false; bAvg.NavLabel = "moyenne du bandscope"; bAvg.NavStep = delegate(int d) { if (avgN + d >= 1 && avgN + d <= 20) StepAvg(d); }; bAvg.LockOnRight = false; bAvg.MouseUp += delegate(object so, MouseEventArgs me) { if (me.Button == MouseButtons.Right) StepAvg(1); else if (me.Button == MouseButtons.Left) StepAvg(-1); };
+            bPeaks = FB(f, "PICS", 52); bPeaks.LockOnRight = false; bPeaks.NavDo = delegate { bool v = !views[0].PeakHold; foreach (ScopeView s in views) s.PeakHold = v; }; bPeaks.MouseUp += delegate(object so, MouseEventArgs me) { if (me.Button == MouseButtons.Left) bPeaks.NavDo(); else if (me.Button == MouseButtons.Right) PeakMenu(bPeaks); };
             bPlan = FB(f, "PLAN", 56); bPlan.Click += delegate { bool v = !views[0].ShowBandPlan; foreach (ScopeView s in views) s.ShowBandPlan = v; };
-            Btn cl = FB(f, "EFFACER", 70); cl.Led = false; cl.Click += delegate { foreach (ScopeView s in views) s.ClearWaterfall(); };
+            Btn cl = FB(f, "EFFACER", 70); cl.Led = false; cl.NavLabel = "effacer la cascade"; cl.Click += delegate { foreach (ScopeView s in views) s.ClearWaterfall(); };
             links.Add(delegate
             {
                 bScMain.Set(layoutMode == 0, null); bScSub.Set(layoutMode == 1, null); bScDualV.Set(layoutMode == 2, null); bScDualH.Set(layoutMode == 3, null);
@@ -316,6 +316,7 @@ namespace HamRadioLink.IC7760
             {
                 int k = i; Btn b = new Btn(); b.Text = BandName[i]; b.Led = false; b.SetBounds(8 + (i % 4) * 70, 24 + (i / 4) * 34, 66, 30); gb.Controls.Add(b); bandBtn[i] = b; b.Click += delegate { GoBand(k); };
             }
+            links.Add(delegate { int on = BandLit(); for (int i = 0; i < bandBtn.Length; i++) bandBtn[i].Set(i == on, null); });      // bande en cours allumée, comme sur les autres faces
             Label ml = new Label(); ml.Text = "Mémoire"; ml.ForeColor = T.Dim; ml.SetBounds(8, 134, 60, 18); gb.Controls.Add(ml);
             Btn mm = Mini(gb, "◀", 8, 154, 30); mm.Click += delegate { memCh = memCh <= 1 ? 99 : memCh - 1; UpdMem(); rig.Memory(0, memCh); };
             lbMem = new Label(); lbMem.SetBounds(40, 156, 62, 24); lbMem.ForeColor = T.Amber; lbMem.Font = new Font("Consolas", 11f, FontStyle.Bold); lbMem.TextAlign = ContentAlignment.MiddleCenter; gb.Controls.Add(lbMem); UpdMem();
@@ -323,25 +324,26 @@ namespace HamRadioLink.IC7760
             Btn mr = Mini(gb, "MÉM", 140, 154, 48); mr.Click += delegate { rig.Memory(0, memCh); };
             Btn mw = Mini(gb, "ÉCRIRE", 192, 154, 60); mw.Click += delegate { rig.Memory(0x09, 0); };
             Btn mv = Mini(gb, "M→V", 8, 190, 50); mv.Click += delegate { rig.Memory(0x0A, 0); };
-            Btn mc = Mini(gb, "EFFACER", 62, 190, 70); mc.Click += delegate { if (MessageBox.Show(this, "Effacer la mémoire " + memCh + " ?", "Mémoire", MessageBoxButtons.YesNo) == DialogResult.Yes) rig.Memory(0x0B, 0); };
+            Btn mc = Mini(gb, "EFFACER", 62, 190, 70); mc.NavLabel = "effacer la mémoire"; mc.NavOpens = true; mc.Click += delegate { if (MessageBox.Show(this, "Effacer la mémoire " + memCh + " ?", "Mémoire", MessageBoxButtons.YesNo) == DialogResult.Yes) rig.Memory(0x0B, 0); };
             Btn vf = Mini(gb, "VFO", 136, 190, 50); vf.Click += delegate { rig.Raw((byte)0x07); };
-            Btn sc = Mini(gb, "SCAN", 190, 190, 62); sc.Click += delegate { rig.Raw(new byte[] { 0x0E, 0x01 }); }; Btn ss = Mini(gb, "STOP", 256, 190, 34); ss.LockOnRight = false; ss.Click += delegate { rig.Raw(new byte[] { 0x0E, 0x00 }); };
+            Btn sc = Mini(gb, "SCAN", 190, 190, 62); sc.Click += delegate { rig.Raw(new byte[] { 0x0E, 0x01 }); }; Btn ss = Mini(gb, "STOP", 256, 190, 34); ss.LockOnRight = false; ss.NavLabel = "arrêt du balayage"; ss.Click += delegate { rig.Raw(new byte[] { 0x0E, 0x00 }); };
 
             // ---- récepteur
             Group gr = G(host, "Récepteur (actif : voie MAIN/SUB sélectionnée)", ref x, 384);
             int kx = 6;
             { Knob kaf = RKnob(gr, ref kx, "AF", "14 01", 0, 255, Pct, false, true); kaf.RightMenu = delegate(Point pp) { ShowAfMenu(kaf, pp); }; } RKnob(gr, ref kx, "RF", "14 02", 0, 255, Pct, false, true); RKnob(gr, ref kx, "SQL", "14 03", 0, 255, Pct, false, true);
             RKnob(gr, ref kx, "NR", "14 06", 0, 255, Pct, false, true); RKnob(gr, ref kx, "NB", "14 12", 0, 255, Pct, false, true); RKnob(gr, ref kx, "NOTCH", "14 0D", 0, 255, PctC, true, true);
-            string[] preT = { "PRE OFF", "PRE 1", "PRE 2" }; Cycle(gr, 8, 100, 92, "16 02", preT, true);
-            Cycle(gr, 102, 100, 92, "11", new string[] { "ATT OFF", "ATT 6", "ATT 12", "ATT 18", "ATT 24", "ATT 30", "ATT 36", "ATT 45" }, true, new int[] { 0, 6, 12, 18, 24, 30, 36, 45 });
-            Cycle(gr, 196, 100, 92, "16 12", new string[] { "?", "AGC FAST", "AGC MID", "AGC SLOW" }, true, new int[] { 1, 1, 2, 3 }, 1);
-            Toggle(gr, 290, 100, 92, "16 65", "IP+", true);
-            Toggle(gr, 8, 132, 92, "16 22", "NB", true); Toggle(gr, 102, 132, 92, "16 40", "NR", true); Toggle(gr, 196, 132, 92, "16 41", "ANF", true); Toggle(gr, 290, 132, 92, "16 48", "NOTCH", true);
-            Cycle(gr, 8, 164, 92, "16 32", new string[] { "APF OFF", "APF WIDE", "APF MID", "APF NAR" }, true);
-            Toggle(gr, 102, 164, 92, "16 4F", "TPF", true); Toggle(gr, 196, 164, 92, "16 4E", "DIGI-SEL", true);
-            Cycle(gr, 290, 164, 92, "16 56", new string[] { "FIL SHARP", "FIL SOFT" }, true);
-            Cycle(gr, 8, 196, 92, "16 57", new string[] { "N-LARGE", "N-MOYEN", "N-ÉTROIT" }, true);
-            Toggle(gr, 102, 196, 92, "16 53", "ANT RX I/O", true);   // fonction ANT-RX I/O du manuel = 16 53 (12 0n = sélection d'antenne)
+            const int r1 = 98, r2 = 129, r3 = 160, r4 = 191;      // quatre rangées entières dans la hauteur du cadre
+            string[] preT = { "PRE OFF", "PRE 1", "PRE 2" }; Cycle(gr, 8, r1, 92, "16 02", preT, true);
+            Cycle(gr, 102, r1, 92, "11", new string[] { "ATT OFF", "ATT 6", "ATT 12", "ATT 18", "ATT 24", "ATT 30", "ATT 36", "ATT 45" }, true, new int[] { 0, 6, 12, 18, 24, 30, 36, 45 });
+            Cycle(gr, 196, r1, 92, "16 12", new string[] { "?", "AGC FAST", "AGC MID", "AGC SLOW" }, true, new int[] { 1, 1, 2, 3 }, 1);
+            Toggle(gr, 290, r1, 92, "16 65", "IP+", true);
+            Toggle(gr, 8, r2, 92, "16 22", "NB", true); Toggle(gr, 102, r2, 92, "16 40", "NR", true); Toggle(gr, 196, r2, 92, "16 41", "ANF", true); Toggle(gr, 290, r2, 92, "16 48", "NOTCH", true);
+            Cycle(gr, 8, r3, 92, "16 32", new string[] { "APF OFF", "APF WIDE", "APF MID", "APF NAR" }, true);
+            Toggle(gr, 102, r3, 92, "16 4F", "TPF", true); Toggle(gr, 196, r3, 92, "16 4E", "DIGI-SEL", true);
+            Cycle(gr, 290, r3, 92, "16 56", new string[] { "FIL SHARP", "FIL SOFT" }, true);
+            Cycle(gr, 8, r4, 92, "16 57", new string[] { "N-LARGE", "N-MOYEN", "N-ÉTROIT" }, true);
+            Toggle(gr, 102, r4, 92, "16 53", "ANT RX I/O", true);   // fonction ANT-RX I/O du manuel = 16 53 (12 0n = sélection d'antenne)
 
 
             // ---- filtre
@@ -354,8 +356,8 @@ namespace HamRadioLink.IC7760
             RKnob(gf, ref kx, "PBT 1", "14 07", 0, 255, PctC, true, true); RKnob(gf, ref kx, "PBT 2", "14 08", 0, 255, PctC, true, true);
             RKnob(gf, ref kx, "PITCH", "14 09", 0, 255, delegate(int v) { return (300 + v * 600 / 255) + " Hz"; }, false, false);
             RKnob(gf, ref kx, "APF", "14 05", 0, 255, PctC, true, true);
-            int[] pre = { 50, 250, 500, 1000, 1800, 2400, 3000, 3600 }; string[] pn = { "50", "250", "500", "1k", "1.8k", "2.4k", "3k", "3.6k" };
-            for (int i = 0; i < pre.Length; i++) { int w = pre[i]; Btn b = Mini(gf, pn[i], 8 + (i % 4) * 80, 104 + (i / 4) * 32, 76); kWidth.Link(b); b.Click += delegate { rig.SetWidth(Rx, Math.Max(Widths.Min(rig.Rx[Rx].Mode), Math.Min(Widths.Max(rig.Rx[Rx].Mode), w))); }; }
+            string[] pn = { "50", "250", "500", "1k", "1.8k", "2.4k", "3k", "3.6k" };
+            for (int i = 0; i < WidthSet.Length; i++) { int w = (int)WidthSet[i]; Btn b = Mini(gf, pn[i], 8 + (i % 4) * 80, 104 + (i / 4) * 32, 76); wiBtn[i] = b; kWidth.Link(b); b.Click += delegate { rig.SetWidth(Rx, Math.Max(Widths.Min(rig.Rx[Rx].Mode), Math.Min(Widths.Max(rig.Rx[Rx].Mode), w))); }; }
             Label lw = new Label(); lw.Text = "Préréglages de largeur de filtre IF (Hz)"; lw.ForeColor = T.Dim; lw.Font = new Font("Segoe UI", 7.5f); lw.SetBounds(8, 172, 340, 16); gf.Controls.Add(lw);
             Toggle(gf, 8, 192, 96, "16 50", "VERROU", false); Toggle(gf, 108, 192, 100, "16 5E", "SUIVI M/S", false);
 
@@ -368,7 +370,7 @@ namespace HamRadioLink.IC7760
             Cycle(gt, 290, 100, 116, "16 47", new string[] { "BK-IN OFF", "SEMI BK-IN", "FULL BK-IN" }, false);
             Cycle(gt, 8, 132, 126, "16 58", new string[] { "SSB LARGE", "SSB MOYEN", "SSB ÉTROIT" }, false);
             Toggle(gt, 138, 132, 100, "1C 02", "XFC", false);
-            { Btn ba = new Btn(); ba.Text = "ANT ?"; ba.SetBounds(252, 132, 100, 28); gt.Controls.Add(ba);   // une des 4 sorties d'antenne à la fois (12 00 à 12 03)
+            { Btn ba = new Btn(); ba.Text = "ANT ?"; ba.SetBounds(252, 132, 100, 28); gt.Controls.Add(ba); ba.NavLabel = "antenne"; ba.NavStep = delegate(int d) { int n = rig.AntSel[Rx] + d; if (n >= 0 && n < 4) { rig.SelectAnt(Rx, n); ba.Text = "ANT " + (n + 1); } };   // une des 4 sorties d'antenne à la fois (12 00 à 12 03)
               ba.ShiftLock = true;   // clic gauche = antenne suivante ; clic droit = menu des 4 antennes ; verrouillage = Maj + clic droit
               ba.Click += delegate { rig.SelectAnt(Rx, (rig.AntSel[Rx] + 1) % 4); };
               ba.MouseUp += delegate(object so, MouseEventArgs me)
@@ -381,13 +383,12 @@ namespace HamRadioLink.IC7760
                   m.Show(ba, new Point(me.X, me.Y));
               };
               links.Add(delegate { int n = rig.AntSel[Rx]; ba.Set(n >= 0, n >= 0 ? "ANT " + (n + 1) : "ANT ?"); }); }
-            string[] pwN = { "10 W", "50 W", "100 W", "200 W" }; int[] pwW = { 10, 50, 100, 200 };
             for (int i = 0; i < 4; i++)
             {
-                int w = pwW[i]; Btn b = Mini(gt, pwN[i], 8 + i * 60, 168, 56); pwBtn[i] = b; kPow.Link(b);
+                int w = (int)PowerSet[i]; Btn b = Mini(gt, w + " W", 8 + i * 60, 168, 56); pwBtn[i] = b; kPow.Link(b);
                 b.Click += delegate { if (w <= PowMaxW()) rig.Write(0, "14 0A", w >= 200 ? 255 : (int)Math.Round(w * 255.0 / 200)); };
             }
-            bPmax = Mini(gt, "P.MAX", 252, 168, 100); bPmax.Tag = "P.MAX"; kPow.Link(bPmax);
+            bPmax = Mini(gt, "P.MAX", 252, 168, 100); bPmax.Tag = "P.MAX"; bPmax.NavLabel = "P.MAX"; bPmax.NavOpens = true; kPow.Link(bPmax);
             bPmax.Click += delegate
             {
                 string v = Prompt.Ask("Puissance maximale autorisée (1 à 200 W) :\nLe potentiomètre PUISS. et les touches de puissance seront limités à cette valeur.", "P.MAX", PowMaxW().ToString());
@@ -402,23 +403,23 @@ namespace HamRadioLink.IC7760
             kx = 6; RKnob(gc, ref kx, "VITESSE", "14 0C", 0, 255, delegate(int v) { return (6 + v * 42 / 255) + " WPM"; }, false, false); RKnob(gc, ref kx, "DÉLAI BK", "14 0F", 0, 255, delegate(int v) { return (2.0 + v * 11.0 / 255).ToString("0.0") + " d"; }, false, false);
             tbCw = new TextBox(); tbCw.SetBounds(130, 28, 168, 24); tbCw.BackColor = T.Bg; tbCw.ForeColor = T.Text; tbCw.BorderStyle = BorderStyle.FixedSingle; tbCw.CharacterCasing = CharacterCasing.Upper; gc.Controls.Add(tbCw);
             tbCw.KeyDown += delegate(object s, KeyEventArgs e) { if (e.KeyCode == Keys.Enter) { SendCwText(tbCw.Text); e.SuppressKeyPress = true; } };
-            Btn cs = Mini(gc, "ENVOYER", 304, 27, 84); cs.Click += delegate { SendCwText(tbCw.Text); };
+            Btn cs = Mini(gc, "ENVOYER", 304, 27, 84); cs.NavSends = true; cs.Click += delegate { SendCwText(tbCw.Text); };
             Btn cx = Mini(gc, "STOP CW", 304, 58, 84); cx.LockOnRight = false; cx.Click += delegate { rig.StopCw(); };
             string[] mac = { "CQ CQ DE {C} {C} K", "{C} 599 73", "TU DE {C} K", "QRZ? DE {C}" };
-            for (int i = 0; i < 4; i++) { int k = i; Btn b = Mini(gc, "F" + (i + 1), 130 + i * 42, 58, 38); b.Led = false; b.LockOnRight = false; b.Click += delegate { SendCwText(MacroText(k)); }; b.MouseUp += delegate(object s, MouseEventArgs e) { if (e.Button == MouseButtons.Right) EditMacro(k); }; macroDefault[i] = mac[i]; }
+            for (int i = 0; i < 4; i++) { int k = i; Btn b = Mini(gc, "F" + (i + 1), 130 + i * 42, 58, 38); b.Led = false; b.LockOnRight = false; b.NavSends = true; b.NavLabel = "message C W " + (i + 1); b.Click += delegate { SendCwText(MacroText(k)); }; b.MouseUp += delegate(object s, MouseEventArgs e) { if (e.Button == MouseButtons.Right) EditMacro(k); }; macroDefault[i] = mac[i]; }
             Label lc = new Label(); lc.Text = "F1–F4 : clic droit = modifier"; lc.ForeColor = T.Dim; lc.Font = new Font("Segoe UI", 7.5f); lc.SetBounds(130, 88, 262, 16); gc.Controls.Add(lc);
             Label lv = new Label(); lv.Text = "Mémoires vocales (T1–T8)"; lv.ForeColor = T.Dim; lv.SetBounds(8, 112, 200, 16); gc.Controls.Add(lv);
-            for (int i = 1; i <= 8; i++) { int n = i; Btn b = Mini(gc, "T" + i, 8 + ((i - 1) % 4) * 56, 132 + ((i - 1) / 4) * 32, 52); b.Click += delegate { rig.Raw(new byte[] { 0x28, 0x00, (byte)n }); }; }
-            Btn vs = Mini(gc, "STOP", 236, 132, 70); vs.LockOnRight = false; vs.Click += delegate { rig.Raw(new byte[] { 0x28, 0x00, 0x00 }); };
-            Label ld = new Label(); ld.Text = "Votre indicatif :"; ld.ForeColor = T.Dim; ld.SetBounds(236, 164, 150, 18); gc.Controls.Add(ld);
-            TextBox tc = new TextBox(); tc.SetBounds(236, 184, 110, 22); tc.BackColor = T.Bg; tc.ForeColor = T.Text; tc.BorderStyle = BorderStyle.FixedSingle; tc.CharacterCasing = CharacterCasing.Upper; tc.Text = Cfg.Get("call", ""); tc.TextChanged += delegate { Cfg.Set("call", tc.Text); }; gc.Controls.Add(tc); Label lh = new Label(); lh.Text = "remplace {C} dans F1-F4"; lh.ForeColor = T.Dim; lh.Font = new Font("Segoe UI", 7f); lh.SetBounds(236, 207, 160, 14); gc.Controls.Add(lh);
+            for (int i = 1; i <= 8; i++) { int n = i; Btn b = Mini(gc, "T" + i, 8 + ((i - 1) % 4) * 56, 132 + ((i - 1) / 4) * 32, 52); b.NavSends = true; b.NavLabel = "message vocal " + i; b.Click += delegate { rig.Raw(new byte[] { 0x28, 0x00, (byte)n }); }; }
+            Btn vs = Mini(gc, "STOP", 236, 132, 70); vs.LockOnRight = false; vs.NavLabel = "arrêt du message vocal"; vs.Click += delegate { rig.Raw(new byte[] { 0x28, 0x00, 0x00 }); };
+            Label ld = new Label(); ld.Text = "Votre indicatif :"; ld.ForeColor = T.Dim; ld.SetBounds(236, 161, 150, 17); gc.Controls.Add(ld);
+            TextBox tc = new TextBox(); tc.SetBounds(236, 179, 110, 22); tc.BackColor = T.Bg; tc.ForeColor = T.Text; tc.BorderStyle = BorderStyle.FixedSingle; tc.CharacterCasing = CharacterCasing.Upper; tc.Text = Cfg.Get("call", ""); tc.TextChanged += delegate { Cfg.Set("call", tc.Text); }; gc.Controls.Add(tc); Label lh = new Label(); lh.Text = "remplace {C} dans F1-F4"; lh.ForeColor = T.Dim; lh.Font = new Font("Segoe UI", 7f); lh.SetBounds(236, 205, 160, 14); gc.Controls.Add(lh);
         }
         int PowMaxW() { return Math.Max(1, Math.Min(200, Cfg.GetInt("pmax", 200))); }
         void ApplyPmax(bool clamp)
         {
             int m = PowMaxW(); int raw = m >= 200 ? 255 : (int)Math.Round(m * 255.0 / 200);
             kPow.Limit = raw; bPmax.Text = m >= 200 ? "P.MAX" : "P.MAX " + m + " W"; bPmax.Invalidate();
-            int[] pwW = { 10, 50, 100, 200 }; for (int i = 0; i < 4; i++) pwBtn[i].Enabled = pwW[i] <= m;
+            for (int i = 0; i < 4; i++) pwBtn[i].Enabled = PowerSet[i] <= m;
             if (clamp && rig.Link != null && rig.Get(0, "14 0A") > raw) rig.Write(0, "14 0A", raw);
         }
         // ---- verrous (clic droit) : memorises dans les reglages
@@ -497,6 +498,7 @@ namespace HamRadioLink.IC7760
                 int next = idx + 1; if (next >= labels.Length) next = firstIdx;
                 rig.Write(perRx ? Rx : 0, key, values == null ? next : values[next]);
             };
+            b.NavLabel = key; b.NavStep = delegate(int d) { int n = Array.IndexOf(labels, b.Text) + d; if (n < firstIdx || n >= labels.Length) return; rig.Write(perRx ? Rx : 0, key, values == null ? n : values[n]); b.Set(b.Checked, labels[n]); };
             links.Add(delegate
             {
                 int cur = rig.Get(Rx, key); int idx = 0;
@@ -514,6 +516,7 @@ namespace HamRadioLink.IC7760
             string v = Cfg.Get("bsr." + i, ""); if (v.Length > 0) { string[] p = v.Split(','); long ff; int mm; if (p.Length == 2 && long.TryParse(p[0], out ff) && int.TryParse(p[1], out mm)) { f = ff; m = mm; } }
             rig.SetMode(Rx, m, 0, Math.Max(1, s.Filter)); rig.SetFreq(Rx, f);
         }
+        int BandLit() { long f = rig.Rx[Rx].Freq; int b = BandOf(f), w = BandFreq.Length - 1; return b < 0 && f == BandFreq[w] ? w : b; }      // touche de bande allumée ; WWV : seulement sur sa fréquence
         static int BandOf(long f)
         {
             long[] lo = { 1800000, 3500000, 5250000, 7000000, 10100000, 14000000, 18068000, 21000000, 24890000, 28000000, 50000000 }, hi = { 2000000, 3800000, 5450000, 7200000, 10150000, 14350000, 18168000, 21450000, 24990000, 29700000, 54000000 };
@@ -546,7 +549,8 @@ namespace HamRadioLink.IC7760
             }
             monitor.Show(); monitor.BringToFront();
         }
-        bool importing; int connSeen; bool antDone; OptionsForm optForm;
+        bool importing; internal bool Importing { set { importing = value; } }      // réglages importés, programme bientôt relancé : rien de la session en cours n'est enregistré par-dessus
+        int connSeen; bool antDone; OptionsForm optForm;
         public void ShowOptionsPage(int i) { ShowOptions(); if (optForm != null) optForm.SelectPage(i); }
         void ShowOptions()
         {
@@ -564,7 +568,7 @@ namespace HamRadioLink.IC7760
             using (ConfigForm cf = new ConfigForm(RadioDump(), rig.Connected, rig, delegate { if (rig.Connected) ApplyPending(); }))
             {
                 cf.ShowDialog(this);
-                if (cf.Imported) { importing = true; Application.Restart(); }
+                if (cf.Imported) HamRadioLink.MainForm.Relaunch(false);
             }
         }
 
@@ -613,7 +617,6 @@ namespace HamRadioLink.IC7760
             int n = 0; long L; int I;
             Func<string, bool> has = delegate(string k) { return kv.ContainsKey(k); };
             Func<string, long> num = delegate(string k) { long v; return long.TryParse(kv[k], out v) ? v : 0; };
-            int skipped = 0;
             for (int r = 0; r < 2; r++)
             {
                 string p = "radio.rx" + r + ".";
@@ -683,7 +686,6 @@ namespace HamRadioLink.IC7760
         void Refresh2(bool full)
         {
             RxState m = rig.Rx[0], sb = rig.Rx[1];
-            string sw = "";
             fdMain.SetFreq(m.Freq); fdSub.SetFreq(sb.Freq);
             fdMain.SetInfo(Widths.ModeName(m.Mode) + (m.Data > 0 ? "-D" + m.Data : ""), Info(0), rig.Sel == 0, rig.Ptt && rig.Sel == 0);
             fdSub.SetInfo(Widths.ModeName(sb.Mode) + (sb.Data > 0 ? "-D" + sb.Data : ""), Info(1), rig.Sel == 1, rig.Ptt && rig.Sel == 1);
@@ -708,9 +710,10 @@ namespace HamRadioLink.IC7760
         }
 
         // ============================================================ clavier
+        internal Func<Keys, bool> Taken;      // touche donnée à un raccourci par l'opérateur : la fenêtre principale s'en sert, avant les flèches et F1 à F4 d'ici
         protected override bool ProcessCmdKey(ref Message msg, Keys key)
         {
-            if (editing && EditKey(key)) return true;
+            if (editing && EditKey(key)) return true; if (Taken != null && Taken(key)) return base.ProcessCmdKey(ref msg, key);
             if (ActiveControl is TextBox || ActiveControl is ComboBox) return base.ProcessCmdKey(ref msg, key);
             long step = views[Rx].StepHz(); long f = rig.Rx[Rx].Freq;
             switch (key)
@@ -719,7 +722,7 @@ namespace HamRadioLink.IC7760
                 case Keys.Right: rig.SetFreq(Rx, f + step); return true;
                 case Keys.Down: rig.SetFreq(Rx, f - 1000); return true;
                 case Keys.Up: rig.SetFreq(Rx, f + 1000); return true;
-                case Keys.Escape: rig.StopCw(); return true;
+                case Keys.Escape: rig.StopCw(); if (rig.Ptt) rig.SetPtt(false); break;      // puis la fenêtre principale coupe les autres postes
                 case Keys.F1: SendCwText(MacroText(0)); return true;
                 case Keys.F2: SendCwText(MacroText(1)); return true;
                 case Keys.F3: SendCwText(MacroText(2)); return true;
@@ -854,7 +857,7 @@ namespace HamRadioLink.IC7760
         public void Test(string a) { TestActions(a); }
         void OnClosing(object s, FormClosingEventArgs e)
         {
-            if (editing && !LeaveEdit()) { e.Cancel = true; return; }
+            if (editing && !importing && !LeaveEdit() && e != null) { e.Cancel = true; return; }      // e : null quand la fenêtre principale ferme ce poste (elle a déjà posé la question)
             try
             {
                 if (rig.Ptt) rig.SetPtt(false);

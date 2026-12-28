@@ -28,13 +28,13 @@ namespace HamRadioLink.Journal
     {
         public static readonly List<Spot> Spots = new List<Spot>();
         // Deux connexions simultanées possibles (emplacement 0 = cluster actif, 1 = second cluster) ; chacune a ses trames et son cluster de secours en cours.
-        public class ClSlot { public int Id; public volatile bool Run, Live; public int Gen; public TcpClient Tcp; public volatile Stream Cur; public ClusterDef Current; public string Status = "Déconnecté"; public List<string> Names = new List<string>(); public readonly List<string> Frames = new List<string>(); public ClSlot(int id) { Id = id; } }
+        public class ClSlot { public int Id; public volatile bool Run, Live; public int Gen; public TcpClient Tcp; public volatile Stream Cur; public ClusterDef Current; public string Status = Tr.T("Déconnecté"); public List<string> Names = new List<string>(); public readonly List<string> Frames = new List<string>(); public ClSlot(int id) { Id = id; } }
         public static readonly ClSlot[] Slots = { new ClSlot(0), new ClSlot(1) };
         public static int View;   // emplacement dont les trames sont affichées en bas du journal
         [ThreadStatic] static ClSlot curSlot;
         public static List<string> Frames { get { return Slots[View].Frames; } }
         public static ClusterDef Current { get { return Slots[View].Current; } }
-        public static string Status { get { string a = Slots[0].Run ? Slots[0].Status : "", b = Slots[1].Run ? Slots[1].Status : ""; return a.Length > 0 && b.Length > 0 ? a + "\r\n" + b : a.Length > 0 ? a : b.Length > 0 ? b : "Déconnecté"; } }
+        public static string Status { get { string a = Slots[0].Run ? Slots[0].Status : "", b = Slots[1].Run ? Slots[1].Status : ""; return a.Length > 0 && b.Length > 0 ? a + "\r\n" + b : a.Length > 0 ? a : b.Length > 0 ? b : Tr.T("Déconnecté"); } }
         // État de chaque cluster nommé : 1 connecté, 2 refus / erreur (avec la raison) ; absent = neutre
         static readonly Dictionary<string, string[]> ClStates = new Dictionary<string, string[]>();
         public static int StateOf(string name, out string msg) { lock (ClStates) { string[] v; if (name != null && ClStates.TryGetValue(name, out v)) { msg = v[1]; return int.Parse(v[0]); } } msg = ""; return 0; }
@@ -57,13 +57,21 @@ namespace HamRadioLink.Journal
         public static void SetShows(int n, bool v) { Set("cl.f" + n, v); Hub.ClusterChanged(); }
         static readonly double[] Ft = { 1840, 1842, 3573, 3575, 5357, 7047.5, 7074, 10136, 10140, 14074, 14080, 18100, 18104, 21074, 21140, 24915, 24919, 28074, 28180, 50313, 50318, 144174 };
         static readonly double[][] CwBand = { new[] { 1810.0, 1838 }, new[] { 3500.0, 3570 }, new[] { 7000.0, 7040 }, new[] { 10100.0, 10130 }, new[] { 14000.0, 14070 }, new[] { 18068.0, 18095 }, new[] { 21000.0, 21070 }, new[] { 24890.0, 24915 }, new[] { 28000.0, 28070 } };
+        // Les modes sont cherchés en mots entiers : « FT2000 », « FT817 » ou « FT450 » dans un commentaire est un poste, pas un mode numérique.
+        static readonly Regex RxDigi = new Regex(@"\b(FT8|FT4|FT2|FST4W?|JT4|Q65|MSK144)\b|\bJS8|RTTY|PSK|JT65|JT9|MFSK", RegexOptions.Compiled), RxAm = new Regex(@"(?<![/\w])AM\b", RegexOptions.Compiled), RxFm = new Regex(@"\bFM\b", RegexOptions.Compiled);
+        // « FM » veut souvent dire « from » dans un commentaire : ce n'est un mode que là où l'on trafique en FM
+        static bool IsFm(Spot s, string c)
+        {
+            double k = s.Khz; if (k < 29000 || (k >= 50000 && k < 50500) || (k >= 70000 && k < 70250) || (k >= 144000 && k < 144500) || (k >= 432000 && k < 432500) || (k >= 1296000 && k < 1296500)) return false;
+            return RxFm.IsMatch(c);
+        }
         public static int KindOf(Spot s)
         {
             string c = (s.Comment ?? "").ToUpperInvariant();
             if (c.Contains("FREEDV") || c.Contains("RADE")) return 3;
-            if (c.Contains("FT8") || c.Contains("FT4") || c.Contains("FT2") || c.Contains("RTTY") || c.Contains("PSK") || c.Contains("JS8") || c.Contains("JT65") || c.Contains("JT9") || c.Contains("MFSK")) return 0;
+            if (RxDigi.IsMatch(c)) return 0;
             if (Regex.IsMatch(c, @"\bCW\b")) return 1;
-            if (c.Contains("SSB") || c.Contains("LSB") || c.Contains("USB") || Regex.IsMatch(c, @"\b(AM|FM)\b")) return 2;
+            if (c.Contains("SSB") || c.Contains("LSB") || c.Contains("USB") || RxAm.IsMatch(c) || IsFm(s, c)) return 2;
             if (Math.Abs(s.Khz - 14236) < 2 || Math.Abs(s.Khz - 7177) < 2) return 3;
             foreach (double f in Ft) if (Math.Abs(s.Khz - f) < 3) return 0;
             foreach (double[] r in CwBand) if (s.Khz >= r[0] && s.Khz <= r[1]) return 1;
@@ -107,9 +115,9 @@ namespace HamRadioLink.Journal
             int k = KindOf(s); string c = (s.Comment ?? "").ToUpperInvariant();
             if (k == 1) return "CW";
             if (k == 0) return c.Contains("RTTY") ? Tr.T("RTTY|RTTY-L|DATA-LSB|LSB") : Tr.T("DATA-USB|USB-D|PKT-USB|USB");
-            if (c.Contains("FM")) return "FM"; if (Regex.IsMatch(c, @"\bAM\b")) return "AM";
+            if (IsFm(s, c)) return "FM"; if (RxAm.IsMatch(c)) return "AM";
             if (c.Contains("LSB")) return "LSB"; if (c.Contains("USB")) return "USB";
-            return s.Khz < 10000 ? "LSB" : "USB";
+            return s.Khz < 10000 && !(s.Khz >= 5000 && s.Khz < 5500) ? "LSB" : "USB";      // 60 m : USB partout
         }
         // Alertes : lignes « ou|texte » / « et|texte » (la 1re ligne n'a pas d'opérateur). Évaluées de haut en bas ; bip quand un spot en direct correspond.
         public class AlertLine { public string Op = "ou", Text = ""; }
@@ -250,7 +258,7 @@ namespace HamRadioLink.Journal
         public static void Disconnect() { Disconnect(0); Disconnect(1); }
         public static void Disconnect(int slot)
         {
-            ClSlot sl = Slots[slot]; bool was = sl.Run; sl.Run = false; sl.Live = false; sl.Gen++; try { if (sl.Tcp != null) sl.Tcp.Close(); } catch { } sl.Tcp = null; sl.Cur = null; sl.Status = "Déconnecté";
+            ClSlot sl = Slots[slot]; bool was = sl.Run; sl.Run = false; sl.Live = false; sl.Gen++; try { if (sl.Tcp != null) sl.Tcp.Close(); } catch { } sl.Tcp = null; sl.Cur = null; sl.Status = Tr.T("Déconnecté");
             foreach (string n in sl.Names) SetState(n, 0, ""); sl.Names = new List<string>(); if (was) Raise();
         }
 
@@ -260,37 +268,39 @@ namespace HamRadioLink.Journal
             curSlot = sl; int idx = 0, fails = 0; bool resc = chain.Count > 1, anyOk = false;   // fails : tours entièrement ratés d'affilée (attente doublée pour ne pas harceler les serveurs)
             while (sl.Run && sl.Gen == my)
             {
-                ClusterDef d = chain[idx]; sl.Current = d; bool connected = false; string why = null;
+                ClusterDef d = chain[idx]; sl.Current = d; bool connected = false; string why = null; TcpClient c = new TcpClient();
                 try
                 {
-                    TcpClient c = new TcpClient(); c.Connect(d.Host, d.Port); sl.Tcp = c; sl.Live = true; connected = true; anyOk = true; fails = 0; SetState(d.Name, 1, ""); sl.Status = Tr.T("Connecté à ") + d.Name + (idx > 0 ? " (" + Tr.T("secours") + " " + idx + ")" : ""); Raise();
+                    c.Connect(d.Host, d.Port); NetUtil.KeepAlive(c.Client, 60000, 10000);      // liaison morte sans prévenir (box, veille) : reconnue en 2 minutes, au lieu de rester « connecté » sans plus recevoir de spot
+                    if (!sl.Run || sl.Gen != my) { c.Close(); return; }      // déconnecté, ou un autre cluster choisi pendant l'attente
+                    sl.Tcp = c; sl.Live = true; connected = true; anyOk = true; fails = 0; SetState(d.Name, 1, ""); sl.Status = Tr.T("Connecté à ") + d.Name + (idx > 0 ? " (" + Tr.T("secours") + " " + idx + ")" : ""); Raise();
                     if (idx > 0) ThreadPool.QueueUserWorkItem(delegate { try { while (sl.Run && my == sl.Gen && sl.Tcp == c) { for (int k = 0; k < 120 && sl.Run && my == sl.Gen && sl.Tcp == c; k++) Thread.Sleep(1000); if (sl.Run && my == sl.Gen && sl.Tcp == c && Reachable(chain[0])) { idx = -1; try { c.Close(); } catch { } } } } catch { } });   // sur un secours : on revient au cluster principal dès qu'il répond
-                    Stream s = c.GetStream(); sl.Cur = s; byte[] buf = new byte[4096]; StringBuilder line = new StringBuilder(); bool sentL = false, sentP = false;
+                    Stream s = c.GetStream(); sl.Cur = s; byte[] buf = new byte[4096]; StringBuilder line = new StringBuilder(); bool sentL = false, sentP = false; int skip = 0;
                     string login = d.Login.Length > 0 ? d.Login : App.Cfg.Get("me.call", "");
-                    ThreadPool.QueueUserWorkItem(delegate { try { Thread.Sleep(4000); if (sl.Run && my == sl.Gen) Send(s, "sh/dx 30"); } catch { } });   // derniers spots, puis le flux continu
+                    ThreadPool.QueueUserWorkItem(delegate { try { for (int k = 0; k < 120 && !sentL && sl.Run && my == sl.Gen && sl.Tcp == c; k++) Thread.Sleep(500); Thread.Sleep(3000); if (sentL && sl.Run && my == sl.Gen && sl.Tcp == c) Send(s, "sh/dx 30"); } catch { } });   // une fois l'indicatif donné : derniers spots, puis le flux continu
                     while (sl.Run && my == sl.Gen)
                     {
                         int n = s.Read(buf, 0, buf.Length); if (n <= 0) { why = Tr.T("connexion fermée par le cluster"); break; }
                         for (int i = 0; i < n; i++)
                         {
                             byte b = buf[i];
-                            if (b == 255) { i += 2; continue; }       // négociation telnet ignorée
+                            if (skip > 0) { skip--; continue; } if (b == 255) { skip = 2; continue; }       // négociation telnet ignorée (trois octets, parfois coupés entre deux paquets)
                             if (b == '\n') { Line(line.ToString().TrimEnd('\r')); line.Length = 0; } else if (b != '\r') line.Append((char)b);
                         }
                         string p = line.ToString().ToLowerInvariant();
                         if (!sentL && login.Length > 0 && (p.TrimEnd().EndsWith("login:") || p.TrimEnd().EndsWith("call:") || p.TrimEnd().EndsWith("callsign:") || p.TrimEnd().EndsWith("call :"))) { Send(s, login); sentL = true; Line(line.ToString()); line.Length = 0; }
-                        else if (!sentP && d.Pass.Length > 0 && p.EndsWith("password:")) { Send(s, d.Pass); sentP = true; Line(line.ToString()); line.Length = 0; }
+                        else if (!sentP && d.Pass.Length > 0 && p.TrimEnd().EndsWith("password:")) { Send(s, d.Pass); sentP = true; Line(line.ToString()); line.Length = 0; }
                     }
                 }
                 catch (Exception ex) { if (sl.Run && my == sl.Gen) { why = ex.Message; sl.Status = Tr.T("Erreur : ") + ex.Message; Raise(); } }
-                sl.Live = false; try { if (sl.Tcp != null) sl.Tcp.Close(); } catch { }
-                if (!sl.Run || my != sl.Gen) return;
+                try { c.Close(); } catch { }
+                if (!sl.Run || my != sl.Gen) return; sl.Live = false;
                 if (why != null) { SetState(d.Name, 2, why); Raise(); }
                 if (idx == -1) { idx = 0; continue; }   // retour au principal
                 int nx = idx + 1; while (nx < chain.Count && Taken(sl, chain[nx].Name)) nx++;   // un secours déjà utilisé par l'autre cluster est sauté : les secours servent indifféremment à l'un ou à l'autre
                 if (resc && nx < chain.Count) { idx = nx; sl.Status = Tr.T("Cluster injoignable : bascule sur ") + chain[idx].Name; Raise(); Thread.Sleep(1500); continue; }   // cluster suivant dans la liste de priorité
                 if (resc && !connected || resc) idx = 0;
-                if (!AutoReconnect) { sl.Run = false; sl.Status = "Déconnecté"; Raise(); return; }
+                if (!AutoReconnect) { sl.Run = false; sl.Status = Tr.T("Déconnecté"); Raise(); return; }
                 if (!anyOk) fails++; anyOk = false; int wait = (int)Math.Min(600, ReconSec * Math.Pow(2, Math.Min(fails - 1, 6) < 0 ? 0 : Math.Min(fails - 1, 6)));
                 sl.Status = Tr.T("Reconnexion dans ") + wait + " s…"; Raise();
                 for (int i = 0; i < wait && sl.Run && my == sl.Gen; i++) Thread.Sleep(1000);
@@ -310,7 +320,7 @@ namespace HamRadioLink.Journal
 
         static void Send(Stream s, string t) { byte[] b = Encoding.ASCII.GetBytes(t + "\r\n"); s.Write(b, 0, b.Length); }
 
-        static readonly Regex Rx = new Regex(@"^DX de ([^:\s]+):\s+([\d.]+)\s+(\S+)\s+(.*?)\s*(\d{4})Z", RegexOptions.IgnoreCase);
+        static readonly Regex Rx = new Regex(@"^DX de ([^:\s]+):\s*([\d.]+)\s+(\S+)\s+(.*?)\s*(\d{4})Z", RegexOptions.IgnoreCase);
 
         // Réponse à sh/dx :   14074.0  DL1XX  19-Nov-2026 0830Z  commentaire <F5ABC>
         static readonly Regex Rx2 = new Regex(@"^\s*([\d.]+)\s+(\S+)\s+\d+-\w+-\d+\s+(\d{4})Z\s*(.*?)\s*<([^>]+)>", RegexOptions.IgnoreCase);
@@ -367,7 +377,7 @@ namespace HamRadioLink.Journal
         void Fill()
         {
             string b = CurBand(); int bi = Array.IndexOf(WsjtListener.BandNames, b); if (bi < 0) return;
-            state.Text = DxCluster.Status + (band.SelectedIndex == 0 ? "\r\nBande : " + b + (RigState.Hz > 0 ? "" : " (poste non connecté)") : "");
+            state.Text = DxCluster.Status + (band.SelectedIndex == 0 ? Tr.T("\r\nBande : ") + b + (RigState.Hz > 0 ? "" : Tr.T(" (poste non connecté)")) : "");
             int hh = TextRenderer.MeasureText(state.Text, state.Font, new Size(Math.Max(20, state.Width), 2000), TextFormatFlags.WordBreak).Height + 6; if (state.Height != hh) state.Height = hh;   // hauteur selon le texte : deux clusters + bande = plusieurs lignes, rien n'est coupé
             List<Spot> l = new List<Spot>(); lock (DxCluster.Spots) { DateTime lim = DateTime.Now.AddMinutes(-(dur.SelectedIndex + 1) * 5); foreach (Spot s in DxCluster.Spots) if (s.Band == b && s.Got >= lim && DxCluster.Allowed(s)) l.Add(s); }
             ruler.Set(WsjtListener.Bands[bi][0] * 1000, WsjtListener.Bands[bi][1] * 1000, l, DxCluster.ShowVfoA ? RigState.HzA / 1000.0 : 0, DxCluster.ShowVfoB ? RigState.HzB / 1000.0 : 0);
@@ -576,7 +586,7 @@ namespace HamRadioLink.Journal
                 int sn = slot; mi.Click += delegate { DxCluster.Connect(sn, c); }; m.Items.Add(mi);
             }
             m.Items.Add(new ToolStripSeparator());
-            if (sl.Run) m.Items.Add("Déconnecter", null, delegate { DxCluster.UserDisconnect(slot); });
+            if (sl.Run) m.Items.Add(Tr.T("Déconnecter"), null, delegate { DxCluster.UserDisconnect(slot); });
             m.Items.Add(Tr.T("Configuration..."), null, delegate { Ui.ShowFree(new ClusterForm(), FindForm()); });
             m.Show(slot == 0 ? bCl : bCl2, new Point(0, bCl.Height));
         }
@@ -632,7 +642,7 @@ namespace HamRadioLink.Journal
             List<DxCluster.AlertLine> a = DxCluster.LoadAlerts(); int y = 90;
             for (int i = 0; i < N; i++)
             {
-                op[i] = Ui.Combo(this, 12, y - 2, 60, new[] { "ou", "et" }); op[i].DropDownStyle = ComboBoxStyle.DropDownList; op[i].SelectedIndex = i < a.Count && a[i].Op == "et" ? 1 : 0; if (i == 0) { op[i].Visible = false; Ui.Lbl(this, Tr.T("Alerte :"), 12, y); }
+                op[i] = Ui.Combo(this, 12, y - 2, 60, new[] { Tr.T("ou"), Tr.T("et") }); op[i].DropDownStyle = ComboBoxStyle.DropDownList; op[i].SelectedIndex = i < a.Count && a[i].Op == "et" ? 1 : 0; if (i == 0) { op[i].Visible = false; Ui.Lbl(this, Tr.T("Alerte :"), 12, y); }
                 tb[i] = Ui.Txt(this, 80, y - 2, 460); tb[i].Text = i < a.Count ? a[i].Text : ""; y += 30;
             }
             Ui.Btn(this, Tr.T("Tester le bip"), 12, 330, 110, 28, (s, e) => DxCluster.Beep());
@@ -888,7 +898,7 @@ namespace HamRadioLink.Journal
             if (t.TotalMinutes < 1) return Tr.T("moins d'une minute");
             if (t.TotalHours < 1) return (int)t.TotalMinutes + " min";
             if (t.TotalDays < 1) return (int)t.TotalHours + " h " + t.Minutes.ToString("00") + " min";
-            return (int)t.TotalDays + " j " + t.Hours + " h";
+            return (int)t.TotalDays + Tr.T(" j ") + t.Hours + " h";
         }
         static bool Stamp(string key, out DateTime d) { return DateTime.TryParseExact(App.Cfg.Get(key, ""), "yyyyMMddHHmmss", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out d); }
         static string Now() { return DateTime.UtcNow.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture); }

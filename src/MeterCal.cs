@@ -39,14 +39,14 @@ namespace HamRadioLink
         static readonly Dictionary<string, int> pmaxCache = new Dictionary<string, int>();
         public static int DefPMax(string key)
         {
-            int v; lock (pmaxCache) { if (pmaxCache.TryGetValue(key, out v)) return v; }
-            if (Radios.Fam(key) == "ft2000") v = 200;
+            int v; key = Radios.Fam(key); lock (pmaxCache) { if (pmaxCache.TryGetValue(key, out v)) return v; }
+            if (key == "ft2000") v = 200;
             else
             {
                 RadioDef d = Radios.ByKey(key); string n = d != null ? d.Name : ""; v = 100;
                 if (System.Text.RegularExpressions.Regex.IsMatch(n, @"IC-77\d\d|IC-78\d\d|IC-7760|TS-990|FTdx5000|FTdx9000|FT-1000D|FT-1000 |FT-1000MP Mark-V$")) v = 200;
                 else if (System.Text.RegularExpressions.Regex.IsMatch(n, @"TS-950")) v = 150;
-                else if (System.Text.RegularExpressions.Regex.IsMatch(n, @"IC-705|IC-905|KX2|KX3|FTX-1")) v = 10;
+                else if (System.Text.RegularExpressions.Regex.IsMatch(n, @"IC-703|IC-705|IC-905|KX2|KX3|FTX-1")) v = 10;
                 else if (System.Text.RegularExpressions.Regex.IsMatch(n, @"FT-817|FT-818|X5105|X6100|X6200")) v = 5;
                 else if (n.StartsWith("Rocket")) v = 10;
                 else if (System.Text.RegularExpressions.Regex.IsMatch(n, @"G90|X108G")) v = 20;
@@ -158,9 +158,20 @@ namespace HamRadioLink
         // ROS (1 à plus de 100) d'après la lecture brute 0..255 : étalonnage de l'utilisateur s'il existe (interpolé / extrapolé sur le coefficient de réflexion), sinon table d'origine
         public static double SwrRatio(string key, double raw255)
         {
-            List<double[]> pts = Points(key, "swr"); if (pts.Count == 0) return RosGuard.RatioOf(raw255, 255);
-            List<double[]> gp = new List<double[]>(); foreach (double[] q in pts) gp.Add(new double[] { q[0], SwrPos(q[1]) });
-            double g = Math.Max(0, Math.Min(1, Interp(gp, raw255, 0.0))); return g >= 0.999 ? 1e6 : (1 + g) / (1 - g);
+            List<double[]> pts = Points(key, "swr"); if (!SwrPtsOk(pts)) return RosGuard.RatioOf(raw255, 255);
+            double g = Math.Max(0, Math.Min(1, Interp(SwrGamma(pts), raw255, 0.0))); return g >= 0.999 ? 1e6 : (1 + g) / (1 - g);
+        }
+        static List<double[]> SwrGamma(List<double[]> pts) { List<double[]> gp = new List<double[]>(); foreach (double[] q in pts) gp.Add(new double[] { q[0], SwrPos(q[1]) }); return gp; }      // le ROS suit le coefficient de réflexion : interpolation et extrapolation sur cette grandeur
+        // étalonnage utilisable : à pleine échelle il doit donner un ROS de 3 au moins. Sinon (seul point à 1.0, points qui redescendent) le ROS calculé resterait bas même antenne débranchée, et l'alerte ROS ne sonnerait jamais.
+        public static bool SwrPtsOk(List<double[]> pts) { return pts.Count > 0 && Interp(SwrGamma(pts), 255, 0.0) >= 0.5; }
+        public const string SwrPtsBad = "Ces mesures ne vont pas : d'après elles, le ROS affiché resterait bas même avec une antenne débranchée, et l'alerte ROS ne sonnerait jamais.\n\nRelevez au moins une mesure avec un ROS de 1,5 ou plus ; la lecture doit monter avec le ROS.";
+        // moyenne de la lecture pendant 0,7 s ; Taking : une mesure est en cours (un double-clic sur OK relevait deux fois le même palier)
+        public static bool Taking;
+        public static double Avg(Func<double> raw)
+        {
+            double sum = 0; int n = 0; DateTime end = DateTime.UtcNow.AddMilliseconds(700); Taking = true;
+            try { while (DateTime.UtcNow < end) { double r = raw(); if (r >= 0) { sum += r; n++; } System.Windows.Forms.Application.DoEvents(); System.Threading.Thread.Sleep(40); } } finally { Taking = false; }
+            return n == 0 ? -1 : sum / n;
         }
         public static double CompDb(double f) { return f <= 0.5 ? 20 * f : 10 + (f - 0.5) * 40; }   // 0 dB au départ, 10 dB au milieu, 30 dB en pleine déviation
 
@@ -184,8 +195,7 @@ namespace HamRadioLink
                     }
                 case "swr":
                     {
-                        List<double[]> pts = Points(key, "swr"); bool cal = pts.Count > 0;
-                        List<double[]> gp = new List<double[]>(); foreach (double[] q in pts) gp.Add(new double[] { q[0], SwrPos(q[1]) });   // le vumètre suit le coefficient de réflexion : interpolation et extrapolation sur cette grandeur
+                        List<double[]> pts = Points(key, "swr"), gp = SwrGamma(pts); bool cal = SwrPtsOk(pts);
                         Func<double, double> gam = delegate(double v) { return Math.Max(0, Math.Min(1, Interp(gp, v * 255.0 / mx, 0.0))); };
                         Func<double, double> ratio = delegate(double v) { if (!cal) return RosGuard.RatioOf(v, mx); double g = gam(v); return g >= 0.999 ? 1e6 : (1 + g) / (1 - g); };
                         Func<double, bool> inf = delegate(double v) { return cal ? gam(v) >= 0.95 : v >= mx * 0.98; };
@@ -286,11 +296,10 @@ namespace HamRadioLink
         void Refresh2() { double r = Raw(); live.Text = "Émission : " + (rig.Tx ? "oui" : "non") + "    Lecture du wattmètre : " + (r < 0 ? "—" : r.ToString("0")) + " / 255"; }
         void Take()
         {
-            if (!rig.Tx) { MessageBox.Show(this, "Le poste n'émet pas : lancez l'émission à " + steps[idx] + " W puis cliquez OK.", "Étalonnage"); return; }
-            double sum = 0; int n = 0; DateTime end = DateTime.UtcNow.AddMilliseconds(700);
-            while (DateTime.UtcNow < end) { double r = Raw(); if (r >= 0) { sum += r; n++; } Application.DoEvents(); System.Threading.Thread.Sleep(40); }
-            if (n == 0 || sum / n < 1) { MessageBox.Show(this, "Aucune lecture de puissance : vérifiez l'émission et la liaison avec le poste.", "Étalonnage"); return; }
-            got.Add(new double[] { Math.Round(sum / n, 1), steps[idx] }); idx++;
+            if (MeterCal.Taking) return; if (!rig.Tx) { MessageBox.Show(this, "Le poste n'émet pas : lancez l'émission à " + steps[idx] + " W puis cliquez OK.", "Étalonnage"); return; }
+            double av = MeterCal.Avg(Raw); if (IsDisposed || DialogResult != DialogResult.None) return;      // « Abandonner » cliqué pendant la mesure
+            if (av < 1) { MessageBox.Show(this, "Aucune lecture de puissance : vérifiez l'émission et la liaison avec le poste.", "Étalonnage"); return; }
+            got.Add(new double[] { Math.Round(av, 1), steps[idx] }); idx++;
             if (idx >= steps.Count)
             {
                 got.Sort(delegate(double[] a, double[] b) { return a[0].CompareTo(b[0]); });
@@ -348,16 +357,16 @@ namespace HamRadioLink
         {
             double real; string s = val.Text.Trim().Replace(',', '.');
             if (!double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out real) || real < 0 || (id == "swr" && real < 1)) { MessageBox.Show(this, "Saisissez la valeur lue sur le poste" + (id == "swr" ? " (ROS : 1.0 ou plus)" : "") + ".", "Étalonnage"); return; }
-            if (!rig.Tx) { MessageBox.Show(this, "Le poste n'émet pas : émettez, lisez la valeur sur le poste, saisissez-la puis cliquez OK.", "Étalonnage"); return; }
-            double sum = 0; int n = 0; DateTime end = DateTime.UtcNow.AddMilliseconds(700);
-            while (DateTime.UtcNow < end) { double r = Raw(); if (r >= 0) { sum += r; n++; } Application.DoEvents(); System.Threading.Thread.Sleep(40); }
-            if (n == 0 || sum / n < 1) { MessageBox.Show(this, "Lecture brute nulle : le vumètre ne bouge pas (valeur trop faible ou poste non lu).", "Étalonnage"); return; }
-            got.RemoveAll(delegate(double[] p) { return Math.Abs(p[0] - Math.Round(sum / n, 1)) < 1.5; });
-            got.Add(new double[] { Math.Round(sum / n, 1), real }); got.Sort(delegate(double[] a, double[] b) { return a[0].CompareTo(b[0]); }); val.Text = ""; List2();
+            if (MeterCal.Taking) return; if (!rig.Tx) { MessageBox.Show(this, "Le poste n'émet pas : émettez, lisez la valeur sur le poste, saisissez-la puis cliquez OK.", "Étalonnage"); return; }
+            double av = MeterCal.Avg(Raw); if (IsDisposed || DialogResult != DialogResult.None) return;
+            if (av < 1) { MessageBox.Show(this, "Lecture brute nulle : le vumètre ne bouge pas (valeur trop faible ou poste non lu).", "Étalonnage"); return; }
+            got.RemoveAll(delegate(double[] p) { return Math.Abs(p[0] - Math.Round(av, 1)) < 1.5; });
+            got.Add(new double[] { Math.Round(av, 1), real }); got.Sort(delegate(double[] a, double[] b) { return a[0].CompareTo(b[0]); }); val.Text = ""; List2();
         }
         void Finish()
         {
             if (got.Count == 0) { MessageBox.Show(this, "Ajoutez au moins un point (OK) avant d'enregistrer.", "Étalonnage"); return; }
+            if (id == "swr" && !MeterCal.SwrPtsOk(got)) { MessageBox.Show(this, MeterCal.SwrPtsBad, "Étalonnage", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
             MeterCal.SavePoints(key, id, got); MessageBox.Show(this, "Étalonnage de " + Name(id) + " enregistré (" + got.Count + " point(s)). L'échelle est extrapolée à partir de ces points.", "Étalonnage"); DialogResult = DialogResult.OK; Close();
         }
     }
@@ -404,17 +413,17 @@ namespace HamRadioLink
         {
             double real; string s = val.Text.Trim().Replace(',', '.');
             if (!double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out real) || real < 1) { MessageBox.Show(this, "Saisissez le ROS réel (1.0 ou plus).", "Étalonnage du ROS"); return; }
-            if (!rig.Tx) { MessageBox.Show(this, "Le poste n'émet pas : émettez et RESTEZ en émission, puis cliquez sur « OK : relever » pendant l'émission.", "Étalonnage du ROS"); return; }
-            double sum = 0; int n = 0; DateTime end = DateTime.UtcNow.AddMilliseconds(700);
-            while (DateTime.UtcNow < end) { double r = Raw(); if (r >= 0) { sum += r; n++; } Application.DoEvents(); System.Threading.Thread.Sleep(40); }
-            if (n == 0 || sum / n < 1) { MessageBox.Show(this, "Lecture brute nulle : le vumètre ne bouge pas (ROS trop faible pour la lecture, ou poste non lu).", "Étalonnage du ROS"); return; }
-            double raw = Math.Round(sum / n, 1); got.RemoveAll(delegate(double[] p) { return Math.Abs(p[0] - raw) < 1.5; });
+            if (MeterCal.Taking) return; if (!rig.Tx) { MessageBox.Show(this, "Le poste n'émet pas : émettez et RESTEZ en émission, puis cliquez sur « OK : relever » pendant l'émission.", "Étalonnage du ROS"); return; }
+            double av = MeterCal.Avg(Raw); if (IsDisposed || DialogResult != DialogResult.None) return;
+            if (av < 1) { MessageBox.Show(this, "Lecture brute nulle : le vumètre ne bouge pas (ROS trop faible pour la lecture, ou poste non lu).", "Étalonnage du ROS"); return; }
+            double raw = Math.Round(av, 1); got.RemoveAll(delegate(double[] p) { return Math.Abs(p[0] - raw) < 1.5; });
             got.Add(new double[] { raw, real }); got.Sort(delegate(double[] a, double[] b) { return a[0].CompareTo(b[0]); }); List2(); Next();
         }
         void Next() { if (idx + 1 >= Steps.Length) { idx = Steps.Length - 1; if (got.Count > 0) { Finish(); return; } MessageBox.Show(this, "Plus d'étape : relevez au moins un point (OK) ou abandonnez.", "Étalonnage du ROS"); return; } idx++; Show2(); }
         void Finish()
         {
             if (got.Count == 0) { MessageBox.Show(this, "Relevez au moins une mesure (OK) avant d'enregistrer.", "Étalonnage du ROS"); return; }
+            if (!MeterCal.SwrPtsOk(got)) { MessageBox.Show(this, MeterCal.SwrPtsBad, "Étalonnage du ROS", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
             MeterCal.SavePoints(key, "swr", got); MessageBox.Show(this, "Étalonnage du ROS enregistré (" + got.Count + " point(s)). L'échelle est extrapolée à partir de ces points ; l'alerte ROS et les vumètres l'utilisent.", "Étalonnage du ROS"); DialogResult = DialogResult.OK; Close();
         }
     }
