@@ -50,8 +50,12 @@ namespace HamRadioLink
             string key = rig.Def.Key; Cfg.Set(K(key, "vol"), v); dirty = true; dirtyAt = DateTime.Now; ApplyGain(key, c); return true;
         }
         public static bool TxCut(string key) { return Cfg.GetBool(K(key, "txmute"), false); }
-        // appelée à chaque tick pour chaque poste : coupe l'écoute sur le PC pendant l'émission si la case est cochée
-        public static void TxState(string key, bool tx) { RigMonitor m; lock (mons) { if (!mons.TryGetValue(key, out m) || m == null) return; } bool w = tx && TxCut(key); if (m.TxMute != w) m.TxMute = w; }
+        // appelée à chaque tick pour chaque poste : coupe l'écoute sur le PC pendant l'émission si la case est cochée, ou si le poste s'entendait lui-même par son micro
+        public static void TxState(string key, bool tx) { RigMonitor m = Of(key); if (m == null) return; bool w = tx && (TxCut(key) || OneCable(key)); if (m.TxMute != w) m.TxMute = w; }
+        // l'écoute et le micro du poste actif passent par le même câble virtuel
+        public static bool OneCable(string key) { RigMonitor m = key == MicRoute.Key && MicRoute.On ? Of(key) : null; return m != null && SoundCards.SameCable(MicRoute.MicName, m.OutputName ?? SoundCards.OutName); }
+        // carte son du poste et sortie d'écoute aux deux bouts du même câble virtuel : l'écoute n'est pas ouverte, le son tournerait en rond
+        static readonly HashSet<string> rings = new HashSet<string>(); public static bool Ring(string key) { lock (mons) return rings.Contains(key); }
         public static void AddItems(ContextMenuStrip m, Rig rig)
         {
             string key = rig.Def.Key; NetSound net = NetSound.Of(key); string card = net != null ? "réseau" : CardId(key).Length > 0 ? CardName(key) : "carte son à choisir";      // liaison par le réseau : la carte son du poste ne sert pas, elle n'est pas proposée
@@ -92,6 +96,7 @@ namespace HamRadioLink
             lock (mons)
             {
                 RigMonitor cur; mons.TryGetValue(key, out cur); bool want = On(key) && CardId(key).Length > 0 && !(key == "ic7760" && IcomLanAudio.Auto && IcomLanAudio.OwnsRx);
+                if (want && SoundCards.IsCable(CardName(key)) && SoundCards.SameCable(CardName(key), SoundCards.OutReal())) { want = false; if (rings.Add(key)) CatLog.Event(key, "réception : pas ouverte, la carte son du poste (« " + CardName(key) + " ») et la sortie d'écoute sont les deux bouts du même câble virtuel, le son tournerait en rond"); } else rings.Remove(key);
                 if (cur != null && (!want || cur.CaptureId != CardId(key) || cur.OutputId != SoundCards.OutId)) { mons.Remove(key); try { cur.Stop(); } catch { } cur = null; }
                 if (cur != null) cur.Boost = AmpOf(key);
                 if (want && cur == null)

@@ -80,15 +80,18 @@ namespace HamRadioLink
             else if (AcomCfg.ConnectAtStart) { string err; Pw2Link l = EnsureLink(out err); if (l != null && !l.Connected && !l.Connecting) l.Connect(); }
             if (AcomCfg.ShowAtStart || AcomCfg.ConnectAtStart) Retry(AcomCfg.Prof);
         }
-        // réseau pas encore prêt au lancement : si la liaison n'est pas établie, nouvel essai toutes les 8 s (6 fois au plus)
+        // réseau pas encore prêt au lancement, ou ampli qui garde encore la liaison d'avant (plus d'une minute) : nouvel essai toutes les 8 s, 20 fois au plus
+        const int Tries = 20;
+        // inutile d'insister : l'opérateur a déconnecté l'ampli, une autre application l'a pris, ou le compte est refusé
+        internal static bool GiveUp(string status) { return status == "Déconnecté" || status.StartsWith("Une autre application") || status.StartsWith("L'ampli refuse"); }
         static void Retry(string prof)
         {
             int n = 0; System.Windows.Forms.Timer t = new System.Windows.Forms.Timer(); t.Interval = 8000;
             t.Tick += delegate
             {
                 Pw2Link l = LinkOf(prof);
-                if (++n > 6 || (l != null && l.Connected)) { t.Stop(); t.Dispose(); return; }
-                if (l != null && !l.Connecting) { try { CatLog.Event("ampli", "IC-PW2 : nouvel essai de connexion automatique (" + n + "/6)"); l.Connect(); } catch { } }
+                if (++n > Tries || (l != null && (l.Connected || GiveUp(l.Status)))) { t.Stop(); t.Dispose(); return; }
+                if (l != null && !l.Connecting) { try { CatLog.Event("ampli", "IC-PW2 : nouvel essai de connexion automatique (" + n + "/" + Tries + ")"); l.Connect(); } catch { } }
             };
             t.Start();
         }

@@ -59,7 +59,8 @@ namespace HamRadioLink
             l.Sim.ForceTx = false; Thread.Sleep(400);
             l.Command("power", "off", 0); check(Wait(delegate { return l.State != null && l.State.Power == "off"; }, 4000), "pw2 : arret de l'ampli");
             l.Command("power", "on", 0); check(Wait(delegate { return l.State != null && l.State.Power == "on"; }, 4000), "pw2 : mise sous tension");
-            l.Disconnect(); check(!l.Connected, "pw2 : deconnexion");
+            check(!Pw2Hub.GiveUp(l.Status), "pw2 : liaison perdue ou pas encore prete, on insiste (" + l.Status + ")"); l.Disconnect(); check(!l.Connected, "pw2 : deconnexion");
+            check(Pw2Hub.GiveUp(l.Status) && Pw2Hub.GiveUp("Une autre application a pris la main sur l'ampli.") && Pw2Hub.GiveUp("L'ampli refuse l'identifiant ou le mot de passe."), "pw2 : deconnecte par l'operateur, pris par un autre programme ou compte refuse, on n'insiste pas"); check(!Pw2Hub.GiveUp("Pas de réponse de l'ampli à 192.0.2.1:50010") && !Pw2Hub.GiveUp("Liaison coupée : essai"), "pw2 : ampli muet ou liaison coupee, on insiste");
         }
         static byte[] sub(byte[] b, int o, int n) { byte[] r = new byte[n]; Array.Copy(b, o, r, 0, n); return r; }
     }

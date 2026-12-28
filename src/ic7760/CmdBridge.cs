@@ -9,7 +9,7 @@ namespace HamRadioLink.IC7760
     // dont la liaison CI-V est tenue par sa propre fenêtre (HamRadioLink.IC7760.Rig) et non par le moteur CAT commun.
     public static class CmdBridge
     {
-        // nom HRD -> (mode CI-V, DATA)
+        // nom HRD -> (mode CI-V, DATA) ; les logiciels voient les noms de CmdServer.Show (USB-D y devient DATA-U, qu'ils connaissent)
         static readonly string[] Names = { "LSB", "USB", "CW", "CW-R", "RTTY", "RTTY-R", "AM", "FM", "PSK", "PSK-R", "LSB-D", "USB-D", "AM-D", "FM-D" };
         static readonly int[] Modes = { 0, 1, 3, 7, 4, 8, 2, 5, 0x12, 0x13, 0, 1, 2, 5 };
         static readonly int[] Datas = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1 };
@@ -43,9 +43,9 @@ namespace HamRadioLink.IC7760
                 case "get frequency": return rig.Rx[rx].Freq.ToString(CultureInfo.InvariantCulture);
                 case "get frequencies": return rig.Rx[rx].Freq.ToString(CultureInfo.InvariantCulture) + "-" + rig.Rx[1 - rx].Freq.ToString(CultureInfo.InvariantCulture);
             }
-            if ((m = Regex.Match(cmd, @"^get dropdown-list\s+(.+)$", RegexOptions.IgnoreCase)).Success) return IsModeName(Clean(m.Groups[1].Value)) ? string.Join(",", Names) : "ERROR";
+            if ((m = Regex.Match(cmd, @"^get dropdown-list\s+(.+)$", RegexOptions.IgnoreCase)).Success) return IsModeName(Clean(m.Groups[1].Value)) ? string.Join(",", Array.ConvertAll<string, string>(Names, HamRadioLink.CmdServer.Show)) : "ERROR";
             if ((m = Regex.Match(cmd, @"^get dropdown-text\s+(.+)$", RegexOptions.IgnoreCase)).Success)
-                return IsModeName(Clean(m.Groups[1].Value)) ? "Mode:" + ModeName(rig.Rx[rx].Mode, rig.Rx[rx].Data) : "ERROR";
+                return IsModeName(Clean(m.Groups[1].Value)) ? "Mode:" + HamRadioLink.CmdServer.Told(ModeName(rig.Rx[rx].Mode, rig.Rx[rx].Data)) : "ERROR";
             if ((m = Regex.Match(cmd, @"^get button-select\s+(\S+)$", RegexOptions.IgnoreCase)).Success)
             {
                 string b = Clean(m.Groups[1].Value).ToUpperInvariant();
@@ -62,7 +62,7 @@ namespace HamRadioLink.IC7760
             {
                 if (!IsModeName(Clean(m.Groups[1].Value))) return "ERROR"; string want = Clean(m.Groups[2].Value);
                 for (int i = 0; i < Names.Length; i++)
-                    if (Names[i].Equals(want, StringComparison.OrdinalIgnoreCase) || (want.Equals("CW-U", StringComparison.OrdinalIgnoreCase) && Names[i] == "CW") || (want.Equals("CW-L", StringComparison.OrdinalIgnoreCase) && Names[i] == "CW-R"))
+                    if (Names[i].Equals(want, StringComparison.OrdinalIgnoreCase) || HamRadioLink.CmdServer.Show(Names[i]).Equals(want, StringComparison.OrdinalIgnoreCase) || (want.Equals("CW-U", StringComparison.OrdinalIgnoreCase) && Names[i] == "CW") || (want.Equals("CW-L", StringComparison.OrdinalIgnoreCase) && Names[i] == "CW-R"))
                     { RxState s = rig.Rx[rx]; rig.SetMode(rx, Modes[i], Datas[i], s.Filter == 0 ? 1 : s.Filter); return "OK"; }
                 return "ERROR";
             }

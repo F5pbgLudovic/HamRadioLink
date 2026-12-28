@@ -52,7 +52,7 @@ namespace HamRadioLink
 
     public partial class MainForm : Form
     {
-        public const string Version = "2.50";
+        public const string Version = "2.51";
         const int DesignW = 1860, DesignH = 938; const double Ratio = DesignW / (double)DesignH;
         readonly List<RadioDef> radios = Radios.All(); RadioDef cur; Rig rig = new Rig();      // cur / rig / widgets = poste ACTIF (plusieurs postes peuvent être connectés en même temps)
         readonly Panel stage = new Panel(); readonly ToolTip tip = new ToolTip(), tipLink = new ToolTip();
@@ -1020,7 +1020,7 @@ namespace HamRadioLink
                     ic.SetLan(new HamRadioLink.IC7760.LanLink(new IcomLanLink(h, lport, lu, lp))); Cfg.Set("iclan.last", h); SaveLink();
                 }
             }
-            bool was = ic.IsConnected; ic.ConnectToggle();
+            bool was = ic.IsConnected; if (was) TuneMic.Leave(rig); ic.ConnectToggle();
             if (!was && cur != null) { Pin(cur.Key); UpdateSessUi(); }   // l'IC-7760 connecté (même en virtuel) reste dans le bandeau, comme les autres radios
         }
         void ToggleConnect()

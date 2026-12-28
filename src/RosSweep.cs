@@ -27,8 +27,8 @@ namespace HamRadioLink
             if (r == null || r.Def == null || !r.Live || !r.Connected || r.Loading) { MessageBox.Show(owner, "Connectez d'abord le poste (et attendez la fin de la lecture de ses réglages).", "Mesure ROS"); return; }
             if (TuneMic.ActiveFor(r)) { MessageBox.Show(owner, "Un TUNE est en cours : arrêtez-le d'abord.", "Mesure ROS"); return; }
             if (r.Def.Find("swr") == null || r.Def.Find("fa") == null) { MessageBox.Show(owner, "Ce poste ne donne pas le ROS ou la fréquence par CAT.", "Mesure ROS"); return; }
-            bool vox = TuneMic.Vox; Ctl ptt = r.Def.Find("ptt");
-            if (MicRoute.CardFor(r.Def.Key).Length == 0) { MessageBox.Show(owner, "Choisissez d'abord la carte son d'émission du poste (Paramètres > Cartes son).", "Mesure ROS"); return; }
+            bool vox = TuneMic.ByVox(r.Def.Key); Ctl ptt = r.Def.Find("ptt");
+            if (TuneTone.Net(r.Def.Key) == null && MicRoute.CardFor(r.Def.Key).Length == 0) { MessageBox.Show(owner, "Choisissez d'abord la carte son d'émission du poste (Paramètres > Cartes son).", "Mesure ROS"); return; }
             if (!vox && (ptt == null || ptt.K != Kind.Toggle)) { MessageBox.Show(owner, "Ce poste n'a pas de touche PTT : choisissez « VOX du poste » dans Paramètres > TUNE.", "Mesure ROS"); return; }
             long f0 = r.ActiveHz, lo, hi; customStep = 0;
             if (!BandOf(f0, out lo, out hi))
@@ -118,7 +118,7 @@ namespace HamRadioLink
             // ---------------------------------------------------------------- mesure
             void Run()
             {
-                Ctl fa = rig.ActiveFreq, ptt = rig.Def.Find("ptt"), pc = null, gnd = rig.Def.Find("extgnd"); bool vox = TuneMic.Vox, pttOn = false; string pOrig = null, gOrig = null; bool aborted = false;
+                Ctl fa = rig.ActiveFreq, ptt = rig.Def.Find("ptt"), pc = null, gnd = rig.Def.Find("extgnd"); bool vox = TuneMic.ByVox(rig.Def.Key), pttOn = false; string pOrig = null, gOrig = null; bool aborted = false;
                 try
                 {
                     if (Cfg.GetBool("tune.pwron", false)) { pc = RosGuard.PowerCtl(rig); int o; pOrig = pc != null ? rig.Get(pc.Id) : null; if (pc != null && pOrig != null && int.TryParse(pOrig, out o)) { int w = Math.Max(pc.Min, Math.Min(pc.Max, Cfg.GetInt("tune.pwr", 10))); rig.SetNow(pc, w.ToString()); powerInfo = w + " W (puissance de la touche TUNE)"; Thread.Sleep(700); } else { pc = null; pOrig = null; } }
@@ -144,7 +144,7 @@ namespace HamRadioLink
                     try { if (pttOn && ptt != null) { rig.Set(ptt, ptt.OffSend); rig.PttButtonStop(); } } catch { }
                     try { if (pc != null && pOrig != null) rig.SetNow(pc, pOrig); } catch { }
                     try { if (gnd != null && gOrig != null) rig.SetNow(gnd, gOrig); } catch { }
-                    try { if (fa != null && rig.Link != null) rig.SetNow(fa, f0.ToString()); } catch { }
+                    try { if (fa != null && rig.Live) rig.SetNow(fa, f0.ToString()); } catch { }
                     done = true;
                 }
                 int n; lock (pts) n = pts.Count;
@@ -172,6 +172,7 @@ namespace HamRadioLink
                 for (int t = 0; t < 3 && !cancel; t++)
                 {
                     rig.Set(fa, f.ToString()); Thread.Sleep(450);
+                    if (rig.Ic != null) { if (rig.ReadBack(fa, f.ToString(), 1500) == f.ToString()) { CatLog.Event("rosmeas", "fréquence réglée : " + f); return true; } continue; }      // IC-7760 : sa propre liaison relit la fréquence
                     string rd = fa.Read, pf = rd.TrimEnd(';'); string a = rig.AskPrefix(rd, pf, 1500); System.Text.RegularExpressions.Match m = a != null ? System.Text.RegularExpressions.Regex.Match(a, System.Text.RegularExpressions.Regex.Escape(pf) + @"(\d+)") : null;
                     long got; if (m != null && m.Success && long.TryParse(m.Groups[1].Value, out got) && got == f) { CatLog.Event("rosmeas", "fréquence réglée : " + f); return true; }
                     CatLog.Event("rosmeas", "réglage " + f + " : le poste répond " + (a ?? "rien"));
@@ -188,7 +189,7 @@ namespace HamRadioLink
                     if (!SetFreq(fa, f)) { CatLog.Event("rosmeas", "fréquence " + f + " non prise par le poste"); return -1; } Thread.Sleep(200);
                     if (cancel) return -1;
                     if (!vox) { if (!rig.Tx) { rig.Set(ptt, ptt.OnSend); rig.PttButtonStart(); pttOn = true; } }
-                    tone = new TuneTone(MicRoute.CardFor(rig.Def.Key), 1500, TuneMic.Level / 100f); tone.Start();
+                    tone = TuneTone.For(rig.Def.Key, 1500, TuneMic.Level / 100f); tone.Start();
                     Thread.Sleep(800); if (tone.Error != null) return -1;
                     List<double> v = new List<double>(); bool po = rig.Def.Find("po") != null, sawPo = false;
                     for (int i = 0; i < 7 && !cancel; i++) { Thread.Sleep(100); double q = RosGuard.Ratio(rig); if (q >= 1) v.Add(q); string ps; int pi; if (po && (ps = rig.Get("po")) != null && int.TryParse(ps, out pi) && pi > 0) sawPo = true; }

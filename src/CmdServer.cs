@@ -96,10 +96,22 @@ namespace HamRadioLink
         }
         void BadAdd(string s) { lock (Bad) if (Bad.Count < 200) Bad.Add(s); }
 
+        // Un logiciel s'est relié, mais il n'est pas réglé sur « Ham Radio Deluxe » : le journal et les alertes disent quoi choisir (une alerte toutes les 10 minutes au plus).
+        static readonly Regex other = new Regex(@"^[+;|,]?(\\\w+|[A-Za-z_](\s|$))", RegexOptions.CultureInvariant);      // ordres d'une lettre, ou précédés d'une barre oblique : un autre langage de commande de postes
+        int warnedAt; bool warned;
+        void Stranger(string ip, bool tci, string msg)
+        {
+            CatLog.Event("serveur " + Port, tci ? "connexion refusée : ce logiciel est réglé sur TCI" : "langage inconnu (« " + msg + " ») : ce logiciel n'est pas réglé sur « Ham Radio Deluxe »");
+            lock (kl) { if (warned && unchecked(Environment.TickCount - warnedAt) < 600000) return; warned = true; warnedAt = Environment.TickCount; }
+            string to = "choisissez le poste « Ham Radio Deluxe », adresse " + (ip.StartsWith("127.") || ip == "?" ? "127.0.0.1" : "de cet ordinateur suivie de ") + ":" + Port;
+            AlertLog.Add("Serveur", tci ? "Un logiciel réglé sur TCI s'est relié au port " + Port + ", qui est celui du serveur de commande. Dans ce logiciel, " + to + (Cfg.GetBool("tci.on", false) ? " ; ou gardez TCI avec le port " + Cfg.GetInt("tci.port", 41002) : "") + "."
+                : "Un logiciel relié au port " + Port + " n'est pas réglé sur « Ham Radio Deluxe » : il ne peut pas commander le poste. Dans ce logiciel, " + to + ".");
+        }
+
         void Serve(TcpClient c)
         {
             Interlocked.Increment(ref Clients); int nCmd = 0, born = Environment.TickCount; string who = "?"; try { who = c.Client.RemoteEndPoint.ToString(); } catch { } CatLog.Event("serveur " + Port, "client connecté " + who);
-            string ip = who.LastIndexOf(':') > 0 ? who.Substring(0, who.LastIndexOf(':')) : who; bool web = false;
+            string ip = who.LastIndexOf(':') > 0 ? who.Substring(0, who.LastIndexOf(':')) : who; bool web = false, odd = false;
             try
             {
                 NetworkStream ns = c.GetStream(); byte[] rb = new byte[4096]; List<byte> buf = new List<byte>();
@@ -120,7 +132,11 @@ namespace HamRadioLink
                             int e = buf.FindIndex(delegate(byte b) { return b == 13 || b == 10; }); if (e < 0) { if (buf.Count > 4000) buf.Clear(); break; }
                             msg = Encoding.UTF8.GetString(buf.GetRange(0, e).ToArray()); buf.RemoveRange(0, e + 1); if (msg.Trim().Length == 0) continue;
                         }
-                        if (nCmd == 0 && !v5 && NetUtil.LooksHttp(msg)) { web = true; CatLog.Event("serveur " + Port, "connexion refusée : c'est un navigateur, pas un logiciel de radio"); break; }
+                        if (nCmd == 0 && !v5 && NetUtil.LooksHttp(msg))
+                        {
+                            web = true; if (Encoding.UTF8.GetString(buf.ToArray()).IndexOf("websocket", StringComparison.OrdinalIgnoreCase) >= 0) Stranger(ip, true, msg); else CatLog.Event("serveur " + Port, "connexion refusée : c'est un navigateur, pas un logiciel de radio"); break;
+                        }
+                        if (!v5 && other.IsMatch(msg)) { nCmd++; if (!odd) { odd = true; Stranger(ip, false, msg.Trim()); } byte[] no = Encoding.ASCII.GetBytes("RPRT -11\n"); ns.Write(no, 0, no.Length); continue; }      // « non disponible » dans ce langage : il n'attend pas 20 s à chaque ordre
                         nCmd++; string reply; try { reply = Handle(msg.Trim()); } catch (Exception ex) { reply = "ERROR"; BadAdd(msg + " : " + ex.Message); }
                         Follow(c, ip, born, msg.Trim(), reply);
                         byte[] outb;
@@ -139,8 +155,16 @@ namespace HamRadioLink
         }
 
         // ------------------------------------------------------------ traduction des commandes vers le poste choisi
-        static readonly string[,] Alias = { { "CW-U", "CW-USB" }, { "CW-L", "CW-LSB" }, { "RTTY-L", "RTTY-LSB" }, { "RTTY-U", "RTTY-USB" } };
-        static string Show(string label) { for (int i = 0; i < Alias.GetLength(0); i++) if (label == Alias[i, 0]) return Alias[i, 1]; return label.Replace(',', ' ').Replace(':', ' ').Trim(); }
+        // Noms des modes : ceux que les logiciels de trafic connaissent. Un seul nom inconnu d'eux leur fait couper la liaison (un poste passé en USB-D, par exemple).
+        static readonly Dictionary<string, string> alias = Names("CW-U=CW-USB;CW-L=CW-LSB;RTTY-L=RTTY-LSB;RTTY-U=RTTY-USB;LSB-D=DATA-L;USB-D=DATA-U;FM-D=PKT-FM;LSB-D1=DATA-L;USB-D1=DATA-U;FM-D1=PKT-FM;DATA-FM=PKT-FM;PKT FM=PKT-FM;PKT-LSB=PKT-L;NFM=FM");
+        // variantes d'un mode : gardées telles quelles dans la liste, lues sous le nom du mode
+        static readonly Dictionary<string, string> alike = Names("LSB-D2=DATA-L;USB-D2=DATA-U;FM-D2=PKT-FM;LSB-D3=DATA-L;USB-D3=DATA-U;FM-D3=PKT-FM;DATA-FM-N=PKT-FM;AM-D=AM;AM-D1=AM;AM-D2=AM;AM-D3=AM;AM-N=AM;CWN=CW;CW-N=CW;CWR-N=CW-R");
+        static readonly Regex width = new Regex(@"^(LSB|USB|CW|AM|FM) ", RegexOptions.CultureInvariant);      // « CW ÉTROIT », « USB 2.0 kHz »
+        static Dictionary<string, string> Names(string s) { Dictionary<string, string> d = new Dictionary<string, string>(); foreach (string p in s.Split(';')) { int i = p.IndexOf('='); d[p.Substring(0, i)] = p.Substring(i + 1); } return d; }
+        // nom d'un mode dans la liste donnée aux logiciels ; Told : nom du mode en service
+        public static string Show(string label) { string s; label = Bare(label); return alias.TryGetValue(label, out s) ? s : label.Replace(',', ' ').Replace(':', ' ').Trim(); }
+        static string Bare(string label) { return label.StartsWith("B ") ? label.Substring(2) : label; }      // « B USB » : VFO B du K3
+        public static string Told(string label) { string s; label = Bare(label); if (alike.TryGetValue(label, out s)) return s; Match m = width.Match(label); return m.Success ? m.Groups[1].Value : Show(label); }
         public static string ModelName(RadioDef d)
         {
             string n = d.Name; foreach (string b in new string[] { "Yaesu ", "Icom ", "Kenwood ", "Elecraft ", "Xiegu " }) if (n.StartsWith(b)) { n = n.Substring(b.Length); break; }
@@ -208,7 +232,7 @@ namespace HamRadioLink
             }
             if ((m = Regex.Match(cmd, @"^get dropdown-text\s+(.+)$", RegexOptions.IgnoreCase)).Success && IsMode2Name(Clean(m.Groups[1].Value)))
             {
-                if (Mode2 == null) return "ERROR"; string v2 = rig.Get("md1") ?? "\u0001"; foreach (Item it in Mode2.ItemList) if (it.Match(v2)) return "Mode2:" + Show(it.Label); return "Mode2:";
+                if (Mode2 == null) return "ERROR"; string v2 = rig.Get("md1") ?? "\u0001"; foreach (Item it in Mode2.ItemList) if (it.Match(v2)) return "Mode2:" + Told(it.Label); return "Mode2:";
             }
             if ((m = Regex.Match(cmd, @"^set dropdown\s+(\S+)\s+(\S+)(?:\s+(\d+))?$", RegexOptions.IgnoreCase)).Success && IsMode2Name(Clean(m.Groups[1].Value)))
             {
@@ -222,7 +246,7 @@ namespace HamRadioLink
             }
             if ((m = Regex.Match(cmd, @"^get dropdown-text\s+(.+)$", RegexOptions.IgnoreCase)).Success)
             {
-                if (!IsModeName(Clean(m.Groups[1].Value)) || Mode == null) return "ERROR"; string v = rig.Get("md0") ?? "\u0001"; foreach (Item it in Mode.ItemList) if (it.Match(v)) return "Mode:" + Show(it.Label); return "Mode:";
+                if (!IsModeName(Clean(m.Groups[1].Value)) || Mode == null) return "ERROR"; string v = rig.Get("md0") ?? "\u0001"; foreach (Item it in Mode.ItemList) if (it.Match(v)) return "Mode:" + Told(it.Label); return "Mode:";
             }
             if ((m = Regex.Match(cmd, @"^get slider-range\s+(.+?)\s+(\S+)$", RegexOptions.IgnoreCase)).Success) { Ctl a = Af; return a == null ? "ERROR" : a.Min + "," + a.Max; }
             if ((m = Regex.Match(cmd, @"^get slider-pos\s+(.+?)\s+(\S+)$", RegexOptions.IgnoreCase)).Success) { Ctl a = Af; if (a == null) return "ERROR"; long v = rig.GetL("af"); return v.ToString(CultureInfo.InvariantCulture); }

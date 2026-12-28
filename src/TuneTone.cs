@@ -8,6 +8,7 @@ namespace HamRadioLink
     // Bouton Tune (1.49) : tonalité sinusoïdale (1500 Hz) jouée sur la carte son d'émission du poste (sortie Windows reliée
     // à l'entrée modulation / USB du poste), en WASAPI partagé au format de la sortie, sur son propre fil.
     // Montée et descente de 10 ms : pas de claquement au début ni à la fin.
+    // Poste relié par le réseau (2.51) : pas de carte son, la tonalité est fabriquée par NetSound et part avec le son de la liaison.
     public class TuneTone
     {
         const int AUDCLNT_SHAREMODE_SHARED = 0;
@@ -20,6 +21,12 @@ namespace HamRadioLink
         public volatile string Error;         // raison d'un échec (carte introuvable…), null si tout va bien
         public volatile string DeviceName;
         public long FramesPlayed;             // pour les essais
+        readonly NetSound net; internal double Freq { get { return freq; } } internal bool Ending { get { return stop; } } internal volatile bool Silent;      // Silent : la descente est finie
+
+        TuneTone(NetSound net, double freq, float level) : this((string)null, freq, level) { this.net = net; }
+        // la tonalité de ce poste, par le réseau ou par sa carte son. Par la carte, même quand la liaison est par le réseau, si elle est choisie et que le poste ne prend pas sa modulation sur le réseau (un câble virtuel n'est pas la carte d'un poste)
+        public static TuneTone For(string key, double freq, float level) { NetSound n = Net(key); return n != null ? new TuneTone(n, freq, level) : new TuneTone(MicRoute.CardFor(key), freq, level); }
+        public static NetSound Net(string key) { NetSound n = NetSound.Of(key); return n != null && MicRoute.CardFor(key).Length > 0 && !SoundCards.IsCable(MicRoute.CardNameFor(key)) && (!n.TxOn || n.Deaf) ? null : n; }
 
         public TuneTone(string deviceId, double freq, float level)
         {
@@ -43,14 +50,22 @@ namespace HamRadioLink
         {
             stop = true;
             Thread t = thread;
-            if (t != null) t.Join(1000);
+            if (net != null) { for (int i = 0; i < 60 && t != null && t.IsAlive && !Silent; i++) Thread.Sleep(5); }      // le fil envoie encore du silence jusqu'à la fin de l'émission : on ne l'attend pas
+            else if (t != null) t.Join(1000);
             thread = null;
         }
 
         public bool Running { get { Thread t = thread; return t != null && t.IsAlive; } }
 
+        void RunNet()
+        {
+            DeviceName = "réseau"; CatLog.Event("tune", "Tune : tonalité " + freq + " Hz envoyée par le réseau");
+            try { net.Sing(this); if (!stop) Error = "la liaison par le réseau s'est fermée"; } catch (Exception ex) { Error = ex.Message; CatLog.Event("tune", "Tune : tonalité par le réseau impossible : " + ex.Message); } Silent = true;
+        }
+
         void Run()
         {
+            if (net != null) { RunNet(); return; }
             AudioRecorder.IAudioClient client = null;
             RigMonitor.IAudioRenderClient render = null;
             try

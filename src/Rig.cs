@@ -532,6 +532,7 @@ namespace HamRadioLink
         // envoi immédiat d'un réglage, sans regroupement avec les suivants : l'ordre part avant les commandes qui viennent après
         public void SetNow(Ctl c, string v)
         {
+            if (Ic != null) { IcSet(c, v); return; }
             if (c == null || string.IsNullOrEmpty(c.Set) || v == null) return;
             if (Loading && !(c.Id == "ptt" && v == c.OffSend)) return;
             TxAsked(c, v); V[c.Id] = v; hold[c.Id] = clock.ElapsedMilliseconds + 2500; Version++; Raw(Tpl.Fill(c.Set, v));

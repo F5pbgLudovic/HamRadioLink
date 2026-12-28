@@ -20,7 +20,8 @@ namespace HamRadioLink
         // la carte son d'émission est propre à chaque poste (micro.carte.<poste>) ; à défaut, l'ancien réglage commun
         public static string Key = "";                 // poste actif
         public static Func<bool> TxActive;             // vrai quand le poste actif émet (PTT, ou VOX du poste actif)
-        static System.Windows.Forms.Timer gate;
+        static System.Windows.Forms.Timer gate; static int since;      // since : début de l'émission
+        public static bool Ring;                       // micro et carte son du poste aux deux bouts du même câble virtuel : rien n'est ouvert, le son tournerait en rond
         public static string CardFor(string key) { return Cfg.Get("micro.carte." + key, Cfg.Get("micro.carte", "")); }
         public static string CardNameFor(string key) { return Cfg.Get("micro.cartenom." + key, Cfg.Get("micro.cartenom", "")); }
         public static string CardId { get { return CardFor(Key); } }
@@ -53,14 +54,16 @@ namespace HamRadioLink
         // démarre, arrête ou rouvre l'aiguillage selon le réglage (aussi appelée au lancement)
         public static void Update()
         {
-            bool want = On && MicId.Length > 0 && CardId.Length > 0 && !(Key == "ic7760" && IcomLanAudio.Auto && IcomLanAudio.OwnsTx);
+            bool want = On && MicId.Length > 0 && CardId.Length > 0 && !(Key == "ic7760" && IcomLanAudio.Auto && IcomLanAudio.OwnsTx), ring = want && SoundCards.SameCable(MicName, CardName);
+            if (ring) { want = false; if (!Ring) CatLog.Event("micro", "pas ouvert : le micro « " + MicName + " » et la carte son du poste sont les deux bouts du même câble virtuel, le son tournerait en rond"); } Ring = ring;
             if (mon != null && (!want || mon.CaptureId != MicId || mon.OutputId != CardId)) Stop();
             if (want && mon == null)
             {
                 RigMonitor r = new RigMonitor(MicId, CardId, true, true, "Micro vers le poste");   // muet au départ : le son ne part que pendant l'émission
                 r.Problem += delegate(string msg) { if (msg != null) { CatLog.Event("micro", "carte son indisponible : " + msg); AlertLog.Add("", "Carte son indisponible (micro vers le poste) : " + msg); } };
                 mon = r;
-                if (gate == null) { gate = new System.Windows.Forms.Timer(); gate.Interval = 60; gate.Tick += delegate { RigMonitor m = mon; if (m == null) return; bool tx = true; try { if (TxActive != null) tx = TxActive(); } catch { } m.Muted = !tx; }; }
+                if (gate == null) { gate = new System.Windows.Forms.Timer(); gate.Interval = 60; gate.Tick += delegate { RigMonitor m = mon; if (m == null) return; bool tx = true; try { if (TxActive != null) tx = TxActive(); } catch { }
+                    if (!tx) since = 0; else { if (since == 0) since = Environment.TickCount | 1; RxAudio.TxState(Key, true); } m.Muted = !tx || (RxAudio.OneCable(Key) && unchecked(Environment.TickCount - since) < 250); }; }      // un seul câble pour les deux sens : ce qui restait de l'écoute ne part pas
                 gate.Start();
             }
         }

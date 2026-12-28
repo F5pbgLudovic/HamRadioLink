@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 
 namespace HamRadioLink
 {
@@ -19,6 +20,7 @@ namespace HamRadioLink
         readonly string key, label, pre; readonly int rate, frame; readonly Action<short[]> send; readonly object lk = new object();
         RigMonitor mon, mic; bool ended; int packets, sent; readonly Recent said = new Recent(500);
         short[] f; int k, tail, from; double t, acc; float last, top; bool on, warned; int told = Environment.TickCount - 5000, untold;
+        readonly object mix = new object(); volatile TuneTone tone; int since; bool held;      // mix : un seul à la fois, le micro ou la tonalité du TUNE, remplit le paquet en cours ; since : début de l'émission
 
         // pre : début du nom des réglages (pre.audio, pre.txaudio, pre.txgain) ; frame : échantillons d'un envoi (20 ms)
         public NetSound(string key, string label, string pre, int rate, int frame, Action<short[]> send) { this.key = key; this.label = label; this.pre = pre; this.rate = rate; this.frame = frame; this.send = send; f = new short[frame]; lock (live) live[key] = this; Calm(); }
@@ -28,6 +30,11 @@ namespace HamRadioLink
         public bool TxOn { get { return Cfg.GetBool(pre + ".txaudio", Default); } set { Cfg.SetBool(pre + ".txaudio", value); SoundCards.Changed(); } }
         public bool Hears { get { return mon != null; } }
         public bool Talks { get { return mic != null; } }
+        // la modulation du poste vient d'ailleurs, il l'a dit
+        public bool Deaf { get { return From().StartsWith("ATTENTION"); } }
+        // l'écoute et le micro passent par le même câble virtuel : pendant l'émission, le poste s'entendrait lui-même
+        bool OneCable { get { RigMonitor m = mon; return m != null && mic != null && SoundCards.SameCable(SoundCards.MicName, m.OutputName ?? SoundCards.OutName); } }
+        void Mute(bool tx) { RigMonitor m = mon; if (m == null) return; bool cut = tx && (RxAudio.TxCut(key) || OneCable); if (m.TxMute != cut) m.TxMute = cut; }
         public int Sent { get { return sent; } }
         public int Packets { get { return packets; } }
         public int Lag { get { RigMonitor m = mon; return m == null ? 0 : m.Late.Max; } }      // retard récent du fil du son (ms)
@@ -62,7 +69,7 @@ namespace HamRadioLink
         // un paquet de son du poste, dans l'ordre
         public void Heard(short[] s)
         {
-            packets++; RigMonitor m = mon; if (m == null) return; bool cut = IsTx() && RxAudio.TxCut(key); if (m.TxMute != cut) m.TxMute = cut; m.Feed(s);
+            packets++; RigMonitor m = mon; if (m == null) return; Mute(IsTx()); m.Feed(s);
         }
         // coupure de l'écoute : notée dans le journal (une fois toutes les 5 s au plus), avec sa cause
         void OnCut(RigMonitor m, int ms)
@@ -72,25 +79,56 @@ namespace HamRadioLink
             CatLog.Event(key, "son reçu : coupure de " + ms + " ms ; " + (late > 60 && late * 2 > gap ? "l'ordinateur était occupé (" + late + " ms)" : "rien reçu du réseau pendant " + gap + " ms") + (untold > 0 ? " ; " + untold + " autres depuis la précédente note" : "") + (r != null ? " ; avance portée à " + r.Goal + " ms" : "")); untold = 0;
         }
 
-        // micro du PC, mis à la fréquence du poste ; envoyé seulement pendant l'émission, puis une demi-seconde de silence : la fin d'un message ne reste pas dans le poste jusqu'au suivant
+        // le poste émet-il ? Le son part seulement pendant l'émission, puis une demi-seconde de silence : la fin d'un message ne reste pas dans le poste jusqu'au suivant
+        void Gate()
+        {
+            bool tx = IsTx();
+            if (tx && !on) { since = Environment.TickCount; if (tail == 0) k = 0; if (!warned && Deaf) { warned = true; CatLog.Event(key, From()); } }
+            if (tx) tail = rate / 2 / frame; on = tx; Mute(tx);
+        }
+        // micro du PC, mis à la fréquence du poste
         void OnMic(float[] s, int n, int r)
         {
-            if (r != from) { from = r; t = acc = 0; k = 0; } double step = r / (double)rate; float g = Cfg.GetInt(pre + ".txgain", Gain0) / 100f; bool tx = IsTx();
-            if (tx) { if (!on && tail == 0) k = 0; if (!on && !warned) { string w = From(); if (w.StartsWith("ATTENTION")) { warned = true; CatLog.Event(key, w); } } tail = rate / 2 / frame; } on = tx; top = 0;
-            for (int i = 0; i < n; i++)
+            lock (mix)
             {
-                float x = s[i] * g;
-                if (step <= 1) { while (t < 1) { Say(last + (x - last) * t); t += step; } t -= 1; last = x; }
-                else if (t + 1 < step) { acc += x; t += 1; }
-                else { double part = step - t; Say((acc + x * part) / step); t = 1 - part; acc = x * t; }      // moyenne des échantillons couverts : l'aigu que le poste ne peut pas porter ne se replie pas dans la voix
+                if (tone == null) { Gate(); held = on && OneCable && Environment.TickCount - since < 200; }      // un seul câble : ce qui restait de l'écoute ne part pas
+                if (r != from) { from = r; t = acc = 0; if (tone == null) k = 0; } double step = r / (double)rate; float g = Cfg.GetInt(pre + ".txgain", Gain0) / 100f; top = 0;
+                for (int i = 0; i < n; i++)
+                {
+                    float x = s[i] * g;
+                    if (step <= 1) { while (t < 1) { Say(last + (x - last) * t); t += step; } t -= 1; last = x; }
+                    else if (t + 1 < step) { acc += x; t += 1; }
+                    else { double part = step - t; Say((acc + x * part) / step); t = 1 - part; acc = x * t; }      // moyenne des échantillons couverts : l'aigu que le poste ne peut pas porter ne se replie pas dans la voix
+                }
+                said.Add((int)(Math.Min(1f, top) * 100 + 0.5f));
             }
-            said.Add((int)(Math.Min(1f, top) * 100 + 0.5f));
         }
-        void Say(double v)
+        void Say(double v) { float a = (float)Math.Abs(v); if (a > top) top = a; if (tone == null) Put(held ? 0 : v); }
+        void Put(double v)
         {
-            float a = (float)Math.Abs(v); if (a > top) top = a; if (!on && tail == 0) return;
-            f[k++] = on ? (short)(Math.Max(-1, Math.Min(1, v)) * 32767) : (short)0; if (k < frame) return;
+            if (!on && tail == 0) return; f[k++] = on ? (short)(Math.Max(-1, Math.Min(1, v)) * 32767) : (short)0; if (k < frame) return;
             k = 0; if (!on) tail--; short[] o = f; f = new short[frame]; sent++; send(o);
+        }
+        // Tonalité du TUNE : elle part à la place du micro, qui n'a pas besoin d'être choisi. Appelé par le fil de la tonalité ; l'horloge du PC donne la cadence.
+        // Après la descente, du silence jusqu'à la fin de l'émission (1 s au plus) : le micro n'est pas ouvert entre la tonalité et le retour en réception.
+        internal void Sing(TuneTone w)
+        {
+            System.Diagnostics.Stopwatch c = System.Diagnostics.Stopwatch.StartNew(); long done = 0, end = 0; double phase = 0, ramp = 0, turn = 2 * Math.PI * w.Freq / rate, edge = 100.0 / rate; lock (mix) tone = w;
+            try
+            {
+                while (!ended)
+                {
+                    Thread.Sleep(5); long due = c.ElapsedTicks * rate / System.Diagnostics.Stopwatch.Frequency; if (due - done > rate / 5) done = due - rate / 100;      // ordinateur occupé : le retard n'est pas rattrapé d'un coup
+                    lock (mix)
+                    {
+                        if (tone != w) return; Gate(); bool down = w.Ending; float level = Math.Max(0f, Math.Min(1f, w.Level)); if (on) w.FramesPlayed += due - done;
+                        for (; done < due; done++) { ramp = on ? Math.Max(0, Math.Min(1, ramp + (down ? -edge : edge))) : 0; Put(Math.Sin(phase) * ramp * level); phase = (phase + turn) % (2 * Math.PI); }
+                        if (!down || ramp > 0) continue; if (!w.Silent) { w.Silent = true; end = c.ElapsedMilliseconds; }
+                        if (on ? c.ElapsedMilliseconds - end > 1000 : tail == 0 || mic != null) return;      // la demi-seconde de silence qui suit l'émission : le micro s'en charge s'il est en service
+                    }
+                }
+            }
+            finally { lock (mix) if (tone == w) tone = null; }
         }
 
         string From() { try { return Input == null ? "" : Input(); } catch { return ""; } }
@@ -100,8 +138,8 @@ namespace HamRadioLink
         {
             RigMonitor o = mon, m = mic; SoundReserve r = o == null ? null : o.Reserve; bool tx = false; try { tx = IsTx(); } catch { }
             string a = o == null ? "arrêtée (case décochée)." : o.Fault.Length > 0 ? "la sortie choisie ne marche pas (" + o.Fault + ")." : packets == 0 ? "aucun son ne vient du poste." : "son reçu, niveau " + o.Level.Max + " %" + (r == null ? "" : ", " + r.Level + " ms d'avance, " + (r.Cuts == 0 ? "aucune coupure" : r.Cuts == 1 ? "1 coupure" : r.Cuts + " coupures")) + ", joué sur « " + (o.OutputName ?? SoundCards.OutName) + " ».";
-            string b = !TxOn ? "pas envoyé (case décochée)." : SoundCards.MicId.Length == 0 ? "AUCUN CHOISI, rien ne partira en émission." : m == null ? "arrêté." : m.Fault.Length > 0 ? "le micro choisi ne marche pas (" + m.Fault + ")." : "niveau " + said.Max + " %, " + (tx ? "ENVOYÉ au poste." : "prêt ; il part seulement pendant l'émission.");
-            string c = m == null ? "" : From(); return "Écoute : " + a + "\nMicro : " + b + (c.Length > 0 ? "\n" + c : "") + (SoundCards.Loop() ? "\nATTENTION : l'écoute et le micro passent par le même câble virtuel, le poste s'entendrait lui-même en émission." : "");
+            string b = tone != null ? "mis de côté, la tonalité du TUNE part à sa place." : !TxOn ? "pas envoyé (case décochée)." : SoundCards.MicId.Length == 0 ? "AUCUN CHOISI, rien ne partira en émission." : m == null ? "arrêté." : m.Fault.Length > 0 ? "le micro choisi ne marche pas (" + m.Fault + ")." : "niveau " + said.Max + " %, " + (tx ? "ENVOYÉ au poste." : "prêt ; il part seulement pendant l'émission.");
+            string c = m == null && tone == null ? "" : From(); return "Écoute : " + a + "\nMicro : " + b + (c.Length > 0 ? "\n" + c : "") + SoundCards.More(key, o, OneCable);
         }
         // pour le log de dépannage
         public string Report()
@@ -137,13 +175,18 @@ namespace HamRadioLink
         {
             NetSound n = NetSound.Of(key); if (n != null) return "Le son passe par le réseau.\n" + n.Describe();
             if (key == "ic7760" && IcomLanAudio.NoSound) return "Liaison par le réseau, mais le poste n'a pas ouvert son flux audio : pas de son. Déconnectez puis reconnectez.";
-            RigMonitor o = RxAudio.Of(key);
-            return "Le son passe par la carte son du poste.\nÉcoute : " + (!RxAudio.On(key) ? "arrêtée (case décochée)." : RxAudio.CardId(key).Length == 0 ? "la carte son du poste n'est pas choisie." : o == null ? "arrêtée." : o.Fault.Length > 0 ? "la carte son du poste ne marche pas (" + o.Fault + ")." : "son reçu, niveau " + o.Level.Max + " %, joué sur « " + (o.OutputName ?? OutName) + " ».")
-                + "\nMicro : " + (!MicRoute.On ? "pas envoyé (case décochée)." : MicId.Length == 0 ? "AUCUN CHOISI, rien ne partira en émission." : MicRoute.CardFor(key).Length == 0 ? "la carte son du poste n'est pas choisie, rien ne partira en émission." : MicRoute.Fault.Length > 0 ? "le micro ou la carte son du poste ne marche pas (" + MicRoute.Fault + ")." : MicRoute.Sending ? "ENVOYÉ au poste." : "prêt ; il part seulement pendant l'émission.");
+            RigMonitor o = RxAudio.Of(key); const string Ring = " la carte son du poste sont les deux bouts du même câble virtuel, le son tournerait en rond.";
+            return "Le son passe par la carte son du poste.\nÉcoute : " + (!RxAudio.On(key) ? "arrêtée (case décochée)." : RxAudio.CardId(key).Length == 0 ? "la carte son du poste n'est pas choisie." : RxAudio.Ring(key) ? "ATTENTION, arrêtée : la sortie pour l'écoute et" + Ring : o == null ? "arrêtée." : o.Fault.Length > 0 ? "la carte son du poste ne marche pas (" + o.Fault + ")." : "son reçu, niveau " + o.Level.Max + " %, joué sur « " + (o.OutputName ?? OutName) + " ».")
+                + "\nMicro : " + (!MicRoute.On ? "pas envoyé (case décochée)." : MicId.Length == 0 ? "AUCUN CHOISI, rien ne partira en émission." : MicRoute.CardFor(key).Length == 0 ? "la carte son du poste n'est pas choisie, rien ne partira en émission." : MicRoute.Ring ? "ATTENTION, arrêté : le micro et" + Ring : MicRoute.Fault.Length > 0 ? "le micro ou la carte son du poste ne marche pas (" + MicRoute.Fault + ")." : MicRoute.Sending ? "ENVOYÉ au poste." : "prêt ; il part seulement pendant l'émission.") + More(key, o, RxAudio.OneCable(key));
+        }
+        // ce qu'il est utile de savoir en plus ; o : l'écoute en service
+        public static string More(string key, RigMonitor o, bool oneCable)
+        {
+            return (oneCable ? "\nUn seul câble virtuel pour l'écoute et le micro : l'écoute est coupée pendant l'émission." : "") + (o != null && o.Boost > 1.001f && o.Squash.Max >= 5 ? "\nL'ampli BF de l'écoute (+" + RxAudio.AmpDb(key) + " dB) est trop fort, le son est écrasé : baissez-le (clic droit sur le volume AF)." : "");
         }
 
         // l'état dit-il que quelque chose empêche le son de passer ?
-        public static bool Wrong(string state) { foreach (string s in new string[] { "ATTENTION", "AUCUN CHOISI", "ne marche pas", "aucun son ne vient", "pas de son", "n'est pas choisie" }) if (state.Contains(s)) return true; return false; }
+        public static bool Wrong(string state) { foreach (string s in new string[] { "ATTENTION", "AUCUN CHOISI", "ne marche pas", "aucun son ne vient", "pas de son", "n'est pas choisie", "trop fort" }) if (state.Contains(s)) return true; return false; }
 
         // pour le log de dépannage : les choix, puis l'état
         public static string Report(string key)
@@ -166,9 +209,19 @@ namespace HamRadioLink
             if (OpenPage == null) return; System.Windows.Forms.ToolStripMenuItem p = new System.Windows.Forms.ToolStripMenuItem("Toutes les cartes son…"); p.Click += delegate { OpenPage(); }; m.Items.Add(p);
         }
 
-        // même câble virtuel des deux côtés : ce qui sort par un bout revient par l'autre
-        public static bool Loop() { string a = Cable(MicId.Length > 0 ? MicName : ""), b = Cable(OutId != null ? OutName : ""); return a.Length > 0 && a == b; }
-        static string Cable(string n) { int i = n.LastIndexOf('('), j = n.LastIndexOf(')'); return i > 0 && j > i && n.IndexOf("cable", StringComparison.OrdinalIgnoreCase) >= 0 ? n.Substring(i + 1, j - i - 1) : ""; }
+        // Câble son virtuel : ce qui sort par un bout (une sortie de Windows) revient par l'autre (une entrée). Les deux bouts ont le même nom de pilote, entre parenthèses ; plusieurs câbles du même pilote sont numérotés (« Line 1 », « Line 2 »).
+        public static bool IsCable(string name) { return Cable(name).Length > 0; }
+        public static bool SameCable(string a, string b) { string c = Cable(a); return c.Length > 0 && c == Cable(b); }
+        static string Cable(string n)
+        {
+            if (n == null || n.IndexOf("cable", StringComparison.OrdinalIgnoreCase) < 0) return ""; int i = n.LastIndexOf('('), j = n.LastIndexOf(')'); if (i <= 0 || j < i) return "";
+            string head = n.Substring(0, i).TrimEnd(); int d = head.Length; while (d > 0 && char.IsDigit(head[d - 1])) d--; return n.Substring(i + 1, j - i - 1) + "#" + head.Substring(d);
+        }
+        // nom de la sortie d'écoute ; celle de Windows est cherchée, elle peut être un câble elle aussi
+        public static string OutReal()
+        {
+            if (OutId != null) return OutName; try { string id = AudioEndpoints.DefaultOutputId(); foreach (AudioEndpoints.Endpoint e in AudioEndpoints.All()) if (e.Id == id) return e.FullName ?? ""; } catch { } return "";
+        }
 
         // réglages d'avant la 2.49 : les cartes de la liaison réseau avaient leurs propres listes
         public static void Adopt()

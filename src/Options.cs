@@ -128,15 +128,15 @@ namespace HamRadioLink
             string[] nm = { "Couleurs du waterfall", "Couleurs de l'interface", "Réglages avancés du poste", "Monitoring et détection CI-V" };
             for (int i = 0; i < nm.Length; i++)
             {
-                int k = i; Button b = new Button(); b.Text = nm[i]; b.SetBounds(6, 110 + i * 46, 320, 36); b.FlatStyle = FlatStyle.Flat; b.BackColor = T.Panel2; b.ForeColor = T.Text; b.FlatAppearance.BorderColor = T.Edge;
+                int k = i; Button b = new Button(); b.Text = nm[i]; b.SetBounds(6, 100 + i * 41, 320, 36); b.FlatStyle = FlatStyle.Flat; b.BackColor = T.Panel2; b.ForeColor = T.Text; b.FlatAppearance.BorderColor = T.Edge;
                 b.Enabled = OpenIc != null && IcActive != null && IcActive(); b.Click += delegate { if (OpenIc != null) OpenIc(k); }; page.Controls.Add(b);
             }
             // son de la liaison réseau Icom : l'état d'abord ; les cartes son sont dans leur propre page
-            SoundState(296, "ic7760"); Button sc = Mk("Cartes son…", 6, 410, 160); sc.Click += delegate { SelectId(SoundId); };
-            Lbl("Niveau du micro (%)", 200, 414, 150); NumericUpDown cg = Num(1m, 200m, 5m, 0, Cfg.GetInt("iclan.txgain", 50), 352, 412, 70); cg.ValueChanged += delegate { Cfg.SetInt("iclan.txgain", (int)cg.Value); Cfg.Save(); };
-            CheckBox ca = Box("Détection auto : LAN = son par le réseau, USB = carte son", 448, IcomLanAudio.Auto); ca.CheckedChanged += delegate { Cfg.SetBool("iclan.auto", ca.Checked); SoundCards.Changed(); };
-            CheckBox cap = Box("Le bouton AF règle le volume du son LAN sur le PC (le poste n'est pas touché)", 474, IcomLanAudio.AfPc); cap.CheckedChanged += delegate { Cfg.SetBool("iclan.afpc", cap.Checked); SoundCards.Changed(); };
-            Label hint = Lbl("Pas de modulation en émission par le réseau ? Dans le poste, SET > Connectors > MOD Input doit être sur LAN : « DATA OFF MOD » pour la voix, « DATA MOD » pour les modes DATA. Essayez à faible puissance ou sur charge fictive.", 6, 506, 600); hint.ForeColor = T.Dim; hint.Height = 56;
+            SoundState(268, "ic7760"); Button sc = Mk("Cartes son…", 6, 418, 160); sc.Click += delegate { SelectId(SoundId); };
+            Lbl("Niveau du micro (%)", 200, 422, 150); NumericUpDown cg = Num(1m, 200m, 5m, 0, Cfg.GetInt("iclan.txgain", 50), 352, 420, 70); cg.ValueChanged += delegate { Cfg.SetInt("iclan.txgain", (int)cg.Value); Cfg.Save(); };
+            CheckBox ca = Box("Détection auto : LAN = son par le réseau, USB = carte son", 454, IcomLanAudio.Auto); ca.CheckedChanged += delegate { Cfg.SetBool("iclan.auto", ca.Checked); SoundCards.Changed(); };
+            CheckBox cap = Box("Le bouton AF règle le volume du son LAN sur le PC (le poste n'est pas touché)", 479, IcomLanAudio.AfPc); cap.CheckedChanged += delegate { Cfg.SetBool("iclan.afpc", cap.Checked); SoundCards.Changed(); };
+            Label hint = Lbl("Pas de modulation en émission par le réseau ? Dans le poste, SET > Connectors > MOD Input doit être sur LAN : « DATA OFF MOD » pour la voix, « DATA MOD » pour les modes DATA. Essayez à faible puissance ou sur charge fictive.", 6, 508, 600); hint.ForeColor = T.Dim; hint.Height = 56;
         }
         // liste déroulante d'une entrée ou d'une sortie son de Windows (réglage id + nom dans settings.ini) ; l'étiquette, devant la liste à l'écran, s'arrête avant elle
         ComboBox LanCombo(string label, bool capture, string kId, string kName, string dflt, int y, int x = 210, int w = 400)
@@ -425,7 +425,7 @@ namespace HamRadioLink
         // journal des commandes : un fichier par jour, les plus vieux sont supprimés
         void TunePage()
         {
-            Wipe(); Head("Bouton TUNE", "Émet une tonalité de 1500 Hz sur la carte son du poste (page « Cartes son »), avec le PTT par CAT ou le VOX du poste. Réglages communs à tous les postes.");
+            Wipe(); Head("Bouton TUNE", "Émet une tonalité de 1500 Hz par la carte son du poste (page « Cartes son ») ou par le réseau, avec le PTT par CAT ou le VOX du poste. Réglages communs à tous les postes.");
             Label l1 = new Label(); l1.Text = "Niveau de la tonalité (%)"; l1.SetBounds(6, 104, 220, 24); page.Controls.Add(l1);
             NumericUpDown n1 = new NumericUpDown(); n1.Minimum = 1; n1.Maximum = 100; n1.Value = TuneMic.Level; n1.SetBounds(230, 101, 70, 24); n1.BackColor = T.Panel2; n1.ForeColor = T.Text; page.Controls.Add(n1);
             n1.ValueChanged += delegate { Cfg.SetInt("tune.niveau", (int)n1.Value); Cfg.Save(); TuneMic.ApplyLevel(); };
@@ -440,7 +440,7 @@ namespace HamRadioLink
             CheckBox pw = new CheckBox(); pw.Text = "Changer la puissance pendant le TUNE, puis la remettre :"; pw.SetBounds(6, 204, 470, 24); pw.ForeColor = T.Text; pw.Checked = Cfg.GetBool("tune.pwron", false); page.Controls.Add(pw);
             NumericUpDown pn = Num(1, 100, 1, 0, Cfg.GetInt("tune.pwr", 10), 482, 202, 60); Lbl("W", 548, 204, 30);
             pw.CheckedChanged += delegate { Cfg.SetBool("tune.pwron", pw.Checked); Cfg.Save(); }; pn.ValueChanged += delegate { Cfg.SetInt("tune.pwr", (int)pn.Value); Cfg.Save(); };
-            string tk = rig != null && rig.Def != null ? rig.Def.Key : ""; Lbl("Carte son du poste, pour l'émission (propre à chaque poste) :", 6, 240, 600); Lbl(MicRoute.CardFor(tk).Length > 0 ? MicRoute.CardNameFor(tk) : "(aucune)", 6, 264, 600).ForeColor = T.Amber; Mk("Cartes son…", 6, 292, 160).Click += delegate { SelectId(SoundId); };
+            string tk = rig != null && rig.Def != null ? rig.Def.Key : ""; Lbl("Carte son du poste, pour l'émission (propre à chaque poste) :", 6, 240, 600); Lbl(TuneTone.Net(tk) != null ? "aucune : poste relié par le réseau, la tonalité y part directement, avec le PTT par CAT" : MicRoute.CardFor(tk).Length > 0 ? MicRoute.CardNameFor(tk) : "(aucune)", 6, 264, 600).ForeColor = T.Amber; Mk("Cartes son…", 6, 292, 160).Click += delegate { SelectId(SoundId); };
             Button c1 = Mk("Couleur au repos…", 6, 372, 200), c2 = Mk("Couleur pendant le TUNE…", 216, 372, 220), c3 = Mk("Couleurs par défaut (vert / rouge)", 6, 412, 300);
             c1.BackColor = TuneMic.ColOff; c2.BackColor = TuneMic.ColOn;
             c1.Click += delegate { Color c = Ask(TuneMic.ColOff, "TUNE : couleur au repos"); Cfg.SetInt("tune.coff", Color.FromArgb(255, c).ToArgb()); Cfg.Save(); c1.BackColor = c; TuneMic.Refresh(); };

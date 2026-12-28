@@ -1186,7 +1186,7 @@ namespace HamRadioLink
             Check(CmdAsk(ns, "set button-select TX 1", true) == "OK", "Serveur Icom : PTT"); Wait(delegate { return sim.Tx; }, 5000); Check(sim.Tx, "Serveur Icom : le poste émet"); CmdAsk(ns, "set button-select TX 0", true); Wait(delegate { return !sim.Tx; }, 5000); Check(!sim.Tx, "Serveur Icom : fin d'émission");
             Check(rig.Errors == 0 && bad.Count == 0, "Serveur Icom : aucune erreur (" + rig.Errors + " / " + string.Join(" ", bad.ToArray()) + ")");
             c.Close(); srv.Dispose(); rig.Disconnect();
-            ServerNameTest();
+            ServerNameTest(); SoftTest.Run(Check, Info);
             // deux postes ouverts, deux serveurs : chacun pilote son poste sans toucher à l'autre ; serveur sans poste = ERROR
             RadioDef dA = Radios.ByKey("ftdx10"), dB = Radios.ByKey("ft891"); VirtualLink vA = new VirtualLink(dA), vB = new VirtualLink(dB); Rig rA = new Rig(), rB = new Rig(); rA.Connect(dA, vA, out err); rB.Connect(dB, vB, out err);
             Wait(delegate { return rA.Get("fa") != null && rB.Get("fa") != null; }, 9000);

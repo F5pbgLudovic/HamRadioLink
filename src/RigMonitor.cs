@@ -27,6 +27,7 @@ namespace HamRadioLink
         public volatile float Gain = 1f;
         public volatile bool TxMute; float txg = 1f;   // coupure de l'écoute pendant l'émission (rampe de ~10 ms)
         public volatile float Boost = 1f;   // ampli BF (0 à +100 dB, réglage au clic droit sur le volume) ; limiteur doux au-delà de 0,8
+        public readonly Recent Squash = new Recent(4000); int loud, heard;      // part du son écrasée par ce limiteur, mesurée chaque seconde (%)
         // Problème d'ouverture ou de lecture (appelé depuis le fil audio, une fois par message différent) ; null = tout va bien.
         public event Action<string> Problem;
         public string CardName { get; private set; }
@@ -290,7 +291,7 @@ namespace HamRadioLink
             {
                 float tt = TxMute ? 0f : 1f; if (txg != tt) txg += Math.Max(-0.002f, Math.Min(0.002f, tt - txg));
                 float l = lr[i * 2] * g * txg, r = lr[i * 2 + 1] * g * txg;
-                if (lim) { l = SoftLimit(l); r = SoftLimit(r); }
+                if (lim) { if (Math.Max(Math.Abs(l), Math.Abs(r)) > 0.8f) loud++; l = SoftLimit(l); r = SoftLimit(r); }
                 for (int c = 0; c < outFmt.Channels; c++)
                 {
                     float v = outFmt.Channels == 1 ? (l + r) * 0.5f : c % 2 == 0 ? l : r;
@@ -298,6 +299,7 @@ namespace HamRadioLink
                     o += bytes;
                 }
             }
+            if (lim && (heard += todo) >= outFmt.Rate) { Squash.Add((int)(100L * loud / heard)); loud = heard = 0; }
             Marshal.Copy(outBytes, 0, buf, size);
             Marshal.ThrowExceptionForHR(render.ReleaseBuffer(todo, 0));
         }
