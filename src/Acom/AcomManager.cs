@@ -63,6 +63,7 @@ namespace HamRadioLink
         TextBox Tb(int x, int y, int w, string v) { TextBox t = new TextBox(); t.SetBounds(x, y, w, 24); t.BackColor = T.Bg; t.ForeColor = T.Text; t.Text = v; Controls.Add(t); return t; }
         void ApplyTypeUi()
         {
+            AutoScrollPosition = Point.Empty;      // petit écran (WinPlace.Fit) : les hauteurs ci-dessous sont celles de la fenêtre non défilée
             bool pw = cbType.SelectedIndex == AcomModel.All.Length, none = cbType.SelectedIndex == AcomModel.All.Length + 1;
             foreach (Control c in new Control[] { lbPort, tbHost, lbPo, nTcp, lbUser, tbUser, lbPass, tbPass, chSupply, lbHint2, chDemo }) c.Visible = pw;
             cbCom.Visible = refresh.Visible = lbInfo.Visible = !pw; chPower.Visible = chFollow.Visible = chPeak.Visible = !pw;
@@ -80,7 +81,7 @@ namespace HamRadioLink
         {
             NumericUpDown n = new NumericUpDown(); n.Minimum = mn; n.Maximum = mx; n.Value = Math.Max(mn, Math.Min(mx, v)); n.SetBounds(x, y, w, 24); n.BackColor = T.Bg; n.ForeColor = T.Text; Controls.Add(n); return n;
         }
-        NumericUpDown N(Form f, string t, int x, int y, int v, int mn, int mx) { L(f, t, x, y + 2, 400, 22, T.Text); return Num(mn, mx, v, 440, y, 100); }
+        NumericUpDown N(Form f, string t, int x, int y, int v, int mn, int mx) { Label l = L(f, t, x, y + 2, 400, 22, T.Text); if (TextRenderer.MeasureText(t, l.Font).Width > 400) l.SetBounds(x, y - 2, 400, 28); return Num(mn, mx, v, 440, y, 100); }      // texte trop long : sur deux lignes
         int prevType;
         void TypeChanged()
         {

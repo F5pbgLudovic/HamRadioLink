@@ -122,6 +122,10 @@ namespace HamRadioLink
         public Item[] AllItems { get { return Item.ParseList(Items); } }
         public void ResetCat() { if (!Custom) { FontPct = DFontPct; ColOn = DColOn; ColOff = ""; Fns = ""; } Set = DSet; Read = DRead; Parse = DParse; Items = DItems; OnVal = DOnVal; OffVal = DOffVal; Min = DMin; Max = DMax; Label = DLabel; if (DFmt != null) Fmt = DFmt; }
         public void ResetPos() { X = DX; Y = DY; W = DW; H = DH; Z = 0; Rot = 0; }
+        // Les valeurs actuelles deviennent celles d'origine : pour une commande ajoutée après Bld.Fin, que LoadUser viderait sinon.
+        public void Keep() { DSet = Set; DRead = Read; DParse = Parse; DItems = Items; DOnVal = OnVal; DOffVal = OffVal; DMin = Min; DMax = Max; DLabel = Label; DX = X; DY = Y; DW = W; DH = H; }
+        // Ce que LoadUser peut changer dans une commande (essais).
+        public string Sig { get { return string.Join(" | ", new string[] { Label, Set, Read, Parse, Items, OnVal, OffVal, Min + ".." + Max, X + "," + Y + " " + W + "x" + H }); } }
         public bool IsOn(string v) { if (v == null) return false; foreach (string s in OnVal.Split('|')) if (s == v) return true; return false; }
         public string OnSend { get { return OnVal.Split('|')[0]; } }
         public string OffSend { get { return OffVal.Split('|')[0]; } }
@@ -142,6 +146,7 @@ namespace HamRadioLink
                 if (t == "v")
                 {
                     if (a.Length == 0) return v ?? "";
+                    if (a.IndexOf('=') > 0) { foreach (string q1 in a.Split('|')) { int k = q1.IndexOf('='); if (k > 0 && q1.Substring(0, k) == v) return q1.Substring(k + 1); } return v ?? ""; }      // {v:0=0|1=3} : le poste attend 3 quand la valeur du programme est 1
                     bool sign = a[0] == '+'; int w; if (!int.TryParse(sign ? a.Substring(1) : a, out w)) return m.Value;
                     if (!isNum) return v ?? "";
                     string d = Math.Abs(n).ToString().PadLeft(w, '0');

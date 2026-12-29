@@ -39,7 +39,8 @@ namespace HamRadioLink
             string modeSet = F20 ? "[1-9A-C]" : "[1-9A-F]";
             if (F20)
             {
-                R("fa", @"FA(\d{8})", "FA", "FA{0}", "14074000", 30000, 60000000); R("fb", @"FB(\d{8})", "FB", "FB{0}", "07100000", 30000, 60000000);
+                R("fa", @"FA(\d{8})", "FA", "FA{0}", "14074000", 30000, 60000000); if (!X5) Last.After = delegate(string v) { S["vs"] = "0"; };      // FT-2000 : régler le VFO A quand le B est choisi ramène la réception sur A (relevé sur un vrai poste) ; l'émission reste où elle était
+                R("fb", @"FB(\d{8})", "FB", "FB{0}", "07100000", 30000, 60000000);
                 R("md0", "MD0(" + modeSet + ")", "MD0", "MD0{0}", "2"); R("md1", "MD1(" + modeSet + ")", "MD1", "MD1{0}", "1");
                 R("ag0", @"AG0(\d{3})", "AG0", "AG0{0}", "064", 0, 255); R("ag1", @"AG1(\d{3})", "AG1", "AG1{0}", "064", 0, 255);
                 R("rg0", @"RG0(\d{3})", "RG0", "RG0{0}", "255", 0, 255); R("rg1", @"RG1(\d{3})", "RG1", "RG1{0}", "255", 0, 255);
@@ -132,7 +133,7 @@ namespace HamRadioLink
             A("RC", delegate(Match m) { S["clar"] = "+0000"; if (S.ContainsKey("cf")) S["cf"] = "+0000"; });
             A("KY([1-9A])", delegate(Match m) { }); A("PB0([0-5])", delegate(Match m) { });
             A("B([UD])([01])", delegate(Match m) { long f = long.Parse(S["fa"]); int dir = m.Groups[1].Value == "U" ? 1 : -1; string k = m.Groups[2].Value == "0" ? "fa" : "fb"; int b = Band(long.Parse(S[k])); b = (b + dir + 12) % 12; SetBand(k, b); });
-            A(@"BS(\d{2})", delegate(Match m) { int b = int.Parse(m.Groups[1].Value); if (b > 11 || (X5 && b == 2)) throw new FormatException(); SetBand("fa", b); });
+            A(@"BS(\d{2})", delegate(Match m) { int b = int.Parse(m.Groups[1].Value); if (b > 11 || (X5 && b == 2)) throw new FormatException(); SetBand(S["vs"] == "1" ? "fb" : "fa", b); });
         }
         // FTdx5000 : LK / FS acceptent 0-3 (VFO-A OFF/ON, VFO-B OFF/ON) et répondent 4-7 (4 + 1 si A actif + 2 si B actif)
         void Latch(string key, string cmd)

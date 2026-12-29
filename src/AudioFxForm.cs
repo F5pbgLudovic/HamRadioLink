@@ -82,6 +82,7 @@ namespace HamRadioLink
 
         void Pick(bool t)
         {
+            AutoScrollPosition = Point.Empty;      // petit écran (WinPlace.Fit) : les hauteurs ci-dessous sont celles de la fenêtre non défilée
             tx = t; loading = true; (t ? rTx : rRx).Checked = true;
             cur = FxCfg.Clone(FxCfg.Get(tx)); cEq.Checked = cur.EqOn; cComp.Checked = cur.CompOn; cGate.Checked = cur.GateOn;
             for (int i = 0; i < 10; i++) { tb[i].Value = (int)Math.Round(cur.G[i] * 10); lv[i].Text = Db(cur.G[i]); }

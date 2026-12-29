@@ -1,9 +1,13 @@
-# HamRadioLink 2.51 — télécommande de postes radio
+# HamRadioLink 2.53 — télécommande de postes radio
 
 Programme Windows portable (un seul .exe, rien à installer) qui reproduit la face avant d'un poste radio et le pilote par CAT, comme si on était devant.
 Projet indépendant : il ne dépend d aucun autre logiciel de pilotage de poste.
 Télécommande à distance (Serveur > Télécommande Android) : application Android [PhoneHamRadioLink](https://github.com/F5pbgLudovic/PhoneHamRadioLink) et programme Windows [WebHamRadioLink](https://github.com/F5pbgLudovic/WebHamRadioLink), en réseau local ou par Internet chiffré (TLS).
 Postes disponibles : **Yaesu** FT-2000, FTdx5000 (face avant complète), FTdx10, FT-450D, FT-710, FT-891, FT-950, FT-991A, FTdx101D/MP, FTdx3000 et **Kenwood** TS-480HX/SAT, TS-890S. Voir plus bas pour les Icom, Xiegu, Kenwood, Elecraft et les anciens Yaesu. Un **journal de trafic** est intégré (bouton LOG, voir `AIDE.md`).
+
+Nouveauté 2.53 : un clic sur un spot du cluster règle le VFO utilisé, celui que le poste écoute, et le journal propose sa fréquence et son mode. L'aide (bouton « ? ») tient dans l'écran, avec une barre de défilement, une croix et un bouton « Fermer ». Mode d'emploi : AIDE.md, sections 3 et 4 sexies. Détail : CHANGELOG.md.
+
+Nouveauté 2.52 : un clic dans la fenêtre du VFO B le choisit, et la molette d'accord le règle, sur tous les postes qui montrent deux VFO ; le cadre jaune montre le VFO réglé (essayé avec des postes simulés). Mode d'emploi : AIDE.md, section 3. Détail : CHANGELOG.md.
 
 Nouveauté 2.51 : un logiciel FT8 relié à HamRadioLink ne se déconnecte plus quand le poste passe en USB-D, et une alerte dit quoi choisir s'il est mal réglé. IC-7760 et TS-890S par le réseau : TUNE part par le réseau, et un seul câble audio virtuel suffit pour le FT8 (essayé avec des postes simulés, pas encore sur un vrai). Mode d'emploi : AIDE.md, section 2. Détail : CHANGELOG.md.
 
@@ -149,7 +153,7 @@ Pour que WSJT-X, JTDX, JS8Call ou SDRLink pilotent le poste de HamRadioLink, act
 * **FTdx10** : câble USB. Windows crée deux ports « Silicon Labs Dual CP210x » : utiliser le port **Enhanced** pour le CAT (le port Standard sert au PTT/CW). 38400 bauds par défaut (menu CAT RATE). `ID0761;` attendu.
 
 ## Les deux vues (menu **Vue**)
-* **normal** : utilisation. Chaque bouton, potentiomètre ou affichage reproduit un organe de la face avant et envoie sa commande CAT. Potentiomètres : glisser verticalement, molette, double-clic = zéro (Maj = fin). Fréquence : clic en haut/bas d'un chiffre, molette, double-clic = saisie. Molette d'accord : glisser en rond ou molette, pas choisi dessous. Flèches ← → ↑ ↓ : pas / 1 kHz. Échap coupe l'émission.
+* **normal** : utilisation. Chaque bouton, potentiomètre ou affichage reproduit un organe de la face avant et envoie sa commande CAT. Potentiomètres : glisser verticalement, molette, double-clic = zéro (Maj = fin). Fréquence : clic en haut/bas d'un chiffre, molette, double-clic = saisie. Molette d'accord : glisser en rond ou molette, pas choisi dessous ; elle règle le VFO entouré de jaune (clic dans sa fenêtre pour le choisir). Flèches ← → ↑ ↓ : pas / 1 kHz. Échap coupe l'émission.
 * **vue config** :
   * tous les éléments se **déplacent à la souris** (le coin bas-droit change la taille). Un déplacement n est **enregistré que par « Valider »** ; **« Retour arrière »** annule le dernier déplacement (autant de fois que nécessaire) ; **« Réinit »** remet **tout** par défaut comme à l installation (positions, tailles et commandes CAT modifiées, après confirmation). En quittant la vue config, changeant de poste ou fermant avec des déplacements non validés, le programme demande : valider, abandonner ou rester ;
   * **clic droit** sur un élément : fenêtre avec la **commande CAT visible** (envoi, lecture, format de réponse, valeurs d'un choix, min/max d'un curseur). On peut tout modifier. Le bouton **Défaut** remet les valeurs d'origine. **Tester la lecture** envoie la lecture au poste et affiche la réponse ; la zone « Essai » vérifie qu'une réponse collée correspond au format ;

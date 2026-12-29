@@ -52,7 +52,7 @@ namespace HamRadioLink
 
     public partial class MainForm : Form
     {
-        public const string Version = "2.51";
+        public const string Version = "2.53";
         const int DesignW = 1860, DesignH = 938; const double Ratio = DesignW / (double)DesignH;
         readonly List<RadioDef> radios = Radios.All(); RadioDef cur; Rig rig = new Rig();      // cur / rig / widgets = poste ACTIF (plusieurs postes peuvent être connectés en même temps)
         readonly Panel stage = new Panel(); readonly ToolTip tip = new ToolTip(), tipLink = new ToolTip();
@@ -903,16 +903,8 @@ namespace HamRadioLink
         }
         // fenêtre d'aide de la vue config : toutes les commandes d'édition
         void ShowEditHelp()
-        { if (IcEd) { ic.EditHelp(); return; } using (Form f = EditHelp()) f.ShowDialog(this); }
-        static Form EditHelp()
-        {
-            Form f = new Form();
-            {
-                f.Text = "Aide — vue config"; f.StartPosition = FormStartPosition.CenterParent; f.ClientSize = new Size(760, 640); f.BackColor = T.Panel; f.ForeColor = T.Text; f.Font = new Font("Segoe UI", 9.5f); f.ShowIcon = false; f.MinimizeBox = false; f.MaximizeBox = true;
-                TextBox tb = new TextBox(); tb.Multiline = true; tb.ReadOnly = true; tb.ScrollBars = ScrollBars.Vertical; tb.Dock = DockStyle.Fill; tb.BackColor = T.Bg; tb.ForeColor = T.Text; tb.BorderStyle = BorderStyle.None; tb.Font = new Font("Segoe UI", 10f);
-                tb.Text = EditHelpText.Replace("\n", "\r\n"); f.Controls.Add(tb); tb.Select(0, 0); return f;
-            }
-        }
+        { if (IcEd) ic.EditHelp(); else HelpForm.Ask(this, EditHelp()); }
+        static HelpForm EditHelp() { return new HelpForm("config", "Aide — vue config", EditHelpText, 44, true, null, null); }
         const string EditHelpText =
             "VUE CONFIG : COMMENT MODIFIER LA FACE D'UN POSTE\n\n" +
             "CHOISIR\n• Clic sur un élément : il est sélectionné (cadre blanc). Un clic sur une rangée de cases (bandes, modes…) l'éclate en cases indépendantes.\n• Tirer la souris dans le vide (bouton gauche maintenu) : trace une zone ; tous les éléments qu'elle contient sont sélectionnés (cadre bleu), puis un menu propose : déplacer, copier, premier plan, arrière-plan, supprimer, aligner.\n• Ctrl + A : tout sélectionner.\n\n" +
@@ -1154,10 +1146,10 @@ namespace HamRadioLink
         void ShowHelp()
         {
             if (ic != null && cur != null && cur.Key == "ic7760") { ic.ShowHelpDlg(); return; }
-            if (MessageBox.Show(this,
+            HelpForm.Open(this, new HelpForm("aide", "Aide — HamRadioLink " + Version,
                 "UTILISATION NORMALE\n• Chaque élément reproduit une touche, un bouton ou un potentiomètre de la face avant et envoie la commande CAT correspondante.\n" +
                 "• Potentiomètres : glisser verticalement, molette, double-clic = zéro (Maj = réglage fin).\n• Fréquence : clic en haut/bas d'un chiffre, molette, double-clic = saisie (14074 = kHz).\n" +
-                "• Molette d'accord : glisser en rond ou molette ; le pas se choisit dessous.\n• Flèches ← → : pas, ↑ ↓ : 1 kHz. Échap coupe l'émission.\n\n" +
+                "• Molette d'accord : glisser en rond ou molette ; le pas se choisit dessous. Elle règle le VFO entouré de jaune : cliquez dans la fenêtre du VFO A ou B pour le choisir.\n• Flèches ← → : pas, ↑ ↓ : 1 kHz. Échap coupe l'émission.\n\n" +
                 "VUE « vue config »\n• Tous les éléments se déplacent à la souris (coin bas-droit = taille). Valider enregistre, Retour arrière annule le dernier déplacement, Réinit remet tout par défaut comme à l'installation.\n• Clic droit : voir et changer la commande CAT (envoi, lecture, réponse). Le bouton Défaut rétablit la valeur d'origine.\n• Une pastille verte marque un élément dont la commande a été modifiée.\n\n" +
                 "LIAISON\n• FT-2000 : câble CAT RS-232 ou USB, vitesse réglée dans le menu 027 CAT RATE, RTS actif (menu 029).\n• FTdx5000 : prise CAT RS-232 (ou interface USB-série), vitesse réglée dans le menu CAT RATE, RTS actif.\n• FTdx10 : câble USB, port COM « Enhanced » pour le CAT, 38400 bauds (menu CAT RATE).\n• Poste virtuel : simulateur strict des manuels CAT pour essayer sans matériel.\n\nFichiers de personnalisation : dossier data (…cat.ini, …layout.ini).\n\n" +
                 "PLUSIEURS POSTES EN MÊME TEMPS\n• Choisissez un autre poste dans la liste Radio alors que le premier est connecté : il reste connecté. À droite de « Vue », dans toutes les vues : une coche par poste ouvert (☑ actif, ☐ autre ; clic = activer ce poste) et deux icônes de scission (côte à côte / l'un sous l'autre) ; chaque face avant garde les proportions de l'ensemble. Toucher un élément d'un poste le rend actif. Clic droit sur CONNECTER = connexion automatique de ce poste au lancement (AUTO). Le bouton CONNECTER est vert quand le poste répond, rouge si la connexion est absente ou perdue (couleurs dans Paramètres). Paramètres → Verrous : niveau du voile. Clic droit sur PTT = délai de sécurité TX (jusqu'à 30 min, compte à rebours, coupure automatique). Après une connexion réussie, le bouton du poste reste en haut (clic = le rouvrir avec ses réglages de liaison, clic droit = le retirer). Le partage se règle poste par poste (une paire COM différente par poste).\n\n" +
@@ -1165,11 +1157,10 @@ namespace HamRadioLink
                 "SERVEUR DE COMMANDE (bouton « Serveur »)\n• HamRadioLink ouvre un serveur de commande IP (port 7809) : WSJT-X, JTDX, JS8Call, SDRLink et les autres logiciels qui savent piloter un poste par un serveur IP pilotent le poste choisi ici (fréquence A/B, mode, PTT, split, volume), quel que soit son modèle. Dans ce logiciel : type de poste « serveur IP » (son nom exact dépend du logiciel), serveur 127.0.0.1, port 7809. Si un autre programme occupe déjà ce port, fermez-le.\n\n" +
                 "PARTAGE DU POSTE (bouton « Partage »)\n• Un port COM virtuel (paire com0com, installée et créée pour vous si besoin) et / ou un serveur TCP laissent OmniRig, un logiciel de log, WSJT-X… piloter le même poste en même temps. La fenêtre indique le port à choisir dans l'autre logiciel.\n\n" +
                 "POSTE COMMANDÉ EN TCI\n• Choisissez « Poste commandé en TCI » (ExpertSDR3, Thetis…) puis la liaison TCI (port 40001).\n\n" +
-                "JOURNAL DE TRAFIC (bouton « LOG »)\n• Ouvre le journal : liste des QSO, recherche, filtres, Ajouter (Ctrl+A), onglets pour plusieurs journaux, import / export ADIF. « Base… » choisit la base MariaDB / MySQL et la teste (installée ? port ? base ? table ?) ; sans MariaDB, HamRadioLink utilise son MariaDB intégré. « Importer / partager… » reprend le journal MariaDB d'un autre logiciel (copie ou partage direct) ou un fichier ADIF.\n\n" +
+                "JOURNAL DE TRAFIC (bouton « LOG »)\n• Ouvre le journal : liste des QSO, recherche, filtres, Ajouter (Ctrl+A), onglets pour plusieurs journaux, import / export ADIF. « Base… » choisit la base MariaDB / MySQL et la teste (installée ? port ? base ? table ?) ; sans MariaDB, HamRadioLink utilise son MariaDB intégré. « Importer / partager… » reprend le journal MariaDB d'un autre logiciel (copie ou partage direct) ou un fichier ADIF.\n• DX Cluster : un clic sur un indicatif règle le VFO en service (celui que vous entendez), un double clic le VFO B.\n\n" +
                 "TÉLÉCOMMANDE ANDROID\n• Serveur > « Télécommande Android » (port, mot de passe), puis application PhoneHamRadioLink sur le téléphone : https://github.com/F5pbgLudovic/PhoneHamRadioLink\n\n" +
-                "Cliquer sur « Oui » ouvre la page de l'application PhoneHamRadioLink (GitHub) ; « Non » ferme l'aide.",
-                "Aide — HamRadioLink " + Version, MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
-            { try { System.Diagnostics.Process.Start("https://github.com/F5pbgLudovic/PhoneHamRadioLink"); } catch { } }
+                "CETTE FENÊTRE\n• La croix, « Fermer », Échap ou Entrée la ferment. Elle peut rester ouverte à côté du poste, et s'agrandit en tirant un bord.",
+                52, true, "Page de PhoneHamRadioLink (GitHub)", "https://github.com/F5pbgLudovic/PhoneHamRadioLink"));
         }
 
         // ============================================================ boucle d'affichage
@@ -1229,7 +1220,7 @@ namespace HamRadioLink
             return any;
         }
         void ClickEl(string id, MouseButtons b) { foreach (HW w in widgets) if (w.Def.Id == id && w.Visible) { w.SimClick(b); return; } }
-        void StepFreq(long delta) { Ctl f = rig.ActiveFreq; if (f == null || IsLocked(rig.FreqCase(f.Id))) return; long cf = rig.GetL(f.Id); if (cf > 0) rig.Set(f, (cf + delta).ToString()); }
+        void StepFreq(long delta) { Ctl f = rig.TuneFreq; if (f == null || IsLocked(rig.FreqCase(f.Id))) return; long cf = rig.GetL(f.Id); if (cf > 0) rig.Set(f, (cf + delta).ToString()); }
         void RunShortcut(string id, Keys key)
         {
             Ctl p = cur.Find("ptt");
@@ -1297,7 +1288,7 @@ namespace HamRadioLink
             }
             if (HW.Edit && key == Keys.Delete && placing == null && HW.Selected != null && !(ActiveControl is TextBox) && !(ActiveControl is ComboBox && ((ComboBox)ActiveControl).DroppedDown)) { DeleteSelected(); return true; }
             if (on is TextBox || on is ComboBox || HW.Edit) return base.ProcessCmdKey(ref msg, key);
-            Ctl f = rig.ActiveFreq; if (f == null) return base.ProcessCmdKey(ref msg, key); long cf = rig.GetL(f.Id);
+            Ctl f = rig.TuneFreq; if (f == null) return base.ProcessCmdKey(ref msg, key); long cf = rig.GetL(f.Id);
             long step = 100; string sv = rig.Get("step"); long sx; if (sv != null && long.TryParse(sv, out sx)) step = sx;
             bool fl = IsLocked(rig.FreqCase(f.Id));      // VFO verrouillé : les flèches ne changent plus la fréquence (Échap reste actif)
             if (fl && (key == Keys.Left || key == Keys.Right || key == Keys.Up || key == Keys.Down)) return true;
@@ -1423,20 +1414,18 @@ namespace HamRadioLink
         }
         // serveur de commande IP (WSJT-X, JTDX, SDRLink…, port 7809)
         CmdServer cmdSrv, cmdSrv2; TciHost tciHost; DdeHrdServer dde; Btn btnSrv, btnLog;
-        // Bouton LOG : le journal de trafic (base MariaDB), dans une fenêtre à part ; la fréquence et le mode du poste actuel sont proposés pour un nouveau QSO.
+        // Bouton LOG : le journal de trafic (base MariaDB), dans une fenêtre à part ; la fréquence et le mode du VFO en service (A ou B, celui du contact) sont proposés pour un nouveau QSO, et un clic sur un spot règle ce VFO-là.
         void ShowLog() { InitLog(); Journal.Hub.Open(this); }
         void InitLog()
         {
             Journal.RigState.NameFn = delegate { if (ic != null && cur != null && cur.Key == "ic7760") return ic.MainHz > 0 ? "IC-7760" : ""; return act == null ? "" : CmdServer.ModelName(act.Def); };
-            Journal.RigState.HzFn = delegate { if (ic != null && cur != null && cur.Key == "ic7760") return ic.MainHz; return act == null ? 0 : act.Rig.GetL("fa"); };
+            Journal.RigState.HzFn = delegate { if (ic != null && cur != null && cur.Key == "ic7760") return ic.MainHz; return act == null ? 0 : act.Rig.ActiveHz; };
             Journal.RigState.HzAFn = delegate { return act == null || (ic != null && cur != null && cur.Key == "ic7760") ? Journal.RigState.Hz : act.Rig.GetL(act.Rig.Vfo("fa")); };
             Journal.RigState.TuneFn = delegate(long hz, string modes)
             {
                 try
                 {
-                    if (!Journal.RigState.Enabled) return; if (ic != null && cur != null && cur.Key == "ic7760") { ic.TuneTo(hz); return; } if (act == null) return; Ctl f = act.Def.Find("fa"); if (f != null) act.Rig.Set(f, hz.ToString());
-                    Ctl m = act.Def.Find("md0"); if (m == null || m.ItemList == null || string.IsNullOrEmpty(modes)) return;
-                    foreach (string want in modes.Split('|')) foreach (Item it in m.ItemList) if (string.Equals(it.Label, want, StringComparison.OrdinalIgnoreCase)) { act.Rig.Set(m, it.Code); return; }
+                    if (Journal.RigState.Enabled && act != null) act.Rig.Spot(hz, modes);      // IC-7760 : par le miroir de sa liaison, sur la bande choisie
                 }
                 catch { }
             };
@@ -1444,16 +1433,14 @@ namespace HamRadioLink
             {
                 try
                 {
-                    if (!Journal.RigState.Enabled || act == null || (ic != null && cur != null && cur.Key == "ic7760")) return; Ctl f = act.Def.Find(act.Rig.Vfo("fb")); if (f != null) act.Rig.Set(f, hz.ToString());
-                    Ctl m = act.Def.Find("md1"); if (m == null || m.ItemList == null || string.IsNullOrEmpty(modes)) return;
-                    foreach (string want in modes.Split('|')) foreach (Item it in m.ItemList) if (string.Equals(it.Label, want, StringComparison.OrdinalIgnoreCase)) { act.Rig.Set(m, it.Code); return; }
+                    if (!Journal.RigState.Enabled || act == null) return; bool sub = ic != null && cur != null && cur.Key == "ic7760" && ic.CatRig.Sel == 1; act.Rig.Spot(act.Def.Find(sub ? "fa" : act.Rig.Vfo("fb")), hz, modes);      // IC-7760 : « fa » y est la bande choisie, ici SUB
                 }
                 catch { }
             };
             Journal.Hub.ShowMain = BringBack;
             Journal.Hub.LogClosed = delegate { if (!Visible && !quitting) { quitting = true; Close(); } };
             Journal.RigState.HzBFn = delegate { if (ic != null && cur != null && cur.Key == "ic7760") return ic.SubHz; return act == null ? 0 : act.Rig.GetL(act.Rig.Vfo("fb")); };
-            Journal.RigState.ModeFn = delegate { try { if (act == null) return ""; Ctl m = act.Def.Find("md0"); string v = act.Rig.Get("md0"); if (m == null || v == null || m.ItemList == null) return ""; foreach (Item it in m.ItemList) if (it.Match(v)) return it.Label; } catch { } return ""; };
+            Journal.RigState.ModeFn = delegate { return act == null ? "" : ic != null && cur != null && cur.Key == "ic7760" ? act.Rig.ModeText(ic.MainMode) : act.Rig.ModeName; };
         }
         // un poste lié à un serveur de commande n'est jamais fermé automatiquement (le logiciel client verrait le poste changer)
         Func<IC7760.Rig> IcOf(string cfgKey) { return delegate { return ic != null && Cfg.Get(cfgKey, "") == "ic7760" ? ic.CatRig : null; }; }
@@ -1701,16 +1688,36 @@ namespace HamRadioLink
                 switch (a)
                 {
                     case "vfodial":
-                        {   // essai FTdx101 : molette sur MAIN, clic sur la case SUB (choix du VFO), molette ; la molette doit faire bouger le VFO sélectionné
+                        {   // essai : molette sur le VFO A, clic dans la fenêtre du VFO B (choix du VFO), molette ; elle doit faire bouger le VFO choisi. FTdx101 : VC-TUNE en plus
                             string lg = System.IO.Path.Combine(Cfg.Dir ?? ".", "vfodial.txt"); HDial dw = null; HFreq hb = null; foreach (HW w in widgets) { if (w is HDial) dw = (HDial)w; if (w is HFreq && w.Def.Id == "fb") hb = (HFreq)w; }
                             if (dw == null || hb == null) { System.IO.File.WriteAllText(lg, "pas de molette ou de case SUB"); break; }
                             int step = 0; System.Windows.Forms.Timer q = new System.Windows.Forms.Timer(); q.Interval = 1200;
                             q.Tick += delegate
                             {
                                 System.IO.File.AppendAllText(lg, "etape " + step + " vs=" + rig.Get("vs") + " txsel=" + rig.Get("txsel") + " vsnow=" + rig.VsNow() + " fa=" + rig.Get("fa") + " fb=" + rig.Get("fb") + " vct=" + rig.Get("vct") + " vct2=" + rig.Get("vct2") + "\r\n");
-                                if (step == 1) dw.TestBump(10); if (step == 2) hb.TestClick(); if (step == 4) dw.TestBump(10); if (step == 3) { rig.Set(cur.Find("vct"), "1"); rig.Set(cur.Find("vct2"), "1"); }
+                                if (step == 1) dw.TestBump(10); if (step == 2) hb.TestClick(); if (step == 4) dw.TestBump(10); if (step == 3) foreach (string vc in new string[] { "vct", "vct2" }) if (cur.Find(vc) != null) rig.Set(cur.Find(vc), "1");
                                 step++; if (step > 6) q.Stop();
                             }; q.Start();
+                        }
+                        break;
+                    case "spot":
+                        {   // essai : clics sur des spots du cluster, tels que le journal les demande : VFO A en service, puis clic dans la fenêtre du VFO B, puis double clic, puis retour au VFO A ; à chaque étape, ce que le journal propose
+                            string lg = System.IO.Path.Combine(Cfg.Dir ?? ".", "spot.txt"); InitLog(); HFreq[] h = new HFreq[2]; foreach (HW w in widgets) { HFreq x = w as HFreq; if (x != null && x.Def.Id == "fa") h[0] = x; if (x != null && x.Def.Id == "fb") h[1] = x; } int step = 0; System.Windows.Forms.Timer q = new System.Windows.Forms.Timer(); q.Interval = 1300;
+                            Action<string> say = delegate(string t) { System.IO.File.AppendAllText(lg, t + " : journal " + Journal.RigState.Hz + " " + Journal.RigState.Mode + " ; VFO A " + Journal.RigState.HzA + ", B " + Journal.RigState.HzB + " ; en service " + (rig.VsNow() ?? "?") + ", molette " + (rig.TuneFreq != null ? rig.TuneFreq.Id : "?") + "\r\n"); };
+                            bool own = ic != null && cur.Key == "ic7760"; q.Tick += delegate
+                            {
+                                if (step == 0 && !own && (rig.Loading || rig.GetL("fa") <= 0)) return; switch (step++)
+                                {
+                                    case 0: say("départ"); Journal.RigState.TuneFn(14025000, "CW"); break; case 1: say("spot 14025 CW"); if (own) ic.CatRig.SelectRx(1); else if (h[1] != null) h[1].TestClick(); break;
+                                    case 2: say("clic dans la fenêtre B"); Journal.RigState.TuneFn(7030000, "CW"); break; case 3: say("spot 7030 CW"); Journal.RigState.TuneFn(7100000, "LSB"); break; case 4: say("spot 7100 LSB"); Journal.RigState.TuneBFn(21025000, "CW"); break;
+                                    case 5: say("double clic 21025 CW"); if (own) ic.CatRig.SelectRx(0); else if (h[0] != null) h[0].TestClick(); break; case 6: say("clic dans la fenêtre A"); Journal.RigState.TuneFn(14200000, "USB"); break; case 7: say("spot 14200 USB"); q.Stop(); break;
+                                }
+                            }; q.Start();
+                        }
+                        break;
+                    case "aide": case "aideconf":
+                        {   // photo d'une fenêtre d'aide, à sa taille
+                            HelpForm hf = null; if (a == "aide") { ShowHelp(); foreach (Form x in Application.OpenForms) if (x is HelpForm) hf = (HelpForm)x; } else { hf = EditHelp(); hf.Show(this); } System.Windows.Forms.Timer q = new System.Windows.Forms.Timer(); q.Interval = 1500; q.Tick += delegate { q.Stop(); if (hf == null) return; Journal.Ui.Snap(hf, System.IO.Path.Combine(Cfg.Dir ?? ".", "aide.png")); System.IO.File.WriteAllText(System.IO.Path.Combine(Cfg.Dir ?? ".", "aide.txt"), hf.Text + " : " + hf.Bounds + ", écran " + Screen.FromControl(hf).WorkingArea + ", bloque le programme : " + hf.Modal); }; q.Start();
                         }
                         break;
                     case "g90dial":

@@ -87,6 +87,10 @@ namespace HamRadioLink
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "geo") { GeoTest.Run(Info); throw new OperationCanceledException(); }   // relevé de toutes les faces (HRL_GEO=fichier), à comparer avant et après une modification
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "safe") { SafeTest.Run(Check, Info); throw new OperationCanceledException(); }   // réglages à l'abri d'une coupure, mise à jour interrompue, No-IP
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "vfo") { VfoTest.Run(Check, Info); throw new OperationCanceledException(); }
+                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "molette") { VfoTest.Dials(Check, Info, Share(null)); throw new OperationCanceledException(); }
+                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "spot") { VfoTest.Spots(Check, Info, Share(null)); throw new OperationCanceledException(); }
+                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "charge") { VfoTest.Loads(Check, Info, Share(null)); throw new OperationCanceledException(); }
+                if (Environment.GetEnvironmentVariable("HRL_ONLY") == "aide") { HelpTest.Run(Check, Info); throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "chiffres") { VfoTest.Digits(Check, Info); throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "pages") { PageTest.Run(Check, Info); throw new OperationCanceledException(); }
                 if (Environment.GetEnvironmentVariable("HRL_ONLY") == "journal") { Journal.JournalTest.Run(Check, Info, tmp); throw new OperationCanceledException(); }   // journal (MariaDB intégré isolé)
@@ -165,6 +169,7 @@ namespace HamRadioLink
             Check(Tpl.Fill("RC;{p:RU:4}{n:RD:4}", "150") == "RC;RU0150", "{p}{n} positif");
             Check(Tpl.Fill("RC;{p:RU:4}{n:RD:4}", "-150") == "RC;RD0150", "{p}{n} négatif");
             Check(Tpl.Fill("MD0{v};", "A") == "MD0A;", "{v} lettre");
+            Check(Tpl.Fill("FR{v:0=0|1=3};", "1") == "FR3;" && Tpl.Fill("FR{v:0=0|1=3};", "0") == "FR0;" && Tpl.Check("FR{v:0=0|1=3};") == null, "{v:0=0|1=3} table de valeurs");
             Check(Tpl.Fill("AB;", null) == "AB;", "sans jeton");
             List<string> st = Tpl.Steps("PS1;{wait:1100}PS1;"); Check(st.Count == 3 && st[1] == "\0" + "1100", "pauses {wait}");
             Check(Tpl.Check("FA{v:9};") == null, "contrôle gabarit valide"); Check(Tpl.Check("FA{x};") != null, "contrôle gabarit invalide"); Check(Tpl.Check("FA{v;") != null, "accolade ouverte");

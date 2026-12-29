@@ -30,7 +30,7 @@ namespace HamRadioLink
             bool vox = TuneMic.ByVox(r.Def.Key); Ctl ptt = r.Def.Find("ptt");
             if (TuneTone.Net(r.Def.Key) == null && MicRoute.CardFor(r.Def.Key).Length == 0) { MessageBox.Show(owner, "Choisissez d'abord la carte son d'émission du poste (Paramètres > Cartes son).", "Mesure ROS"); return; }
             if (!vox && (ptt == null || ptt.K != Kind.Toggle)) { MessageBox.Show(owner, "Ce poste n'a pas de touche PTT : choisissez « VOX du poste » dans Paramètres > TUNE.", "Mesure ROS"); return; }
-            long f0 = r.ActiveHz, lo, hi; customStep = 0;
+            long f0 = r.TxHz, lo, hi; customStep = 0;
             if (!BandOf(f0, out lo, out hi))
             {
                 long cs; if (!AskRange(owner, f0, out lo, out hi, out cs)) return; customStep = cs;
@@ -118,7 +118,7 @@ namespace HamRadioLink
             // ---------------------------------------------------------------- mesure
             void Run()
             {
-                Ctl fa = rig.ActiveFreq, ptt = rig.Def.Find("ptt"), pc = null, gnd = rig.Def.Find("extgnd"); bool vox = TuneMic.ByVox(rig.Def.Key), pttOn = false; string pOrig = null, gOrig = null; bool aborted = false;
+                Ctl fa = rig.TxFreq, ptt = rig.Def.Find("ptt"), pc = null, gnd = rig.Def.Find("extgnd"); bool vox = TuneMic.ByVox(rig.Def.Key), pttOn = false; string pOrig = null, gOrig = null; bool aborted = false;
                 try
                 {
                     if (Cfg.GetBool("tune.pwron", false)) { pc = RosGuard.PowerCtl(rig); int o; pOrig = pc != null ? rig.Get(pc.Id) : null; if (pc != null && pOrig != null && int.TryParse(pOrig, out o)) { int w = Math.Max(pc.Min, Math.Min(pc.Max, Cfg.GetInt("tune.pwr", 10))); rig.SetNow(pc, w.ToString()); powerInfo = w + " W (puissance de la touche TUNE)"; Thread.Sleep(700); } else { pc = null; pOrig = null; } }

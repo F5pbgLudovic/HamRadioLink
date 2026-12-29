@@ -82,7 +82,7 @@ namespace HamRadioLink
             // ---- bande / mode
             b.Frame("f_mode", "BANDE / MODE", 10, 564, 830, 190);
             c = b.Row("band", "BANDE", 24, 590, 802, 52, 1, "1.8=00001840000|00,3.5=00003573000|01,5=00005357000|02,7=00007074000|03,10=00010136000|04,14=00014074000|05,18=00018100000|06,21=00021074000|07,24.9=00024915000|08,28=00028074000|09,50=00050313000|10", "FA{v};", "", "");
-            c.Hint = "Chaque touche envoie FA (fréquence VFO-A) avec la fréquence type de la bande ; elle s'allume d'après la fréquence.";
+            c.Hint = "Chaque touche envoie la fréquence type de la bande au VFO entouré de jaune ; elle s'allume d'après sa fréquence.";
             b.Row("md0", "MODE", 24, 650, 802, 90, 2, t890 ? MODES890 : MODES, t890 ? "OM0{v};" : "MD{v};", t890 ? "OM0;" : "MD;", t890 ? @"^OM0(?<v>[1-9A-F]);$" : @"^MD(?<v>[1-9]);$").Period = 1500;
             if (t890) { Ctl m1 = b.Cho("md1", "MODE B", 0, 0, 10, 10, MODES890, "OM1{v};", "OM1;", @"^OM1(?<v>[1-9A-F]);$"); m1.Hidden = true; m1.X = 24; m1.Y = 746; m1.W = 40; m1.H = 20; }
 

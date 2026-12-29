@@ -236,7 +236,7 @@ namespace HamRadioLink
 
             // ---- bande / mode
             b.Frame("f_mode", "BANDE / MODE", 10, 564, 830, 190);
-            c = b.Row("band", "BANDE", 24, 590, 802, 52, 1, D == 10 ? BandItems(m.Bands) : Regex.Replace(BandItems(m.Bands), @"=\d{2}(\d{" + D + "})", "=$1"), "05{v};", "", ""); c.Hint = "Chaque touche envoie la fréquence type de la bande au VFO sélectionné ; elle s'allume d'après la fréquence.";
+            c = b.Row("band", "BANDE", 24, 590, 802, 52, 1, D == 10 ? BandItems(m.Bands) : Regex.Replace(BandItems(m.Bands), @"=\d{2}(\d{" + D + "})", "=$1"), "05{v};", "", ""); c.Hint = "Chaque touche envoie la fréquence type de la bande au VFO entouré de jaune ; elle s'allume d'après sa fréquence.";
             b.Row("md0", "MODE", 24, 650, 802, 90, 2, modes, "06{v};", "04;", @"^0[14](?<v>[0-9A-F]{2})").Period = 1500;
 
             // ---- accord

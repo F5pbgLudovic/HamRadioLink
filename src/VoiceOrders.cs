@@ -211,7 +211,7 @@ namespace HamRadioLink
         public bool BandTarget(string name, out Item key, out long hz) { key = null; hz = 0; foreach (Range b in Bands) if (b.Name == name) { key = BandKey(b); hz = b.Def * 1000L; return true; } return false; }
         public Ctl BandCtl { get { return bd; } } public Ctl ModeC { get { return md; } }
         // touche de choix du VFO : la commande VS du poste, ou la touche A / B d'un poste Portable
-        public static Ctl VfoCtl(RadioDef d) { if (d == null || d.Find("fb") == null) return null; Ctl v = d.Find("vs"); if (v != null && !v.Removed && v.K == Kind.Choice && !string.IsNullOrEmpty(v.Set)) return v; foreach (Ctl c in d.C) if (c.K == Kind.Choice && c.Set == "VS{v};" && !c.Removed) return c; return null; }
+        public static Ctl VfoCtl(RadioDef d) { if (d == null || d.Find("fb") == null) return null; Ctl v = d.Find("vs"); if (v != null && !v.Removed && v.K == Kind.Choice && !string.IsNullOrEmpty(v.Set)) return v; foreach (Ctl c in d.C) if (c.K == Kind.Choice && (c.Set == "VS{v};" || c.Share == "vs") && !c.Removed) return c; return null; }
 
         // ------------------------------------------------------------ grammaire (norme SRGS) donnée au moteur de Windows
         static string Xml(string s) { return s.Replace("&", "&amp;").Replace("<", "&lt;"); }

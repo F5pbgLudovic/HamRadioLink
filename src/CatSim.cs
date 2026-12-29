@@ -112,7 +112,7 @@ namespace HamRadioLink
             for (int i = 0; i < e.Read.Count && i < readCmd.Length; i++) if (e.Read[i].Name != null) given[e.Read[i].Name] = readCmd[i];
             foreach (Tok t in e.Set) { if (t.Name == null) sb.Append(t.Lit); else if (t.Sign) sb.Append('+'); else sb.Append(given.ContainsKey(t.Name) ? given[t.Name] : '0'); }
             string r = sb.ToString();
-            if (e.Cmd == "MD" && r.Length > 3) r = r.Substring(0, r.Length - 1) + "2";
+            if ((e.Cmd == "MD" || e.Cmd == "MD$" || e.Cmd.StartsWith("OM")) && r.Length > 2) r = r.Substring(0, r.Length - 1) + "2";      // USB au départ, comme les autres ; un Kenwood ou un Elecraft partait du mode 0, qui n'existe pas : rien ne s'affichait
             if ((e.Cmd == "AG" || e.Cmd == "RG") && r.Length >= 5) r = r.Substring(0, r.Length - 3) + (e.Cmd == "AG" ? "064" : (Kw ? "100" : "255"));
             if (e.Cmd == "PC" && r.Length == 5) r = "PC100"; if (e.Cmd == "MG" && r.Length == 5) r = "MG050"; if (e.Cmd == "KS" && r.Length == 5) r = "KS020";
             if (!Kw && e.Cmd == "RF" && r.Length == 4) r = r.Substring(0, 3) + "1";   // roofing filter du poste simulé : jamais 0 (les faces n'acceptent que 1 à 9 / A en réponse)

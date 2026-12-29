@@ -154,7 +154,7 @@ namespace HamRadioLink.IC7760
         public void EditRedo() { if (editing) DoRedo(); }
         public void EditReset() { if (editing) ResetLayout(); }
         public void EditAlign(Control btn) { if (editing) ShowAlignMenu(btn, new Point(0, btn.Height)); }
-        public void EditHelp() { MessageBox.Show(this, "Clic = sélectionner (Ctrl ou Maj = en ajouter)\ntirer = déplacer\nbords et coins = redimensionner\ntirer dans le vide = sélectionner une zone\nclic droit = aligner\nflèches = 1 point (Maj = 10)\nCtrl+Z / Ctrl+Y = retour arrière / avant\nCtrl+A = tout sélectionner\n\nValider enregistre la disposition, Réinit remet les éléments à leur place d'origine.", "Vue config IC-7760", MessageBoxButtons.OK, MessageBoxIcon.Information); }
+        public void EditHelp() { HelpForm.Ask(this, new HelpForm("config7760", "Aide — vue config IC-7760", "Clic = sélectionner (Ctrl ou Maj = en ajouter)\ntirer = déplacer\nbords et coins = redimensionner\ntirer dans le vide = sélectionner une zone\nclic droit = aligner\nflèches = 1 point (Maj = 10)\nCtrl+Z / Ctrl+Y = retour arrière / avant\nCtrl+A = tout sélectionner\n\nValider enregistre la disposition, Réinit remet les éléments à leur place d'origine.", 36, true, null, null)); }
         void EnterEdit()
         {
             if (editing) return;

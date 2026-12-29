@@ -126,7 +126,7 @@ namespace HamRadioLink
         static void Base(Rig r)
         {
             sig.Clear(); ready = false;
-            Ctl f = VoiceText.FreqCtl(r); freq = freqSaid = f != null ? r.GetL(f.Id) : 0; vfo = r.VsNow(); mode = modeSaid = VoiceText.Mode(r); split = r.Get("split"); tx = txSaid = r.Tx; bigSet = false;
+            Ctl f = VoiceText.FreqCtl(r); freq = freqSaid = f != null ? r.GetL(f.Id) : 0; vfo = r.TuneVfo; mode = modeSaid = VoiceText.Mode(r); split = r.Get("split"); tx = txSaid = r.Tx; bigSet = false;
         }
 
         public static void Tick(Rig r, int now)
@@ -152,7 +152,7 @@ namespace HamRadioLink
             Transmit(r, now); Meters(r, now); if (tx) return;      // pendant l'émission, les valeurs lues bougent d'elles-mêmes (split, puissance de sécurité…)
 
             // ---- VFO et split
-            string vf = r.VsNow(); if (vf != vfo) { bool known = vfo != null && vf != null; vfo = vf; if (known) { Big(now); Ctl a = VoiceText.FreqCtl(r); freq = freqSaid = a != null ? r.GetL(a.Id) : 0; if (Wants("vfo")) Voice.Say(Vfo(r) + (freq > 0 ? ", " + VoiceText.Freq(freq) : ""), Voice.Info, "freq"); } }
+            string vf = r.TuneVfo; if (vf != vfo) { bool known = vfo != null && vf != null; vfo = vf; if (known) { Big(now); Ctl a = VoiceText.FreqCtl(r); freq = freqSaid = a != null ? r.GetL(a.Id) : 0; if (Wants("vfo")) Voice.Say(Vfo(r) + (freq > 0 ? ", " + VoiceText.Freq(freq) : ""), Voice.Info, "freq"); } }
             string sp = r.Get("split"); if (sp != split) { Ctl sc = r.Def.Find("split"); if (split != null && sp != null && sc != null && sc.K == Kind.Toggle && !Near(now)) Say("vfo", "split " + (sc.IsOn(sp) ? "marche" : "arrêt")); split = sp; }
             // ---- fréquence et bande
             Ctl f = VoiceText.FreqCtl(r); long hz = f != null ? r.GetL(f.Id) : 0; if (hz != freq) { if (VoiceText.Band(hz) != VoiceText.Band(freq)) Big(now); freq = hz; freqAt = now; }
@@ -191,7 +191,7 @@ namespace HamRadioLink
             else { Ctl s = r.Def.Find("sm"); int v; if (s != null && int.TryParse(r.Get("sm") ?? "", out v)) sig.Add(new int[] { now, v }); }
             while (sig.Count > 0 && Since(sig[0][0], now, 1500)) sig.RemoveAt(0);
         }
-        static string Vfo(Rig r) { return "V F O " + (r.VsNow() == "1" ? "B" : "A"); }
+        static string Vfo(Rig r) { return "V F O " + (r.TuneVfo == "1" ? "B" : "A"); }
 
         // ------------------------------------------------------------ arrêt « mesures » de la fenêtre principale (2.48) : le signal reçu, puis ce que les vumètres ont montré de plus fort pendant l'émission en cours ou la dernière ; la tension, de plus bas
         static readonly string[,] Gauges = { { "po", "puissance" }, { "swr", "R O S" }, { "alc", "A L C" }, { "comp", "compression" }, { "idd", "courant" }, { "vdd", "tension" } }; static readonly Dictionary<string, int> tops = new Dictionary<string, int>();
@@ -258,10 +258,10 @@ namespace HamRadioLink
             Rig r = active != null ? active() : rig; if (!Connected(r)) return "Aucun poste connecté."; RadioDef d = r.Def; if (r.Loading && (!live || (id != "v-freq" && id != "v-mode"))) return "Lecture du poste en cours.";
             switch (id)
             {
-                case "v-freq": { Ctl f = VoiceText.FreqCtl(r); return (d.Find("fb") != null && r.VsNow() != null ? Vfo(r) + ", " : "") + VoiceText.Freq(f != null ? r.GetL(f.Id) : 0) + "."; }
+                case "v-freq": { Ctl f = VoiceText.FreqCtl(r); return (d.Find("fb") != null && r.TuneVfo != null ? Vfo(r) + ", " : "") + VoiceText.Freq(f != null ? r.GetL(f.Id) : 0) + "."; }
                 case "v-mode": { string w = r.Loading ? null : Filter(r); return (VoiceText.Mode(r) ?? "mode inconnu") + (w != null ? ", " + w : "") + "."; }
                 case "v-band": { Ctl f = VoiceText.FreqCtl(r); string b = VoiceText.Band(f != null ? r.GetL(f.Id) : 0); return (b.Length > 0 ? b : "Hors bande amateur") + "."; }
-                case "v-vfo": { Ctl sc = d.Find("split"); return (d.Find("fb") != null && r.VsNow() != null ? Vfo(r) : "Un seul V F O") + (sc != null && sc.K == Kind.Toggle && r.IsOn(sc) ? ", split marche" : "") + "."; }
+                case "v-vfo": { Ctl sc = d.Find("split"); return (d.Find("fb") != null && r.TuneVfo != null ? Vfo(r) : "Un seul V F O") + (sc != null && sc.K == Kind.Toggle && r.IsOn(sc) ? ", split marche" : "") + "."; }
                 case "v-pwr": return Setting(r, RosGuard.PowerCtl(r), "Puissance", "la puissance");
                 case "v-volume": return Setting(r, d.Find("af"), "Volume", "le volume");
                 case "v-signal": { string t = Signal(r); return t != null ? "Signal " + t + "." : r.Tx ? "Poste en émission." : "Ce poste ne donne pas le signal."; }

@@ -345,7 +345,7 @@ namespace HamRadioLink.Journal
     }
 
     // Réglette verticale à droite sur toute la hauteur : échelle de la bande (haut = bas de bande), indicatifs du cluster,
-    // curseurs du VFO A (rouge) et du VFO B (bleu). Automatique = bande du VFO A, ou bande choisie à la main.
+    // curseurs du VFO A (rouge) et du VFO B (bleu). Automatique = bande du VFO en service, ou bande choisie à la main.
     public class ClusterStrip : Panel
     {
         readonly ComboBox band, dur; readonly Panel top; readonly Ruler ruler; readonly Label state; readonly ZoomPair zp;
@@ -371,7 +371,7 @@ namespace HamRadioLink.Journal
             System.Windows.Forms.Timer t = new System.Windows.Forms.Timer { Interval = 700 }; t.Tick += delegate { Fill(); }; t.Start(); Disposed += delegate { t.Dispose(); };
             Fill();
         }
-        // Bande affichée : choisie, sinon celle du VFO A, sinon (poste non connecté) la dernière connue ou 20m.
+        // Bande affichée : choisie, sinon celle du VFO en service, sinon (poste non connecté) la dernière connue ou 20m.
         static string last = "20m";
         string CurBand() { if (band.SelectedIndex > 0) return (string)band.SelectedItem; string b = RigState.Hz > 0 ? WsjtListener.BandOf(RigState.Hz) : ""; if (b.Length > 0) last = b; return last; }
         void Fill()
@@ -421,7 +421,7 @@ namespace HamRadioLink.Journal
         {
             bool was = drag && !moved; drag = false; if (dbl) { dbl = false; return; } if (!was || e.Button != MouseButtons.Left) return;
             Spot s = HitAt(e.Location); if (s == null) return;
-            // clic simple : VFO A, après le délai de double clic (un double clic règle le VFO B à la place)
+            // clic simple : VFO en service, après le délai de double clic (un double clic règle le VFO B à la place)
             pending = s; if (clk == null) { clk = new System.Windows.Forms.Timer(); clk.Tick += delegate { clk.Stop(); Spot p = pending; pending = null; if (p == null) return; if (RigState.TuneFn != null) RigState.TuneFn((long)Math.Round(p.Khz * 1000), DxCluster.ModeCandidates(p)); DxCluster.RaiseSpotClicked(p); }; Disposed += delegate { clk.Dispose(); }; }
             clk.Stop(); clk.Interval = Math.Max(50, SystemInformation.DoubleClickTime); clk.Start();
         }

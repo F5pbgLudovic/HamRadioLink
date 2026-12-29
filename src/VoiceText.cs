@@ -128,8 +128,8 @@ namespace HamRadioLink
         public static string Setting(Rig r, Ctl c) { string v = Value(r, c); return v == null ? null : Join(Name(r.Def, c), v); }
 
         // ------------------------------------------------------------ VFO et mode actifs
-        public static Ctl FreqCtl(Rig r) { return r.ActiveFreq; }
-        public static Ctl ModeCtl(Rig r) { Ctl f = FreqCtl(r); Ctl m = f != null && !string.IsNullOrEmpty(f.Ref) ? r.Def.Find(f.Ref) : null; if (m == null || r.Get(m.Id) == null) m = r.Def.Find("md0"); return m != null && m.K == Kind.Choice ? m : null; }
+        public static Ctl FreqCtl(Rig r) { return r.TuneFreq; }
+        public static Ctl ModeCtl(Rig r) { return r.ModeOf(FreqCtl(r)); }
         static Ctl modeCtl; static string modeRaw, modeText;      // demandé dix fois par seconde : refait seulement quand le poste change de mode
         public static string Mode(Rig r) { Ctl m = ModeCtl(r); if (m == null) return null; string v = r.Get(m.Id); if (m != modeCtl || v != modeRaw || v == null) { modeCtl = m; modeRaw = v; modeText = Value(r, m); } return modeText; }
         // « FT-2000 / FT-2000D » -> « F T 2000 », « TS-590S/SG » -> « T S 590 », « IC-706MKIIG » -> « I C 706 mark 2 G »

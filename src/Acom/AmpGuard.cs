@@ -33,7 +33,7 @@ public static int Half(int cur, int min) { return Math.Max(min, cur / 2); }
         {
             if (!AcomCfg.FollowBand || !AcomCfg.Enabled || !r.Live || l == null || !l.Ready || r.Tx) { s.fid = 0; return; }
             AcomState a = l.State; if (a == null || a.Tx || a.Mode == 7) { s.fid = 0; return; }
-            long hz = r.ActiveHz; int id = BandId(hz), k = (int)(hz / 1000); if (id == 0) { s.fid = 0; return; }
+            long hz = r.TxHz; int id = BandId(hz), k = (int)(hz / 1000); if (id == 0) { s.fid = 0; return; }
             AcomBand b = l.Band; if (b == null) return;
             if (k >= b.Low1 && k <= b.High1) { s.fid = 0; s.tries = 0; s.dir = 0; return; }      // la plage de l'ampli contient deja la frequence du poste
             if (s.fid != id) { s.fid = id; s.tries = 0; s.dir = 0; s.fT = now == 0 ? 1 : now; return; }

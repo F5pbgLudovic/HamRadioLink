@@ -282,7 +282,7 @@ namespace HamRadioLink
             c = b.Tog("moni", "MONI", 24 + 116 * (n % 7), 692 + 52 * (n / 7), 108, 44, "mon_enable:{v};", "mon_enable;", @"^mon_enable:" + tf + ";$", "true", "false"); c.NoPoll = true; c.Hint = "Écoute de l'émission (mon_enable, p.25-26) ; volume dans le cadre RÉGLAGES."; n++;
             c = b.Row("agc", "AGC", 24, 796, 360, 52, 1, "NORMAL=normal,FAST=fast,OFF=off", "agc_mode:0,{v};", "agc_mode:0;", @"^agc_mode:0,(?<v>normal|fast|off);$"); c.NoPoll = true; c.Hint = "Mode de l'AGC (agc_mode, p.26) ; le gain est dans le cadre RÉGLAGES.";
             b.Frame("f_mode", "BANDE / MODE", 10, 464, 830, 190);
-            c = b.Row("band", "BANDE", 24, 490, 802, 52, 1, BandsFor(60000000, 0), "vfo:0,0,{v};", "", ""); c.Hint = "Chaque touche envoie la fréquence type de la bande au VFO A ; elle s'allume d'après la fréquence.";
+            c = b.Row("band", "BANDE", 24, 490, 802, 52, 1, BandsFor(60000000, 0), "vfo:0,0,{v};", "", ""); c.Hint = "Chaque touche envoie la fréquence type de la bande au VFO entouré de jaune ; elle s'allume d'après sa fréquence.";
             b.Row("md0", "MODE", 24, 550, 802, 90, 2, Tci.Modes, "modulation:0,{v};", "modulation:0;", @"^modulation:0,(?<v>[a-z]+);$").Period = 1500;
             b.Frame("f_dial", "VFO", 850, 464, 340, 406); b.Dial("dial", "VFO", 870, 492, 300, 300, "fa", "step");
             c = b.Cho("step", "PAS", 870, 800, 300, 56, "10 Hz=10,100 Hz=100,500 Hz=500,1 kHz=1000,5 kHz=5000,10 kHz=10000,100 kHz=100000", "", "", ""); c.Local = true;

@@ -174,7 +174,7 @@ namespace HamRadioLink
         public bool Connect(RadioDef def, ILink link, out string err)
         {
             Disconnect();
-            Def = def; Link = link; foreach (string k in new List<string>(V.Keys)) { Ctl lc = def.Find(k); string rm; if (lc == null || !lc.Local) V.TryRemove(k, out rm); } { Ctl f8 = def.Find("ft8"); if (f8 != null && f8.Local && Cfg.Get("ft8." + def.Key + ".act", "") == "1") V[f8.Id] = f8.OnSend; } { Ctl f8w = def.Find("ft8w"); if (f8w != null && f8w.Local && Cfg.Get("ft8w." + def.Key, "").Length > 0) V[f8w.Id] = f8w.OnSend; }   /* FT8w actif à l'arrêt : idem (l'état d'avant est sur disque) */ /* FT8 était actif à l'arrêt : le bouton le montre, un clic remet l'état d'avant */ loaded = false; ft8ChkAt = 0; ft8Next = 0; AutoReset(); TxbpfHook(); lock (got) got.Clear(); LoadState(def); { string pk0 = Cfg.Get("pl." + def.Key, ""); if (pk0.Length > 0) plKeep = pk0; }   if (def.Fk == "ftdx10") { ClarRx = Cfg.GetInt("clar.ftdx10.rx", 0); ClarTx = Cfg.GetInt("clar.ftdx10.tx", 0); clarSent = int.MinValue; } next.Clear(); fails.Clear(); dead.Clear(); deadAt.Clear(); hold.Clear(); coal.Clear(); lock (sync) outq.Clear(); lock (rx) rx.Length = 0;
+            Def = def; Link = link; foreach (string k in new List<string>(V.Keys)) { Ctl lc = def.Find(k); string rm; if (lc == null || !lc.Local) V.TryRemove(k, out rm); } { Ctl f8 = def.Find("ft8"); if (f8 != null && f8.Local && Cfg.Get("ft8." + def.Key + ".act", "") == "1") V[f8.Id] = f8.OnSend; } { Ctl f8w = def.Find("ft8w"); if (f8w != null && f8w.Local && Cfg.Get("ft8w." + def.Key, "").Length > 0) V[f8w.Id] = f8w.OnSend; }   /* FT8w actif à l'arrêt : idem (l'état d'avant est sur disque) */ /* FT8 était actif à l'arrêt : le bouton le montre, un clic remet l'état d'avant */ loaded = false; pick = null; ft8ChkAt = 0; ft8Next = 0; AutoReset(); TxbpfHook(); lock (got) got.Clear(); LoadState(def); { string pk0 = Cfg.Get("pl." + def.Key, ""); if (pk0.Length > 0) plKeep = pk0; }   if (def.Fk == "ftdx10") { ClarRx = Cfg.GetInt("clar.ftdx10.rx", 0); ClarTx = Cfg.GetInt("clar.ftdx10.tx", 0); clarSent = int.MinValue; } next.Clear(); fails.Clear(); dead.Clear(); deadAt.Clear(); hold.Clear(); coal.Clear(); lock (sync) outq.Clear(); lock (rx) rx.Length = 0;
             Errors = 0; LastError = ""; SeenId = ""; Gap = link.Baud >= 38400 ? 22 : (link.Baud >= 9600 ? 35 : 60);
             link.Data += OnData;
             if (!link.Open(out err)) { link.Data -= OnData; Link = null; Status = "Échec : " + err; Version++; CatLog.Event(def.Key, "connexion impossible : " + err + " (" + link.Name + ")"); return false; }
@@ -215,29 +215,92 @@ namespace HamRadioLink
         // élément de fréquence du VFO en service : celui que règlent les flèches, les raccourcis, la voix…
         public Ctl ActiveFreq { get { if (Def == null) return null; Ctl b = Def.Find("fb"); return b != null && VsNow() == "1" ? b : Def.Find("fa"); } }
         public long ActiveHz { get { Ctl f = ActiveFreq; return f != null ? GetL(f.Id) : 0; } }
+        // VFO réglé, entouré de jaune : celui que règlent la molette, les flèches, les raccourcis, les touches de bande et la voix. C'est le VFO en service, sauf sur un poste sans commande pour en changer (Kenwood, Elecraft, Icom…)
+        // quand l'opérateur a cliqué dans la fenêtre d'un autre VFO : ce choix reste dans HamRadioLink, rien n'est envoyé au poste, qui continue à recevoir où il était (split compris).
+        // Le choix s'efface quand le poste change lui-même de VFO, quand une touche de la face en choisit un, et à la connexion.
+        volatile string pick, pickOn = "0";
+        public Ctl TuneFreq { get { if (Def == null) return null; string p = pick; if (p != null && pickOn != (VsNow() ?? "0")) p = pick = null; return (p != null ? Def.Find(p) : null) ?? ActiveFreq; } }
+        public long TuneHz { get { Ctl f = TuneFreq; return f != null ? GetL(f.Id) : 0; } }
+        public string TuneVfo { get { Ctl f = TuneFreq; return pick == null ? VsNow() : f == null ? null : f.Id == "fb" ? "1" : f.Id == "fa" ? "0" : null; } }      // 0 = A, 1 = B ; null : le poste ne le dit pas
+        public void Pick(string id)
+        {
+            if (Def == null) return; Ctl a = ActiveFreq; pickOn = VsNow() ?? "0"; pick = id == null || (a != null && a.Id == id) ? null : id; Version++; Ctl t = TuneFreq; CatLog.Event(Def.Key, "VFO réglé par la molette : " + (t != null ? t.Label : "?") + (pick != null ? " (choisi dans HamRadioLink, le poste ne change pas de VFO)" : ""));
+        }
+        // touche de la face qui choisit un VFO sur le poste : elle l'emporte sur la fenêtre cliquée. MAIN / SUB d'un Icom : le poste ne dit pas laquelle est choisie, la touche fait foi ;
+        // seulement si les deux fréquences sont fixes (25 00 = MAIN, 25 01 = SUB) : sur l'IC-9700, la première (03 / 05) suit d'elle-même la bande choisie
+        void PickKey(Ctl c, string v)
+        {
+            switch (c.Id)
+            {
+                case "vsel": case "msel": { Ctl a = Def.Find("fa"), b = Def.Find("fb"); if (a != null && b != null) Pick(v == "D1" && a.Set.StartsWith("2500") ? "fb" : null); break; }
+                case "fr": case "fn": case "vab": case "vfoa": case "vfob": case "swap": if (pick != null) Pick(null); break;
+            }
+        }
+        // mode d'un VFO : le sien si le poste en a un (MODE B, MODE SUB), sinon celui du poste, qui est le mode du VFO en service
+        public Ctl ModeOf(Ctl f) { if (Def == null) return null; Ctl m = f != null && !string.IsNullOrEmpty(f.Ref) ? Def.Find(f.Ref) : null; if (m == null || Get(m.Id) == null) m = Def.Find("md0"); return m != null && m.K == Kind.Choice ? m : null; }
+        public string ModeName { get { Ctl m = ModeOf(ActiveFreq); return m == null ? "" : ModeLabelOf(m, Get(m.Id)) ?? ""; } }      // USB, CW… du VFO en service
+        public string ModeText(string v) { return Def == null ? "" : ModeLabelOf(Def.Find("md0"), v) ?? ""; }
+        // VFO où va un spot du cluster : celui que le poste écoute, pas celui d'une fenêtre seulement cliquée. Icom à deux bandes fixes (25 00 = MAIN, 25 01 = SUB) : celle de la dernière touche MAIN / SUB, que règle aussi le bouton du poste
+        public Ctl SpotFreq { get { Ctl f = ActiveFreq; return (f != null && f.Set.StartsWith("2500") && Get("vsel") == "D1" ? Def.Find("fb") : null) ?? f; } }
+        public void Spot(long hz, string modes) { Ctl f = SpotFreq; if (f == null) return; if (TuneFreq != f) Pick(f.Id); Spot(f, hz, modes); }      // la molette affine ensuite ce VFO-là
+        // un VFO précis : fréquence, puis mode (« mode1|mode2 » : le premier que le poste connaît). Le mode n'est pas envoyé quand la commande agirait sur un autre VFO : MD et 06 règlent celui qui est en service, OM aussi (TS-890S : P1 ignoré à l'envoi)
+        public void Spot(Ctl f, long hz, string modes)
+        {
+            if (f == null || Def == null) return; bool no = hz < 30000 || hz > Def.MaxFreq; CatLog.Event(Def.Key, "spot du cluster : " + hz + " Hz, " + f.Label + (no ? " : hors des limites du poste" : "")); if (no) return; Set(f, hz.ToString());
+            Ctl m = (string.IsNullOrEmpty(f.Ref) ? null : Def.Find(f.Ref)) ?? Def.Find("md0"); if (m == null || m.K != Kind.Choice || string.IsNullOrEmpty(m.Set) || string.IsNullOrEmpty(modes)) return;
+            if (f != SpotFreq && (m.Id == "md0" || m.Set.StartsWith("OM"))) return;
+            foreach (string want in modes.Split('|')) foreach (Item it in m.ItemList) if (ModeIs(it.Label, want)) { Set(m, it.Code); return; }
+        }
+        // le même mode porte un autre nom sur certains postes : CW-U (Yaesu récents), NFM (TCI, G90), FSK (Kenwood), RTTY-LSB (FT-1000) ; « B CW » : touche de mode du VFO B d'un Elecraft
+        static bool ModeIs(string lab, string want) { lab = lab.StartsWith("B ") ? lab.Substring(2) : lab; return string.Equals(lab, want, StringComparison.OrdinalIgnoreCase) || (want == "CW" && lab == "CW-U") || (want == "FM" && lab == "NFM") || (want == "RTTY" && (lab == "FSK" || lab == "RTTY-LSB")); }
+        // touche de bande d'un poste : elle change le VFO en service (FA : toujours le VFO A). Quand un autre VFO est réglé, c'est lui qui reçoit une fréquence de la bande ; 0 = la touche agit déjà sur le bon VFO
+        long BandFor(Ctl band, string v, Ctl t)
+        {
+            bool fa = band.Set.StartsWith("FA{v"), hz = fa || band.Set.StartsWith("vfo:"); Ctl a = fa ? Def.Find("fa") : ActiveFreq; if (t == null || a == null || t == a) return 0;
+            long f; if (hz) return long.TryParse(v, out f) ? f : 0; Item[] l = band.AllItems; int i = Item.At(l, v); bool one; return i < 0 ? 0 : Radios.BandHz(l, l[i], out one);
+        }
+        // VFO qui émet, quand le poste le dit (FT-2000 et Kenwood : commande FT) : 0 = A, 1 = B, sinon null. L'ampli, le voyant hors bande et la mesure du ROS suivent sa fréquence
+        bool TxByFt { get { return Def != null && (Def.Fk == "ft2000" || Def.Fk == "ftdx9000"); } }      // FT choisit le VFO qui émet : le programme le fait suivre le VFO choisi
+        public string TxVfo
+        {
+            get
+            {
+                if (Def == null || Def.Find("fb") == null) return null; if (TxByFt) { Ctl s = Def.Find("split"); string v = Get("split"); return s == null || v == null ? null : s.IsOn(v) ? "1" : "0"; }
+                Ctl ft = Def.Find("ft"); string w = ft != null && ft.K == Kind.Choice && ft.Set == "FT{v};" ? Get("ft") : null; return w == "0" || w == "1" ? w : null;
+            }
+        }
+        public Ctl TxFreq { get { string t = TxVfo; return t == null ? ActiveFreq : Def.Find(t == "1" ? "fb" : "fa"); } }
+        public long TxHz { get { Ctl f = TxFreq; return f != null ? GetL(f.Id) : 0; } }
         public void Set(Ctl c, string v)
         {
             if (Ic != null) { IcSet(c, v); return; }      // IC-7760 : l'ordre part vers la liaison de sa propre fenêtre
             if (c != null && c.Share.Length > 0 && Def != null) { Ctl mc = Def.Find(c.Share); if (mc != null) c = mc; }      // case d'une rangée éclatée : la commande passe par la rangée d'origine (mêmes règles du poste)
             if (c != null && Def != null && Def.Fk == "g90" && c.Id == "swap") { G90B = !G90B; G90SwapTick = Environment.TickCount; }
-            if (c != null && Def != null && Def.Fk == "ft2000" && c.Id == "swap" && !Loading) { Ctl v2 = Def.Find("vs"); if (v2 != null) { Set(v2, Get("vs") == "1" ? "0" : "1"); return; } }   // FT-2000 : A/B = changer de VFO actif (VS) ; l'émission suit (FT2 / FT3), plus de SV (échange des VFO)
+            if (c != null && TxByFt && c.Id == "swap" && !Loading) { Ctl v2 = Def.Find("vs"); if (v2 != null) { Set(v2, Get("vs") == "1" ? "0" : "1"); return; } }   // FT-2000 : A/B = changer de VFO actif (VS) ; l'émission suit (FT2 / FT3), plus de SV (échange des VFO)
+            if (c != null && Def != null && !Loading) PickKey(c, v);
+            if (c != null && v != null && Def != null && c.Id == "band" && c.K == Kind.Choice) { Ctl t = TuneFreq; long hz = BandFor(c, v, t); if (hz > 0) { c = t; v = hz.ToString(); } }
             if (c != null && (c.Id == "ft8" || c.Id == "ft8w") && !ft8Quiet && clock.ElapsedMilliseconds < ft8Until) return;   // FT8/FT4 : pas de nouveau clic tant que les commandes précédentes ne sont pas toutes passées
             if (c != null && Def != null && v != null && !ft8Quiet && NoLsb(c, v)) { CatLog.Event(Def.Key, "LSB refusé : la touche FT8/FT4 est enclenchée"); return; }   // FT8/FT4 : pas de LSB (ni DATA-L) tant que la touche est active
             bool autoMd = c != null && v != null && Def != null && c.Id == "md0" && AutoNoteMode(c, v);   // Paramètres auto USB/LSB : ordre de mode USB / LSB (aussi quand le poste y est déjà)
             Set0(c, v);
             if (autoMd) AutoSoon();
             if (c != null && v != null && Def != null && (c.Id == "fa" || c.Id == "fb")) AutoWatch();   // fréquence donnée depuis le programme : la bande est comparée tout de suite (la valeur est déjà à jour, la lecture ne la verra pas changer)
-            if (c != null && v != null && IsVs(c) && Def != null && Def.Fk == "ft2000" && !Loading) { Ctl sp = Def.Find("split"); if (sp != null) Set0(sp, v == "1" ? "3" : "2"); }   // FT-2000 : l'émission passe sur le VFO choisi (FT3 = VFO-B, FT2 = VFO-A), clic sur A / B ou dans la fenêtre du VFO
+            if (c != null && v != null && IsVs(c) && TxByFt && !Loading) { Ctl sp = Def.Find("split"); if (sp != null) Set0(sp, Def.Fk == "ft2000" ? (v == "1" ? "3" : "2") : v == "1" ? sp.OnSend : sp.OffSend); }   // FT-2000 : l'émission passe sur le VFO choisi (FT3 = VFO-B, FT2 = VFO-A), clic sur A / B ou dans la fenêtre du VFO
             if (c != null && v != null && IsVs(c) && Def != null && !Loading) { Ctl tx = Def.Find("txsel"); if (tx != null) Set0(tx, v == "1" ? "3" : "2"); }   // poste à deux récepteurs (FTdx101 : FT P1 = 2 MAIN / 3 SUB) : l'émission se fait sur le VFO sélectionné
         }
-        // VFO actif (0 = A, 1 = B) : la commande VS du poste, ou, sur un poste Portable où elle est retirée, la valeur lue par la touche A / B
-        public string VsNow() { Ctl k = null; if (Def != null && IsPortableRig) foreach (Ctl c in Def.C) if (c.K == Kind.Choice && c.Set == "VS{v};" && !c.Removed) { k = c; break; } return k != null ? Get(k.Id) : Get("vs"); }
+        // VFO en service (0 = A, 1 = B ; null : le poste ne le dit pas) : la commande VS du poste, ou, sur un poste Portable où elle est retirée, la valeur lue par la touche A / B.
+        // Kenwood : le VFO de réception (FR, ou FN sur le TS-790) ; en mémoire ou en appel, aucun des deux
+        public string VsNow()
+        {
+            if (Def == null) return Get("vs"); if (IsPortableRig) foreach (Ctl c in Def.C) if (c.K == Kind.Choice && c.Set == "VS{v};" && !c.Removed) return Get(c.Id);
+            string s = Get("vs"); if (s != null) return s; Ctl k = Def.Find("fr") ?? Def.Find("fn"); if (k == null || k.K != Kind.Choice || (k.Set != "FR{v};" && k.Set != "FN{v};") || Def.Find("fb") == null) return null; s = Get(k.Id); return s == "0" || s == "1" ? s : null;
+        }
         bool IsPortableRig { get { return Def != null && Radios.IsPortable(Def.Key); } }
         // touche « 5 » d'un poste Portable sans la bande 5 MHz : mode USB puis 5,357 MHz (sur le VFO B quand il est actif)
         public void Go5357()
         {
             if (Def == null) return; Ctl md = Def.Find("md0"); if (md != null) foreach (Item q in md.AllItems) if (q.Label == "USB") { Set(md, q.Code); break; }
-            Ctl fq = ActiveFreq; if (fq != null) Set(fq, "5357000");
+            Ctl fq = TuneFreq; if (fq != null) Set(fq, "5357000");
         }
         static bool IsVs(Ctl c) { return c.Id == "vs" || (c.K == Kind.Choice && c.Set == "VS{v};"); }   // touche A / B d'un poste Portable = même effet que la commande VS du poste classique
         void Set0(Ctl c, string v)
@@ -268,7 +331,7 @@ namespace HamRadioLink
             if (c.Local) { if (c.K == Kind.Choice && v != null) Cfg.Set("local." + c.Id, v); return; }
             hold[c.Id] = clock.ElapsedMilliseconds + 900;
             if (c.K == Kind.Action && (c.Id == "mchu" || c.Id == "mchd" || c.Id == "vm" || c.Id == "m2v" || c.Id == "v2m")) reread = 1;
-            if (c.Id == "band" && v == "13" && Def.Fk == "ftdx10") { Raw("FA070000000;"); return; }   // touche 70 : début de la bande 70 MHz (Europe : 70,000 à 70,500 MHz), pas de code BS pour cette bande
+            if (c.Id == "band" && v == "13" && Def.Fk == "ftdx10") { Raw((VsNow() == "1" ? "FB" : "FA") + "070000000;"); return; }   // touche 70 : début de la bande 70 MHz (Europe : 70,000 à 70,500 MHz), pas de code BS pour cette bande
             if (string.IsNullOrEmpty(c.Set)) return;
             if (v != null && IsVct(c.Id)) { VctGo(c, v); return; }   // VC-TUNE FTdx101 : position 0-255 lue, pas relatifs envoyes puis relecture
             if (c.K == Kind.Knob || c.K == Kind.Freq) { lock (sync) coal[c.Id] = v; return; }
@@ -683,7 +746,7 @@ namespace HamRadioLink
         void Ft8Watch(long now)
         {
             if (now < ft8Next || Def == null) return; ft8Next = now + 1000; Ctl f = Def.Find("ft8w") ?? Def.Find("ft8"); if (f == null || !IsOn(f) || Tx || ft8Quiet || now < ft8Until) return;
-            Ctl vs = Def.Find("vs"); if (vs != null && Cfg.GetBool("ft8w.vfoa." + Def.Key, false) && (Get("vs") == "1" || (Def.Fk == "ft2000" && Get("split") == "1"))) { CatLog.Event(Def.Key, "FT8/FT4 : le poste était sur le VFO B (réception ou émission), retour sur le VFO A"); Set(vs, "0"); return; }
+            Ctl vs = Def.Find("vs"); if (vs != null && Cfg.GetBool("ft8w.vfoa." + Def.Key, false) && (Get("vs") == "1" || (TxByFt && Get("split") == "1"))) { CatLog.Event(Def.Key, "FT8/FT4 : le poste était sur le VFO B (réception ou émission), retour sur le VFO A"); Set(vs, "0"); return; }
             int min = Cfg.GetInt("ft8w.chk." + Def.Key, 5);
             if (ft8ChkAt == 0) { ft8ChkAt = now + (min > 0 ? min * 60000L : long.MaxValue / 2); if (Ft8Drift()) { CatLog.Event(Def.Key, "FT8/FT4 actif au démarrage : réglages modifiés, remise en place"); Set(f, f.OnSend); } return; }
             if (min > 0 && now >= ft8ChkAt) { ft8ChkAt = now + min * 60000L; if (Ft8Drift()) { CatLog.Event(Def.Key, "FT8/FT4 : un réglage a changé, remise en place"); Set(f, f.OnSend); } }

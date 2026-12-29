@@ -10,10 +10,10 @@ namespace HamRadioLink.IC7760
     {
         public const string Version = "2.9";
         readonly Rig rig = new Rig();
-        // pour le journal de HamRadioLink : fréquences des deux récepteurs et réglage de la fréquence principale
+        // pour le journal de HamRadioLink : fréquences des deux récepteurs, mode de la bande MAIN (celle du contact)
         public long MainHz { get { try { return rig.Connected ? rig.Rx[0].Freq : 0; } catch { return 0; } } }
         public long SubHz { get { try { return rig.Connected ? rig.Rx[1].Freq : 0; } catch { return 0; } } }
-        public void TuneTo(long hz) { try { if (rig.Connected) rig.SetFreq(0, hz); } catch { } }
+        public string MainMode { get { try { return rig.Connected ? rig.Rx[0].Mode.ToString("X2") : null; } catch { return null; } } }
         readonly ScopeView[] views = new ScopeView[2];
         readonly List<Action> links = new List<Action>();
         readonly System.Windows.Forms.Timer uiTimer = new System.Windows.Forms.Timer();
@@ -646,7 +646,7 @@ namespace HamRadioLink.IC7760
         void ShowSet() { if (setForm == null || setForm.IsDisposed) setForm = new SetForm(rig); setForm.Show(); setForm.BringToFront(); }
         void ShowHelp()
         {
-            MessageBox.Show(this,
+            HelpForm.Open(this, new HelpForm("aide7760", "Aide — IC-7760 Link " + Version,
                 "SOURIS SUR LA CASCADE / LE SPECTRE\n" +
                 "• Clic ou glisser : accorde la fréquence (Maj = pas de 10 Hz)\n" +
                 "• Molette : fréquence par pas (Maj = 1 kHz)\n" +
@@ -658,9 +658,9 @@ namespace HamRadioLink.IC7760
                 "• Double-clic : saisie directe (14074 = kHz ; 14.074 = MHz)\n\n" +
                 "POTENTIOMÈTRES : glisser verticalement, molette, double-clic = valeur par défaut (Maj = réglage fin)\n\n" +
                 "CLAVIER : ← → pas de fréquence, ↑ ↓ 1 kHz, Échap arrête la CW, F1–F4 messages CW\n\n" +
-                "LIAISON : branchez le câble USB, choisissez le port COM « Standard » de l'IC-7760 (115200 bauds, adresse B2)." +
+                "LIAISON : branchez le câble USB, choisissez le port COM « Standard » de l'IC-7760 (115200 bauds, adresse B2).\n" +
                 "Sans poste, le « Poste virtuel » simule un IC-7760 complet.",
-                "Aide — IC-7760 Link " + Version, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                46, true, null, null));
         }
 
         // ============================================================ boucle d'affichage

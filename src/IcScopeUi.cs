@@ -236,7 +236,7 @@ namespace HamRadioLink
         {
             Rig r = getRig(); if (r == null || r.Def == null) return;
             ScopeUi ui = ScopeUi.For(r.Def.Key); ui.Rich = true; XgPass(r, ui);
-            ScopePaint.Draw(g, area, ScopeData.For(r.Def.Key), ui, r.GetL("fa"), msg, k, Overlay);
+            ScopePaint.Draw(g, area, ScopeData.For(r.Def.Key), ui, r.ActiveHz, msg, k, Overlay);
         }
         // bande passante d'ÉMISSION du poste Xiegu d'après le mode : BLU 300 à 2700 Hz, AM ±3 kHz, FM ±5 kHz, CW ±150 Hz (décalage de la note)
         static void XgPass(Rig r, ScopeUi ui)
@@ -292,10 +292,10 @@ namespace HamRadioLink
         }
         void Tune(Rig r, Point p)
         {
-            ScopeUi ui = ScopeUi.For(r.Def.Key); ScopeData d = ScopeData.For(r.Def.Key); Ctl fa = r.Def.Find("fa"); if (fa == null || !r.Connected || r.Loading) return;
+            ScopeUi ui = ScopeUi.For(r.Def.Key); ScopeData d = ScopeData.For(r.Def.Key); Ctl vfo = r.ActiveFreq; if (vfo == null || !r.Connected || r.Loading) return;      // TS-890S : le VFO en service peut être le B
             double hz = double.NaN; foreach (KeyValuePair<RectangleF, double> kv in ui.PeakHit) if (kv.Key.Contains(p.X, p.Y)) { hz = kv.Value; break; }
             if (double.IsNaN(hz)) { double? f = ScopePaint.FreqAt(d, ui, p.X, host.Width); if (f == null) return; hz = Math.Round(f.Value / 100.0) * 100; } else hz = Math.Round(hz / 10.0) * 10;
-            r.Set(fa, ((long)hz).ToString(CultureInfo.InvariantCulture));
+            r.Set(vfo, ((long)hz).ToString(CultureInfo.InvariantCulture));
         }
         // molette : étendue du scope (SPAN, modes CENTER / SCROLL-C) ; dans les modes à bornes fixes, zoom d'affichage autour de la fréquence du poste
         public void Wheel(MouseEventArgs e)
@@ -311,7 +311,7 @@ namespace HamRadioLink
             }
             double lo, hi; if (!ScopePaint.Range(d, ui, out lo, out hi)) return; double fLo, fHi; lock (d.Lk) { fLo = d.Lo; fHi = d.Hi; }
             double w = (hi - lo) / (dir > 0 ? 2 : 0.5); if (w >= (fHi - fLo) * 0.98) { ui.ViewLo = ui.ViewHi = 0; host.Invalidate(); return; }
-            double c = r.GetL("fa"); if (c < lo || c > hi) c = (lo + hi) / 2; double a = Math.Max(fLo, Math.Min(fHi - w, c - w / 2)); ui.ViewLo = a; ui.ViewHi = a + w; host.Invalidate();
+            double c = r.ActiveHz; if (c < lo || c > hi) c = (lo + hi) / 2; double a = Math.Max(fLo, Math.Min(fHi - w, c - w / 2)); ui.ViewLo = a; ui.ViewHi = a + w; host.Invalidate();
         }
         static double SpanOf(string label) { string s = label.Replace("±", "").Trim().ToLowerInvariant(); double m = 1; if (s.EndsWith("k")) { m = 1000; s = s.Substring(0, s.Length - 1); } else if (s.EndsWith("m")) { m = 1e6; s = s.Substring(0, s.Length - 1); } double v; return double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out v) ? v * m : 0; }
 
@@ -438,7 +438,7 @@ namespace HamRadioLink
         {
             double lo, hi; if (!ScopePaint.Range(d, ui, out lo, out hi)) return; double fLo, fHi; lock (d.Lk) { fLo = d.Lo; fHi = d.Hi; }
             double w = (hi - lo) / (dir > 0 ? 2 : 0.5); if (w >= (fHi - fLo) * 0.98) { ui.ViewLo = ui.ViewHi = 0; return; } if (w < 1500) return;
-            double c = r.GetL("fa"); if (c < lo || c > hi) c = (lo + hi) / 2; double a = Math.Max(fLo, Math.Min(fHi - w, c - w / 2)); ui.ViewLo = a; ui.ViewHi = a + w;
+            double c = r.ActiveHz; if (c < lo || c > hi) c = (lo + hi) / 2; double a = Math.Max(fLo, Math.Min(fHi - w, c - w / 2)); ui.ViewLo = a; ui.ViewHi = a + w;
         }
     }
 

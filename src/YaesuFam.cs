@@ -81,6 +81,7 @@ namespace HamRadioLink
                 if (rf != null) { if (key == "ftdx1200") { rf.Items = "AUTO=0|4|5|6,15 kHz=1,6 kHz=2,3 kHz=3"; rf.Parse = @"^RF0(?<v>[0-6]);$"; } else { rf.Items = "AUTO=0|4|5|6|9|A,15 kHz=1,6 kHz=2,3 kHz=3,600 Hz=4|7,300 Hz=5|8"; rf.Parse = @"^RF0(?<v>[0-9A]);$"; } }
                 Ctl ml = r.Find("monil"); if (ml != null) { ml.Min = 1; ml.Max = 100; }
             }
+            if (key == "ftdx9000") Ftdx9000Vfo(r);
         }
 
         // FT-991A (manuel CAT 1711-D) : bandes 144 / 430 MHz (BS 15 / 16), DT GAIN (menu 073), égaliseur micro (PR1), CTCSS / DCS (CT, CN), AMS du C4FM (menu 090)

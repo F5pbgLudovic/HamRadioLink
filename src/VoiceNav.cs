@@ -224,7 +224,7 @@ namespace HamRadioLink
         }
         int Next(Item[] l, int dir)
         {
-            string v = Active; int i = v == null ? -1 : Item.At(l, v), n = i >= 0 ? i + dir : Band ? Radios.BandNext(l, r.ActiveHz, dir) : dir > 0 ? 0 : l.Length - 1; HRow row = w as HRow; if (row != null && row.Def != c) row = null; while (n >= 0 && n < l.Length && row != null && row.CellLocked(n)) n += dir; return n >= 0 && n < l.Length ? n : -1;      // pas de bouclage : au bout de la liste, la dernière valeur est redite
+            string v = Active; int i = v == null ? -1 : Item.At(l, v), n = i >= 0 ? i + dir : Band ? Radios.BandNext(l, r.TuneHz, dir) : dir > 0 ? 0 : l.Length - 1; HRow row = w as HRow; if (row != null && row.Def != c) row = null; while (n >= 0 && n < l.Length && row != null && row.CellLocked(n)) n += dir; return n >= 0 && n < l.Length ? n : -1;      // pas de bouclage : au bout de la liste, la dernière valeur est redite
         }
         public override string Turn(int dir)
         {

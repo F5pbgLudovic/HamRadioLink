@@ -701,7 +701,7 @@ namespace HamRadioLink
         public override void UnlockAll() { foreach (string c in lockedCells) Cfg.SetBool(LockKey + "." + c, false); lockedCells.Clear(); Invalidate(); }
         public bool CellLocked(int i) { Item[] it = Def.ItemList; return i >= 0 && i < it.Length && lockedCells.Contains(it[i].Code); }
         public Point CellCenter(int i) { Lay(); return new Point(cells[i].X + cells[i].Width / 2, cells[i].Y + cells[i].Height / 2); }
-        public int CellCount { get { return Def.ItemList.Length; } }
+        public int CellCount { get { return Def.ItemList.Length; } } internal string Lit { get { return ActiveCode(); } }      // essais : code de la case allumée
         // case la plus proche du point (coordonnées de l'élément)
         public int CellIndexAt(Point p)
         {
@@ -725,7 +725,7 @@ namespace HamRadioLink
         {
             if (!Ready) return null;
             string rid = Def.Share.Length > 0 ? Def.Share : Def.Id;      // case éclatée : lit l'état de la rangée d'origine
-            if (rid == "band") { string fa = Rig.Get("fa"); long f; Item[] bl = Def.ItemList; int bi = fa != null && long.TryParse(fa, out f) ? Radios.BandAt(bl, f) : -1; return bi < 0 ? null : bl[bi].Code; }
+            if (rid == "band") { long f = Rig.TuneHz; Item[] bl = Def.ItemList; int bi = f > 0 ? Radios.BandAt(bl, f) : -1; return bi < 0 ? null : bl[bi].Code; }      // bande du VFO réglé : celui que la touche change
             string cm = St(rid); if (rid == "md0" && Rig.Def != null && Rig.Def.Fk == "g90" && Rig.G90Data) { if (cm == "01") return "D1"; if (cm == "00") return "D0"; }   // G90 : USB / LSB en mode données
             return cm;
         }
@@ -923,8 +923,9 @@ namespace HamRadioLink
     public class HFreq : HW
     {
         string Fid { get { string id = Def.Share.Length > 0 ? Def.Share : Def.Id; if (id == "fa" && PortableB) return "fb"; return id; } }
-        // poste Portable : un seul afficheur (VFO A) ; quand VFO B est actif (touche B / VS = 1) il montre la fréquence du VFO B
-        bool PortableB { get { if (Rig == null || Rig.Def == null || !Radios.IsPortable(Rig.Def.Key) || (Rig.Def.Fk == "g90" ? !Rig.G90B : Rig.VsNow() != "1")) return false; Ctl b = Rig.Def.Find("fb"); return b != null && b.Removed; } }      // fenêtre VFO ajoutée : elle reprend un VFO existant (fa / fb)
+        // poste Portable : un seul afficheur (VFO A) ; quand le VFO B est réglé (touche B, VS = 1, SUB d'un Icom) il montre la fréquence du VFO B
+        static bool Single(Rig r) { if (r == null || r.Def == null || !Radios.IsPortable(r.Def.Key)) return false; Ctl b = r.Def.Find("fb"); return b != null && b.Removed; }
+        bool PortableB { get { if (!Single(Rig)) return false; if (Rig.Def.Fk == "g90") return Rig.G90B; Ctl t = Rig.TuneFreq; return t != null && t.Id == "fb"; } }      // fenêtre VFO ajoutée : elle reprend un VFO existant (fa / fb)
         long freq; string mode = "", subS = ""; double subV; bool sel, tx; int hover = -1; Font fd;
         Rectangle[] cell = new Rectangle[9]; float drop, modeW, modeK;      // drop : de combien les chiffres descendent pour laisser sa place à l'indication du mode ; modeW : largeur de la plus longue indication de mode du poste
         int N { get { return Rig != null && Rig.Def != null && Rig.Def.MaxFreq >= 100000000 ? 9 : 8; } }          // 9 chiffres dès que le poste monte au-delà de 100 MHz (144 / 430 MHz)
@@ -941,7 +942,8 @@ namespace HamRadioLink
                 else code = Rig.G90Modes[bi];
                 m = ""; if (!string.IsNullOrEmpty(code)) foreach (Item it in mc.ItemList) if (it.Match(code)) m = it.Label;
             }
-            string vs = Ready ? Rig.VsNow() : null; bool sl = vs == (Fid == "fa" ? "0" : "1") || (vs == null && Fid == "fa"); if (g90) sl = bi == selI; bool t = Rig.Tx && sl; if (Rig.Def.Fk == "ft2000" && (Fid == "fa" || Fid == "fb") && St("split") != null) t = Rig.Tx && (St("split") == "1") == (Fid == "fb"); if (Rig.Def.Fk == "ft2000" && (Fid == "fa" || Fid == "fb") && St("split") != null) sl = (St("split") == "1") == (Fid == "fb");   // FT-2000 : le rouge d'émission est sur le VFO d'émission (FT0 = A, FT1 = B), pas sur le VFO sélectionné en réception
+            // cadre jaune : le VFO que règle la molette ; rouge en émission : le VFO qui émet quand le poste le dit (FT), sinon le VFO en service. Un clic dans une fenêtre déplace le jaune, jamais le rouge
+            string id = Fid, tv = (id == "fa" || id == "fb") && !Single(Rig) ? Rig.TxVfo : null; Ctl tf = Rig.TuneFreq, af = Rig.ActiveFreq; bool sl = g90 ? bi == selI : tf != null && tf.Id == id, t = Rig.Tx && (g90 ? sl : tv != null ? (tv == "1") == (id == "fb") : af != null && af.Id == id);
             double sv = 0; { string sx = Fid == "fb" ? St("sm1") : null; int svi; Ctl sc1 = Rig.Def.Find("sm1"); if (sx != null && sc1 != null && int.TryParse(sx, out svi)) sv = Math.Max(0, Math.Min(1, svi / (double)(sc1.Max > 0 ? sc1.Max : 255))); } string ss = Fid == "fb" && BigMeterCfg.On(Rig.Def) && Rig.Def.Find("sm1") != null ? BigMeterCfg.SText(Rig, "sm1") : ""; if (f != freq || m != mode || sl != sel || t != tx || ss != subS || Math.Abs(sv - subV) > 0.004) { freq = f; mode = m; sel = sl; tx = t; subS = ss; subV = sv; Invalidate(); }
         }
         void Calc(Graphics g = null)
@@ -959,7 +961,7 @@ namespace HamRadioLink
         }
         protected override void Draw(Graphics g)
         {
-            g.Clear(Parent != null ? Parent.BackColor : T.Panel); Calc(g); string lab = Def.Label; if (PortableB) lab = lab.Replace("VFO-A", "VFO-B").Replace("VFO A", "VFO B"); if (Rig != null && Rig.Def != null && Rig.Def.Fk == "g90" && (Fid == "fa" || Fid == "fb")) lab = Fid == "fa" ? "VFO A" : "VFO B"; Color acc = Accent(T.Amber); float k = T.Scale; if (sel && Rig != null && Rig.Def != null && (Fid == "fa" || Fid == "fb")) acc = T.Amber;   // le VFO sélectionné, A ou B, est toujours cerclé de jaune (tous les postes)
+            g.Clear(Parent != null ? Parent.BackColor : T.Panel); Calc(g); string lab = Def.Label; if (PortableB) { string lb = lab.Replace("VFO-A", "VFO-B").Replace("VFO A", "VFO B"); lab = lb != lab ? lb : Rig.Def.Find("fb").Label; } if (Rig != null && Rig.Def != null && Rig.Def.Fk == "g90" && (Fid == "fa" || Fid == "fb")) lab = Fid == "fa" ? "VFO A" : "VFO B"; Color acc = Accent(T.Amber); float k = T.Scale; if (sel && Rig != null && Rig.Def != null && (Fid == "fa" || Fid == "fb")) acc = T.Amber;   // le VFO sélectionné, A ou B, est toujours cerclé de jaune (tous les postes)
             RectangleF r = new RectangleF(0.5f, 0.5f, Width - 2, Height - 2); Color border = tx ? T.Red : (sel ? acc : T.Edge); bool oled = Def.Fmt == "oled"; if (oled) border = tx ? T.Red : Color.FromArgb(sel ? 200 : 120, 90, 30);
             using (GraphicsPath p = T.Round(r, 8 * k))
             {
@@ -996,11 +998,14 @@ namespace HamRadioLink
         protected override void Down(MouseEventArgs e)
         {
             if (e.Clicks <= 1) before = 0; if (!Ready) return; if (Rig.Def.Fk == "g90" && e.Button == MouseButtons.Left && (Fid == "fa" || Fid == "fb")) { int bi2 = Fid == "fa" ? 0 : 1; if (bi2 != (Rig.G90B ? 1 : 0)) { Rig.Raw(bi2 == 0 ? "0700;" : "0701;"); Rig.G90B = bi2 == 1; Rig.G90SwapTick = Environment.TickCount; Invalidate(); return; } }   // G90 : un clic dans la case du VFO l'active
-            Ctl vs = Rig.Def.Find("vs"); if (vs != null && Rig.VsNow() != (Fid == "fa" ? "0" : "1")) { Rig.Set(vs, Fid == "fa" ? "0" : "1"); if (e.Button == MouseButtons.Left) return; }   // un clic qui change de VFO ne fait que changer de VFO (sinon le chiffre cliqué était aussi incrémenté : saut de fréquence)
+            string id = Fid; Ctl vs = Rig.Def.Find("vs") ?? VoiceOrders.VfoCtl(Rig.Def), tf = Rig.TuneFreq;      // un clic qui change de VFO ne fait que changer de VFO (sinon le chiffre cliqué était aussi incrémenté : saut de fréquence)
+            if (vs != null) { if (Rig.VsNow() != (id == "fa" ? "0" : "1")) { Rig.Set(vs, id == "fa" ? "0" : "1"); if (e.Button == MouseButtons.Left) return; } }
+            else if (Rig.Def.Fk != "g90" && Rig.GetL(id) > 0 && (tf == null || tf.Id != id)) { Rig.Pick(id); if (e.Button == MouseButtons.Left) return; }      // poste sans commande pour changer de VFO : la molette règle ce VFO, le poste reste où il est
             int h = Hit(e.Location); if (h >= 0 && e.Button == MouseButtons.Left) { if (e.Clicks > 1) return; before = freq; Bump(h, e.Y < cell[h].Top + cell[h].Height / 2 ? 1 : -1); } else if (h >= 0 && e.Button == MouseButtons.Right) Keypad();      // clavier à l'écran : clic droit ou double clic SUR les chiffres seulement (un clic à côté ne fait plus rien)
         }
         protected override void Wheel(MouseEventArgs e) { int h = Hit(e.Location); if (h < 0) h = 4; Bump(h, e.Delta > 0 ? 1 : -1); }
         internal void TestClick() { Down(new MouseEventArgs(MouseButtons.Left, 1, cell[0].X + 2, cell[0].Y + 2, 0)); }
+        internal void TestDigit(int power, MouseButtons b) { Calc(); Rectangle c = cell[N - 1 - power]; Down(new MouseEventArgs(b, 1, c.X + 2, c.Y + 2, 0)); } internal bool Chosen { get { return sel; } } internal bool OnAir { get { return tx; } }      // essais : clic en haut du chiffre 10^power ; cadre jaune, cadre rouge
         internal void TestDouble() { Calc(); MouseEventArgs a = new MouseEventArgs(MouseButtons.Left, 1, cell[2].X + 2, cell[2].Y + 2, 0), b = new MouseEventArgs(MouseButtons.Left, 2, a.X, a.Y, 0); Down(a); Down(b); DblClick(b); }      // essais : double-clic sur le chiffre des centaines de kHz ou des MHz
         internal string Side { get { return Fid; } }      // VFO montré par cette case : « fa » ou « fb »
         internal long Shown { get { return freq; } } internal void TestWheel(int power, int dir) { Calc(); Rectangle c = cell[N - 1 - power]; Wheel(new MouseEventArgs(MouseButtons.None, 0, c.X + 2, c.Y + 2, dir * 120)); }      // essais : fréquence montrée ; molette sur le chiffre 10^power
@@ -1060,10 +1065,11 @@ namespace HamRadioLink
         }
         protected override void Wheel(MouseEventArgs e) { Bump(e.Delta > 0 ? 1 : -1); ang += e.Delta > 0 ? 8 : -8; Invalidate(); }
         internal void TestBump(int n) { Bump(n); }
+        bool OtherDial { get { foreach (Ctl c in Rig.Def.C) if (c.K == Kind.Dial && c != Def && !c.Removed && c.Ref == "fb") return true; return false; } }      // face à deux molettes (FTdx5000 F9PK) : chacune garde son VFO
         void Bump(int n)
         {
-            if (!Ready) return; if (Def.Id == "dial2" && F9State.SubMode != 0) { string pre = F9State.SubMode == 1 ? (n > 0 ? "bu1" : "bd1") : (n > 0 ? "mchu" : "mchd"); for (int q = 0; q < Math.Abs(n); q++) F9U.Do(Rig, pre); return; } string rid = Def.Ref; bool sub2 = (Rig.Def.Fk == "ftdx101" || Rig.Def.Fk == "ftx1" || Radios.IsPortable(Rig.Def.Key)) && rid == "fa" && Rig.VsNow() == "1" && (Rig.Def.Fk == "ftdx101" || Rig.Def.Fk == "ftx1" || Rig.Def.Find("fb") != null); if (sub2) rid = "fb";   // FTdx101 / FTX-1 : la molette règle le VFO sélectionné (MAIN ou SUB)
-            Ctl fc = Rig.Def.Find(rid); if (fc == null) return; long f = Rig.GetL(sub2 ? "fb" : Def.Ref); if (f <= 0) return;
+            if (!Ready) return; if (Def.Id == "dial2" && F9State.SubMode != 0) { string pre = F9State.SubMode == 1 ? (n > 0 ? "bu1" : "bd1") : (n > 0 ? "mchu" : "mchd"); for (int q = 0; q < Math.Abs(n); q++) F9U.Do(Rig, pre); return; }
+            Ctl fc = Def.Ref == "fa" && !OtherDial ? Rig.TuneFreq : Rig.Def.Find(Def.Ref); if (fc == null) return; long f = Rig.GetL(fc.Id); if (f <= 0) return;      // la molette règle le VFO entouré de jaune
             long nf = f + n * StepHz(); if (nf < 30000) nf = 30000; if (nf > Rig.Def.MaxFreq) nf = Rig.Def.MaxFreq; Rig.Set(fc, nf.ToString());
         }
         protected override void Draw(Graphics g)

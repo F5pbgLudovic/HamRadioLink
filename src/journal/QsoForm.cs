@@ -430,9 +430,7 @@ namespace HamRadioLink.Journal
             }
             if (kMode.Checked && srcMode.Length > 0)
             {
-                string m = srcMode.ToUpperInvariant(), t = null;
-                if (m == "LSB" || m == "USB" || m == "CW" || m == "AM" || m == "FM") t = m; else if (m == "CWR") t = "CW"; else if (m.StartsWith("RTTY")) t = "RTTY";
-                if (t != null && cMode.Text != t) cMode.Text = t;   // mode numerique (DATA...) : on garde celui choisi (FT8, PSK...)
+                string t = RigState.LogMode(srcMode); if (t.Length > 0 && cMode.Text != t) cMode.Text = t;   // mode numerique (DATA...) : on garde celui choisi (FT8, PSK...)
             }
         }
         // Un clic sur un ancien contact (liste du bas) : copie ses infos (nom, QTH, locator, pays, zones, etat, IOTA, commentaire) dans le contact en cours.

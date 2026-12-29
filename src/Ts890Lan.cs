@@ -288,7 +288,7 @@ namespace HamRadioLink
             Ts890Lan lan = Pending; Pending = null; if (lan == null) return;
             bool own = !lan.Carry;   // compagnon du COM : démarré et arrêté ici ; liaison complète : ouverte et fermée par le poste
             Rig rr = r; ScopeData sd = ScopeData.For(r.Def.Key);
-            lan.Center = delegate { return rr.GetL("fa"); };
+            lan.Center = delegate { return rr.ActiveHz; };
             lan.Scope = delegate(byte[] l, double lo, double hi) { sd.CommitIq(l, lo, hi); };
             bool rxA = Cfg.GetBool("ts890.audio", false), txA = Cfg.GetBool("ts890.txaudio", false);
             if (rxA || txA) { lan.PostLogin = "DD01;##VP1;"; if (lan.LoggedIn) lan.Send("##VP1;"); }

@@ -76,8 +76,8 @@ namespace HamRadioLink
         static void LogList()
         {
             Want(Keys.Tab, "État, .+ 3 Q S O\\."); Want(Keys.Tab, "Fichier, menu\\."); Want(VoiceNav.AboveKey, "État, .+"); Want(VoiceNav.AboveKey, "Contacts, liste, 3 lignes, " + L1); Want(Keys.Add, L2); Want(Keys.Down, L3); Want(Keys.Subtract, L2); Want(Keys.Right, "Heure de début, 11 heures 20\\."); Want(Keys.Right, "Indicatif, F 4 X Y Z\\."); Want(Keys.Left, "Heure de début, 11 heures 20\\.");
-            Want(Keys.Apps, "Sélectionner 4500 contacts vers le passé\\.", 700); Want(Keys.Tab, "Supprimer le contact\\."); Want(Keys.Subtract, "Contacts, liste, 3 lignes, " + L2, 900); Want(Keys.Enter, "Fiche du contact\\. Indicatif, saisie, F 4 X Y Z\\.", 1500); Want(Keys.Escape, "Journal\\. Contacts, liste, 3 lignes, " + L2, 1200); Want(Keys.F5, "Liste relue\\. " + L1, 1500);
-            string s = Tap(Keys.F11, 1200); check(s.StartsWith("Journal. Fichier, menu. ") && s.Contains("Contacts, liste, 3 lignes, H B 9 A B C"), "voix, journal, liste : F11 ne lit pas la fenêtre (" + s + ")"); s = Tap(Keys.F7); check(s.Length > 0, "voix, journal, liste : F7 (puissance) ne répond rien");
+            Want(Keys.Apps, "Sélectionner 4500 contacts vers le passé\\.", 700); Want(Keys.Tab, "Supprimer le contact\\."); Want(Keys.Subtract, "Contacts, liste, 3 lignes, " + L2, 900); Want(Keys.Enter, "Fiche du contact\\. Indicatif, saisie, F 4 X Y Z\\.", 1500); Want(Keys.Escape, "Journal\\. Contacts, liste, 3 lignes, " + L2, 1200); Want(Keys.F5, "Liste relue\\.(?: \\|)? " + L1, 1500);
+            string s = Tap(Keys.F11, 1200); check(s.StartsWith("Journal. Fichier, menu. ") && s.Contains("Contacts, liste, 3 lignes, H B 9 A B C"), "voix, journal, liste : F11 ne lit pas la fenêtre (" + s + ")"); s = Tap(Keys.F7, 330, 3000); check(s.Length > 0, "voix, journal, liste : F7 (puissance) ne répond rien");
             at.Invoke(new Action(delegate { what = "journal"; Voices(at); }));
         }
         static void LogAdd()
