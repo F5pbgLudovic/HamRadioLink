@@ -366,11 +366,11 @@ namespace HamRadioLink.IC7760
             kx = 6;
             kPow = RKnob(gt, ref kx, "PUISS.", "14 0A", 0, 255, delegate(int v) { return (v * 200 / 255) + " W"; }, false, false); RKnob(gt, ref kx, "MICRO", "14 0B", 0, 255, Pct, false, false); RKnob(gt, ref kx, "COMP", "14 0E", 0, 255, delegate(int v) { return (v * 10 / 255.0).ToString("0.0"); }, false, false);
             RKnob(gt, ref kx, "DRIVE", "14 14", 0, 255, Pct, false, false); RKnob(gt, ref kx, "MONI", "14 15", 0, 255, Pct, false, false); RKnob(gt, ref kx, "VOX", "14 16", 0, 255, Pct, false, false);
-            Toggle(gt, 8, 100, 92, "16 44", "COMP", false); Toggle(gt, 102, 100, 92, "16 45", "MONITEUR", false); Toggle(gt, 196, 100, 92, "16 46", "VOX", false);
-            Cycle(gt, 290, 100, 116, "16 47", new string[] { "BK-IN OFF", "SEMI BK-IN", "FULL BK-IN" }, false);
-            Cycle(gt, 8, 132, 126, "16 58", new string[] { "SSB LARGE", "SSB MOYEN", "SSB ÉTROIT" }, false);
-            Toggle(gt, 138, 132, 100, "1C 02", "XFC", false);
-            { Btn ba = new Btn(); ba.Text = "ANT ?"; ba.SetBounds(252, 132, 100, 28); gt.Controls.Add(ba); ba.NavLabel = "antenne"; ba.NavStep = delegate(int d) { int n = rig.AntSel[Rx] + d; if (n >= 0 && n < 4) { rig.SelectAnt(Rx, n); ba.Text = "ANT " + (n + 1); } };   // une des 4 sorties d'antenne à la fois (12 00 à 12 03)
+            Toggle(gt, 8, r1, 92, "16 44", "COMP", false); Toggle(gt, 102, r1, 92, "16 45", "MONITEUR", false); Toggle(gt, 196, r1, 92, "16 46", "VOX", false);
+            Cycle(gt, 290, r1, 116, "16 47", new string[] { "BK-IN OFF", "SEMI BK-IN", "FULL BK-IN" }, false);
+            Cycle(gt, 8, r2, 126, "16 58", new string[] { "SSB LARGE", "SSB MOYEN", "SSB ÉTROIT" }, false);
+            Toggle(gt, 138, r2, 100, "1C 02", "XFC", false);
+            { Btn ba = new Btn(); ba.Text = "ANT ?"; ba.SetBounds(252, r2, 100, 28); gt.Controls.Add(ba); ba.NavLabel = "antenne"; ba.NavStep = delegate(int d) { int n = rig.AntSel[Rx] + d; if (n >= 0 && n < 4) { rig.SelectAnt(Rx, n); ba.Text = "ANT " + (n + 1); } };   // une des 4 sorties d'antenne à la fois (12 00 à 12 03)
               ba.ShiftLock = true;   // clic gauche = antenne suivante ; clic droit = menu des 4 antennes ; verrouillage = Maj + clic droit
               ba.Click += delegate { rig.SelectAnt(Rx, (rig.AntSel[Rx] + 1) % 4); };
               ba.RightMenu = delegate(Point pp)
@@ -385,10 +385,10 @@ namespace HamRadioLink.IC7760
               links.Add(delegate { int n = rig.AntSel[Rx]; ba.Set(n >= 0, n >= 0 ? "ANT " + (n + 1) : "ANT ?"); }); }
             for (int i = 0; i < 4; i++)
             {
-                int w = (int)PowerSet[i]; Btn b = Mini(gt, w + " W", 8 + i * 60, 168, 56); pwBtn[i] = b; kPow.Link(b);
+                int w = (int)PowerSet[i]; Btn b = Mini(gt, w + " W", 8 + i * 60, r3, 56); pwBtn[i] = b; kPow.Link(b);
                 b.Click += delegate { if (w <= PowMaxW()) rig.Write(0, "14 0A", w >= 200 ? 255 : (int)Math.Round(w * 255.0 / 200)); };
             }
-            bPmax = Mini(gt, "P.MAX", 252, 168, 100); bPmax.Tag = "P.MAX"; bPmax.NavLabel = "P.MAX"; bPmax.NavOpens = true; kPow.Link(bPmax);
+            bPmax = Mini(gt, "P.MAX", 252, r3, 100); bPmax.Tag = "P.MAX"; bPmax.NavLabel = "P.MAX"; bPmax.NavOpens = true; kPow.Link(bPmax);
             bPmax.Click += delegate
             {
                 string v = Prompt.Ask("Puissance maximale autorisée (1 à 200 W) :\nLe potentiomètre PUISS. et les touches de puissance seront limités à cette valeur.", "P.MAX", PowMaxW().ToString());
@@ -396,7 +396,8 @@ namespace HamRadioLink.IC7760
                 Cfg.SetInt("pmax", Math.Max(1, Math.Min(200, n))); ApplyPmax(true);
             };
             ApplyPmax(false);
-                        Label lp = new Label(); lp.Text = "Préréglages de puissance (0–200 W)"; lp.ForeColor = T.Dim; lp.Font = new Font("Segoe UI", 7.5f); lp.SetBounds(8, 202, 300, 16); gt.Controls.Add(lp);
+            Label lp = new Label(); lp.Text = "Préréglages de puissance (0–200 W)"; lp.ForeColor = T.Dim; lp.Font = new Font("Segoe UI", 7.5f); lp.SetBounds(8, 197, 236, 16); gt.Controls.Add(lp);
+            BuildMicSet(gt);
 
             // ---- CW
             Group gc = G(host, "CW · Voix", ref x, 400);
@@ -429,12 +430,13 @@ namespace HamRadioLink.IC7760
             lockN = 0; Locks.Changed = null; WalkLocks(this);
             Locks.Changed = delegate(Control c) { string k; if (lockKeys.TryGetValue(c, out k)) { bool v = c is Btn ? ((Btn)c).Locked : ((Knob)c).Locked; Cfg.Set(k, v ? "1" : "0"); Cfg.Save(); } };
         }
+        // une touche porte le numéro de son rang : MIC SET (2.54), venue après les autres, a sa propre clé pour ne pas décaler les verrous déjà enregistrés
         void WalkLocks(Control c)
         {
             foreach (Control ch in c.Controls)
             {
                 Btn b = ch as Btn; Knob k = ch as Knob;
-                if (b != null && b.LockOnRight) { string key = "lock." + (lockN++) + "." + (b.Tag as string ?? b.Text); lockKeys[b] = key; if (Cfg.Get(key, "0") == "1") b.Locked = true; }
+                if (b != null && b.LockOnRight) { string key = b == bMicSet ? "lock.micset" : "lock." + (lockN++) + "." + (b.Tag as string ?? b.Text); lockKeys[b] = key; if (Cfg.Get(key, "0") == "1") b.Locked = true; }
                 else if (b != null) lockN++;
                 if (k != null) { string key = "lock." + (lockN++) + "." + k.Label; lockKeys[k] = key; if (Cfg.Get(key, "0") == "1") k.Locked = true; }
                 WalkLocks(ch);
@@ -657,6 +659,7 @@ namespace HamRadioLink.IC7760
                 "• Clic en haut/bas d'un chiffre ou molette dessus : +/− sur ce chiffre\n" +
                 "• Double-clic : saisie directe (14074 = kHz ; 14.074 = MHz)\n\n" +
                 "POTENTIOMÈTRES : glisser verticalement, molette, double-clic = valeur par défaut (Maj = réglage fin)\n\n" +
+                "MIC SET (zone Émission) : source du micro, hors des modes DATA. Clic = liste (MIC, USB, LINE-IN, ACC, LAN), clic droit = verrou\n\n" +
                 "CLAVIER : ← → pas de fréquence, ↑ ↓ 1 kHz, Échap arrête la CW, F1–F4 messages CW\n\n" +
                 "LIAISON : branchez le câble USB, choisissez le port COM « Standard » de l'IC-7760 (115200 bauds, adresse B2).\n" +
                 "Sans poste, le « Poste virtuel » simule un IC-7760 complet.",

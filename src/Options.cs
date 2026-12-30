@@ -136,7 +136,7 @@ namespace HamRadioLink
             Lbl("Niveau du micro (%)", 200, 422, 150); NumericUpDown cg = Num(1m, 200m, 5m, 0, Cfg.GetInt("iclan.txgain", 50), 352, 420, 70); cg.ValueChanged += delegate { Cfg.SetInt("iclan.txgain", (int)cg.Value); Cfg.Save(); };
             CheckBox ca = Box("Détection auto : LAN = son par le réseau, USB = carte son", 454, IcomLanAudio.Auto); ca.CheckedChanged += delegate { Cfg.SetBool("iclan.auto", ca.Checked); SoundCards.Changed(); };
             CheckBox cap = Box("Le bouton AF règle le volume du son LAN sur le PC (le poste n'est pas touché)", 479, IcomLanAudio.AfPc); cap.CheckedChanged += delegate { Cfg.SetBool("iclan.afpc", cap.Checked); SoundCards.Changed(); };
-            Label hint = Lbl("Pas de modulation en émission par le réseau ? Dans le poste, SET > Connectors > MOD Input doit être sur LAN : « DATA OFF MOD » pour la voix, « DATA MOD » pour les modes DATA. Essayez à faible puissance ou sur charge fictive.", 6, 508, 600); hint.ForeColor = T.Dim; hint.Height = 56;
+            Label hint = Lbl("Pas de modulation en émission par le réseau ? Pour la voix, mettez la touche MIC SET sur LAN. Pour les modes DATA, dans le poste, mettez SET > Connectors > MOD Input > DATA MOD sur LAN. Essayez à faible puissance ou sur charge fictive.", 6, 508, 600); hint.ForeColor = T.Dim; hint.Height = 56;
         }
         // liste déroulante d'une entrée ou d'une sortie son de Windows (réglage id + nom dans settings.ini) ; l'étiquette, devant la liste à l'écran, s'arrête avant elle
         ComboBox LanCombo(string label, bool capture, string kId, string kName, string dflt, int y, int x = 210, int w = 400)

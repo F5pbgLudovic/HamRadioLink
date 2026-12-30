@@ -52,7 +52,7 @@ namespace HamRadioLink
 
     public partial class MainForm : Form
     {
-        public const string Version = "2.53";
+        public const string Version = "2.54";
         const int DesignW = 1860, DesignH = 938; const double Ratio = DesignW / (double)DesignH;
         readonly List<RadioDef> radios = Radios.All(); RadioDef cur; Rig rig = new Rig();      // cur / rig / widgets = poste ACTIF (plusieurs postes peuvent être connectés en même temps)
         readonly Panel stage = new Panel(); readonly ToolTip tip = new ToolTip(), tipLink = new ToolTip();
@@ -1876,6 +1876,7 @@ namespace HamRadioLink
                     case "lay7760e": System.IO.File.WriteAllText("lay7760e.txt", ic.TestLayoutHold()); break;
                     case "lay7760s": System.IO.File.WriteAllText("lay7760s.txt", ic.TestLayoutSave()); break;
                     case "lay7760c": System.IO.File.WriteAllText("lay7760c.txt", ic.TestLayoutCheck()); break;
+                    case "mic7760": System.IO.File.WriteAllText("mic7760.txt", ic.TestMicSet()); break;
                     case "icface":
                         {   // essai : image de la face de l'IC-7760 telle que la télécommande du téléphone la construit (un élément après l'autre)
                             Control pane = ic != null ? ic.Face : null; if (pane == null) { System.IO.File.WriteAllText("icface.txt", "pas d'IC-7760"); break; }

@@ -106,13 +106,13 @@ namespace HamRadioLink.IC7760
             foreach (KeyValuePair<string, Control> kv in byPath) { Rectangle b = snaps[kv.Value].B; sb.Append(';').Append(kv.Key).Append('=').Append(b.X).Append(',').Append(b.Y).Append(',').Append(b.Width).Append(',').Append(b.Height); if (kv.Value.Parent != origs[kv.Value].P) sb.Append('@').Append(PathOf(kv.Value.Parent)); }
             return sb.ToString();
         }
-        // au démarrage : dispositions mémorisées (ignorées si la structure de la fenêtre a changé)
+        // au démarrage : dispositions mémorisées (ignorées si la structure de la fenêtre a changé ; celles d'avant la touche MIC SET sont reprises)
         void LoadSavedLayout()
         {
             try
             {
                 string s = Cfg.Get("layout", ""); if (s.Length < 5) return;
-                string[] it = s.Split(';'); if (it[0] != "n=" + paths.Count) return;
+                string[] it = s.Split(';'); bool before = it[0] == "n=" + (paths.Count - 1); if (!before && it[0] != "n=" + paths.Count) return;
                 Dictionary<Control, Rectangle> nb = new Dictionary<Control, Rectangle>(); Dictionary<Control, string> np = new Dictionary<Control, string>();
                 for (int i = 1; i < it.Length; i++)
                 {
@@ -120,7 +120,7 @@ namespace HamRadioLink.IC7760
                     string val = it[i].Substring(eq + 1); int at = val.IndexOf('@'); if (at >= 0) { np[c] = val.Substring(at + 1); val = val.Substring(0, at); } string[] v = val.Split(','); if (v.Length != 4) continue;
                     nb[c] = new Rectangle(int.Parse(v[0], CultureInfo.InvariantCulture), int.Parse(v[1], CultureInfo.InvariantCulture), Math.Max(4, int.Parse(v[2], CultureInfo.InvariantCulture)), Math.Max(4, int.Parse(v[3], CultureInfo.InvariantCulture)));
                 }
-                FreezeAll(); foreach (KeyValuePair<Control, string> kv in np) { Control t = ByPathOf(kv.Value); if (t != null && t != kv.Key && !IsUnder(t, kv.Key)) { kv.Key.Parent = t; kv.Key.BringToFront(); } } foreach (KeyValuePair<Control, Rectangle> kv in nb) snaps[kv.Key].B = kv.Value; ApplyAllBounds();
+                if (before) FitMicSet(nb, np); FreezeAll(); foreach (KeyValuePair<Control, string> kv in np) { Control t = ByPathOf(kv.Value); if (t != null && t != kv.Key && !IsUnder(t, kv.Key)) { kv.Key.Parent = t; kv.Key.BringToFront(); } } foreach (KeyValuePair<Control, Rectangle> kv in nb) snaps[kv.Key].B = kv.Value; ApplyAllBounds();
             }
             catch { }
         }

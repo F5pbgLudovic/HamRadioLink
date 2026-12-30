@@ -41,7 +41,7 @@ namespace HamRadioLink.IC7760
     {
         public void NavPress() { PerformNav(); }
         public bool Checked; public bool Led = true; public Color Accent = T.Amber; public bool Flat;
-        public string NavLabel; public Action<int> NavStep; public bool NavSends, NavOpens;      // navigation vocale (Nav.cs) : libellé fixe, pas en avant ou en arrière d'une touche à plusieurs états, touche qui fait émettre, touche qui ouvre une fenêtre
+        public string NavLabel; public Action<int> NavStep; public Func<string> NavSaid; public bool NavSends, NavOpens;      // navigation vocale (Nav.cs) : libellé fixe, pas en avant ou en arrière d'une touche à plusieurs états, son état en mots (sinon, son texte), touche qui fait émettre, touche qui ouvre une fenêtre
         public Action NavDo;      // touche dont le clic gauche est traité au relâchement de la souris
         internal void PerformNav() { if (NavDo != null) { if (!IsLocked) NavDo(); return; } lastBtn = MouseButtons.Left; OnClick(EventArgs.Empty); }      // le même chemin qu'un clic gauche
         bool hot, down; Font f { get { return T.Fn("Segoe UI Semibold", 8.5f); } }

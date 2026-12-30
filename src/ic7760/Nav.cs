@@ -68,7 +68,7 @@ namespace HamRadioLink.IC7760
         NavItem NavOf(Btn b)
         {
             string label = b.NavLabel ?? b.Text, said = b.NavLabel != null && !navName.ContainsKey(label) ? label : NavName(label, false); bool ptt = b == btnPtt; NavItem n;
-            if (b.NavStep != null) { string name; if (!navCycle.TryGetValue(label, out name)) name = label; n = new NavItem("7760:" + label, b, name, delegate { return NavValue(b.Text); }, delegate(int d) { b.NavStep(d); return null; }); }      // plusieurs états : le libellé donne la valeur
+            if (b.NavStep != null) { string name; if (!navCycle.TryGetValue(label, out name)) name = label; n = new NavItem("7760:" + label, b, name, delegate { return b.NavSaid != null ? b.NavSaid() : NavValue(b.Text); }, delegate(int d) { b.NavStep(d); return null; }); }      // plusieurs états : le libellé donne la valeur
             else if (b.Led && !ptt) n = new NavItem("7760:" + label, b, said, delegate { return b.Checked ? "marche" : "arrêt"; }, delegate(int d) { if (b.Checked != d > 0) { NavClick(b); return d > 0 ? "marche" : "arrêt"; } return null; });
             else if (ptt) n = new NavItem("7760:ptt", b, "émission", delegate { return rig.Ptt ? "marche" : "arrêt"; }, delegate(int d) { if (rig.Ptt != d > 0) NavClick(b); return d > 0 ? "émission" : "réception"; });
             else n = new NavItem("7760:" + label, b, said, null, delegate(int d) { if (d < 0) return "appuyez sur plus pour l'utiliser"; if (label == "OFF") { rig.PowerOff(); return "envoyé"; } if (b.NavOpens) { BeginInvoke(new Action(delegate { NavClick(b); })); return "fenêtre ouverte"; } NavClick(b); return "envoyé"; });

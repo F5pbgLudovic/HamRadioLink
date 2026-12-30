@@ -72,12 +72,13 @@ namespace HamRadioLink.IC7760
         public static readonly string[] GlobalKeys = {
             "14 09","14 0A","14 0B","14 0C","14 0E","14 0F","14 14","14 15","14 16","14 17","16 44","16 45","16 46","16 47","16 5E","16 50","16 58","1C 01","1C 02","10","21 01","21 02" };
 
-        // entrée de modulation du poste (SET > Connectors > MOD Input) : DATA OFF, DATA1, DATA2, DATA3, puis le niveau LAN MOD Level. Lue seulement quand le micro du PC passe par le réseau.
-        public static readonly string[] ModKeys = { "1A 05 01 29", "1A 05 01 30", "1A 05 01 31", "1A 05 01 32", "1A 05 01 28" }; static readonly string[] ModNames = { "MIC", "USB", "LINE-IN", "ACC", "MIC + USB", "MIC + LINE-IN", "MIC + ACC", "MIC + USB + ACC", "MIC + LINE-IN + ACC", "LAN" };
+        // entrée de modulation du poste (SET > Connectors > MOD Input) : DATA OFF (touche MIC SET, toujours lue), DATA1, DATA2, DATA3, puis le niveau LAN MOD Level, lus seulement quand le micro du PC passe par le réseau
+        public int MicSet { get { int v; return Rx[0].V.TryGetValue(ModKeys[0], out v) && v >= 0 && v < ModNames.Length ? v : -1; } }      // rang dans ModNames ; -1 : pas encore lue
+        public static readonly string[] ModKeys = { "1A 05 01 29", "1A 05 01 30", "1A 05 01 31", "1A 05 01 32", "1A 05 01 28" }, ModNames = { "MIC", "USB", "LINE-IN", "ACC", "MIC + USB", "MIC + LINE-IN", "MIC + ACC", "MIC + USB + ACC", "MIC + LINE-IN + ACC", "LAN" };
         public string ModInput()
         {
             int d = Rx[Split ? 1 - Sel : Sel].Data, v, level; if (d < 0 || d > 3) d = 0; if (!Rx[0].V.TryGetValue(ModKeys[d], out v) || v < 0 || v >= ModNames.Length) return ""; string set = d == 0 ? "DATA OFF MOD" : "DATA" + d + " MOD";
-            if (v != 9) return "ATTENTION : le poste prend sa modulation sur " + ModNames[v] + ", pas sur le réseau. Réglez dans le poste : SET > Connectors > MOD Input > " + set + " = LAN.";
+            if (v != 9) return "ATTENTION : le poste prend sa modulation sur " + ModNames[v] + ", pas sur le réseau. " + (d == 0 ? "Mettez la touche MIC SET sur LAN." : "Réglez dans le poste : SET > Connectors > MOD Input > " + set + " = LAN.");
             if (!Rx[0].V.TryGetValue(ModKeys[4], out level)) return "Poste : modulation prise sur le réseau (" + set + " = LAN)."; if (level == 0) return "ATTENTION : dans le poste, « LAN MOD Level » est à 0 % : rien ne modulera.";
             return "Poste : modulation prise sur le réseau (" + set + " = LAN), niveau " + Math.Round(level / 2.55) + " %.";
         }
@@ -346,7 +347,7 @@ namespace HamRadioLink.IC7760
             long tMeter = 0, tMid = 0, tSlow = 0, tTx = 0; int midI = 0, slowI = 0;
             List<string> slow = new List<string>();
             for (int r = 0; r < 2; r++) foreach (string k in RxKeys) slow.Add(r + "|" + k);
-            foreach (string k in GlobalKeys) slow.Add("0|" + k);
+            foreach (string k in GlobalKeys) slow.Add("0|" + k); slow.Add("0|" + ModKeys[0]);
             slow.Add("0|1A 03"); slow.Add("1|1A 03");
             while (run && poll == Thread.CurrentThread)
             {
