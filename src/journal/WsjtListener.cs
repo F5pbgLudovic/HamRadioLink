@@ -23,12 +23,12 @@ namespace HamRadioLink.Journal
     //  - message UDP WSJT-X « Logged ADIF » (type 12) ;  - message XML « contactinfo » (diffusion N1MM de WSJT-X) ;  - texte ADIF brut.
     public static class WsjtListener
     {
-        public static readonly PortDef[] Ports = {
+        public static PortDef[] Ports { get { return new PortDef[] {
             new PortDef("wsjt", Tr.T("Serveur UDP de WSJT-X (Réglages > Rapports)"), 2237, Tr.T("réglage Serveur UDP de WSJT-X ; ex. 2237")),
             new PortDef("n1mm", Tr.T("Diffusion de WSJT-X (option « N1MM Logger+ »)"), 2333, Tr.T("à saisir aussi dans WSJT-X, Réglages > Rapports, case N1MM")),
             new PortDef("adif", Tr.T("ADIF brut en UDP"), 7825, "ex. 7825, 12060"),
             new PortDef("x1", Tr.T("Port libre n° 1 (0 = inutilisé)"), 0, Tr.T("ex. 2238 pour une seconde instance de WSJT-X")),
-            new PortDef("x2", Tr.T("Port libre n° 2 (0 = inutilisé)"), 0, Tr.T("ex. 2239 pour une troisième instance de WSJT-X")) };
+            new PortDef("x2", Tr.T("Port libre n° 2 (0 = inutilisé)"), 0, Tr.T("ex. 2239 pour une troisième instance de WSJT-X")) }; } }
 
         static readonly List<UdpClient> socks = new List<UdpClient>(); static volatile bool run;
         public static bool Disabled; public static int Received = 0; public static string Error = ""; public static List<int> Open = new List<int>();
@@ -60,7 +60,7 @@ namespace HamRadioLink.Journal
             {
                 try
                 {
-                    IPEndPoint ep = new IPEndPoint(IPAddress.Any, 0); byte[] d = u.Receive(ref ep);
+                    IPEndPoint ep = new IPEndPoint(IPAddress.Any, 0); byte[] d = u.Receive(ref ep); HamRadioLink.Ft8Soft.Note(d, ep);
                     string adif = Decode(d); if (adif == null) continue;
                     Received++; Inbox.Add(adif);
                 }

@@ -52,7 +52,7 @@ namespace HamRadioLink
 
     public partial class MainForm : Form
     {
-        public const string Version = "2.54";
+        public const string Version = "2.57";
         const int DesignW = 1860, DesignH = 938; const double Ratio = DesignW / (double)DesignH;
         readonly List<RadioDef> radios = Radios.All(); RadioDef cur; Rig rig = new Rig();      // cur / rig / widgets = poste ACTIF (plusieurs postes peuvent être connectés en même temps)
         readonly Panel stage = new Panel(); readonly ToolTip tip = new ToolTip(), tipLink = new ToolTip();
@@ -1182,7 +1182,7 @@ namespace HamRadioLink
                 if (x != act && x.Rig.Link == null && !ServerBound(x.Def.Key) && !(x.Def.Key == "ic7760" && ic != null && ic.IsConnected)) { DropSess(x); continue; }      // poste en arrière-plan déconnecté : fermé
                 if (!x.Rig.Connected) x.PendingDone = false; else if (!x.PendingDone && !x.Rig.Loading) { x.PendingDone = true; try { Backup.ApplyPending(x.Def, x.Rig); } catch { } }      // après la lecture du poste : avant, aucun ordre ne part
                 int v = x.Rig.Version; if (!idle && x.Pane.Visible && (v != x.LastVer || full)) { x.LastVer = v; foreach (HW w in x.W) w.Sync(); }
-                if (x.Rig.Tx) anyTx = true; RxAudio.TxState(x.Def.Key, x.Rig.Tx);
+                if (full) Contest.Recover(x.Rig); Contest.Watch(x.Rig); if (x.Rig.Tx) anyTx = true; RxAudio.TxState(x.Def.Key, x.Rig.Tx);
                 if (x.Rig.PttCheck()) { notice = "Émission coupée automatiquement après " + HW.TimeoutLabel(x.Rig.PttLimit) + " (délai de sécurité, clic droit sur PTT pour le régler) — " + CmdServer.ModelName(x.Def); noticeUntil = Environment.TickCount + 15000; VoiceWatch.Tell("Émission coupée automatiquement après " + HW.TimeoutLabel(x.Rig.PttLimit)); }
             }
             BackColor = anyTx ? Color.FromArgb(40, 8, 8) : T.Bg; stage.BackColor = BackColor; UpdateConnColor();
@@ -1235,6 +1235,7 @@ namespace HamRadioLink
                 case "connect": ToggleConnect(); return;
                 case "applock": ToggleAppLock(); return;
                 case "log": ShowLog(); return;
+                case "contest": ContestButton.Press(); return;
                 case "server": ShowServer(); return;
                 case "share": ShowShare(); return;
                 case "amp": AcomHub.ShowPanel(this, ManageAmp); return;
@@ -1399,7 +1400,7 @@ namespace HamRadioLink
             int w = Cfg.GetInt("w", 0); if (w < MinW) w = (int)Math.Round(DesignW * T.Dpi / 96f * 0.9);
             Size nc = new Size(Width - ClientSize.Width, Height - ClientSize.Height); MinimumSize = new Size(nc.Width + MinW, nc.Height + (int)Math.Round(MinW / Ratio));
             if (WindowState == FormWindowState.Normal && StartPosition != FormStartPosition.Manual) { ClientSize = FitClient(w); CenterToScreen(); }   // Manual : place et taille de la dernière fermeture, déjà mises ; fenêtre déjà agrandie (plein écran) : on ne la remet pas à la taille d'origine, sinon la zone utile ne suit plus la fenêtre
-            UpdateCiv(); Relayout(); StartServer(); AutoConnect(); StartupProgs.RunAtStart();
+            UpdateCiv(); Relayout(); StartServer(); AutoConnect(); StartupProgs.RunAtStart(); Contest.Active = delegate { return act != null ? act.Rig : null; }; Ft8Soft.Ports = PortsOf; ContestButton.Settings = delegate { Journal.ContestForm.Open(this); }; if (Contest.Allowed && Contest.Shown) ContestButton.Put(true);
         }
         // verrou général : tout le programme est bloqué sauf la touche Lock (rouge quand verrouillé)
         public static bool AppLocked; Btn btnLock;
@@ -1453,6 +1454,12 @@ namespace HamRadioLink
                 foreach (Sess z in all) { string a = z.Def.Name, b = x.Def.Name; if (z != x && (b == a + " Portable" || a == b + " Portable") && SessConn(z)) return z.Rig; }
             if (x == null && orFirst && all.Length > 0) x = all[0];
             return x != null ? x.Rig : null;
+        }
+        // ports des serveurs (commande IP, TCI) qui commandent ce poste : le bouton Contest y retrouve le logiciel FT8
+        List<int> PortsOf(Rig r)
+        {
+            List<int> l = new List<int>(); Func<string, bool> mine = delegate(string k) { string v = Cfg.Get(k, ""); return v == r.Def.Key || ServerRig(v, false) == r; }; CmdServer a = cmdSrv, b = cmdSrv2; TciHost t = tciHost;
+            if (a != null && mine("srv.radio")) l.Add(a.Port); if (b != null && mine("srv2.radio")) l.Add(b.Port); if (t != null && mine("srv.radio")) l.Add(t.Port); return l;
         }
         bool ServerBound(string key) { return (Cfg.GetBool("srv.on", false) && Cfg.Get("srv.radio", "") == key) || (Cfg.GetBool("srv2.on", false) && Cfg.Get("srv2.radio", "") == key); }
         // Télécommande Android (src\RemoteSrv.cs) : serveur Wi-Fi qui envoie la face avant du poste affiché + le son, et reçoit touchers, PTT et micro du téléphone
@@ -1601,6 +1608,7 @@ namespace HamRadioLink
             quitting = true; StopAllTx("fermeture du programme"); timer.Stop();      // l'émission avant tout le reste : la suite peut durer (sauvegarde du journal)
             try { if (remote != null) { remote.Dispose(); remote = null; } } catch { }
             if (!importing) try { SaveLink(); if (HW.Edit) cur.SaveCat(); Cfg.SetInt("w", ClientSize.Width); Cfg.Set("radio", cur.Key); Cfg.Save(); } catch { }
+            try { Contest.LeaveAll(); ContestButton.Put(false); } catch { }      // « Prio Phone » : réglages d'avant remis pendant que la liaison est encore ouverte
             try { RxAudio.Shutdown(sess.ConvertAll(delegate(Sess x) { return x.Rig; })); } catch { }   // volume du poste rétabli, écoutes arrêtées
             try { if (ic != null) ic.Shutdown(); } catch { } foreach (Sess x in sess) try { x.Rig.Disconnect(); } catch { }
             try { AcomHub.Shutdown(); } catch { } Cfg.Flush(); Hide(); try { Journal.Hub.Shutdown(e.CloseReason == CloseReason.WindowsShutDown); } catch { }
@@ -1939,6 +1947,7 @@ namespace HamRadioLink
                     case "dump": { StringBuilder sb = new StringBuilder(); sb.AppendLine("cur=" + cur.Key + " stage=" + stage.Visible + " " + stage.Bounds + " n=" + widgets.Count); int q = 0; foreach (HW w in widgets) if (q++ < 12) sb.AppendLine(w.Def.Id + " " + w.Def.K + " vis=" + w.Visible + " " + w.Bounds + " par=" + (w.Parent == stage)); foreach (HW w in widgets) if (w.Def.Id == "vox") { try { using (Bitmap bb = new Bitmap(w.Width, w.Height)) { w.DrawToBitmap(bb, new Rectangle(0, 0, w.Width, w.Height)); sb.AppendLine("paint ok idx=" + stage.Controls.GetChildIndex(w) + " frameidx=" + stage.Controls.GetChildIndex(widgets[0]) + " ctl=" + stage.Controls.Count); bb.Save("vox.png"); } } catch (Exception ex) { sb.AppendLine(ex.ToString()); } } System.IO.File.WriteAllText("dump.txt", sb.ToString()); } break;
                     case "align": AlignAll(); break;
                     case "log": ShowLog(); break;
+                    case "contest": ContestTest.Live(this, rig, delegate { if (rig.Link == null) ToggleConnect(); }); break;
                     case "icons": { using (System.Drawing.Bitmap bm = new System.Drawing.Bitmap(200, 40)) using (System.Drawing.Graphics g = System.Drawing.Graphics.FromImage(bm)) { g.Clear(System.Drawing.Color.FromArgb(40, 44, 60)); HamRadioLink.Journal.LogZoom.Reset(g, new System.Drawing.Rectangle(8, 9, 22, 22), false); HamRadioLink.Journal.LogZoom.Circle(g, new System.Drawing.Rectangle(40, 9, 22, 22), false, false); HamRadioLink.Journal.LogZoom.Circle(g, new System.Drawing.Rectangle(72, 9, 22, 22), true, false); HamRadioLink.Journal.LogTabs.FitIcon(g, new System.Drawing.Rectangle(110, 7, 36, 26), System.Drawing.Color.White); bm.Save("icons.png"); } } break;
                     case "menu": { Dictionary<int, string> mv = new Dictionary<int, string>(); for (int n = 1; n <= 149; n++) { string v = RigMenu.Read(rig, n); if (v != null) mv[n] = v; } RigMenu.SaveVals(mv); RigMenu.Open(rig, this); } break;
                     case "dspa": foreach (HW w in widgets) if (w.Def.Id == "dsp_a") w.SimClick(MouseButtons.Left); break;

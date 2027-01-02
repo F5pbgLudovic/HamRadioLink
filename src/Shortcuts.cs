@@ -27,6 +27,7 @@ namespace HamRadioLink
             l.Add(new Cmd("connect", p, "Connecter / Déconnecter"));
             l.Add(new Cmd("applock", p, "Verrouiller le programme (Lock)"));
             l.Add(new Cmd("log", p, "Ouvrir le Log"));
+            l.Add(new Cmd("contest", p, "Bouton Contest : Prio Phone"));
             l.Add(new Cmd("server", p, "Ouvrir le Serveur"));
             l.Add(new Cmd("share", p, "Ouvrir le Partage"));
             l.Add(new Cmd("amp", p, "Ouvrir l'Ampli"));

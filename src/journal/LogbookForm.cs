@@ -125,7 +125,9 @@ namespace HamRadioLink.Journal
             ToolStripMenuItem rotor = M(Tr.T("Rotor")); rotor.Click += (s, e) => { if (rotorWin == null || rotorWin.IsDisposed) { rotorWin = new RotorForm(() => { List<Qso> sl = Selected(); return sl.Count > 0 ? sl[0] : null; }); Ui.CenterOn(rotorWin, this); rotorWin.Show(this); } else { rotorWin.RefreshSel(); rotorWin.Activate(); } };
             ToolStripMenuItem hs = M(Tr.T("Rechercher une rubrique..."), (s, e) => { if (helpSearch != null && !helpSearch.IsDisposed) { helpSearch.Activate(); return; } helpSearch = new HelpSearchForm(menuStrip); helpSearch.Show(this); }); hs.Tag = "helpsearch";
             ToolStripMenuItem help = M("Help", hs, new ToolStripSeparator(), M("About", (s, e) => MessageBox.Show(this, Tr.T("HamRadioLink ") + App.Version + "\r\nJournal MariaDB.", "About")));
-            ms.Items.AddRange(new ToolStripItem[] { file, edit, view, logb, tools, conf, themes, rotor, help });
+            ToolStripMenuItem contest = new ToolStripMenuItem("Contest") { Tag = "asis", ToolTipText = Tr.T("Affiche ou cache le bouton volant Contest (clic droit : ses réglages)") }; bool right = false;      // le même mot dans toutes les langues
+            contest.MouseDown += (s, e) => right = e.Button == MouseButtons.Right; contest.Click += (s, e) => { if (!right) ContestForm.Menu(this, false); right = false; }; contest.MouseUp += (s, e) => { if (e.Button == MouseButtons.Right) BeginInvoke((Action)(() => ContestForm.Menu(this, true))); };
+            ms.ShowItemToolTips = true; ms.Items.AddRange(new ToolStripItem[] { file, edit, view, logb, tools, conf, themes, rotor, help, contest });
             MainMenuStrip = ms; menuStrip = ms;
 
             ToolStrip ts = new ClickToolStrip { GripStyle = ToolStripGripStyle.Hidden, ImageScalingSize = new Size(1, 1) };

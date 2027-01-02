@@ -1,9 +1,15 @@
-# HamRadioLink 2.54 — télécommande de postes radio
+# HamRadioLink 2.57 — télécommande de postes radio
 
 Programme Windows portable (un seul .exe, rien à installer) qui reproduit la face avant d'un poste radio et le pilote par CAT, comme si on était devant.
 Projet indépendant : il ne dépend d aucun autre logiciel de pilotage de poste.
 Télécommande à distance (Serveur > Télécommande Android) : application Android [PhoneHamRadioLink](https://github.com/F5pbgLudovic/PhoneHamRadioLink) et programme Windows [WebHamRadioLink](https://github.com/F5pbgLudovic/WebHamRadioLink), en réseau local ou par Internet chiffré (TLS).
 Postes disponibles : **Yaesu** FT-2000, FTdx5000 (face avant complète), FTdx10, FT-450D, FT-710, FT-891, FT-950, FT-991A, FTdx101D/MP, FTdx3000 et **Kenwood** TS-480HX/SAT, TS-890S. Voir plus bas pour les Icom, Xiegu, Kenwood, Elecraft et les anciens Yaesu. Un **journal de trafic** est intégré (bouton LOG, voir `AIDE.md`).
+
+Nouveauté 2.57 : clic droit sur le bouton Contest, cadre « Couleurs du bouton » : vous choisissez son arrière-plan et son texte, au repos et pendant « Prio Phone ». Détail : CHANGELOG.md.
+
+Nouveauté 2.56 : tant que le bouton Contest est rouge, l'émission reste sur le second VFO et le VOX coupé, même avec la touche FT8/FT4 allumée. « Prio Phone » arrête aussi l'émission et les appels automatiques du logiciel FT8 relié, et les remet au second clic. Détail : CHANGELOG.md.
+
+Nouveauté 2.55 : bouton « Contest » dans le menu du journal, après Aide. Il affiche un petit bouton toujours au premier plan : un clic, il passe en rouge (« Prio Phone »), coupe le son MAIN, met le SUB à 20 %, émet sur le second VFO et coupe le VOX ; un second clic remet tout comme avant. Clic droit : choisir ses actions. Désactivé d'origine, essayé avec des postes simulés. Mode d'emploi : AIDE.md, section 4 sexies. Détail : CHANGELOG.md.
 
 Nouveauté 2.54 : sur l'IC-7760, la touche MIC SET (zone Émission) choisit la source du micro : MIC, USB, LINE-IN, ACC ou LAN (essayé avec un poste simulé). Mode d'emploi : AIDE.md, section 2. Détail : CHANGELOG.md.
 

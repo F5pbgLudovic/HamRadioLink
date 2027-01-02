@@ -103,7 +103,7 @@ namespace HamRadioLink
         static void LogTools()
         {
             To("Fichier"); Want(Keys.Add, "Fenêtre de télécommande\\.", 700); Tap(Keys.Tab); Tap(Keys.Down); Want(Keys.Subtract, "Fichier, menu\\.", 900); Want(Keys.Tab, "Édition, menu\\."); To("Journal affiché"); Want(Keys.Add, "Essai B\\.", 1500); Want(Keys.Subtract, "Essai A\\.", 1500);
-            To("Filtre"); Want(Keys.Add, "Filtrer\\. Indicatif, saisie, vide\\.", 1500); To("Du"); Want(Keys.Add, "\\d+ \\p{L}+\\."); Want(Keys.Subtract, "(\\d+|premier) \\p{L}+\\."); Want(Keys.Space, "Arrêt\\."); Want(Keys.Escape, "Journal\\. Filtre, bouton\\.", 1500);
+            To("Filtre"); Want(Keys.Add, "Filtrer\\. Indicatif, saisie, vide\\.", 1500); To("Du"); Want(Keys.Add, "\\d+ \\p{L}+\\."); Want(Keys.Subtract, "(\\d+|[Pp]remier) \\p{L}+\\."); Want(Keys.Space, "Arrêt\\."); Want(Keys.Escape, "Journal\\. Filtre, bouton\\.", 1500);
         }
         // ++ dans le journal (2.47) : la ligne où l'on était s'ouvre ; dans la fiche, le contact est enregistré, la zone où l'on est ne change pas
         static void LogTwice()

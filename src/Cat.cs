@@ -37,7 +37,7 @@ namespace HamRadioLink
         static string All(string but) { StringBuilder sb = new StringBuilder(); lock (d) { List<string> k = new List<string>(d.Keys); k.Sort(); foreach (string s in k) if (but.Length == 0 || !s.StartsWith(but)) sb.AppendLine(s + "=" + d[s]); } return sb.ToString(); }
         public static string Dump() { return All("pending."); }
         // état du poste en ce moment (volume coupé, volume ou puissance à lui rendre) : jamais importé ni copié sur un autre poste
-        public static bool IsLive(string k) { return k.StartsWith("afmute.") || k.StartsWith("tune.pwrsave.") || (k.StartsWith("rx.") && k.EndsWith(".afsave")); }
+        public static bool IsLive(string k) { return k == "contest.save" || k.StartsWith("afmute.") || k.StartsWith("tune.pwrsave.") || (k.StartsWith("rx.") && k.EndsWith(".afsave")); }
         public static int Import(string text)
         {
             Dictionary<string, string> n = new Dictionary<string, string>();

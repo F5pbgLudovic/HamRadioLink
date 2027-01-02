@@ -22,7 +22,7 @@ namespace HamRadioLink
         readonly Queue<string> outq = new Queue<string>();
         readonly Dictionary<string, string> coal = new Dictionary<string, string>();
         readonly Dictionary<string, long> lastCoal = new Dictionary<string, long>();
-        readonly Dictionary<string, long> hold = new Dictionary<string, long>();
+        readonly ConcurrentDictionary<string, long> hold = new ConcurrentDictionary<string, long>();      // écrit par plusieurs fils à la fois (clics, logiciels reliés, bouton Contest)
         readonly Dictionary<Ctl, long> next = new Dictionary<Ctl, long>();
         readonly Dictionary<Ctl, int> fails = new Dictionary<Ctl, int>();
         readonly HashSet<Ctl> dead = new HashSet<Ctl>(); readonly Dictionary<Ctl, long> deadAt = new Dictionary<Ctl, long>();
@@ -187,7 +187,7 @@ namespace HamRadioLink
         }
         public void Disconnect()
         {
-            if (Link != null && th != Thread.CurrentThread) { TuneMic.Leave(this); TCall.Leave(this); RxAudio.Leave(this); }      // réglages provisoires (puissance du TUNE, volume coupé par l'écoute sur le PC) : rendus au poste avant de le quitter
+            if (Link != null && th != Thread.CurrentThread) { TuneMic.Leave(this); TCall.Leave(this); Contest.Leave(this); RxAudio.Leave(this); }      // réglages provisoires (puissance du TUNE, bouton Contest, volume coupé par l'écoute sur le PC) : rendus au poste avant de le quitter
             SaveState(); ILink l = Link; Thread t = th; bool own = t == null || t == Thread.CurrentThread; bool mox = l != null && MoxOn, tx = l != null && (Tx || PttByButton || offWanted);
             if (l != null && !own && Connected && !Reiniting) Drain(400);
             run = false; th = null; if (Def != null && Def.Fk == Ts890Net.Key) { try { Ts890Net.Detach(this); } catch { } } Link = null; if (l != null) CatLog.Event(Def != null ? Def.Key : "?", "déconnexion de " + l.Name);
@@ -286,7 +286,7 @@ namespace HamRadioLink
             if (autoMd) AutoSoon();
             if (c != null && v != null && Def != null && (c.Id == "fa" || c.Id == "fb")) AutoWatch();   // fréquence donnée depuis le programme : la bande est comparée tout de suite (la valeur est déjà à jour, la lecture ne la verra pas changer)
             if (c != null && v != null && IsVs(c) && TxByFt && !Loading) { Ctl sp = Def.Find("split"); if (sp != null) Set0(sp, Def.Fk == "ft2000" ? (v == "1" ? "3" : "2") : v == "1" ? sp.OnSend : sp.OffSend); }   // FT-2000 : l'émission passe sur le VFO choisi (FT3 = VFO-B, FT2 = VFO-A), clic sur A / B ou dans la fenêtre du VFO
-            if (c != null && v != null && IsVs(c) && Def != null && !Loading) { Ctl tx = Def.Find("txsel"); if (tx != null) Set0(tx, v == "1" ? "3" : "2"); }   // poste à deux récepteurs (FTdx101 : FT P1 = 2 MAIN / 3 SUB) : l'émission se fait sur le VFO sélectionné
+            if (c != null && v != null && IsVs(c) && Def != null && !Loading) { Ctl tx = Def.Find("txsel"); if (tx != null) { Item to = Array.Find(tx.ItemList, delegate(Item i) { return i.Label == (v == "1" ? "SUB" : "MAIN"); }); Set0(tx, to != null ? to.Code : v == "1" ? "3" : "2"); } }   // poste à deux récepteurs (FTdx101 : FT P1 = 2 MAIN / 3 SUB ; FTX-1 : 0 / 1) : l'émission se fait sur le VFO sélectionné
         }
         // VFO en service (0 = A, 1 = B ; null : le poste ne le dit pas) : la commande VS du poste, ou, sur un poste Portable où elle est retirée, la valeur lue par la touche A / B.
         // Kenwood : le VFO de réception (FR, ou FN sur le TS-790) ; en mémoire ou en appel, aucun des deux
@@ -306,6 +306,7 @@ namespace HamRadioLink
         void Set0(Ctl c, string v)
         {
             if (Loading && !(c != null && c.Id == "ptt" && v == c.OffSend) && !(c != null && c.Id == "lockpots" && c.Local)) return;   // rien n'est envoyé au poste avant la fin de la lecture de tous ses paramètres (sauf le verrou des potentiomètres, purement local)
+            if (Contest.Refuses(this, c, v)) return;      // « Prio Phone » : émission et VOX tenus par le bouton Contest
             if (v != null && Def != null && RxAudio.Local(this, c, v)) { V[c.Id] = v; Version++; return; }   // volume AF = volume de l'écoute sur le PC quand le haut-parleur du poste est coupé
             SetRadio(c, v);
         }
@@ -654,8 +655,8 @@ namespace HamRadioLink
         volatile int reread;
         string NextPoll(long now)
         {
-            if (reread != 0) { reread = 0; foreach (Ctl rc in Def.C) if (rc.Id == "fa" || rc.Id == "fb" || rc.Id == "md0" || rc.Id == "md1" || rc.Id == "vm") { next[rc] = 0; hold.Remove(rc.Id); } }   // après une commande de mémoire / V-M : les deux fréquences et modes sont relus tout de suite
-            { Ctl rn = readNow; if (rn != null && !string.IsNullOrEmpty(rn.Read)) { readNow = null; hold.Remove(rn.Id); lastRead = rn; return rn.Read; } }      // ordre parlé : la valeur est relue tout de suite
+            long hx; if (reread != 0) { reread = 0; foreach (Ctl rc in Def.C) if (rc.Id == "fa" || rc.Id == "fb" || rc.Id == "md0" || rc.Id == "md1" || rc.Id == "vm") { next[rc] = 0; hold.TryRemove(rc.Id, out hx); } }   // après une commande de mémoire / V-M : les deux fréquences et modes sont relus tout de suite
+            { Ctl rn = readNow; if (rn != null && !string.IsNullOrEmpty(rn.Read)) { readNow = null; hold.TryRemove(rn.Id, out hx); lastRead = rn; return rn.Read; } }      // ordre parlé : la valeur est relue tout de suite
             Ctl best = null; long bt = long.MaxValue; bool tx = Tx;
             foreach (Ctl c in Def.C)
             {
@@ -745,7 +746,8 @@ namespace HamRadioLink
         long ft8Next, ft8ChkAt;
         void Ft8Watch(long now)
         {
-            if (now < ft8Next || Def == null) return; ft8Next = now + 1000; Ctl f = Def.Find("ft8w") ?? Def.Find("ft8"); if (f == null || !IsOn(f) || Tx || ft8Quiet || now < ft8Until) return;
+            if (now < ft8Next || Def == null) return; ft8Next = now + 1000; if (Contest.Holds(this)) return;      // « Prio Phone » passe avant : ni retour sur le VFO A, ni remise en place
+            Ctl f = Def.Find("ft8w") ?? Def.Find("ft8"); if (f == null || !IsOn(f) || Tx || ft8Quiet || now < ft8Until) return;
             Ctl vs = Def.Find("vs"); if (vs != null && Cfg.GetBool("ft8w.vfoa." + Def.Key, false) && (Get("vs") == "1" || (TxByFt && Get("split") == "1"))) { CatLog.Event(Def.Key, "FT8/FT4 : le poste était sur le VFO B (réception ou émission), retour sur le VFO A"); Set(vs, "0"); return; }
             int min = Cfg.GetInt("ft8w.chk." + Def.Key, 5);
             if (ft8ChkAt == 0) { ft8ChkAt = now + (min > 0 ? min * 60000L : long.MaxValue / 2); if (Ft8Drift()) { CatLog.Event(Def.Key, "FT8/FT4 actif au démarrage : réglages modifiés, remise en place"); Set(f, f.OnSend); } return; }

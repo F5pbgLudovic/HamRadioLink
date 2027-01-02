@@ -494,7 +494,7 @@ namespace HamRadioLink
         static string KnownId(Form f)
         {
             string ns = f.GetType().Namespace ?? "", n = f.GetType().Name; bool root = ns == typeof(RemoteSrv).Namespace;
-            if (n == "MainForm") return null;      // la face avant a déjà son image
+            if (n == "MainForm" || n == "ContestButton") return null;      // la face avant a déjà son image ; le bouton volant est toujours là, ce n'est pas une fenêtre qui s'ouvre
             if (n == "AcomForm") return "ampli";
             if (n == "AcomManagerForm") return "ampligest";
             if (root && n == "MonitorForm") return "cat";

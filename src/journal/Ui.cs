@@ -66,7 +66,7 @@ namespace HamRadioLink.Journal
         }
         static void TranslateItem(ToolStripItem it, string lg)
         {
-            if (!(it is ToolStripSeparator) && !(it is ToolStripControlHost))
+            if (!(it is ToolStripSeparator) && !(it is ToolStripControlHost) && it.Tag as string != "asis")
             {
                 string o; if (!orig.TryGetValue(it, out o)) { o = it.Text; orig[it] = o; }
                 string key = o, tail = ""; int t = o.IndexOf('\t'); if (t >= 0) { key = o.Substring(0, t); tail = o.Substring(t); }

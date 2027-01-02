@@ -18,7 +18,7 @@ namespace HamRadioLink.Journal
 
         public static string Code
         {
-            get { if (code == null) Load(ReadSetting()); return code; }
+            get { if (code == null) { if (HamRadioLink.Cfg.Dir == null) return "fr"; Load(ReadSetting()); } return code; }      // rien n'est retenu tant que les réglages ne sont pas lus : le journal revenait au français à chaque démarrage
             set { Load(value); try { HamRadioLink.Cfg.Set("jn.lang", code); HamRadioLink.Cfg.Save(); } catch { } }
         }
         static string ReadSetting() { try { return HamRadioLink.Cfg.Get("jn.lang", "fr"); } catch { return "fr"; } }

@@ -98,7 +98,7 @@ namespace HamRadioLink.IC7760
         }
         public void Disconnect()
         {
-            ILink l = Link; Thread t = poll; bool own = t == null || t == Thread.CurrentThread, tx = l != null && (Ptt || offWanted);
+            Contest.Leave(this); ILink l = Link; Thread t = poll; bool own = t == null || t == Thread.CurrentThread, tx = l != null && (Ptt || offWanted);
             if (l != null && !own && Connected) { int t0 = Environment.TickCount; while (unchecked(Environment.TickCount - t0) < 300) { lock (sync) if (immediate.Count == 0 && coalesce.Count == 0) break; Thread.Sleep(10); } }      // ordres déjà donnés : le temps de partir
             run = false; poll = null; Link = null;
             if (l != null)

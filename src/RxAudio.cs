@@ -149,6 +149,11 @@ namespace HamRadioLink
             }
             catch { }
         }
+        // bouton Contest : volume MAIN d'avant à rendre alors que le « volume sur le PC » a été mis ou enlevé entre-temps. Il va là où il a été lu ; faux = rien n'a changé, l'ordre habituel suffit
+        public static bool GiveBack(Rig rig, string v, bool wasPc)
+        {
+            if (Active(rig) == wasPc) return false; string key = rig.Def.Key; if (wasPc) { Cfg.Set(K(key, "vol"), v); ApplyGain(key, rig.Def.Find("af")); } else if (Held(key)) Cfg.Set(K(key, "afsave"), v); Cfg.Save(); return true;
+        }
         // arrêt du programme : le volume du poste est rétabli, les écoutes sont arrêtées
         public static void Shutdown(IEnumerable<Rig> rigs)
         {
